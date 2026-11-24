@@ -1,7 +1,7 @@
 ---
 description: Step 12 - document_final.json → HTML + PDF + DOCX + MD 렌더링 (카드·별첨 포함)
-allowed-tools: Bash, Read
-argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,docx,md] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT]"
+allowed-tools: Bash, Read, Write, Glob
+argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,docx,md] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE]"
 ---
 
 # /techdoc-render — 4종 출력 생성
@@ -34,14 +34,30 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 - `--term-map FILE` — 용어 한글화 토큰맵 JSON (영문 sec제목·jargon → 한글, F29)
 - `--theme light|green|premium|slate` — 디자인 테마 (기본 light=중립 라이트, green=그린 리포트). 색 팔레트만 교체, 구조 공유. 옛 이름 `classic`은 `green`의 별칭으로 계속 받는다(v1.11.0부터 기본이 light — 예전 모양이 필요하면 `--theme green`)
 - `--logo FILE` · `--subtitle TEXT` · `--institutions "a,b,c"` — 표지 브랜딩(로고 이미지·영문 부제·기관 배지), 전 테마 공통
+- `--cover FILE` — **책 표지 설계**(JSON·YAML, v1.12). 모티프·배치·팔레트·머리말·한 줄 문구·지은이·날짜·그림. 없으면 제목·목차 낱말로 표지를 제안한다
 
-출력: `index.html`(표지+전체 목차+버전/판본 배지) + `Part-*/<card_id>.html`(Part별 카드/병합 페이지) + `assets/webbook.css`. 수식 `$$…$$`·`$…$` 보호 후 MathJax 렌더(F38), fenced ```mermaid → `<pre class="mermaid">` `<br/>` 보존(F48), 2단 중첩 리스트(F26). 단일파일 render와 독립(opt-in).
+출력: `index.html`(**책 표지만** — 본문·목차·통계·사이드바 없음) + `contents.html`(목차·분량 통계) + `Part-*/<card_id>.html`(Part별 카드/병합 페이지) + `assets/webbook.css`. 수식 `$$…$$`·`$…$` 보호 후 MathJax 렌더(F38), fenced ```mermaid → `<pre class="mermaid">` `<br/>` 보존(F48), 2단 중첩 리스트(F26). 단일파일 render와 독립(opt-in).
+
+#### 책 표지 설계 (v1.12) — `--webbook`이면 렌더 전에 먼저 한다
+
+첫 페이지는 일반 책처럼 표지만 둔다. 표지는 **책 내용과 어울려야** 하므로 렌더 전에 Claude가 설계한다.
+
+1. 사용자가 `--cover`를 주었으면 그 파일을 쓴다(이 단계 건너뜀).
+2. 아니면 `prompts/webbook_cover.md`를 읽고, 제목·목차(카드 `title` 전체)·요지(개요·종합분석 첫 문단)를 읽은 뒤 `<문서 폴더>/cover.json`을 쓴다. 이미 있으면 내용이 바뀌었을 때만 고친다.
+3. `--cover <문서 폴더>/cover.json`을 붙여 렌더한다.
+4. 렌더 뒤 표지를 확인한다. 제목이 그림에 묻히거나 문구가 본문과 어긋나면 `cover.json`을 고쳐 다시 렌더한다.
+
+설계 없이 렌더하면 렌더러가 낱말로 모티프·팔레트를 고른다. 이 경우 머리말·문구는 비어 있다.
 
 **md 왕복 편집(F51)**: `render --tree`로 편집 가능한 md 트리를 산출 → 사용자가 md 편집 → `render --webbook --from-md <md트리>`로 최종 웹북 재렌더. md는 중간 편집물, 웹북은 최종 산출물.
 
 ## 실행
 
 ```bash
+# 웹북 (표지 설계 cover.json을 먼저 쓴 뒤)
+python -m scripts.render --webbook --cards-dir "$CARDS_DIR" -o "$OUTPUT_DIR/webbook"   --title "$TITLE" --cover "$DOC_DIR/cover.json" ${THEME:+--theme "$THEME"}
+
+# 단일 파일 4종
 python -m scripts.render \
   --input "$INPUT" \
   ${REFS:+--refs "$REFS"} \

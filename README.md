@@ -67,7 +67,7 @@ TechDoc은 **AI 기술보고서 자동 생성 + LLM Wiki 누적을 지원하는 
 - ⭐ **LLM Wiki 누적** (D 하이브리드: 옵시디언·MkDocs·표준 마크다운 호환)
 - ⭐ **자체 업데이트** (`/techdoc-update`로 새 버전 자동 갱신)
 
-하도록 설계된 **20종 슬래시 명령 + 3종 Subagent + 26종 프롬프트(+공통 6종) + 60+ Python 모듈**의 종합 도구입니다.
+하도록 설계된 **20종 슬래시 명령 + 3종 Subagent + 27종 프롬프트(+공통 6종) + 60+ Python 모듈**의 종합 도구입니다.
 
 ## 2. 대상 사용자
 
@@ -188,11 +188,12 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── techdoc-writer.md                        # 카드·별첨 작성
 │   └── techdoc-reviewer.md                      # 도메인 검토
 │
-├── prompts/                                     # 26종 프롬프트(+공통 6종)
+├── prompts/                                     # 27종 프롬프트(+공통 6종)
 │   ├── _shared/                                 # 공통 (5종)
 │   ├── tech_card.md  project_card.md  product_card.md
 │   ├── appendix_tech.md  appendix_project.md
 │   ├── research_sites.md  research_queries.md
+│   ├── webbook_cover.md                         # v1.12 웹북 책 표지 설계
 │   └── ... (기타 프롬프트)
 │
 ├── scripts/                                     # Python 유틸
@@ -233,6 +234,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │   ├── pdf_export.py     docx_export.py     md_export.py
 │   │   ├── paragraph.py      section_heading.py  markdown_tree.py
 │   │   └── webbook.py        webbook_md2html.py           # 웹북 (F52·F38·F48)
+│   │       webbook_cover.py                               # v1.12 책 표지(표지만·내용 맞춤 모티프 8종)
 │   └── design_templates/                        # 5종 디자인
 │       ├── _shared/                             # 공통 CSS (cards·appendix)
 │       ├── tech_report/      business_plan/
@@ -408,7 +410,7 @@ tech · market · policy · **consistency**(표기 일관성 — 약어·기관�
 
 ### 📑 기능 7 — 4종 문서 동시 생성 (`/techdoc-render`)
 
-HTML (마스터) + PDF + DOCX + MD. 카드·별첨·MathJax 수식·Mermaid 다이어그램·matplotlib 차트 자동 포함. MD 출력은 단락 break(`renderers/paragraph`, 키워드+800자 ceiling, F10)·섹션 키 한글 헤딩(`renderers/section_heading`, F12) 적용. Part 라우팅은 `routing_config`로 외부화(F21, 프로젝트별 config 교체). `--tree`로 config 기반 트리 디렉토리 출력(`renderers/markdown_tree`, F15) — Part/시리즈 + 계층 INDEX, split 카드 병합, 단일 시리즈 INDEX 생략(F17). `--webbook`으로 file:// 다중 페이지 HTML 웹북 출력(`renderers/webbook`+`webbook_md2html`, F52) — index 표지+목차 + Part별 페이지 + assets, 수식 `$…$` 보호(F38)·fenced mermaid `<br/>` 보존(F48).
+HTML (마스터) + PDF + DOCX + MD. 카드·별첨·MathJax 수식·Mermaid 다이어그램·matplotlib 차트 자동 포함. MD 출력은 단락 break(`renderers/paragraph`, 키워드+800자 ceiling, F10)·섹션 키 한글 헤딩(`renderers/section_heading`, F12) 적용. Part 라우팅은 `routing_config`로 외부화(F21, 프로젝트별 config 교체). `--tree`로 config 기반 트리 디렉토리 출력(`renderers/markdown_tree`, F15) — Part/시리즈 + 계층 INDEX, split 카드 병합, 단일 시리즈 INDEX 생략(F17). `--webbook`으로 file:// 다중 페이지 HTML 웹북 출력(`renderers/webbook`+`webbook_md2html`, F52) — 책 표지(`index.html`, 본문·목차·사이드바 없음, `renderers/webbook_cover` v1.12) + 목차(`contents.html`) + Part별 페이지 + assets, 수식 `$…$` 보호(F38)·fenced mermaid `<br/>` 보존(F48).
 
 ### 🌐 기능 8 — LLM Wiki 누적 (`/techdoc-export-wiki`) ⭐ v1.1.0
 
@@ -984,6 +986,7 @@ techdoc_auto: true
 | 명령·옵션 | 기본값 | 값 | 효과 |
 |---|---|---|---|
 | `/techdoc-render --webbook --theme` | `light` | `light` / `green` / `premium` / `slate` | 웹북 색 팔레트. 옛 이름 `classic`은 `green`의 별칭(v1.11.0부터 기본이 중립 `light`) |
+| `/techdoc-render --webbook --cover` | (없음 — 낱말로 제안) | JSON·YAML 경로 | 책 표지 설계: 모티프 8종(`blueprint`·`contour`·`network`·`wave`·`orbit`·`lattice`·`circuit`·`strata`)·배치 4종(`classic`·`centered`·`split`·`band`)·팔레트·머리말·한 줄 문구·지은이·그림. `/techdoc-render`가 렌더 전에 `prompts/webbook_cover.md`로 내용에 맞춰 쓴다 (v1.12) |
 | `/techdoc-qc <root> --config` | `<root>/techdoc.project.yaml` | 파일 경로 | 층·번호 꼴·문서 종류(`kind`)·끄기·면제·수준·`extra` 설정 |
 | `/techdoc-qc --gates` | (전부) | `V8,V68,…` | 지정한 게이트만 실행 |
 | `/techdoc-qc --json` | 카드 폴더의 부모/`qc_report.json` | 파일 경로 | 결과 JSON 위치 |

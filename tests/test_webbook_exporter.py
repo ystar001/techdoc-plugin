@@ -33,7 +33,7 @@ def test_export_produces_index_and_pages(tmp_path):
     assert len(pages) >= 3  # index + 2 페이지
     assert stats["pages"] == 2
     # 페이지 본문이 렌더된다
-    all_page_text = "\n".join(p.read_text(encoding="utf-8") for p in pages if p.name != "index.html")
+    all_page_text = "\n".join(p.read_text(encoding="utf-8") for p in pages if p.name not in ("index.html", "contents.html"))
     assert "1.1 본문 내용" in all_page_text and "2.1 본문 내용" in all_page_text
 
 
@@ -48,7 +48,7 @@ def test_export_merges_split_cards(tmp_path):
     stats = WebbookExporter().export(cards, out)
 
     assert stats["pages"] == 1  # 병합
-    pages = [p for p in out.rglob("*.html") if p.name != "index.html"]
+    pages = [p for p in out.rglob("*.html") if p.name not in ("index.html", "contents.html")]
     merged = pages[0].read_text(encoding="utf-8")
     assert "상 파트 본문" in merged and "하 파트 본문" in merged
 
@@ -140,7 +140,7 @@ def test_cover_logo_copied_and_referenced(tmp_path):
     out = tmp_path / "wb"
     WebbookExporter().export(cards, out, logo=str(logo))
     assert (out / "assets" / "logo.png").exists()
-    assert 'class="cover-logo"' in (out / "index.html").read_text(encoding="utf-8")
+    assert 'cover-logo' in (out / "index.html").read_text(encoding="utf-8")
 
 
 def test_export_writes_css_asset(tmp_path):
@@ -165,7 +165,7 @@ def test_webbook_localizes_terms(tmp_path):
     WebbookExporter().export(cards, out, term_map={"State Vector": "상태벡터", "GDD": "생육도일"})
 
     page = next(
-        p for p in out.rglob("*.html") if p.name != "index.html"
+        p for p in out.rglob("*.html") if p.name not in ("index.html", "contents.html")
     ).read_text(encoding="utf-8")
     assert "상태벡터" in page and "생육도일" in page
     assert "State Vector" not in page
@@ -186,7 +186,7 @@ def test_webbook_renders_formal_blocks(tmp_path):
     WebbookExporter().export(cards, out)
 
     page = next(
-        p for p in out.rglob("*.html") if p.name != "index.html"
+        p for p in out.rglob("*.html") if p.name not in ("index.html", "contents.html")
     ).read_text(encoding="utf-8")
     assert "파라미터 표준표" in page and "Kc" in page
 

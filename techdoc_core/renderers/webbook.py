@@ -10,7 +10,8 @@ routing_config(F21)로 Part 버킷팅, split 카드는 parent_id로 병합(F13),
 premium(다크 에디토리얼)·slate(다크) 4종.
 
 출력: output_dir/
-  ├── index.html                (표지 + 전체 목차)
+  ├── index.html                (책 표지만 — 본문·목차·사이드바 없음, v1.12 `webbook_cover`)
+  ├── contents.html             (목차 + 분량 통계)
   ├── assets/{webbook.css, webbook.js, search-index.js}
   └── <Part-dir>/<card_id>.html  (Part별 카드/병합 페이지)
 
@@ -35,6 +36,13 @@ from techdoc_core.renderers.markdown_tree import (
     render_card_md,
     render_merged_md,
     safe_dirname,
+)
+from techdoc_core.renderers.webbook_cover import (
+    COVER_CSS,
+    cover_labels,
+    load_cover_spec,
+    render_cover_page,
+    resolve_cover,
 )
 from techdoc_core.renderers.webbook_md2html import md_to_html
 from techdoc_core.routing_config import DEFAULT_ROUTING
@@ -251,7 +259,7 @@ pre.mermaid{background:var(--soft);color:inherit;text-align:center;padding:1.6re
 
 
 def _css(theme: str) -> str:
-    return _THEMES[resolve_theme(theme)] + "\n" + _STRUCT
+    return _THEMES[resolve_theme(theme)] + "\n" + _STRUCT + COVER_CSS
 
 
 _JS = """\
@@ -314,7 +322,8 @@ def _sidebar(doc_title: str, nav: list, current_url: str, prefix: str) -> str:
         f'<aside class="sidebar">'
         f'<a class="brand" href="{prefix}index.html"><span class="mark">{mark}</span>'
         f"<span>{_esc(doc_title)}<small>TechDoc 웹북</small></span></a>"
-        f'<nav class="nav">{"".join(parts_html)}</nav></aside>'
+        f'<nav class="nav"><a class="contents-link" href="{prefix}contents.html">목차</a>'
+        f'{"".join(parts_html)}</nav></aside>'
     )
 
 
@@ -351,30 +360,17 @@ def _page_html(doc_title: str, rec: dict, nav: list, prev: dict | None, nxt: dic
     )
 
 
-def _cover_html(doc_title: str, nav: list, version: str, edition: str,
-                logo_src: str = "", subtitle: str = "", institutions: list | None = None) -> str:
-    badges = []
-    if edition:
-        badges.append(f'<span class="badge edition">{_esc(edition)}</span>')
-    if version:
-        badges.append(f'<span class="badge version">{_esc(version)}</span>')
-    badge_html = f'<div class="badges">{"".join(badges)}</div>' if badges else ""
-    logo_html = f'<img class="cover-logo" src="{_esc(logo_src)}" alt="logo">' if logo_src else ""
-    subtitle_html = f'<p class="subtitle">{_esc(subtitle)}</p>' if subtitle else ""
-    insts = institutions or []
-    inst_html = (
-        '<div class="insts">' + "".join(f'<span class="inst">{_esc(x)}</span>' for x in insts) + "</div>"
-        if insts else ""
-    )
+def _contents_html(doc_title: str, nav: list) -> str:
+    """목차 페이지 (v1.12 — 표지에서 분리). 분량 통계·Part별 페이지 목록."""
     total_pages = sum(len(pages) for _label, pages in nav)
-    first_url = nav[0][1][0][0] if nav and nav[0][1] else "index.html"
+    first_url = nav[0][1][0][0] if nav and nav[0][1] else ""
     stat_html = (
         '<div class="stat-row">'
         f'<div class="stat-chip"><div class="num">{total_pages}</div><div class="lbl">문서</div></div>'
         f'<div class="stat-chip"><div class="num">{len(nav)}</div><div class="lbl">구성 Part</div></div>'
         "</div>"
     )
-    cta = f'<a class="btn-primary" href="{_esc(first_url)}">처음부터 읽기 →</a>' if nav else ""
+    cta = f'<a class="btn-primary" href="{_esc(first_url)}">처음부터 읽기 →</a>' if first_url else ""
     rows = []
     for i, (part_label, pages) in enumerate(nav, 1):
         lis = "\n".join(
@@ -386,14 +382,12 @@ def _cover_html(doc_title: str, nav: list, version: str, edition: str,
         )
     return (
         f'<!doctype html>\n<html lang="ko">\n<head>\n{_HEAD.format(p="")}\n'
-        f"<title>{_esc(doc_title)}</title>\n</head>\n<body>\n"
-        f'<div class="cover"><header class="hero">{logo_html}'
-        f'<div class="eyebrow">Technical Analysis Report</div>'
-        f"<h1>{_esc(doc_title)}</h1><div class=\"rule\"></div>{subtitle_html}{badge_html}{inst_html}"
-        f'<div class="meta">레퍼런스 기반 · 카드 중첩식 구조 · 별첨 논문 수준 심층분석</div>'
-        f"{stat_html}{cta}"
-        f'</header><section class="toc"><div class="toc-h">Contents · 목차</div>'
-        f'{"".join(rows)}</section></div>\n</body>\n</html>\n'
+        f"<title>목차 · {_esc(doc_title)}</title>\n</head>\n<body>\n"
+        f'<div class="cover contents-page"><header class="hero">'
+        f'<a class="back" href="index.html">← 표지</a>'
+        f'<div class="eyebrow">Contents · 목차</div>'
+        f'<h1>{_esc(doc_title)}</h1><div class="rule"></div>{stat_html}{cta}'
+        f'</header><section class="toc">{"".join(rows)}</section></div>\n</body>\n</html>\n'
     )
 
 
@@ -415,8 +409,12 @@ class WebbookExporter:
 
     def _write_book(self, output_dir: Path, title: str, nav: list, records: list,
                     version: str, edition: str, theme: str,
-                    logo: str = "", subtitle: str = "", institutions: list | None = None) -> dict:
-        """nav(사이드바) + records(페이지) → 자산·페이지·표지 기록."""
+                    logo: str = "", subtitle: str = "", institutions: list | None = None,
+                    cover: dict | str | Path | None = None) -> dict:
+        """nav(사이드바) + records(페이지) → 자산·페이지·목차·표지 기록.
+
+        cover: 표지 설계(dict 또는 JSON·YAML 경로). 없으면 제목·목차 낱말로 제안(v1.12).
+        """
         (output_dir / "assets").mkdir(parents=True, exist_ok=True)
         (output_dir / "assets" / "webbook.css").write_text(_css(theme), encoding="utf-8")
         (output_dir / "assets" / "webbook.js").write_text(_JS, encoding="utf-8")
@@ -431,29 +429,47 @@ class WebbookExporter:
             dest_name = "logo" + Path(logo).suffix
             shutil.copy(Path(logo), output_dir / "assets" / dest_name)
             logo_src = f"assets/{dest_name}"
+        contents_rec = {"url": "contents.html", "title": "목차"}
         for i, rec in enumerate(records):
-            prev = records[i - 1] if i > 0 else None
+            prev = records[i - 1] if i > 0 else contents_rec
             nxt = records[i + 1] if i < len(records) - 1 else None
             dest = output_dir / rec["url"]
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(_page_html(title, rec, nav, prev, nxt), encoding="utf-8")
+        (output_dir / "contents.html").write_text(_contents_html(title, nav), encoding="utf-8")
+        spec_in = load_cover_spec(cover) if isinstance(cover, (str, Path)) else dict(cover or {})
+        brand = {"subtitle": subtitle, "institutions": institutions or [], "edition": edition,
+                 "version": version}
+        for k, v in brand.items():  # 명령줄 값이 설계 파일보다 앞선다
+            if v:
+                spec_in[k] = v
+        spec = resolve_cover(spec_in, title, cover_labels(nav))
+        image_src = ""
+        if spec.get("image") and Path(spec["image"]).is_file():
+            dest_name = "cover" + Path(spec["image"]).suffix
+            shutil.copy(Path(spec["image"]), output_dir / "assets" / dest_name)
+            image_src = f"assets/{dest_name}"
+        first_url = records[0]["url"] if records else ""
         (output_dir / "index.html").write_text(
-            _cover_html(title, nav, version, edition, logo_src, subtitle, institutions),
+            render_cover_page(spec, title=title, head=_HEAD.format(p=""), first_url=first_url,
+                              logo_src=logo_src, image_src=image_src),
             encoding="utf-8",
         )
-        return {"parts": len(nav), "pages": len(records), "theme": resolve_theme(theme)}
+        return {"parts": len(nav), "pages": len(records), "theme": resolve_theme(theme),
+                "cover": {"motif": spec["motif"], "layout": spec["layout"]}}
 
     def export(self, cards_dir: Path | str, output_dir: Path | str,
                title: str = "기술보고서", variant: str = "full",
                version: str = "", edition: str = "", term_map: dict | None = None,
                theme: str = _DEFAULT_THEME, logo: str = "", subtitle: str = "",
-               institutions: list | None = None) -> dict:
+               institutions: list | None = None, cover: dict | str | Path | None = None) -> dict:
         """cards_dir의 `*_card.json` → output_dir 웹북. 통계 dict 반환.
 
         variant: "full"(전체) | "general"(일반용 — formal_section 카드 제외, F36·F43).
         version·edition: 표지 버전·판본 배지 (F43).
         theme: light(기본, 중립)·green·premium·slate. 옛 이름 classic은 green 별칭.
         logo·subtitle·institutions: 표지 브랜딩(로고 이미지·영문 부제·기관 배지) — 전 테마 공통.
+        cover: 책 표지 설계(모티프·배치·팔레트·문구 — `webbook_cover`). 없으면 내용 낱말로 제안.
         """
         cards_dir = Path(cards_dir)
         output_dir = Path(output_dir)
@@ -492,12 +508,14 @@ class WebbookExporter:
             nav.append((part_label, pages_meta))
 
         return self._write_book(output_dir, title, nav, records, version, edition, theme,
-                                logo=logo, subtitle=subtitle, institutions=institutions)
+                                logo=logo, subtitle=subtitle, institutions=institutions,
+                                cover=cover)
 
     def export_md_dir(self, md_dir: Path | str, output_dir: Path | str,
                       title: str = "기술보고서", version: str = "", edition: str = "",
                       term_map: dict | None = None, theme: str = _DEFAULT_THEME,
-                      logo: str = "", subtitle: str = "", institutions: list | None = None) -> dict:
+                      logo: str = "", subtitle: str = "", institutions: list | None = None,
+                      cover: dict | str | Path | None = None) -> dict:
         """편집된 md 디렉토리(--tree 중간물) → 웹북 재렌더 (md 왕복 편집, F51).
 
         md_dir 하위 `*.md`(INDEX.md 제외)를 트리 구조 그대로 병렬 `.html` 페이지로 변환.
@@ -523,4 +541,5 @@ class WebbookExporter:
 
         nav = list(parts.items())
         return self._write_book(output_dir, title, nav, records, version, edition, theme,
-                                logo=logo, subtitle=subtitle, institutions=institutions)
+                                logo=logo, subtitle=subtitle, institutions=institutions,
+                                cover=cover)

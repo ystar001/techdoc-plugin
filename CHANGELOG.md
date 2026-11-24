@@ -6,6 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12 — 웹북 책 표지)
+
+- **웹북 첫 페이지는 책 표지만** — `index.html`에 본문·목차·통계·사이드바를 두지 않고 화면 전체를 쓰는 표지(제목·부제·한 줄 문구·지은이·기관·판본·날짜·로고)만 둔다. 목차·분량 통계는 새 `contents.html`로 옮기고, 사이드바 맨 위와 첫 페이지의 「이전」이 목차로 이어진다. 표지에서 →·Enter 키로 목차.
+- **책 내용에 맞춘 표지 디자인** `techdoc_core/renderers/webbook_cover.py` — 생성 선화 모티프 8종(`blueprint` 설계·`contour` 지형·`network` 데이터·`wave` 에너지·`orbit` 우주·`lattice` 소재·`circuit` 전자·`strata` 정책·시장)과 배치 4종(`classic`·`centered`·`split`·`band`). 선화는 seed로 결정론적이고 색은 CSS 변수로만 칠해 팔레트만 바꿔 쓸 수 있다. 글자·바탕 대비는 4.5:1 이상으로 맞춘다. 모바일 배치 포함.
+- `/techdoc-render --webbook --cover FILE` — 표지 설계(JSON·YAML). 렌더 전에 Claude가 새 프롬프트 `prompts/webbook_cover.md`로 제목·목차·요지를 읽고 모티프·배치·팔레트·머리말·문구를 정해 `cover.json`을 쓴다(문구는 본문 근거, 없는 지은이·날짜는 만들지 않음). 설계가 없으면 제목·목차 낱말로 모티프·팔레트를 고른다. `palette: "theme"`이면 웹북 테마 색을 따르고, `image`를 주면 생성 선화 대신 그 그림을 쓴다.
+
 ## [1.11.0] — 2026-11-24
 
 품질 게이트 엔진 `/techdoc-qc`(v1.11-a) · 본체 게이트 이식(v1.11-b) · 기존 품질 도구 흡수·문서 종류 묶음·범용 기본값·발행 점검(v1.11-c)을 한 판으로 낸다.

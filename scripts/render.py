@@ -193,6 +193,9 @@ def main() -> int:
     ap.add_argument("--subtitle", default="", help="--webbook 표지 영문 부제")
     ap.add_argument("--institutions", default="",
                     help="--webbook 표지 기관 배지 (콤마 구분, 예: OO시청,OO기술센터)")
+    ap.add_argument("--cover", default="",
+                    help="--webbook 책 표지 설계 파일(JSON·YAML: motif·layout·palette·eyebrow·tagline·"
+                         "authors·date·image). 없으면 제목·목차 낱말로 표지를 제안 (v1.12)")
     args = ap.parse_args()
 
     # ── 웹북 모드: 단일파일 render 경로와 독립 (non-breaking) ──
@@ -210,7 +213,7 @@ def main() -> int:
             term_map = _json.loads(Path(args.term_map).read_text(encoding="utf-8"))
         institutions = [s.strip() for s in args.institutions.split(",") if s.strip()]
         brand = dict(theme=args.theme, logo=args.logo, subtitle=args.subtitle,
-                     institutions=institutions)
+                     institutions=institutions, cover=args.cover or None)
         if args.from_md:
             stats = exporter.export_md_dir(
                 args.from_md, out_dir, title=args.title,
@@ -224,7 +227,7 @@ def main() -> int:
             )
             src = f"{args.variant}판"
         print(f"OK: {out_dir / 'index.html'} ({stats['pages']} 페이지, {stats['parts']} Part, "
-              f"{src}, {args.theme} 테마)")
+              f"{src}, {args.theme} 테마, 표지 {stats['cover']['motif']}/{stats['cover']['layout']})")
         return 0
 
     # ── 트리 모드: 단일파일 render 경로와 독립 (non-breaking) ──
