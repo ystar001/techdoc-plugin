@@ -257,6 +257,58 @@ def gate_rules_not_public(gates: list[dict], public_ids: set[str]) -> dict[str, 
     return out
 
 
+# ── Q8·Q9 출력·디자인 규칙 층 재점검 (v1.12-a1, E18 7·8) ─────────────────────────────
+# 출력(Q8)·디자인(Q9) 규칙을 값의 성격으로 넷으로 가르고 어느 층이 맞는지 제안한다. 판정은 낱말 표식으로
+# 먼저 하고 사람이 `--design-map`(id → {class, why})으로 덮는다. 옮기는 일은 공개 매핑(`--public-map`)이 한다.
+#   readability — 글자·줄 간격·여백·최소 글자·대비 값 → 본체 품질 규칙(근거 한 줄 필수)
+#   identity    — 색·CI·편 색·로고 → 시리즈 층
+#   kind_layout — 책 조판 관례(장 홀수 시작·간지·분권·반표제지) → 책 꼴 문서 종류(methodology)
+#   function    — 전문 검색·경로·참고문헌·「이 페이지」·그림 실측 → 본체 기능
+DESIGN_AREAS = ("Q8", "Q9")
+DESIGN_PROPOSED = {"readability": "core", "identity": "series",
+                   "kind_layout": "kind:methodology", "function": "core"}
+_DESIGN_MARKERS: tuple[tuple[str, re.Pattern, str], ...] = (
+    ("kind_layout", re.compile(r"홀수\s?쪽|간지|분권|반표제지|표제지|장 시작|절 끝 묶음"),
+     "책 조판 관례 표식 — 책 꼴 문서에만 맞음"),
+    ("identity", re.compile(r"편 색|시리즈 색|로고|CI|브랜드|정체성|기관 색"),
+     "편·시리즈 정체성 표식 — 시리즈 층 값"),
+    ("function", re.compile(r"전문 검색|검색 색인|이 페이지|경로|참고문헌|실측"),
+     "기능 표식 — 렌더·검증 동작"),
+    ("readability", re.compile(r"글자 크기|글자 단계|줄 간격|행간|여백|최소 글자|대비|글꼴|기울"),
+     "가독성 값 표식 — 읽기 쉬움의 근거"),
+)
+
+
+def design_report(rules: list[dict], overrides: dict | None = None) -> list[dict]:
+    """Q8·Q9 규칙(대체됨 제외) → [{rule_id, area, class, current_layer, proposed_layer, why}].
+
+    overrides: id → {"class", "why"} — 사람이 정한 판정이 낱말 표식보다 앞선다.
+    표식이 없으면 function(본체 유지)으로 두고 why에 그 사실을 적는다.
+    """
+    overrides = overrides or {}
+    out: list[dict] = []
+    for r in _live(rules):
+        area = str(r.get("area") or str(r.get("id", ""))[:2])
+        if area not in DESIGN_AREAS:
+            continue
+        text = f"{r.get('title', '')}\n{r.get('rule', '')}"
+        ov =overrides.get(r["id"])
+        if ov:
+            cls, why = ov["class"], ov.get("why") or "사람 판정"
+        else:
+            cls, why = "function", "표식 없음 — 본체 기능으로 둠(사람이 확인)"
+            for kind, pat, reason in _DESIGN_MARKERS:
+                if pat.search(text):
+                    cls, why = kind, reason
+                    break
+        if cls not in DESIGN_PROPOSED:
+            raise ValueError(f"{r['id']}: 모르는 class {cls!r}")
+        out.append({"rule_id": r["id"], "area": area, "class": cls,
+                    "current_layer": r.get("layer", ""),
+                    "proposed_layer": DESIGN_PROPOSED[cls], "why": why})
+    return out
+
+
 def _read_words(path: Path | None) -> list[str]:
     if not path or not path.is_file():
         return []
@@ -277,6 +329,9 @@ def main() -> int:
     ap.add_argument("--public-map", help="본체 공개 판정 매핑 yaml(private)")
     ap.add_argument("--public-out", help="공개 본체 규칙 yaml 경로(플러그인 bundles/core/rules.yaml)")
     ap.add_argument("--core-gates", help="플러그인 본체 gates.yaml — rules: id가 공개판에 있는지 대조")
+    ap.add_argument("--design-report", action="store_true",
+                    help="Q8·Q9 출력·디자인 규칙 층 점검 → <out>/design_rules_report.json")
+    ap.add_argument("--design-map", help="--design-report 사람 판정 yaml: rules: {id: {class, why}}")
     ap.add_argument("--fill-hashes", action="store_true",
                     help="매핑에서 hash가 빈 항목을 지금 원문 지문으로 채워 저장하고 끝냄")
     args = ap.parse_args()
@@ -298,6 +353,18 @@ def main() -> int:
         print(f"hash {n}건 채움 → {mp}")
         return 0
     out = Path(args.out)
+    if args.design_report:
+        ov = {}
+        if args.design_map:
+            ov = (yaml.safe_load(Path(args.design_map).read_text(encoding="utf-8")) or {}
+                  ).get("rules") or {}
+        rows = design_report(rules, ov)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "design_rules_report.json").write_text(
+            json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+        moves = [r for r in rows if r["current_layer"] == "본체" and r["proposed_layer"] != "core"]
+        print(f"OK: Q8·Q9 {len(rows)}건 — 본체에서 옮길 것 {len(moves)}건 → {out}")
+        return 0
     parts = split_rules(rules)
     words: list[str] = []
     for w in args.domain_words:

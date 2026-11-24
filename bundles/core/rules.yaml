@@ -2508,17 +2508,6 @@
   status: 적용됨
   enforce: []
   edition: 플러그인 판 문구
-- id: Q8-061
-  title: 쪽 끝 외톨이·한 줄만 넘어간 쪽 없애기
-  rule: 절 끝 묶음(결론 끝 두 항목 → 인용 목록 → 용어 풀이)을 붙여 판면 tok.print.check.fill_min 미만만 채운 쪽을 0 으로 하고, 쪽 끝에 외톨이 제목·캡션을 남기지 않는다.
-  core:
-  - 품질
-  area: Q8
-  layer: 본체
-  status: 적용됨
-  enforce:
-  - gate: AT-pdf-gaps
-    level: 기록만
 - id: Q8-063
   title: 인용 번호·용어 풀이는 배경으로
   rule: 인용 번호와 절 끝 용어 풀이는 tok.print.size.note 회색으로 낮추고, 본문 용어의 웹 점선 밑줄은 없애며, 용어 풀이 위에 짧은 각주선을 둔다. 인용 번호는 줄 끝에서 쪼개지지 않게 한 덩어리로 둔다.
@@ -2634,13 +2623,14 @@
   enforce: []
 - id: Q9-032
   title: 글자 색·면 색 2층과 대비 기준
-  rule: 글자 전용 색(-ink)은 실제 바탕과 tok.contrast.text_deck 이상, 면·선 전용 색(-mark)은 tok.contrast.graphic_min 이상으로 하고, -mark 색은 글자에 쓰지 않으며 -ink 색으로 범주를 나누지 않는다.
+  rule: 글자 전용 색(-ink)은 실제 바탕과 tok.contrast.text_body 이상, 면·선 전용 색(-mark)은 tok.contrast.graphic_min 이상으로 하고, -mark 색은 글자에 쓰지 않으며 -ink 색으로 범주를 나누지 않는다.
   core:
   - 품질
   area: Q9
   layer: 본체
   status: 일부
   enforce: []
+  edition: 플러그인 판 문구
 - id: Q9-033
   title: 색 쌍 게이트 ΔE_ok ≥0.20·ΔL ≥0.10
   rule: 같은 화면에 다른 뜻으로 함께 놓이는 두 색은 tok.color.deltaE.semantic_pair 와 tok.color.deltaL.min 을 넘어야 하며, 범주 3개 이하는 의미색 / 4~6개는 한 색 명도 계단 / 7개 이상은 색으로 나누지 않는다.

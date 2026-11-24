@@ -104,3 +104,14 @@ def test_rule_specs_lower_layer_adds_and_missing_dir_skipped(tmp_path):
         encoding="utf-8")
     specs = load_rule_specs([("core", core_bundle_dir()), ("kind", tmp_path), ("domain", None)])
     assert specs["Q6-999"].layer == "문서종류" and "P-002" in specs
+
+
+def test_public_q8_q9_rules_have_no_identity_or_book_layout(rules):
+    """v1.12-a1(E18 7·8): 공개 본체의 출력·디자인 규칙은 가독성·기능뿐 — 정체성은 시리즈 층,
+    책 조판 관례는 문서 종류(methodology)로 옮겼다."""
+    from scripts.bundle_split import design_report
+    rows = design_report([{"id": r.id, "title": r.title, "rule": r.rule, "area": r.area,
+                           "layer": r.layer} for r in rules.values()])
+    assert len(rows) > 30
+    assert [r["rule_id"] for r in rows if r["class"] in ("identity", "kind_layout")] == []
+    assert "Q8-061" not in rules

@@ -156,3 +156,38 @@ def test_apply_public_map_rejects_reword_without_rule_and_unknown_action():
 def test_gate_rules_not_public():
     gates = [{"id": "V1", "rules": ["Q1-001", "Q6-009"]}, {"id": "V2", "rules": ["Q1-001"]}]
     assert gate_rules_not_public(gates, {"Q1-001"}) == {"V1": ["Q6-009"]}
+
+
+# ── Q8·Q9 출력·디자인 규칙 층 재점검 (v1.12-a1, E18 7·8) ────────────────────────────
+
+def test_design_report_classifies_q8_q9():
+    """가독성·정체성·책 조판·기능 합성 규칙 4건이 각 class·proposed_layer로 나온다."""
+    from scripts.bundle_split import design_report
+
+    def row(rid, rule):
+        return {**_r(rid, "본체", rule=rule), "area": rid[:2]}
+
+    rules = [
+        row("Q8-901", "본문 글자 크기와 줄 간격(행간)을 정해 읽기 쉽게 한다."),
+        row("Q9-901", "편 색과 로고는 시리즈의 정체성 값으로 둔다."),
+        row("Q8-902", "장은 홀수 쪽에서 시작하고 장 사이에 간지를 둔다."),
+        row("Q8-903", "전문 검색 색인과 「이 페이지」 경로를 함께 만든다."),
+        row("Q1-901", "무관한 영역 규칙", ),
+        {**row("Q8-904", "본문 글자 크기"), "status": "대체됨"},
+    ]
+    out = {r["rule_id"]: r for r in design_report(rules)}
+    assert set(out) == {"Q8-901", "Q9-901", "Q8-902", "Q8-903"}
+    assert (out["Q8-901"]["class"], out["Q8-901"]["proposed_layer"]) == ("readability", "core")
+    assert (out["Q9-901"]["class"], out["Q9-901"]["proposed_layer"]) == ("identity", "series")
+    assert (out["Q8-902"]["class"], out["Q8-902"]["proposed_layer"]) == ("kind_layout", "kind:methodology")
+    assert (out["Q8-903"]["class"], out["Q8-903"]["proposed_layer"]) == ("function", "core")
+    assert out["Q8-901"]["area"] == "Q8" and out["Q9-901"]["area"] == "Q9"
+    assert out["Q8-901"]["current_layer"] == "본체"
+    assert all(r["why"] for r in out.values())
+
+
+def test_design_report_override_wins():
+    from scripts.bundle_split import design_report
+    rules = [{**_r("Q8-910", "본체", rule="본문 글자 크기"), "area": "Q8"}]
+    out = design_report(rules, overrides={"Q8-910": {"class": "kind_layout", "why": "절 끝 묶음"}})
+    assert out[0]["class"] == "kind_layout" and out[0]["why"] == "절 끝 묶음"
