@@ -65,12 +65,26 @@ def test_run_quality_check_self_model_pass(tmp_path):
     assert result["total_fail"] == 0
 
 
-def test_run_quality_check_self_model_fail_on_short_body(tmp_path):
+def test_run_quality_check_self_model_short_body_warns_by_default(tmp_path):
+    """v1.12-f6(E18 1): 설정 없는 CLI는 짧은 본문을 경고만 — 절대 분량 FAIL 없음."""
     from scripts.check_quality import run_quality_check
 
     _write_self_model_card(tmp_path / "cards", "1.1", "짧음")
     result = run_quality_check(tmp_path)
     assert result["mode"] == "self_model"
+    assert result["total_fail"] == 0 and result["total_warning"] >= 1
+
+
+def test_run_quality_check_self_model_fail_on_short_body_with_series_config(tmp_path):
+    """시리즈 설정(size_fail_ratio)이 있으면 v1.10.2처럼 임계 절반 미만은 FAIL."""
+    from scripts.check_quality import run_quality_check
+
+    out = tmp_path / "output"
+    _write_self_model_card(out / "cards", "1.1", "짧음")
+    from tests.test_check_quality_cli_size import SERIES_YAML
+
+    (tmp_path / "techdoc.project.yaml").write_text(SERIES_YAML, encoding="utf-8")
+    result = run_quality_check(out)
     assert result["total_fail"] >= 1
 
 
