@@ -2,6 +2,8 @@
 
 writer가 카드·별첨을 작성할 때 **처음부터 지켜야 하는 표기 표준**. 사후 교정(`edit_rules.md`)·검토(`review_consistency.md`)·측정(`check_quality.py`)이 모두 본 7항을 기준으로 한다. 약어 풀이 정책은 `abbreviation_rules.md`, 참고문헌 양식은 `reference_format.md`를 함께 참조한다.
 
+문체 금지 꼴(번역투·명사 나열·외래어 변형·표현 부호)의 정본 목록은 `bundles/core/style.yaml`이고, 용어 대장 형식(핵심어·뜻·정의 자리·버린 동의어·단위 정본 꼴)은 `bundles/core/terms.schema.yaml`이다 — 값은 분야·시리즈·프로젝트 층의 `terms.yaml`.
+
 표준 용어는 `outline.glossary`에 정의되며, `extract_glossary`가 KeyRef·카드에서 자동 추출해 채운다. glossary에 정의된 표준형이 있으면 그것을 우선한다.
 
 ---

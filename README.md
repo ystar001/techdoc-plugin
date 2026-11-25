@@ -222,11 +222,13 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 ├── bundles/                                     # v1.11.0 규칙·게이트 묶음 (배포 ZIP 포함)
 │   ├── core/     gates.yaml · rules.yaml · dicts/        # 본체 게이트 명세 98종 · 공개 본체 규칙 298건 · 사전
 │   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
+│   │             style.yaml · terms.schema.yaml           # v1.12 문체 금지 목록(번역투·명사 나열, R5)·용어 대장 형식 (D6)
 │   └── kinds/    tech_report/ · methodology/  (kind.yaml · pdf_profile.yaml)  # 문서 종류 묶음 — 기본 설정·분량 프로필·책 조판 PDF 쪽 구성
 ├── techdoc_core/                                # 데이터 모델·렌더러
 │   ├── __init__.py  constants.py  models.py  schemas.py
 │   ├── routing_config.py  formal_blocks.py  localize.py   # F21·F32·F29
 │   ├── card_id.py  keyref_normalize.py                    # v1.10.2 (F101·F78)
+│   ├── terms.py                                         # v1.12 용어 대장·문체 목록 층 로더 (D6, F94 부분)
 │   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
 │   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
 │   ├── qc/       config · model · adapters · card_text · registry · engine · numbering · prose · dicts · math_hangul   # v1.11 게이트 엔진
@@ -338,6 +340,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   qc.py + techdoc_core.qc (게이트 엔진 98종, v1.11.0~)   │
 │   techdoc_core.qc.legacy (check_quality·format_gate·     │
 │     verify_cards 측정 공유 — 세 CLI는 래퍼, v1.11.0)     │
+│   techdoc_core.terms (용어 대장·문체 목록 로더, v1.12)   │
 │   doctor.py (환경 진단 20항목)                           │
 │   migrate.py (schema_version 변환)                       │
 │   monitor.py (writer_state 실시간 폴링)                  │

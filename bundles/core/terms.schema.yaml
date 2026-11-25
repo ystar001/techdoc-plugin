@@ -1,0 +1,53 @@
+# 용어 대장 형식 — techdoc-terms/1 (설계 D6, F94)
+# 본체에는 이 형식만 둔다. 값(terms.yaml)은 아래 층에 둔다:
+#   문서 종류 bundles/kinds/<kind>/terms.yaml · 분야 <domain>/terms.yaml · 시리즈 <series>/terms.yaml
+#   · 프로젝트 <root>/.techdoc/terms.yaml 또는 techdoc.project.yaml 의 `terms:` 경로
+# 경계 규칙: 둘 이상 시리즈가 쓰는 용어·단위는 분야 층, 한 시리즈만 쓰면 시리즈 층.
+# 아래 층이 같은 핵심어·단위 정본을 다시 적으려면 override: true (조용한 덮어쓰기는 오류).
+# 로더: techdoc_core.terms.load_terms(config) -> TermBook
+schema: techdoc-terms/1
+
+file:
+  schema: {type: str, required: true, value: techdoc-terms/1}
+  terms: {type: "list[term]", required: false}
+  units: {type: "list[unit]", required: false}
+
+term:
+  fields:
+    term: {type: str, required: true, doc: 핵심어}
+    meaning: {type: str, required: true, doc: 뜻 한 줄}
+    defined_at: {type: str, required: false, doc: 정의 자리(절 번호 등)}
+    rejected:
+      type: "list[str | rejected]"
+      required: false
+      doc: 버린 동의어 — 낱말만 적거나 {word, only_in_sense}
+    kind: {type: str, required: false, default: word, values: [word, code], doc: code는 코드 이름공간(F75)}
+    override: {type: bool, required: false, default: false, doc: 위 층 핵심어를 바꿀 때}
+    layer: {type: str, required: false, doc: 로더가 읽은 층 이름으로 채운다(파일 값은 무시)}
+
+rejected:
+  fields:
+    word: {type: str, required: true}
+    only_in_sense:
+      type: str
+      required: false
+      doc: 이 뜻으로 쓸 때만 버린 말 — 막지 않고 확인 목록(수준 기록만, PD-06)
+
+unit:
+  fields:
+    canonical: {type: str, required: true, doc: 정본 꼴(PD-04)}
+    variants: {type: "list[str]", required: false, doc: 버린 변이 꼴}
+    override: {type: bool, required: false, default: false}
+    layer: {type: str, required: false}
+
+# 예시(형식 설명용 — 값은 아래 층에)
+example: |
+  schema: techdoc-terms/1
+  terms:
+    - term: 절
+      meaning: 장 아래 번호 단위
+      defined_at: "1.2"
+      rejected: [섹션]
+      kind: word
+  units:
+    - {canonical: "°C", variants: ["℃"]}

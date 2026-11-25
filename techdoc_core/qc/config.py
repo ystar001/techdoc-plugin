@@ -100,6 +100,9 @@ class ProjectConfig:
     render_citation: str = "author_year"
     # `render.release_dirs` — 원본·배포본 폴더 이름(원본, 배포본). 기본 한국어(v1.12-d2, F90)
     render_release_dirs: tuple[str, str] = ("원본", "배포본")
+    # `terms:`·`style:` — 프로젝트 층 용어 대장·문체 목록 파일(설계 D6, v1.12-e1). 층 겹침은 techdoc_core.terms
+    terms: Path | None = None
+    style: Path | None = None
     warnings: list[str] = field(default_factory=list)
 
 
@@ -211,6 +214,8 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
     cfg.kind_dir = _opt_path(root, data.get("kind_dir"))
     cfg.domain = _opt_path(root, data.get("domain"))
     cfg.series = _opt_path(root, data.get("series"))
+    cfg.terms = _opt_path(root, data.get("terms"))
+    cfg.style = _opt_path(root, data.get("style"))
     design = data.get("design") or {}
     if not isinstance(design, dict):
         raise ValueError(f"design은 표(dict)여야 함: {design!r}")
