@@ -235,6 +235,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── bundles/  schema · loader                          # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트)
 │   ├── design/   tokens                                   # v1.12 디자인 토큰 층 로더 — 렌더러는 값을 여기서만 읽음(F92)
 │   ├── render/   ir                                       # v1.12 중간 표현 IR(book.json·장 md·그림 manifest) — 카드·md 두 경로, 결정론적(D5.1)
+│   ├── render/   variant                                  # v1.12 판본 제외 규칙 `techdoc-exclude/1`(카드·절·별첨 글자·문장 패치·배지, F62)
 │   ├── renderers/                               # 출력 렌더러
 │   │   ├── html_renderer.py  card_renderer.py
 │   │   ├── pdf_export.py     docx_export.py     md_export.py
@@ -999,6 +1000,7 @@ techdoc_auto: true
 | `/techdoc-render --project` | (없음 — 본체 토큰) | 프로젝트 루트 | `techdoc.project.yaml`의 디자인 토큰 층(문서 종류·분야·시리즈·프로젝트 `design.tokens`)과 `design.theme`을 웹북과 단일파일 HTML 인라인·PDF·DOCX에 겹친다. `--theme`이 없으면 설정 테마, 모르는 테마는 오류, `--tree`·md만이면 경고 (v1.12 — F92 부분 대응) |
 | `/techdoc-render --ir` | (없음) | 플래그 + `--cards-dir` 또는 `--from-md` | 중간 표현 IR만 만든다 — `<출력>/render/ir/`에 `book.json`(`techdoc-ir/1`: Part·장·절 트리, 쓰인 REF, 그림 목록, 원천 해시)·`md/<NN>_<장>.md`(원고 표기 `[REF-xxx]` 그대로)·`figs/manifest.json`. 카드와 편집된 md 두 경로가 같은 IR을 내고, 순서는 routing config → 자연 정렬(2 < 10, 로마 숫자 값은 설정 `numbering: roman`일 때만), 정형 블록(F32) 포함, md 장 id 중복은 오류. 같은 입력이면 같은 해시. `--refs`·`--routing-config`·`--project`(개요 제목·앞붙이·로마 번호, 두 경로 공통) 사용 (v1.12 — D5.1) |
 | `/techdoc-render --webbook --cover` | (없음 — 낱말로 제안) | JSON·YAML 경로 | 책 표지 설계: 모티프 8종(`blueprint`·`contour`·`network`·`wave`·`orbit`·`lattice`·`circuit`·`strata`)·배치 4종(`classic`·`centered`·`split`·`band`)·팔레트·머리말·한 줄 문구·지은이·그림. `/techdoc-render`가 렌더 전에 `prompts/webbook_cover.md`로 내용에 맞춰 쓴다 (v1.12) |
+| `/techdoc-render --webbook --exclude-config` | (없음 — `--variant general`은 `formal_section` 카드만 제외) | JSON 경로(`techdoc-exclude/1`) | 판본 제외 규칙: `cards`(카드 통째)·`sections`(`{카드: [절 키]}`)·`appendix_letters_excluded`(별첨 글자)·`text_patches`(`{find, replace, regex?, scope?}` 문장 패치)·`badge`(`{label, color_token}` 표지 판본 배지와 토큰 색). `--variant general`에서만 적용(full은 무시하고 경고), 뺀 카드·절·패치 건수를 표준출력에 보고하고 아무것도 안 빠지면 경고한다. routing config의 `chapters`(`{장 id: 라벨}`)는 트리 폴더·웹북 사이드바·목차·IR `front_matter.chapter_labels`에 장 층 라벨로 쓰인다 (v1.12 — F62) |
 | `/techdoc-qc <root> --config` | `<root>/techdoc.project.yaml` | 파일 경로 | 층·번호 꼴·문서 종류(`kind`)·끄기·면제·수준·`extra` 설정 |
 | `/techdoc-qc --gates` | (전부) | `V8,V68,…` | 지정한 게이트만 실행 |
 | `/techdoc-qc --json` | 카드 폴더의 부모/`qc_report.json` | 파일 경로 | 결과 JSON 위치 |

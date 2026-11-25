@@ -31,14 +31,17 @@ from techdoc_core.design.tokens import THEME_ALIASES as TOKEN_THEME_ALIASES
 from techdoc_core.design.tokens import Tokens, load_tokens, themes_dir
 from techdoc_core.localize import localize_terms
 from techdoc_core.ordering import chapter_heading, natural_key, ordered_part_keys, roman_part
+from techdoc_core.render.variant import ExcludeConfig, apply_variant
 from techdoc_core.renderers.markdown_tree import (
     MarkdownTreeExporter,
     _card_title,
     bucket_cards,
+    card_id_of,
     group_by_parent,
     load_card,
     render_group_md,
     safe_dirname,
+    series_key_of,
 )
 from techdoc_core.renderers.webbook_cover import (
     COVER_CSS,
@@ -48,7 +51,7 @@ from techdoc_core.renderers.webbook_cover import (
     resolve_cover,
 )
 from techdoc_core.renderers.webbook_md2html import md_to_html
-from techdoc_core.routing_config import DEFAULT_ROUTING
+from techdoc_core.routing_config import DEFAULT_ROUTING, chapter_label
 
 # ── 테마(색 팔레트) — 값은 토큰 테마 파일(bundles/core/themes/)에서만 (v1.12-a3, F92) ──
 # 구조는 _STRUCT 공유, 테마 :root 변수(--ink 등)는 토큰 `color.theme.<변수>`에서 만든다.
@@ -288,13 +291,18 @@ def _plain(html_str: str, cap: int = 1500) -> str:
     return txt[:cap]
 
 
+# 장 층 라벨 머리글 행 — 구조 CSS(바이트 고정)를 건드리지 않도록 인라인
+_CHAP_STYLE = "padding:.5rem .8rem .15rem;font-size:.78rem;font-weight:700;opacity:.75;column-span:all"
+
+
 def _sidebar(doc_title: str, nav: list, current_url: str, prefix: str) -> str:
     """좌측 트리 사이드바 HTML (current_url 강조)."""
     parts_html = []
     for part_label, pages in nav:
         lis = "\n".join(
-            f'<li><a data-url="{_esc(url)}" href="{prefix}{_esc(url)}"'
-            f'{" class=active" if url == current_url else ""}>{_esc(label)}</a></li>'
+            (f'<li><a data-url="{_esc(url)}" href="{prefix}{_esc(url)}"'
+             f'{" class=active" if url == current_url else ""}>{_esc(label)}</a></li>')
+            if url else f'<li class="chap" style="{_CHAP_STYLE}">{_esc(label)}</li>'  # 장 층 라벨(F62④)
             for url, label in pages
         )
         parts_html.append(
@@ -347,8 +355,8 @@ def _page_html(doc_title: str, rec: dict, nav: list, prev: dict | None, nxt: dic
 
 def _contents_html(doc_title: str, nav: list) -> str:
     """목차 페이지 (v1.12 — 표지에서 분리). 분량 통계·Part별 페이지 목록."""
-    total_pages = sum(len(pages) for _label, pages in nav)
-    first_url = nav[0][1][0][0] if nav and nav[0][1] else ""
+    total_pages = sum(1 for _label, pages in nav for url, _l in pages if url)
+    first_url = next((u for _l, pages in nav for u, _x in pages if u), "")
     stat_html = (
         '<div class="stat-row">'
         f'<div class="stat-chip"><div class="num">{total_pages}</div><div class="lbl">문서</div></div>'
@@ -359,7 +367,9 @@ def _contents_html(doc_title: str, nav: list) -> str:
     rows = []
     for i, (part_label, pages) in enumerate(nav, 1):
         lis = "\n".join(
-            f'<li><a href="{_esc(url)}">{_esc(label)}</a></li>' for url, label in pages
+            f'<li><a href="{_esc(url)}">{_esc(label)}</a></li>' if url
+            else f'<li class="chap" style="{_CHAP_STYLE}">{_esc(label)}</li>'
+            for url, label in pages
         )
         rows.append(
             f'<div class="part-row"><div class="num">{i:02d}</div>'
@@ -408,13 +418,25 @@ class WebbookExporter:
     def _write_book(self, output_dir: Path, title: str, nav: list, records: list,
                     version: str, edition: str, theme: str,
                     logo: str = "", subtitle: str = "", institutions: list | None = None,
-                    cover: dict | str | Path | None = None, tokens: Tokens | None = None) -> dict:
+                    cover: dict | str | Path | None = None, tokens: Tokens | None = None,
+                    badge: dict | None = None) -> dict:
         """nav(사이드바) + records(페이지) → 자산·페이지·목차·표지 기록.
 
         cover: 표지 설계(dict 또는 JSON·YAML 경로). 없으면 제목·목차 낱말로 제안(v1.12).
         tokens: 겹친 디자인 토큰(`load_tokens(config)`). 주면 theme 대신 그 테마·층 값을 쓴다.
+        badge: 판본 배지 `{label, color_token}`(F62). 명령줄 edition이 없을 때 label이 판본 배지가 되고
+            color_token의 값이 배지 바탕색이 된다. 없는 토큰이면 ValueError.
         """
         t = _tokens_for(theme, tokens)
+        badge_color = ""
+        if badge:
+            edition = edition or badge.get("label", "")
+            token = badge.get("color_token") or ""
+            if token:
+                try:
+                    badge_color = t.css(token)
+                except (KeyError, TypeError) as e:
+                    raise ValueError(f"판본 배지 color_token {token!r}를 토큰에서 못 찾음: {e}") from e
         (output_dir / "assets").mkdir(parents=True, exist_ok=True)
         (output_dir / "assets" / "webbook.css").write_text(_css(t), encoding="utf-8")
         (output_dir / "assets" / "webbook.js").write_text(_JS, encoding="utf-8")
@@ -444,6 +466,8 @@ class WebbookExporter:
             if v:
                 spec_in[k] = v
         spec = resolve_cover(spec_in, title, cover_labels(nav), tokens=t)
+        if badge_color:
+            spec["edition_color"] = badge_color
         image_src = ""
         if spec.get("image") and Path(spec["image"]).is_file():
             dest_name = "cover" + Path(spec["image"]).suffix
@@ -463,7 +487,8 @@ class WebbookExporter:
                version: str = "", edition: str = "", term_map: dict | None = None,
                theme: str = _DEFAULT_THEME, logo: str = "", subtitle: str = "",
                institutions: list | None = None, cover: dict | str | Path | None = None,
-               tokens: Tokens | None = None, attr_list: bool = False) -> dict:
+               tokens: Tokens | None = None, attr_list: bool = False,
+               exclude_config: ExcludeConfig | None = None) -> dict:
         """cards_dir의 `*_card.json` → output_dir 웹북. 통계 dict 반환.
 
         variant: "full"(전체) | "general"(일반용 — formal_section 카드 제외, F36·F43).
@@ -473,14 +498,22 @@ class WebbookExporter:
         cover: 책 표지 설계(모티프·배치·팔레트·문구 — `webbook_cover`). 없으면 내용 낱말로 제안.
         tokens: 디자인 토큰(설정 층 겹침 결과, F92). 없으면 본체 + theme 토큰.
         attr_list: md2html attr_list 확장 opt-in(설정 render.markdown.attr_list, F68). 기본 꺼짐.
+        exclude_config: 판본 제외 규칙(`load_exclude_config`, F62). variant="general"에서만 적용
+            — 카드·절·별첨 글자 제외와 문장 패치, 배지. 뺀 것·고친 것·경고는 통계 `variant`에 담긴다.
         """
         cards_dir = Path(cards_dir)
         output_dir = Path(output_dir)
 
         # F36·F43: variant='general'은 formal_section(정형 사양) 카드를 제외.
         files = sorted(cards_dir.glob("*_card.json"))
-        if variant == "general":
-            files = [f for f in files if not load_card(f).get("formal_section")]
+        by_id: dict[str, dict] = {}
+        report = None
+        if variant == "general" or exclude_config is not None:
+            loaded = [{**load_card(f), "card_id": card_id_of(f)} for f in files]
+            kept, report = apply_variant(loaded, exclude_config, variant)
+            if variant == "general":
+                by_id = {c["card_id"]: c for c in kept}
+                files = [f for f in files if card_id_of(f) in by_id]
         buckets = bucket_cards(files, self.config)
 
         nav: list = []
@@ -489,8 +522,9 @@ class WebbookExporter:
             part_dir_name = self._tree._part_dir_name(part_key)
             part_label = self._tree._part_label(part_key)
             pages_meta: list = []
+            last_chapter = None
             for parent_id, gfiles in group_by_parent(buckets[part_key]).items():
-                cards = [load_card(f) for f in gfiles]
+                cards = [by_id.get(card_id_of(f)) or load_card(f) for f in gfiles]
                 # 도표·그림(F83①)·정형 블록(F32)까지 `--tree`·IR과 같은 md
                 _, md = render_group_md(parent_id, cards)
                 if term_map:  # F29
@@ -502,12 +536,21 @@ class WebbookExporter:
                 page_label = f"{parent_id} {title_txt}".strip()
                 url = f"{part_dir_name}/{safe_dirname(parent_id)}.html"
                 records.append({"url": url, "title": page_label, "body": body_html, "toc": toc})
+                chapter = series_key_of(parent_id, 1)
+                if chapter != last_chapter:  # 장 층 라벨(F62④) — 라벨이 있는 장만 머리글 행
+                    last_chapter = chapter
+                    if chapter_label(self.config, chapter):
+                        pages_meta.append(("", chapter_label(self.config, chapter)))
                 pages_meta.append((url, page_label))
             nav.append((part_label, pages_meta))
 
-        return self._write_book(output_dir, title, nav, records, version, edition, theme,
-                                logo=logo, subtitle=subtitle, institutions=institutions,
-                                cover=cover, tokens=tokens)
+        badge = (exclude_config.badge if exclude_config and variant == "general" else None)
+        stats = self._write_book(output_dir, title, nav, records, version, edition, theme,
+                                 logo=logo, subtitle=subtitle, institutions=institutions,
+                                 cover=cover, tokens=tokens, badge=badge)
+        if report is not None:
+            stats["variant"] = report.to_dict()
+        return stats
 
     def export_md_dir(self, md_dir: Path | str, output_dir: Path | str,
                       title: str = "기술보고서", version: str = "", edition: str = "",
@@ -543,6 +586,7 @@ class WebbookExporter:
             roman = roman_part(pk, self.config)
             entries = sorted(pages[pk], key=lambda e: (natural_key(e[0], roman), e[1].as_posix()))
             pages_meta: list = []
+            last_chapter = None
             for _cid, rel, content in entries:
                 if term_map:  # F29
                     content = localize_terms(content, term_map)
@@ -550,6 +594,11 @@ class WebbookExporter:
                 page_title = _first_heading(content) or rel.stem
                 url = rel.with_suffix(".html").as_posix()
                 records.append({"url": url, "title": page_title, "body": body_html, "toc": toc})
+                chapter = series_key_of(_cid, 1) if _cid else ""
+                if chapter != last_chapter:
+                    last_chapter = chapter
+                    if chapter_label(self.config, chapter):
+                        pages_meta.append(("", chapter_label(self.config, chapter)))
                 pages_meta.append((url, page_title))
             nav.append((labels[pk], pages_meta))
         return self._write_book(output_dir, title, nav, records, version, edition, theme,

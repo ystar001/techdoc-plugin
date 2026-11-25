@@ -31,6 +31,7 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 - `--routing-config FILE` — Part 라우팅 config (트리와 동일)
 - `--title TEXT` — 표지 제목 (기본 "기술보고서")
 - `--variant full|general` — 판본 (general은 `formal_section` 카드 제외, F36·F43)
+- `--exclude-config FILE` — 판본 제외 규칙 JSON(`techdoc-exclude/1`: `cards`·`sections`·`appendix_letters_excluded`·`text_patches`·`badge`, F62). `--variant general`에서만 적용되며 뺀 카드·절·패치 건수를 출력한다(제외가 하나도 없으면 경고). routing config의 `chapters`(`{장 id: 라벨}`)는 사이드바·목차·트리·IR의 장 층 라벨
 - `--doc-version TEXT` · `--edition TEXT` — 표지 버전·판본 배지 (F43)
 - `--term-map FILE` — 용어 한글화 토큰맵 JSON (영문 sec제목·jargon → 한글, F29)
 - `--theme light|green|premium|slate` — 디자인 테마 (기본 light=중립 라이트, green=그린 리포트). 색 팔레트만 교체, 구조 공유. 옛 이름 `classic`은 `green`의 별칭으로 계속 받는다(v1.11.0부터 기본이 light — 예전 모양이 필요하면 `--theme green`)

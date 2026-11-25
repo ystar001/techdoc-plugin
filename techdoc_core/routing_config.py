@@ -34,7 +34,19 @@ def load_routing_config(path: str | Path | None = None) -> dict:
     for rule in cfg.get("parts", []):
         if "pattern" not in rule or "key" not in rule:
             raise ValueError(f"routing config 규칙에 pattern·key 필수: {rule}")
+    if not isinstance(cfg.get("chapters", {}), dict):
+        raise ValueError("routing config `chapters`는 {장 id: 라벨} 객체여야 함")
     return cfg
+
+
+def chapter_label(config: dict | None, chapter_id: str) -> str:
+    """장 층 라벨 (F62④) — config `chapters: {장 id: 라벨}`. 없으면 빈 글.
+
+    장 id는 카드 id의 첫 번호 묶음(`11.2` → `11`, `A-1.4` → `A-1`).
+    Part와 카드 사이의 층 이름이며 트리·웹북·IR이 같은 값을 읽는다.
+    """
+    chapters = (config or {}).get("chapters") or {}
+    return str(chapters.get(chapter_id) or "")
 
 
 def _sort_key(card_id: str) -> tuple:

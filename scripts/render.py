@@ -265,6 +265,9 @@ def main() -> int:
                     help="--webbook 입력을 편집된 md 디렉토리로 (md 왕복 편집, F51)")
     ap.add_argument("--variant", choices=["full", "general"], default="full",
                     help="--webbook 판본: full(전체) | general(formal_section 제외) (F36·F43)")
+    ap.add_argument("--exclude-config", dest="exclude_config",
+                    help="--webbook --variant general 제외 규칙 JSON(techdoc-exclude/1: cards·sections·"
+                         "appendix_letters_excluded·text_patches·badge) (F62)")
     ap.add_argument("--doc-version", default="", help="--webbook 표지 버전 배지 (F43)")
     ap.add_argument("--edition", default="", help="--webbook 표지 판본 배지 (F43)")
     ap.add_argument("--term-map", dest="term_map", help="--webbook 용어 한글화 토큰맵 JSON (F29)")
@@ -300,6 +303,7 @@ def main() -> int:
     if args.webbook:
         if not args.cards_dir and not args.from_md:
             ap.error("--webbook 사용 시 --cards-dir 또는 --from-md 필수")
+        from techdoc_core.render.variant import load_exclude_config
         from techdoc_core.renderers.webbook import WebbookExporter
         from techdoc_core.routing_config import DEFAULT_ROUTING, load_routing_config
         routing = load_routing_config(args.routing_config) if args.routing_config else DEFAULT_ROUTING
@@ -313,6 +317,9 @@ def main() -> int:
         brand =dict(theme=args.theme or "light", logo=args.logo, subtitle=args.subtitle,
                      institutions=institutions, cover=args.cover or None, tokens=tokens,
                      attr_list=_project_attr_list(ap, args))
+        if args.exclude_config and args.from_md:
+            print("경고: --exclude-config는 --cards-dir 입력에만 적용된다 — --from-md에서는 무시",
+                  file=sys.stderr)
         if args.from_md:
             stats = exporter.export_md_dir(
                 args.from_md, out_dir, title=args.title,
@@ -320,11 +327,25 @@ def main() -> int:
             )
             src = "md"
         else:
-            stats = exporter.export(
-                args.cards_dir, out_dir, title=args.title, variant=args.variant,
-                version=args.doc_version, edition=args.edition, term_map=term_map, **brand,
-            )
+            from techdoc_core.render.variant import VariantReport
+            try:
+                excl = load_exclude_config(args.exclude_config) if args.exclude_config else None
+                stats = exporter.export(
+                    args.cards_dir, out_dir, title=args.title, variant=args.variant,
+                    version=args.doc_version, edition=args.edition, term_map=term_map,
+                    exclude_config=excl, **brand,
+                )
+            except (ValueError, OSError) as e:
+                print(f"오류: {e}", file=sys.stderr)
+                return 2
             src = f"{args.variant}판"
+            rep = stats.get("variant")
+            if rep:  # 무엇을 뺐는지·고쳤는지 항상 보고 (F62 — 조용한 제외 금지)
+                vr = VariantReport(**rep)
+                for line in vr.lines():
+                    print(line)
+                for w in vr.warnings:
+                    print(f"경고: {w}", file=sys.stderr)
         print(f"OK: {out_dir / 'index.html'} ({stats['pages']} 페이지, {stats['parts']} Part, "
               f"{src}, {stats['theme']} 테마, 표지 {stats['cover']['motif']}/{stats['cover']['layout']})")
         print_webbook_scan(out_dir)

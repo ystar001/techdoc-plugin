@@ -27,6 +27,7 @@ from techdoc_core.renderers.section_heading import section_key_to_heading
 from techdoc_core.routing_config import (
     DEFAULT_ROUTING,
     _sort_key,
+    chapter_label,
     parse_card_id,
 )
 from techdoc_core.text.fence import fence_for, fence_open, is_fence_close
@@ -489,7 +490,7 @@ class MarkdownTreeExporter:
         """시리즈 라벨 — config series_labels 매핑 우선, 없으면 skey 그대로."""
         rule = self._rule_for(part_key)
         labels = rule.get("series_labels") or {}
-        hint = labels.get(skey)
+        hint = labels.get(skey) or chapter_label(self.config, skey)  # 장 층 라벨(F62④) 폴백
         return f"{skey} {hint}" if hint else skey
 
     def _series_depth(self, part_key: str) -> int:

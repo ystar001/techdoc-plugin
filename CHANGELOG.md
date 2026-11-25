@@ -10,6 +10,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - 데이터 외부 반출 금지(P0) 공통 규칙 `prompts/_shared/data_boundary.md` — 로컬 문서·데이터는 사용자가 명시적으로 요청한 전송이 아니면 밖으로 내보내지 않는다. 대상·외부·금지 예·허용 범위·조사 검색어 규칙을 정하고, researcher·writer·reviewer 에이전트의 필수 참조로 걸었으며 `/techdoc-export-notion`·`/techdoc-autopilot`(`--push-notion`은 사용자가 준 때만)에 명시했다.
 
+### Added (v1.12-b5 — 판본 제외 규칙 채널)
+
+- **`--exclude-config FILE`·`WebbookExporter.export(exclude_config=)`** — 판본(`--variant general`) 제외 규칙을 데이터로 받는 `techdoc-exclude/1`(새 `techdoc_core/render/variant.py`: `load_exclude_config`·`apply_variant`). 자식들이 쓰던 `general_exclude.json` 꼴(`cards`·`sections`·`appendix_letters_excluded`)을 그대로 받고, 문장 스크럽은 `text_patches`(`find`·`replace`·`regex`·`scope`), 표지 판본 배지는 `badge`(`label`·`color_token`)로 선언한다. 뺀 카드·절·패치 건수는 항상 출력·통계(`stats["variant"]`)에 보고하고, `general`인데 제외된 것이 없거나(제외 규칙도 `formal_section`도 없음) 규칙이 가리키는 카드·절·문구가 없으면 경고한다. 입력 카드는 바꾸지 않으며 `--from-md`에서는 무시(경고). 별첨 글자는 카드 id 앞 영문(`H-1`·`H1`)으로 판정. 판본과 독자 수준 판본(`--edition`)은 다른 축으로 유지 (findings F62)
+- **장 층 라벨** — routing config `chapters: {장 id: 라벨}`(`routing_config.chapter_label`). 웹북 사이드바·목차가 장 머리글 행으로, `--tree`가 시리즈 라벨 폴백으로, IR이 `front_matter.chapter_labels`로 읽는다(설정이 없으면 `book.json` 불변).
+
 ### Fixed (v1.12-b4 — 카드 도표 렌더·절 제목 원문·md 왕복 순서와 라벨)
 
 - **`--tree`·웹북·IR이 카드 `diagrams`·`figures`(F22)를 싣는다** — `render_card_md`가 도표는 ```` ```mermaid ```` + `*캡션*` 줄, 그림은 `![캡션](path)` + `*캡션*` 줄로 내고, 캡션 번호(「그림 1-1」)가 처음 나오는 문단 바로 뒤에(「그림 1-10」은 「그림 1-1」 언급이 아님), 언급이 없으면 카드 끝(참고문헌 줄 앞)에 둔다. `id`에만 번호가 있으면 캡션 앞에 붙인다(V89와 같은 규칙). 정형 블록(F32)도 `render_group_md`가 본문 뒤에 실어 `--tree` md·웹북 카드 경로·IR 카드 경로가 같은 md를 낸다 — IR의 별도 덧붙임(`_card_visuals_md`)은 없앴고 카드 경로·md 경로 IR이 시각 필드·정형 블록까지 일치한다.

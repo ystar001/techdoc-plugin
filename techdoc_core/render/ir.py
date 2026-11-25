@@ -45,8 +45,9 @@ from techdoc_core.renderers.markdown_tree import (
     load_card,
     render_group_md,
     safe_dirname,
+    series_key_of,
 )
-from techdoc_core.routing_config import DEFAULT_ROUTING
+from techdoc_core.routing_config import DEFAULT_ROUTING, chapter_label
 from techdoc_core.text.fence import fence_open, is_fence_close
 
 if TYPE_CHECKING:
@@ -320,6 +321,13 @@ def _assemble(parts_in: dict[str, dict[str, str]], config: dict, *, title: str,
         parts.setdefault(pk, IRPart(pk, tree._part_label(pk))).chapters.append(ch)
         figures.extend(_figures(cid, md))
     part_list = [parts[pk] for pk in order]
+    labels = {}  # 장 층 라벨(F62④) — config `chapters`에 있고 실제 쓰인 장만. 없으면 book.json 불변.
+    for _pk, cid in sequence:
+        key = series_key_of(cid, 1)
+        if chapter_label(config, key):
+            labels[key] = chapter_label(config, key)
+    if labels:
+        front_matter = {**front_matter, "chapter_labels": labels}
     refs = _refs_used([c.md for p in part_list for c in p.chapters])
     return IRBook(title, part_list, refs, front_matter, figures, source_hash)
 

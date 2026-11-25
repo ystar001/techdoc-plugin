@@ -550,8 +550,10 @@ def render_cover_page(spec: dict, *, title: str, head: str, first_url: str,
     title = spec.get("title") or title
     art = (f'<img class="cv-image" src="{_esc(image_src)}" alt="">' if image_src
            else cover_art_svg(spec["motif"], int(spec.get("seed", 0))))
+    ed_style = (f' style="background:{_esc(spec["edition_color"])}"'
+                if spec.get("edition_color") else "")  # 판본 배지 색(토큰, F62)
     badges = "".join(
-        f'<span class="badge {cls}">{_esc(spec[k])}</span>'
+        f'<span class="badge {cls}"{ed_style if k == "edition" else ""}>{_esc(spec[k])}</span>'
         for k, cls in (("edition", "edition"), ("version", "version")) if spec.get(k)
     )
     top = (f'<div class="cv-top"><span class="cv-eyebrow">{_esc(spec.get("eyebrow", ""))}</span>'
