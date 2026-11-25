@@ -10,6 +10,12 @@ argument-hint: "<문서 제목> [--toc FILE] [--mode exact|enhance] [--domain te
 
 `prompts/outline_draft.md` 지시를 따라 3가지 시나리오 중 하나로 문서 구조를 생성합니다.
 
+## 이 명령의 자리 — S0 기획 안의 도구 (결정 E24)
+
+- **기획 중(승인 전)**: TOC 파싱·AI 장 구성으로 만든 구조는 **기획서 6절 「장 구성」 초안**의 재료다. 장마다 맡는 메시지·주장·필요한 근거·시각 계획을 붙여 `plan/기획서.md` 6절로 옮기고 `/techdoc-plan`으로 기획을 마친다. 여기서 만든 `draft_outline.json`은 초안일 뿐 하위 단계를 열지 않는다 — 승인된 최신 기획서가 없으면 `/techdoc-research` 등 막는 명령이 모두 거부한다.
+- **승인 뒤**: 목차는 이 명령이 아니라 `python -m scripts.plan_gate outline --doc "$OUTPUT_DIR"`가 승인된 기획서 6절에서 결정적으로 만든다(`draft_outline.json` + 해시 묶음 `plan/derived.json`, 장 id = 섹션 id). 기획서에서 만든 것이 아닌 옛 `draft_outline.json`은 덮어쓰기 전에 `plan/history/`에 보관된다.
+- 승인 뒤 이 명령으로 `draft_outline.json`을 다시 쓰거나 손으로 고치면 해시가 달라 **낡음**(`stale`) → 하위 단계 거부. 목차를 바꾸려면 기획서를 개정(`/techdoc-plan --revise`)하고 사용자가 다시 승인한다. 그래서 출력 폴더에 승인된 기획서가 있으면(`python -m scripts.plan_gate status --doc "$OUTPUT_DIR"` 종료 0) 이 명령은 `draft_outline.json`을 쓰지 않고 `plan_gate outline`만 안내한다.
+
 ## 입력 분석
 
 사용자 인자 `$ARGUMENTS`에서 다음을 추출:
@@ -74,11 +80,12 @@ Case 1/2에서 Claude가 직접 수행:
 
 ## 사용자 검토 대기
 
-완료 후 **다음 단계 자동 진행 금지**. 사용자가 `draft_outline.json` 검토 후 수동으로:
+완료 후 **다음 단계 자동 진행 금지**. 구조 초안은 기획서 6절로 옮겨 기획을 마치고, 사용자가 승인한 뒤에만 조사로 간다:
 ```
+/techdoc-plan "제목"                      # 초안을 기획서 6절로 — 인터뷰·예비 조사·다관점 검토·완전성 검사
+/techdoc-plan-approve <승인 토큰>          # 사용자가 직접 입력(에이전트는 실행하지 않음)
+python -m scripts.plan_gate outline --doc "$OUTPUT_DIR"   # 승인된 기획서 → draft_outline.json
 /techdoc-research --outline "$OUTPUT_DIR/draft_outline.json"
-# 또는
-/techdoc "제목" --outline "$OUTPUT_DIR/draft_outline.json"
 ```
 
 ## 출력 보고
@@ -94,6 +101,6 @@ Case 1/2에서 Claude가 직접 수행:
 파일:
   $OUTPUT_DIR/draft_outline.json
 
-다음 단계: draft_outline.json을 검토·수정 후
-  /techdoc-research --outline "$OUTPUT_DIR/draft_outline.json"
+다음 단계: 이 구조를 기획서 6절 「장 구성」 초안으로 옮겨 /techdoc-plan → 사용자 승인
+  → python -m scripts.plan_gate outline --doc "$OUTPUT_DIR" → /techdoc-research
 ```

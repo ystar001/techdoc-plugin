@@ -607,6 +607,48 @@ def _single_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, book, cit
     return code
 
 
+def _plan_gate(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int | None:
+    """기획 게이트(v1.12-p4, 결정 E24) — TechDoc 출력 폴더의 원고면 승인된 최신 기획서와 그 3절 형식을 요구한다.
+
+    입력(--cards-dir·--from-md 폴더, -i 파일의 폴더)에서 위로 프로젝트 경계까지 `writer_state.json`·
+    `draft_outline.json`·기획 흔적이 있는 `plan/`이 없으면 외부 원고의 형식 변환이라 게이트 밖이고 보고에
+    `plan: external`을 남긴다(노트 6.5, 결정 대기 D-4). 막히면 아무것도 만들지 않고 종료 5. 끄는 인자는 없다.
+    """
+    from techdoc_core.plan.gate import PLAN_REFUSED_EXIT, PlanGateError, require_plan
+    from techdoc_core.qc.config import ConfigError
+
+    folder_mode = args.ir or args.webbook or args.pdf or args.tree
+    if not folder_mode and args.input:
+        src = Path(args.input).resolve().parent  # document_final.json이 있는 출력 폴더
+    elif args.cards_dir or args.from_md:
+        src = Path(args.cards_dir or args.from_md).resolve()
+    else:
+        return None  # 인자 오류는 아래 각 경로의 ap.error가 알린다
+    if args.ir or args.tree:
+        formats: tuple[str, ...] = ("md",)  # IR·마크다운 트리 = 책 원고 — 책 매체(webbook·pdf) 하나면 됨
+    elif args.webbook or args.pdf:
+        formats = ("webbook", "pdf") if args.pdf else ("webbook",)
+    else:
+        formats = tuple(f.strip() for f in args.formats.split(",") if f.strip())
+    project = None
+    if args.project:
+        root = Path(args.project).resolve()
+        if src == root or root in src.parents:
+            project = root
+    try:
+        r = require_plan(src, "render", formats=formats, project=project)
+    except PlanGateError as e:
+        print(f"오류: {e}", file=sys.stderr)
+        return PLAN_REFUSED_EXIT
+    except ConfigError as e:
+        ap.error(f"설정을 읽지 못함 — {' '.join(str(e).split())}")
+    if r.plan == "external":
+        print("plan: external — 외부 원고 형식 변환(기획 게이트 밖, 결정 대기 D-4)")
+    else:
+        print(f"plan: approved rev{r.revision} ({r.doc})")
+    return None
+
+
 def main() -> int:
     ensure_utf8_streams()  # Windows cp949 콘솔에서 「—」·한글 메시지로 죽지 않게 (G14)
     ap = argparse.ArgumentParser(description="Render Document to HTML/PDF/DOCX/MD")
@@ -690,6 +732,9 @@ def main() -> int:
     if args.exclude_config and not (args.webbook and args.cards_dir and not args.from_md):
         # 제외 규칙이 조용히 무시되면 전문가판이 '일반용'으로 나갈 수 있다 — 막는다 (F62)
         ap.error("--exclude-config는 --webbook --cards-dir(--from-md 아님)에서만 쓸 수 있다")
+    stop = _plan_gate(ap, args)  # 아무것도 만들기 전에 — 막히면 출력 폴더도 생기지 않는다
+    if stop is not None:
+        return stop
     if args.ir:
         return _main_ir(ap, args)
     if args.stamp_org:

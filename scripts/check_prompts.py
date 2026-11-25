@@ -5,6 +5,8 @@
     include 표지 `<!-- techdoc:include principles -->`와 원칙 파일 참조 줄이 있는가
   - `prompts/_shared/principles.md`의 P0 블록이 `bundles/core/principles.yaml`과 같은가
   - 지시문 틀(`prompts/briefs/*.md`)에 목표·입력·산출·끝 기준·관련 규칙 id 자리가 있고, 적은 P0 id가 있는가
+  - 기획 게이트(v1.12-p4, 결정 E24): 막는 명령 문서마다 첫 실행 블록이 `plan_gate check --stage <단계>`이고
+    멈춤 규칙이 바로 뒤에 있는가 · `plan_gate approve` 글자가 승인 명령 문서 밖에 없는가
 
   python -m scripts.check_prompts                    # 검사
   python -m scripts.check_prompts --sync-p0          # yaml → principles.md P0 블록 다시 씀(id 정렬, 결정적)
@@ -45,6 +47,74 @@ ASSEMBLY_COMMANDS = {
     "techdoc-review": ("review",), "techdoc-outline": ("outline",),
     "techdoc": ("outline", "research", "write", "review"),
 }
+
+
+# 기획 게이트(v1.12-p4, 결정 E24) — 막는 명령 → 첫 실행 블록의 `plan_gate check --stage` 단계(노트 6.1).
+# `/techdoc-deck`·`/techdoc-edition`은 h5·i3에서 같은 머리 단계를 더한다.
+GATED_COMMANDS = {
+    "techdoc": "research",
+    "techdoc-research": "research",
+    "techdoc-write": "write",
+    "techdoc-review": "review",
+    "techdoc-deepdive": "deepdive",
+    "techdoc-rewrite": "rewrite",
+    "techdoc-enrich": "enrich",
+    "techdoc-resume": "resume",
+    "techdoc-render": "render",
+    "techdoc-autopilot": "autopilot",
+    "techdoc-autopilot-resume": "autopilot",
+    "techdoc-export-wiki": "export_wiki",
+    "techdoc-export-notion": "export_notion",
+}
+GATE_CMD = "python -m scripts.plan_gate check --doc"
+GATE_STOP_PHRASE = "실패면 이 명령의 다른 단계를 실행하지 않고 이유와 next_command만 보고"
+_FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.S | re.M)
+# 승인 명령 글자 — 사용자가 직접 부르는 승인 명령 문서에만(에이전트·autopilot·다른 명령·지시문 0, P0-14)
+APPROVE_RE = re.compile(r"plan_gate(?:\.py)?\s+approve\b")
+APPROVE_ALLOWED = ("commands/techdoc-plan-approve.md",)
+APPROVE_SCOPE_GLOBS = ("commands/*.md", "agents/*.md", "prompts/**/*.md", "skills/**/*.md",
+                       "scripts/autopilot/*.py", "scripts/autopilot_step.py")
+
+
+def check_plan_gate(root: Path) -> list[str]:
+    """막는 명령 문서마다 첫 실행 블록이 `plan_gate check --stage <단계>`이고 멈춤 규칙이 그 바로 뒤에 있는가."""
+    root = Path(root)
+    problems = []
+    for cmd, stage in GATED_COMMANDS.items():
+        p = root / "commands" / f"{cmd}.md"
+        if not p.is_file():
+            continue
+        t = p.read_text(encoding="utf-8").replace("\r\n", "\n")
+        name = p.relative_to(root).as_posix()
+        first = _FENCE.search(t)
+        if first is None or GATE_CMD not in first.group(1):
+            problems.append(f"{name}: 첫 실행 블록이 기획 게이트(`{GATE_CMD} … --stage {stage}`)가 아님")
+            continue
+        if not re.search(rf"--stage {re.escape(stage)}(\s|$)", first.group(1)):
+            problems.append(f"{name}: 기획 게이트 단계가 {stage}가 아님")
+        if stage == "render" and "--formats" not in first.group(1):
+            problems.append(f"{name}: 렌더 기획 게이트에 --formats 없음(형식 필수)")
+        nxt = t.find("```", first.end())
+        at = t.find(GATE_STOP_PHRASE)
+        if at == -1 or (nxt != -1 and at > nxt):
+            problems.append(f"{name}: 게이트 블록 뒤에 멈춤 규칙(「{GATE_STOP_PHRASE}」) 없음")
+    return problems
+
+
+def check_approve_scope(root: Path) -> list[str]:
+    """`plan_gate approve` 글자가 승인 명령 문서 밖(다른 명령·에이전트·지시문·autopilot 코드)에 있으면 지적."""
+    root = Path(root)
+    files = sorted({p for g in APPROVE_SCOPE_GLOBS for p in root.glob(g) if p.is_file()},
+                   key=lambda p: p.relative_to(root).as_posix())
+    out = []
+    for p in files:
+        name = p.relative_to(root).as_posix()
+        if name in APPROVE_ALLOWED:
+            continue
+        if APPROVE_RE.search(p.read_text(encoding="utf-8", errors="replace")):
+            out.append(f"{name}: 승인 명령 글자(`plan_gate approve`)는 {APPROVE_ALLOWED[0]}에만 — "
+                       "에이전트·autopilot·다른 명령은 승인을 부르지 않는다(P0-14)")
+    return out
 
 
 def target_files(root: Path) -> list[Path]:
@@ -165,6 +235,8 @@ def check(root: Path) -> list[str]:
                         "— python -m scripts.check_prompts --sync-p0")
     problems += check_briefs(root)
     problems += check_assembly(root)
+    problems += check_plan_gate(root)
+    problems += check_approve_scope(root)
     return problems
 
 

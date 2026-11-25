@@ -19,6 +19,11 @@
   `history/rev<N>/`로 옮기고, 개정 이력에 판 N+1 행을 더한다. writer_state는 건드리지 않는다.
 - 외부 원고 변환(결정 대기 D-4): 렌더·덱 단계가 사슬 어디에도 프로젝트 흔적이 없는 폴더를 받으면 게이트 밖이되,
   「기획 없음」이 아니라 `plan: external` 상태로 명시한다. 작업 단계(조사·작성 등)는 이 판정을 쓰지 않는다.
+  `plan/`은 기획 흔적(`PLAN_DIR_SIGNS`)이 있을 때만 프로젝트 흔적이다(이름만 plan인 폴더는 아님, p4).
+- `require_plan` — 단계를 실제로 하는 스크립트(autopilot_step·merge_research·render …)의 공용 진입 검사
+  (v1.12-p4). 막히면 `PlanGateError`(판정을 실음), 스크립트는 아무것도 쓰지 않고 종료 `PLAN_REFUSED_EXIT`(5).
+- `record_derived` — 승인된 기획서에서 만든 파생 파일(`draft_outline.json`)을 쓰고 `derived.json`에 해시로
+  묶는다(`plan_gate outline`, S1). 기획서에서 만든 것이 아닌 옛 파일은 `history/`에 보관한 뒤 덮어쓴다.
 
 LLM 0회. 시각은 승인 도장의 `at`(사람의 행위 시각)에만 쓰고 `SOURCE_DATE_EPOCH`가 있으면 그것을 쓴다.
 """
@@ -63,7 +68,13 @@ STAGES = ("outline", "research", "write", "review", "deepdive", "rewrite", "enri
 # 형식 변환만 하는 단계 — 외부 원고(TechDoc 프로젝트 흔적 없음)면 `plan: external`(D-4)
 CONVERSION_STAGES = ("render", "deck")
 PROJECT_MARKERS = ("writer_state.json", "draft_outline.json", PLAN_DIR)
+# `plan/`은 기획 흔적(아래 이름 중 하나)이 있을 때만 TechDoc 기획 폴더 — 이름만 plan인 폴더(파이썬 패키지·
+# 시험 자료·사용자 폴더)는 프로젝트 흔적이 아니다(v1.12-p4)
+PLAN_DIR_SIGNS = (PLAN_FILE, PLAN_JSON, APPROVAL_FILE, DERIVED_FILE, HISTORY_DIR, "reviews", "prelim")
 BOUNDARY_MARKERS = ("techdoc.project.yaml", ".git")  # 위로 찾기를 멈추는 프로젝트 경계
+# 단계를 실제로 하는 스크립트(autopilot_step·merge_research·render …)가 게이트에 막혔을 때의 종료 코드.
+# 그 스크립트들의 기존 코드(1·2·3)와 겹치지 않게 따로 둔다. 끄는 플래그·환경 변수는 없다(노트 6.2).
+PLAN_REFUSED_EXIT = 5
 
 # 렌더·덱 형식 이름 → 기획서 3절 매체(하나라도 있으면 됨). 호출하는 쪽(render·deck)은 이 표로만 옮긴다.
 # docx·md는 책 원고의 편집용 사본이라 책 매체(webbook·pdf) 하나가 있으면 된다.
@@ -89,24 +100,43 @@ __all__ = [
     "DERIVED_TARGETS",
     "DIRECT_MODE",
     "FORMAT_MEDIA",
+    "PLAN_REFUSED_EXIT",
     "REASONS",
     "STAGES",
     "Approval",
     "GateResult",
     "Impact",
     "PlanApprovalError",
+    "PlanGateError",
     "approve",
+    "check_for_derivation",
     "check_gate",
     "completeness_blocking",
     "compute_impact",
     "find_doc_dir",
     "gate_exit_code",
     "is_external_source",
+    "is_techdoc_project",
     "parse_to_json",
     "plan_media_for",
+    "record_derived",
+    "require_plan",
     "revise",
     "stamp_problems",
 ]
+
+
+class PlanGateError(Exception):
+    """단계 진입 거부(`require_plan`). `result`는 막은 판정(`GateResult`) — 이유·다음 명령을 싣는다."""
+
+    def __init__(self, result: GateResult):
+        self.result = result
+        msg = f"기획 게이트가 {result.stage} 단계를 막음 — {result.reason}"
+        if result.detail:
+            msg += f": {result.detail}"
+        if result.next_command:
+            msg += f"\n다음: {result.next_command}"
+        super().__init__(msg)
 
 
 class PlanApprovalError(Exception):
@@ -259,15 +289,27 @@ def find_doc_dir(path, project=None) -> Path | None:
     return next((d for d in _chain(path, project) if (d / PLAN_DIR / PLAN_FILE).is_file()), None)
 
 
+def _has_marker(d: Path) -> bool:
+    if any((d / m).is_file() for m in PROJECT_MARKERS if m != PLAN_DIR):
+        return True
+    plan = d / PLAN_DIR
+    return plan.is_dir() and any((plan / s).exists() for s in PLAN_DIR_SIGNS)
+
+
 def _marker_dir(path, project=None) -> Path | None:
-    return next((d for d in _chain(path, project)
-                 if any((d / m).exists() for m in PROJECT_MARKERS)), None)
+    return next((d for d in _chain(path, project) if _has_marker(d)), None)
 
 
 def is_external_source(path, project=None) -> bool:
     """사슬(받은 폴더 → 프로젝트 경계) 어디에도 TechDoc 프로젝트 흔적(writer_state.json·draft_outline.json·
-    plan/)이 없음 = 외부 원고."""
+    기획 흔적이 있는 plan/)이 없음 = 외부 원고."""
     return _marker_dir(path, project) is None
+
+
+def is_techdoc_project(path, project=None) -> bool:
+    """TechDoc 출력 폴더인가 — 받은 폴더(또는 위로 프로젝트 경계·명시 `project`까지)에 `writer_state.json`·
+    `draft_outline.json`·기획 흔적이 있는 `plan/` 중 하나가 있다. 아니면 외부 원고(노트 6.5, D-4)."""
+    return not is_external_source(path, project)
 
 
 # ── 완전성(V101~V103) ──
@@ -486,9 +528,38 @@ def _stage_problem(plan: PlanDoc, stage: str, formats, level) -> str:
     return ""
 
 
+def _norm_formats(formats) -> tuple[str, ...]:
+    """형식 목록 — 글 하나("webbook,pdf")는 쉼표로 나눈다(글자 하나하나로 쪼개지 않게)."""
+    if formats is None:
+        return ()
+    if isinstance(formats, str):
+        formats = formats.split(",")
+    return tuple(x.strip() for x in formats if x and x.strip())
+
+
 def check_gate(out_dir, stage: str, *, formats=(), level: str | None = None,
                project=None) -> GateResult:
     """하위 단계 진입 판정. 모르는 단계 이름은 ValueError. `project`는 위로 찾기를 멈출 루트(명시)."""
+    return _check(out_dir, stage, formats=formats, level=level, project=project, derived=True)
+
+
+def check_for_derivation(out_dir) -> GateResult:
+    """목차 파생(`plan_gate outline`) 앞 판정 — `check_gate(…, "outline")`와 같되 파생 파일 낡음만 보지 않는다
+    (파생이 바로 그것을 고치는 일이므로). 승인·완전성·검토·plan.json 낡음은 그대로 막는다."""
+    return _check(out_dir, "outline", derived=False)
+
+
+def require_plan(out_dir, stage: str, *, formats=(), level: str | None = None,
+                 project=None) -> GateResult:
+    """스크립트 진입점 공용 — 통과면 판정을 돌려주고, 막히면 `PlanGateError`. 우회 인자는 없다."""
+    r = check_gate(out_dir, stage, formats=formats, level=level, project=project)
+    if not r.ok:
+        raise PlanGateError(r)
+    return r
+
+
+def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project=None,
+           derived: bool = True) -> GateResult:
     if stage not in STAGES:
         raise ValueError(f"모르는 단계 {stage!r} — {', '.join(STAGES)} 중 하나")
     given = Path(out_dir)
@@ -497,7 +568,7 @@ def check_gate(out_dir, stage: str, *, formats=(), level: str | None = None,
     _validate_config(out)  # 설정이 잘못이면 어느 판정보다 먼저 ConfigError(CLI 종료 4)
     p = _paths(out)
     doc = str(out)
-    formats = tuple(formats or ())
+    formats = _norm_formats(formats)
 
     def res(ok, reason, detail="", nxt="", **kw) -> GateResult:
         return GateResult(ok, reason, detail, nxt, stage=stage, doc=doc, **kw)
@@ -550,11 +621,11 @@ def check_gate(out_dir, stage: str, *, formats=(), level: str | None = None,
         what = "없음" if pj is None else "기획서.md와 다름"
         return res(False, "stale", f"{PLAN_DIR}/{PLAN_JSON} {what}",
                    f"python -m scripts.plan_gate parse --doc {doc}", **kw)
-    derived = _derived_problems(p, out, sha)
-    if derived:
-        return res(False, "stale", "; ".join(derived),
-                   "기획서에서 다시 파생(python -m scripts.plan_gate outline — 손으로 고칠 것은 기획서 "
-                   "개정으로) — " + revise_cmd, **kw)
+    stale_derived = _derived_problems(p, out, sha) if derived else []
+    if stale_derived:
+        return res(False, "stale", "; ".join(stale_derived),
+                   f"기획서에서 다시 파생(python -m scripts.plan_gate outline --doc {doc} — 손으로 고칠 것은 "
+                   "기획서 개정으로) — " + revise_cmd, **kw)
     problem = _stage_problem(plan, stage, formats, level)
     if problem:
         return res(False, "stage_requirement", problem, "기획서에 더한 뒤 " + revise_cmd, **kw)
@@ -566,6 +637,44 @@ def gate_exit_code(result: GateResult) -> int:
     if result.ok:
         return 0
     return 2 if result.reason == "no_plan" else 1
+
+
+def record_derived(out_dir, files: dict[str, bytes]) -> tuple[GateResult, list[Path]]:
+    """승인된 기획서에서 만든 파생 파일을 쓰고 `plan/derived.json`에 해시로 묶는다(`plan_gate outline`).
+
+    먼저 `check_for_derivation`으로 승인된 최신 기획서인지 본다(아니면 `PlanGateError`, 아무것도 쓰지 않음).
+    기획서에서 만든 것이 아닌 기존 파일(손으로 고친 목차·옛 프로젝트 목차)은 덮어쓰기 전에
+    `plan/history/<이름>-<해시 12자>.<확장자>`로 보관한다(지우지 않음). 돌려주는 값: (판정, 보관한 경로)."""
+    r = check_for_derivation(out_dir)
+    if not r.ok:
+        raise PlanGateError(r)
+    out = Path(r.doc)
+    p = _paths(out)
+    unknown = sorted(set(files) - set(DERIVED_TARGETS))
+    if unknown:
+        raise ValueError(f"파생 대상이 아님: {', '.join(unknown)} — {', '.join(DERIVED_TARGETS)}")
+    old = _read_json(p["derived"]) if p["derived"].is_file() else None
+    old_files = (old or {}).get("files") if isinstance((old or {}).get("files"), dict) else {}
+    kept: list[Path] = []
+    recorded: dict[str, str] = {}
+    for rel in sorted(files):
+        data = files[rel]
+        target = out / rel
+        if target.is_file():
+            cur = target.read_bytes()
+            cur_sha = hashlib.sha256(cur).hexdigest()
+            if cur != data and old_files.get(rel) != cur_sha:
+                stem, dot, ext = rel.rpartition(".")
+                aside = p["history"] / f"{stem or rel}-{cur_sha[:12]}{dot}{ext if stem else ''}"
+                aside.parent.mkdir(parents=True, exist_ok=True)
+                aside.write_bytes(cur)
+                kept.append(aside)
+        target.write_bytes(data)
+        recorded[rel] = hashlib.sha256(data).hexdigest()
+    stamp = _read_json(p["approval"]) or {}
+    p["derived"].write_bytes(_dump({"schema": DERIVED_SCHEMA, "plan_sha256": stamp.get("plan_sha256"),
+                                    "revision": stamp.get("revision"), "files": recorded}))
+    return r, kept
 
 
 def parse_to_json(out_dir) -> PlanDoc:

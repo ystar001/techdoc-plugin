@@ -208,7 +208,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── review_rules.py                           # v1.12 관점별 사람 검토 규칙 → reviewer 지시문 자리 (F104 ③)
 │   ├── qc_fix.py                                 # v1.12 본체 교정기 실행 — 기본 dry-run·지적 꼴·멱등 (F105 부분·F104 ④)
 │   ├── check_prompts.py                          # v1.12 원칙 include 표지 lint·P0 블록 동기·층 겹친 원칙 출력 (F103·R1-1)
-│   ├── plan_gate.py                              # v1.12 기획 승인 도장·낡음·개정 영향 보고·단계 게이트 (결정 E24)
+│   ├── plan_gate.py                              # v1.12 기획 승인 도장·낡음·개정 영향 보고·단계 게이트·목차 파생 outline (결정 E24)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
 │   ├── migrate.py         generate_chart.py
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
@@ -968,8 +968,8 @@ techdoc_auto: true
 | **유틸** | `/techdoc-doctor` | 환경 진단 (20개 항목) | 5초 |
 | | `/techdoc-demo` | 3분 smoke test | 3분 |
 | | `/techdoc-update` ⭐ | plugin 자체 자동 갱신 | 30초 |
-| **파이프라인** | `/techdoc-outline` | Step 1 구조 설계 | 30초~2분 |
-| | `/techdoc-research` | Step 2 조사 (researcher × 3) | 5~8분 |
+| **파이프라인** | `/techdoc-outline` | Step 1 구조 설계 — v1.12부터 S0 기획 안의 도구(장 구성 초안). 승인 뒤 목차는 `python -m scripts.plan_gate outline`이 기획서에서 만든다 | 30초~2분 |
+| | `/techdoc-research` | Step 2 조사 (researcher × 3). v1.12-p4부터 이 명령과 아래 막는 명령(write·review·deepdive·rewrite·enrich·resume·render·autopilot·autopilot-resume·export-wiki·export-notion·`/techdoc`)은 첫 단계 `plan_gate check --stage`가 승인된 최신 기획서를 확인하고, 실패면 이유와 다음 명령만 보고하고 멈춘다(끄는 옵션 없음, 결정 E24) | 5~8분 |
 | | `/techdoc-write` | Step 5 작성 (writer × 3) | 10~15분 |
 | | `/techdoc-review` | Step 8 도메인 검토 + 보완 | 5~8분 |
 | | `/techdoc-render` | Step 12 4종 출력 | 2~3분 |

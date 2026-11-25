@@ -69,7 +69,8 @@ def test_refs_found_int_is_count_not_list(tmp_path):
     assert r["total_after_dedup"] == 1
 
 
-def test_main_exit_3_when_a_file_is_empty(tmp_path, monkeypatch):
+def test_main_exit_3_when_a_file_is_empty(tmp_path, monkeypatch, approved_plan):
+    approved_plan(tmp_path)  # v1.12-p4: 조사 단계 진입점 — 승인된 기획서가 있어야 병합(결정 E24)
     _w(tmp_path, "research_round_A.json", {"refs_found": 45})
     _w(tmp_path, "research_round_B.json", {"refs_found": ["REF-010"]})
     out = tmp_path / "merged.json"
@@ -95,9 +96,10 @@ def test_ref_ids_key_is_read(tmp_path):                       # 실데이터 회
     assert r["total_after_dedup"] == 2 and r["warnings"] == []
 
 
-def test_main_warning_survives_cp949_stderr(tmp_path, monkeypatch):
+def test_main_warning_survives_cp949_stderr(tmp_path, monkeypatch, approved_plan):
     # F53 계열: WARN이 stderr로 나갈 때 cp949 콘솔에서 UnicodeEncodeError가 나면 안 된다
     import io
+    approved_plan(tmp_path)  # v1.12-p4: 조사 단계 진입점 — 승인된 기획서가 있어야 병합(결정 E24)
     _w(tmp_path, "research_round_A.json", {"refs_found": 45})
     raw = io.BytesIO()
     monkeypatch.setattr(_sys, "stderr", io.TextIOWrapper(raw, encoding="cp949"))

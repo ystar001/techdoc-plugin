@@ -210,7 +210,8 @@ def merge_research(input_dir: Path, keyref_dir: Path | None = None) -> dict:
 
 
 def main() -> int:
-    """종료 코드: 0 정상 · 1 라운드 파일 없음 · 3 경고(빈 파일·꼴 불명·KeyRef 대조 누락)."""
+    """종료 코드: 0 정상 · 1 라운드 파일 없음 · 3 경고(빈 파일·꼴 불명·KeyRef 대조 누락)
+    · 5 기획 게이트가 막음(승인된 최신 기획서 없음 — 아무것도 쓰지 않음, v1.12-p4 결정 E24)."""
     for stream in (sys.stdout, sys.stderr):  # F53 계열: 경고(stderr)도 cp949 콘솔에서 안전하게
         with contextlib.suppress(Exception):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -219,6 +220,14 @@ def main() -> int:
     ap.add_argument("-o", "--output", default="./output/merged_research.json", help="병합 결과 파일")
     ap.add_argument("--keyref", default=None, help="KeyRef 디렉토리 (id 대조, 선택)")
     args = ap.parse_args()
+
+    from techdoc_core.plan.gate import PLAN_REFUSED_EXIT, PlanGateError, require_plan
+
+    try:  # 조사 단계 — 승인된 최신 기획서가 있어야 병합한다(끄는 인자 없음, 노트 6.2)
+        require_plan(Path(args.input), "research")
+    except PlanGateError as e:
+        print(str(e), file=sys.stderr)
+        return PLAN_REFUSED_EXIT
 
     try:
         result = merge_research(

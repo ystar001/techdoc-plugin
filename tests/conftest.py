@@ -7,6 +7,37 @@ from pathlib import Path
 
 import pytest
 
+PLAN_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "plan" / "plan_full.md"
+
+
+@pytest.fixture
+def approved_plan(monkeypatch):
+    """승인된 최신 기획서를 가진 출력 폴더를 만드는 함수 (v1.12-p4, 결정 E24).
+
+    도장은 사용자가 승인할 때와 같은 API(`techdoc_core.plan.gate.approve` — 완전성 V101~V103·검토 조건·
+    해시 앞 8자·문구를 모두 거침)로 찍는다. 게이트를 끄거나 비켜 가는 길이 아니다(설계 노트 6.2).
+    `outline=True`면 승인 뒤 `plan_gate outline`과 같은 파생으로 `draft_outline.json`·`plan/derived.json`도 만든다.
+    """
+    from techdoc_core.plan import gate as _gate
+    from techdoc_core.plan import plan_sha256
+
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1764000000")
+
+    def make(out_dir, *, outline: bool = False, text: str | None = None) -> Path:
+        out = Path(out_dir)
+        (out / "plan").mkdir(parents=True, exist_ok=True)
+        md = out / "plan" / "기획서.md"
+        md.write_bytes((text if text is not None
+                        else PLAN_FIXTURE.read_bytes().decode("utf-8")).encode("utf-8"))
+        _gate.approve(out, typed=plan_sha256(md)[:8], quote="이 기획대로 진행해 주세요")
+        if outline:
+            from scripts.plan_gate import write_outline
+
+            write_outline(out)
+        return out
+
+    return make
+
 
 @pytest.fixture
 def fake_plugin_dir(tmp_path: Path) -> Path:

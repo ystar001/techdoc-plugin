@@ -159,8 +159,9 @@ def test_main_aborts_if_lock_exists(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_autopilot_step_prints_json(tmp_path, monkeypatch, capsys):
+def test_autopilot_step_prints_json(tmp_path, monkeypatch, capsys, approved_plan):
     """autopilot_step.main()이 결과를 JSON으로 stdout에 출력."""
+    approved_plan(tmp_path)  # v1.12-p4: 승인된 기획서가 있어야 step이 돈다(결정 E24)
     from scripts import autopilot_step
     from scripts.autopilot.state import init_state, save_state
     import sys
@@ -180,8 +181,9 @@ def test_autopilot_step_prints_json(tmp_path, monkeypatch, capsys):
     assert parsed["status"] in ("done", "halt", "continue")
 
 
-def test_autopilot_step_halt_outputs_reason(tmp_path, monkeypatch, capsys):
+def test_autopilot_step_halt_outputs_reason(tmp_path, monkeypatch, capsys, approved_plan):
     """halt 시 reason 포함."""
+    approved_plan(tmp_path)  # v1.12-p4: 승인된 기획서가 있어야 step이 돈다(결정 E24)
     from scripts import autopilot_step
     from scripts.autopilot.state import init_state, save_state
     import sys

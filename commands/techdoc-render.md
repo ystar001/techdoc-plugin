@@ -8,6 +8,19 @@ argument-hint: "--input FILE | --cards-dir DIR | --from-md DIR [--refs FILE] [--
 
 # /techdoc-render — 4종 출력 생성
 
+## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
+
+TechDoc 출력 폴더의 원고를 렌더하려면 승인된 최신 기획서가 있고, 만들 형식이 기획서 3절(산출 형식)에 있어야 한다. `$SRC_DIR` = `--cards-dir`·`--from-md` 폴더 또는 `--input` 파일이 있는 폴더, `$FORMATS` = 만들 형식(`--webbook` → `webbook`, `--pdf` → `webbook,pdf`, `--tree`·`--ir` → `md`, 그 밖에는 `--formats` 값).
+
+```bash
+python -m scripts.plan_gate check --doc "$SRC_DIR" --stage render --formats "$FORMATS"
+```
+
+- **실패면 이 명령의 다른 단계를 실행하지 않고 이유와 next_command만 보고**한다 — 출력의 `plan_gate <단계>: <이유>` 줄과 `다음:` 줄을 그대로 사용자에게 전하고 멈춘다(종료 1 막음 · 2 기획서 없음 · 4 설정 오류). 막힌 채로 아래 단계를 「일단」 진행하지 않는다.
+- 게이트를 끄는 플래그·환경 변수는 없다. 승인 도장은 사용자가 `/techdoc-plan-approve`를 직접 입력할 때만 찍힌다 — 이 명령과 서브에이전트는 승인을 실행하지 않고, 승인 토큰을 셈하거나 옮겨 적지 않는다(P0-14).
+- 승인 뒤 목차(`draft_outline.json`)는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가 기획서 6절에서 만든다. 손으로 고친 목차는 낡음(`stale`)으로 거부되니 목차를 바꾸려면 기획서를 개정한다.
+- 외부 원고(입력 폴더에서 위로 프로젝트 경계까지 `writer_state.json`·`draft_outline.json`·기획 흔적이 있는 `plan/`이 없음)의 형식 변환은 게이트 밖이다 — 종료 0, `plan_gate render: external`(결정 대기 D-4). `render.py`도 같은 판정을 스스로 하고 보고 첫 줄에 `plan: external` 또는 `plan: approved rev<N>`을 남기며, 막히면 아무것도 만들지 않고 종료 5.
+
 `scripts/render.py` 오케스트레이터가 수행. **v1.12-d4부터 입력을 먼저 중간 표현 IR(`<출력>/render/ir/`)로 만들고 HTML·PDF·DOCX·MD가 모두 IR을 읽는다**(설계 Q6). 카드·별첨 자동 포함.
 
 - **HTML** — **혼자 서는 한 파일**(파일만 옮겨도 그대로). 웹북과 같은 md 변환·CSS(값은 모두 토큰), 인용은 저자-연도 링크 → 같은 파일 끝 참고문헌. 차트는 인라인 SVG, 도표(mermaid)·수식(MathJax)은 빌드 때 동봉 라이브러리로 인라인 SVG로 미리 그리고, 그림 파일은 data URI — 스크립트·외부 경로 없음. 브라우저(Playwright)가 없을 때만 동봉 mermaid·MathJax를 `<출력>/assets/vendor/`로 복사해 브라우저에서 그리고 stderr로 한 줄 알린다

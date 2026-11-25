@@ -8,6 +8,8 @@
     python -m scripts.plan_gate show-token --doc <out>              사람이 읽는 기획서 요약 + 승인 토큰
     python -m scripts.plan_gate approve    --doc <out> --typed <승인 토큰> --quote "<사용자가 쓴 말>"
     python -m scripts.plan_gate revise     --doc <out> --why "<개정 사유>"
+    python -m scripts.plan_gate outline    --doc <out>              승인된 기획서 6절 → draft_outline.json
+                                                                    + plan/derived.json (S1 목차 파생, p4)
 
 `approve`는 사용자가 직접 부르는 승인 명령(`/techdoc-plan-approve`) 경로에서만 쓴다 — 에이전트·autopilot·
 다른 명령은 부르지 않는다(P0 「승인 명령(approve)을 에이전트가 직접 실행하지 않는다」). 승인 토큰(기획서 해시
@@ -25,18 +27,90 @@ import json
 import sys
 from pathlib import Path
 
-from techdoc_core.plan import plan_sha256
+from scripts.parse_toc import assign_analysis_tag, estimate_length
+from techdoc_core.models import Outline
+from techdoc_core.plan import PlanDoc, plan_sha256
 from techdoc_core.plan.gate import (
     STAGES,
     PlanApprovalError,
+    PlanGateError,
     approve,
     check_gate,
     find_doc_dir,
     gate_exit_code,
     parse_to_json,
+    record_derived,
     revise,
 )
 from techdoc_core.qc.config import ConfigError
+
+OUTLINE_FILE = "draft_outline.json"
+
+
+def derive_outline(plan: PlanDoc) -> dict:
+    """기획서 6절 장 구성 → `draft_outline.json` 내용(기존 `Outline` 형식 그대로, 필드를 더하지 않음).
+
+    장 → 섹션: id = 장 id(없으면 순번 — 기획서·영향 보고·V104가 같은 id로 장을 가리킨다), 제목 = 장 제목,
+    subtopics = 장 주장 + 필요한 근거(나온 순서, 빈 칸·중복 없음), 분석 태그 = `parse_toc.assign_analysis_tag`,
+    예상 분량 = `parse_toc.estimate_length`. 독자 = 2절 독자, 용어집 = 8절 용어 표. 결정적(같은 기획서 → 같은 값).
+    """
+    sections = []
+    for i, ch in enumerate(plan.chapters):
+        subtopics: list[str] = []
+        for item in (ch.claim, *(e.need for e in ch.evidence)):
+            item = (item or "").strip()
+            if item and item not in subtopics:
+                subtopics.append(item)
+        title = ch.title.strip()
+        sections.append({
+            "id": ch.id.strip() or str(i + 1),
+            "title": title,
+            "subtopics": subtopics,
+            "analysis_tags": assign_analysis_tag(title, subtopics),
+            "estimated_length": estimate_length(len(subtopics)),
+            "ref_ids": [],
+        })
+    data: dict = {"title": plan.title.strip(), "sections": sections,
+                  "glossary": {t.term.strip(): t.meaning.strip() for t in plan.style.terms
+                               if t.term.strip()}}
+    readers = [r.who.strip() for r in plan.readers if r.who.strip()]
+    if readers:
+        data["target_audience"] = ", ".join(dict.fromkeys(readers))
+    return Outline.from_dict(data).to_dict()
+
+
+def outline_bytes(plan: PlanDoc) -> bytes:
+    """`Outline.save`와 같은 꼴(들여쓰기 2·한글 그대로)의 바이트."""
+    return json.dumps(derive_outline(plan), ensure_ascii=False, indent=2).encode("utf-8")
+
+
+def write_outline(out_dir) -> tuple[Path, list[Path]]:
+    """승인된 최신 기획서에서 `draft_outline.json`을 만들고 `plan/derived.json`에 묶는다.
+
+    승인·완전성·검토가 맞지 않으면 `PlanGateError`(아무것도 쓰지 않음). 장 구성이 빈 기획서(덱 단독)는
+    `ValueError`. 승인을 대신하지 않는다 — 도장은 사용자의 승인 명령만 찍는다."""
+    from techdoc_core.plan.gate import check_for_derivation
+
+    r = check_for_derivation(out_dir)
+    if not r.ok:
+        raise PlanGateError(r)
+    doc = Path(r.doc)
+    plan = _read_plan(doc)
+    if not plan.chapters:
+        raise ValueError("기획서 6절 장 구성이 없음(덱 단독 기획) — 책 목차를 만들지 않는다")
+    _, kept = record_derived(doc, {OUTLINE_FILE: outline_bytes(plan)})
+    return doc / OUTLINE_FILE, kept
+
+
+def _read_plan(doc: Path) -> PlanDoc:
+    """기획서.md를 읽기만 한다(plan.json은 승인·parse가 쓴다 — 여기서 고치면 낡음 판정을 덮게 된다)."""
+    import warnings
+
+    from techdoc_core.plan import PlanParseWarning, parse_plan_md
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PlanParseWarning)
+        return parse_plan_md((doc / "plan" / "기획서.md").read_bytes().decode("utf-8"))
 
 
 class _UsageError(Exception):
@@ -51,7 +125,7 @@ class _Parser(argparse.ArgumentParser):
 def _build() -> argparse.ArgumentParser:
     ap = _Parser(description="TechDoc 기획 게이트 (결정 E24)")
     sub = ap.add_subparsers(dest="cmd", required=True, parser_class=_Parser)
-    for name in ("parse", "status", "check", "show-token", "approve", "revise"):
+    for name in ("parse", "status", "check", "show-token", "approve", "revise", "outline"):
         sp = sub.add_parser(name)
         sp.add_argument("--doc", required=True, help="문서 출력 폴더(<out>)")
         sp.add_argument("--json", action="store_true", help="결과를 JSON 한 덩이로")
@@ -108,10 +182,33 @@ def _show_token(out: Path) -> int:
     return 0
 
 
+def _outline(args, out: Path) -> int:
+    """S1 목차 파생. 종료 0 만듦 · 1 막음(승인 없음·낡음·불완전·장 구성 없음) · 2 기획서 없음."""
+    try:
+        path, kept = write_outline(out)
+    except PlanGateError as e:
+        r = e.result
+        _emit(args, r.to_dict(), _check_lines(r))
+        return gate_exit_code(r)
+    except ValueError as e:
+        print(f"거부 — {e}", file=sys.stderr)
+        return 1
+    data = json.loads(path.read_text(encoding="utf-8"))
+    lines = [f"목차 파생 — {path} ({len(data['sections'])}개 섹션, 기획서에서 만듦)",
+             f"묶음: {path.parent / 'plan' / 'derived.json'}"]
+    lines += [f"[보관] 기획서에서 만든 것이 아닌 옛 목차 → {k}" for k in kept]
+    lines.append("목차를 고치려면 draft_outline.json이 아니라 기획서를 개정한다(손으로 고친 목차 = 낡음).")
+    _emit(args, {"outline": str(path), "sections": len(data["sections"]),
+                 "kept": [str(k) for k in kept]}, lines)
+    return 0
+
+
 def _run(args) -> int:
     out = Path(args.doc)
     if args.cmd == "show-token":
         return _show_token(out)
+    if args.cmd == "outline":
+        return _outline(args, out)
     if args.cmd == "parse":
         try:
             plan = parse_to_json(out)

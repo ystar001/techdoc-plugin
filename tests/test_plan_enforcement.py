@@ -1,0 +1,361 @@
+"""하위 단계 차단 — 명령 첫 단계·스크립트 진입점·목차 파생 (v1.12-p4, 결정 E24).
+
+설계 노트 `docs/superpowers/notes/2026-11-25-planning-first-design.md` 3절(S1 목차 파생)·4절 ⑥·6.1~6.5.
+- 막는 명령 문서는 첫 실행 블록이 `plan_gate check --stage <단계>`이고, 실패면 다른 단계를 실행하지 않는다.
+- 단계를 실제로 하는 스크립트(autopilot_step·merge_research·render)도 같은 게이트로 거부한다(산출 파일 없음).
+- 승인 뒤 `draft_outline.json`은 `plan_gate outline`이 기획서 6절에서 만들고 `plan/derived.json`에 해시로 묶는다.
+- 승인 명령 글자(`plan_gate approve`)는 승인 명령 문서에만. 게이트를 끄는 플래그·환경 변수는 없다.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+from scripts import check_prompts
+from scripts import plan_gate as cli
+from scripts.parse_toc import assign_analysis_tag
+from techdoc_core.plan.gate import (
+    PLAN_REFUSED_EXIT,
+    PlanGateError,
+    check_gate,
+    is_techdoc_project,
+    require_plan,
+)
+
+PLUGIN = Path(__file__).resolve().parents[1]
+
+# 막는 명령(노트 6.1) → 게이트 단계. deck·edition 명령은 h5·i3에서 같은 머리 단계를 단다.
+GATED = {
+    "techdoc": "research",
+    "techdoc-research": "research",
+    "techdoc-write": "write",
+    "techdoc-review": "review",
+    "techdoc-deepdive": "deepdive",
+    "techdoc-rewrite": "rewrite",
+    "techdoc-enrich": "enrich",
+    "techdoc-resume": "resume",
+    "techdoc-render": "render",
+    "techdoc-autopilot": "autopilot",
+    "techdoc-autopilot-resume": "autopilot",
+    "techdoc-export-wiki": "export_wiki",
+    "techdoc-export-notion": "export_notion",
+}
+STOP_PHRASE = "실패면 이 명령의 다른 단계를 실행하지 않고 이유와 next_command만 보고"
+_FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.S | re.M)
+
+
+def _snapshot(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes()
+            for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def _run_main(monkeypatch, module, argv: list[str]) -> int:
+    monkeypatch.setattr(sys, "argv", [module.__name__.rsplit(".", 1)[-1], *argv])
+    return module.main()
+
+
+# ── 명령 문서: 첫 실행 블록이 게이트 ──
+
+def test_r_plan_gated_command_list_matches_lint():
+    assert check_prompts.GATED_COMMANDS == GATED
+
+
+@pytest.mark.parametrize("cmd,stage", sorted(GATED.items()))
+def test_r_plan_gated_commands_check_first(cmd, stage):
+    text = (PLUGIN / "commands" / f"{cmd}.md").read_text(encoding="utf-8")
+    first = _FENCE.search(text)
+    assert first, f"{cmd}: 실행 블록 없음"
+    block = first.group(1)
+    assert "python -m scripts.plan_gate check --doc" in block, f"{cmd}: 첫 실행 블록이 게이트가 아님"
+    assert re.search(rf"--stage {re.escape(stage)}(\s|$)", block), f"{cmd}: 단계 {stage} 아님"
+    if stage == "render":
+        assert "--formats" in block  # 렌더는 형식이 필수(기획서 3절과 대조)
+    assert STOP_PHRASE in text
+    assert text.index(STOP_PHRASE) < text.index("```", first.end())  # 멈춤 규칙이 다음 블록보다 앞
+
+
+def test_r_plan_gate_lint_clean_and_catches_missing(tmp_path):
+    assert check_prompts.check_plan_gate(PLUGIN) == []
+    (tmp_path / "commands").mkdir()
+    (tmp_path / "commands" / "techdoc-write.md").write_text(
+        "# 쓰기\n\n```bash\npython -m scripts.parse_toc x\n```\n", encoding="utf-8")
+    (tmp_path / "commands" / "techdoc-review.md").write_text(
+        "# 검토\n\n```bash\npython -m scripts.plan_gate check --doc \"$OUTPUT_DIR\" --stage write\n```\n"
+        f"{STOP_PHRASE}한다.\n", encoding="utf-8")
+    problems = check_prompts.check_plan_gate(tmp_path)
+    assert any("techdoc-write.md" in p for p in problems)
+    assert any("techdoc-review.md" in p and "review" in p for p in problems)
+
+
+# ── 승인 글자는 승인 명령 문서에만 ──
+
+def test_r_plan_approve_only_in_approve_command(tmp_path):
+    assert check_prompts.check_approve_scope(PLUGIN) == []
+    for rel in ("commands/techdoc-plan-approve.md", "commands/techdoc-write.md",
+                "prompts/write_card.md", "agents/techdoc-writer.md", "scripts/autopilot/runner.py"):
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("python -m scripts.plan_gate approve --doc x --typed y --quote z\n", encoding="utf-8")
+    hits = check_prompts.check_approve_scope(tmp_path)
+    assert len(hits) == 4
+    assert not any(h.startswith("commands/techdoc-plan-approve.md") for h in hits)
+    # check_prompts 기본 검사에 두 규칙이 들어 있다
+    assert any("plan_gate approve" in p or "승인" in p for p in check_prompts.check(tmp_path))
+
+
+# ── 진입점 공용 함수 ──
+
+def test_r_plan_require_plan_raises_and_normalizes_formats(tmp_path, approved_plan):
+    bare = tmp_path / "bare"
+    (bare / "cards").mkdir(parents=True)
+    (bare / "writer_state.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(PlanGateError) as e:
+        require_plan(bare, "write")
+    assert e.value.result.reason == "no_plan" and not e.value.result.ok
+    assert "/techdoc-plan" in str(e.value)
+    out = approved_plan(tmp_path / "out")
+    # 쉼표 글은 형식 목록으로 — 글자 하나하나로 쪼개지 않는다
+    assert require_plan(out, "render", formats="webbook, pdf").ok
+    assert check_gate(out, "render", formats="webbook").ok
+    with pytest.raises(PlanGateError) as e:
+        require_plan(out, "render", formats="web_deck")
+    assert e.value.result.reason == "stage_requirement"
+
+
+def test_r_plan_techdoc_project_marker(tmp_path):
+    ext = tmp_path / "ext" / "cards"
+    ext.mkdir(parents=True)
+    assert not is_techdoc_project(ext)
+    # 이름만 plan인 폴더(파이썬 패키지·시험 자료 폴더 등)는 TechDoc 기획 폴더가 아니다
+    (tmp_path / "ext" / "plan").mkdir()
+    (tmp_path / "ext" / "plan" / "notes.txt").write_text("x", encoding="utf-8")
+    assert not is_techdoc_project(ext)
+    (tmp_path / "ext" / "plan" / "prelim").mkdir()  # 기획 중(예비 조사) 흔적은 프로젝트
+    assert is_techdoc_project(ext)
+    for marker in ("writer_state.json", "draft_outline.json"):
+        d = tmp_path / marker.split(".")[0] / "cards"
+        d.mkdir(parents=True)
+        (d.parent / marker).write_text("{}", encoding="utf-8")
+        assert is_techdoc_project(d)
+
+
+# ── 스크립트 진입점 거부 ──
+
+def _techdoc_out(tmp_path: Path, *, unapproved_plan: bool = False) -> Path:
+    out = tmp_path / "out"
+    (out / "cards").mkdir(parents=True)
+    (out / "writer_state.json").write_text('{"schema_version": "0.2.0", "cards": {}}', encoding="utf-8")
+    (out / "cards" / "1.1_card.json").write_text(
+        '{"card_id":"1.1","title":"제목","sections":{"sec1":{"body":"본문."}}}', encoding="utf-8")
+    (out / "research_round_A.json").write_text('{"refs_found": ["REF-001"]}', encoding="utf-8")
+    if unapproved_plan:
+        (out / "plan").mkdir()
+        (out / "plan" / "기획서.md").write_bytes(
+            (PLUGIN / "tests" / "fixtures" / "plan" / "plan_full.md").read_bytes())
+    return out
+
+
+@pytest.mark.parametrize("unapproved", [False, True], ids=["no_plan", "not_approved"])
+@pytest.mark.parametrize("entry", ["autopilot_step", "merge_research", "render"])
+def test_r_plan_entrypoints_refuse_without_approval(tmp_path, monkeypatch, capsys, entry, unapproved):
+    from scripts import autopilot_step, merge_research, render
+    from scripts.autopilot.state import init_state, save_state
+
+    out = _techdoc_out(tmp_path, unapproved_plan=unapproved)
+    save_state(out, init_state(out, title="T", config={}, num_section_groups=2))
+    before = _snapshot(tmp_path)
+    if entry == "autopilot_step":
+        rc = autopilot_step.main(["--doc", str(out)])
+        res = json.loads(capsys.readouterr().out.strip())
+        assert res["status"] == "halt" and res["reason"] == "plan_not_approved"
+        assert res["plan_gate"] in ("no_plan", "not_approved")
+        assert res.get("next_command")
+    elif entry == "merge_research":
+        rc = _run_main(monkeypatch, merge_research,
+                       ["-i", str(out), "-o", str(out / "merged_research.json")])
+    else:
+        rc = _run_main(monkeypatch, render,
+                       ["--tree", "--cards-dir", str(out / "cards"), "-o", str(out / "tree")])
+        err = capsys.readouterr().err
+        assert "기획" in err and "다음:" in err
+    assert rc == PLAN_REFUSED_EXIT
+    assert _snapshot(tmp_path) == before  # 산출 파일이 생기지도, 상태가 바뀌지도 않는다
+
+
+def test_r_plan_entrypoints_pass_with_approved_plan(tmp_path, monkeypatch, capsys, approved_plan):
+    from scripts import autopilot_step, merge_research, render
+    from scripts.autopilot.state import init_state, save_state
+
+    out = _techdoc_out(tmp_path)
+    approved_plan(out, outline=True)
+    save_state(out, init_state(out, title="T", config={}, num_section_groups=2))
+    rc = autopilot_step.main(["--doc", str(out)])
+    res = json.loads(capsys.readouterr().out.strip())
+    assert rc == 0 and not str(res.get("reason", "")).startswith("plan_")
+    assert _run_main(monkeypatch, merge_research,
+                     ["-i", str(out), "-o", str(out / "merged_research.json")]) == 0
+    assert (out / "merged_research.json").is_file()
+    capsys.readouterr()
+    assert _run_main(monkeypatch, render, ["--tree", "--cards-dir", str(out / "cards"),
+                                           "-o", str(out / "tree")]) == 0
+    assert "plan: approved" in capsys.readouterr().out
+    assert (out / "tree" / "INDEX.md").is_file()
+
+
+def test_r_plan_external_render_not_gated_and_reported(tmp_path, monkeypatch, capsys):
+    from scripts import render
+
+    cards = tmp_path / "series" / "cards"
+    cards.mkdir(parents=True)
+    (cards / "1.1_card.json").write_text(
+        '{"card_id":"1.1","title":"제목","sections":{"sec1":{"body":"본문."}}}', encoding="utf-8")
+    rc = _run_main(monkeypatch, render,
+                   ["--tree", "--cards-dir", str(cards), "-o", str(tmp_path / "tree")])
+    assert rc == 0
+    assert "plan: external" in capsys.readouterr().out
+    assert (tmp_path / "tree" / "INDEX.md").is_file()
+
+
+def test_r_plan_render_format_not_in_plan_refused(tmp_path, monkeypatch, capsys, approved_plan):
+    """렌더 형식이 기획서 3절에 없으면 거부 — 덱 기획만 있는 기획서로 책 렌더를 하지 못한다."""
+    from scripts import render
+
+    out = _techdoc_out(tmp_path)
+    text = (PLUGIN / "tests" / "fixtures" / "plan" / "plan_full.md").read_bytes().decode("utf-8")
+    text = text.replace("| webbook | expert, general | 원본 |\n", "")
+    approved_plan(out, outline=True, text=text)
+    before = _snapshot(tmp_path)
+    rc = _run_main(monkeypatch, render, ["--webbook", "--cards-dir", str(out / "cards"),
+                                         "-o", str(out / "web")])
+    assert rc == PLAN_REFUSED_EXIT
+    assert "stage_requirement" in capsys.readouterr().err
+    assert _snapshot(tmp_path) == before
+
+
+# ── 목차 파생 ──
+
+def test_r_plan_outline_derived_from_plan(tmp_path, monkeypatch, approved_plan):
+    from techdoc_core.models import Outline
+    from techdoc_core.plan import gate as gate_mod
+
+    out = approved_plan(tmp_path / "out")
+    # 목차 파생은 승인을 부르지 않는다
+    monkeypatch.setattr(gate_mod, "approve", lambda *a, **k: pytest.fail("approve 호출"))
+    assert cli.main(["outline", "--doc", str(out)]) == 0
+    raw = (out / "draft_outline.json").read_bytes()
+    data = json.loads(raw)
+    assert list(data) == list(Outline(title="x").to_dict())  # 기존 draft_outline 형식 그대로
+    assert data["title"] == "사내 문서 검색 시스템 기술보고서"
+    assert [s["id"] for s in data["sections"]] == ["C1", "C2", "C3"]
+    assert [s["title"] for s in data["sections"]] == ["지금 검색이 놓치는 것", "의미 검색과 혼합 검색",
+                                                      "도입 순서"]
+    c1 = data["sections"][0]
+    assert c1["subtopics"] == ["키워드 검색은 표현이 다른 문서를 놓친다.", "키워드 검색 재현율 측정"]
+    for s in data["sections"]:
+        assert s["analysis_tags"] == assign_analysis_tag(s["title"], s["subtopics"])
+        assert s["ref_ids"] == []
+    assert data["glossary"] == {"의미 검색": "낱말이 아니라 뜻이 비슷한 문서를 찾는 검색"}
+    derived = json.loads((out / "plan" / "derived.json").read_text(encoding="utf-8"))
+    import hashlib
+    assert derived["schema"] == "techdoc-plan-derived/1"
+    assert derived["files"] == {"draft_outline.json": hashlib.sha256(raw).hexdigest()}
+    assert check_gate(out, "research").ok
+    # 결정적 — 다시 만들어도 같은 바이트
+    assert cli.main(["outline", "--doc", str(out)]) == 0
+    assert (out / "draft_outline.json").read_bytes() == raw
+
+
+def test_r_plan_outline_refused_before_approval(tmp_path, capsys):
+    out = tmp_path / "out"
+    (out / "plan").mkdir(parents=True)
+    (out / "plan" / "기획서.md").write_bytes(
+        (PLUGIN / "tests" / "fixtures" / "plan" / "plan_full.md").read_bytes())
+    assert cli.main(["outline", "--doc", str(out)]) == 1
+    assert "not_approved" in capsys.readouterr().out
+    assert not (out / "draft_outline.json").exists()
+    assert cli.main(["outline", "--doc", str(tmp_path / "none")]) == 2
+
+
+def test_r_plan_outline_hand_edit_is_stale(tmp_path, approved_plan):
+    out = approved_plan(tmp_path / "out", outline=True)
+    assert check_gate(out, "write").ok
+    p = out / "draft_outline.json"
+    data = json.loads(p.read_text(encoding="utf-8"))
+    data["sections"][0]["title"] = "손으로 바꾼 제목"
+    hand = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+    p.write_bytes(hand)
+    r = check_gate(out, "write")
+    assert (r.ok, r.reason) == (False, "stale")
+    assert "draft_outline.json" in r.detail and "plan_gate outline" in r.next_command
+    # 다시 파생하면 통과하고, 손으로 고친 목차는 지우지 않고 기록 폴더에 남긴다
+    assert cli.main(["outline", "--doc", str(out)]) == 0
+    assert check_gate(out, "write").ok
+    kept = list((out / "plan" / "history").glob("draft_outline-*.json"))
+    assert [k.read_bytes() for k in kept] == [hand]
+
+
+def test_r_plan_existing_outline_kept_on_first_derive(tmp_path, approved_plan):
+    """기존 프로젝트의 손 목차는 승인 뒤 첫 파생 때 덮어쓰기 전에 보관된다."""
+    out = tmp_path / "out"
+    out.mkdir()
+    old = b'{"title": "old", "sections": []}'
+    (out / "draft_outline.json").write_bytes(old)
+    approved_plan(out)
+    assert check_gate(out, "research").reason == "stale"
+    assert cli.main(["outline", "--doc", str(out)]) == 0
+    assert check_gate(out, "research").ok
+    kept = list((out / "plan" / "history").glob("draft_outline-*.json"))
+    assert [k.read_bytes() for k in kept] == [old]
+
+
+# ── 우회 장치 없음 ──
+
+class _CapturedError(Exception):
+    pass
+
+
+def _options_of(monkeypatch, fn) -> set[str]:
+    seen: list[argparse.ArgumentParser] = []
+
+    def grab(self, *a, **k):
+        seen.append(self)
+        raise _CapturedError
+
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", grab)
+    with pytest.raises(_CapturedError):
+        fn()
+    opts: set[str] = set()
+    stack = list(seen)
+    while stack:
+        ap = stack.pop()
+        opts |= set(ap._option_string_actions)
+        for act in ap._actions:
+            if isinstance(act, argparse._SubParsersAction):
+                stack += list(act.choices.values())
+    return opts
+
+
+def test_r_plan_no_bypass_flag(monkeypatch):
+    from scripts import autopilot_step, merge_research, render
+
+    bad = re.compile(r"(no|skip|bypass|without|ignore|force)[-_]?(plan|gate|approval)|plan[-_]?gate"
+                     r"|skip[-_]?plan|allow[-_]?(unapproved|stale)", re.I)
+    for name, fn in (("render", render.main), ("autopilot_step", lambda: autopilot_step.main([])),
+                     ("merge_research", merge_research.main), ("plan_gate", lambda: cli.main([]))):
+        opts = _options_of(monkeypatch, fn)
+        assert opts, name
+        assert [o for o in opts if bad.search(o)] == [], name
+    monkeypatch.undo()
+    # 환경 변수로 게이트를 끄지 않는다 — 게이트 코드가 읽는 환경 변수는 SOURCE_DATE_EPOCH(도장 시각)뿐
+    env = re.compile(r"(?:environ(?:\.get)?\s*[\[(]\s*|getenv\(\s*)[\"']([A-Z_]+)")
+    for rel in ("techdoc_core/plan/gate.py", "scripts/plan_gate.py", "scripts/autopilot_step.py",
+                "scripts/merge_research.py"):
+        names = set(env.findall((PLUGIN / rel).read_text(encoding="utf-8")))
+        assert names <= {"SOURCE_DATE_EPOCH"}, (rel, names)
+    render_env = set(env.findall((PLUGIN / "scripts" / "render.py").read_text(encoding="utf-8")))
+    assert not [n for n in render_env if "PLAN" in n or "GATE" in n]

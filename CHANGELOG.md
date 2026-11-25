@@ -6,6 +6,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-p4 — 하위 단계 차단: 명령 첫 단계·스크립트 진입점·목차 파생, 결정 E24)
+
+- **진입점 공용** `techdoc_core.plan.gate.require_plan(out_dir, stage, *, formats, level, project)` — 막히면 `PlanGateError`(판정 `result`에 이유·`next_command`). `is_techdoc_project(path)`(`writer_state.json`·`draft_outline.json`·기획 흔적이 있는 `plan/` — 이름만 plan인 폴더는 흔적이 아님) · `check_for_derivation`·`record_derived`(파생 파일 쓰기 + `plan/derived.json` 해시 묶음) · `PLAN_REFUSED_EXIT = 5`. 형식 글(`"webbook,pdf"`)은 쉼표로 나눔(글자 단위로 쪼개지 않음).
+- **스크립트 진입점 거부** — `autopilot_step`(JSON `{"status": "halt", "reason": "plan_not_approved"|"plan_stale", "plan_gate", "detail", "next_command"}`)·`merge_research`(조사 단계)·`render`(TechDoc 출력 폴더의 원고 — 형식은 `--webbook`→webbook, `--pdf`→webbook·pdf, `--tree`·`--ir`→md, 그 밖 `--formats`)가 승인된 최신 기획서 없이는 아무것도 쓰지 않고 종료 5. 렌더는 보고 첫 줄에 `plan: approved rev<N>` 또는 외부 원고면 `plan: external`(게이트 밖, 결정 대기 D-4). 끄는 인자·환경 변수 없음.
+- **목차 파생** `python -m scripts.plan_gate outline --doc <out>` — 승인된 기획서 6절 → `draft_outline.json`(기존 `Outline` 형식 그대로: 장 id = 섹션 id, subtopics = 장 주장 + 필요한 근거, 분석 태그 `parse_toc.assign_analysis_tag`, 용어집 = 8절 용어 표) + `plan/derived.json`. 결정적. 기획서에서 만든 것이 아닌 옛 목차(손으로 고친 것·기존 프로젝트)는 덮어쓰기 전에 `plan/history/draft_outline-<해시>.json`에 보관. 승인을 부르지 않는다. 종료 0·1(막음·장 구성 없음)·2(기획서 없음).
+- **명령 문서 13종 0단계** — `/techdoc`·`research`·`write`·`review`·`deepdive`·`rewrite`·`enrich`·`resume`·`render`·`autopilot`·`autopilot-resume`·`export-wiki`·`export-notion` 첫 실행 블록이 `python -m scripts.plan_gate check --doc … --stage <단계>`(렌더는 `--formats`)이고 「실패면 이 명령의 다른 단계를 실행하지 않고 이유와 next_command만 보고」. `/techdoc-outline`은 S0 기획 안의 도구로 다시 서술(승인 뒤 목차는 `plan_gate outline`). `/techdoc-deck`·`/techdoc-edition`은 h5·i3에서 같은 머리 단계.
+- **lint 두 규칙** `scripts/check_prompts.py` — `check_plan_gate`(막는 명령마다 첫 실행 블록 = 게이트·단계·멈춤 규칙) · `check_approve_scope`(`plan_gate approve` 글자는 `commands/techdoc-plan-approve.md`에만 — 다른 명령·에이전트·지시문·autopilot 코드 0). 기본 검사에 포함.
+- **시험 fixture** `tests/conftest.py::approved_plan` — 실제 `approve` API(완전성·검토·해시 앞 8자·문구 모두 거침)로 찍은 승인 폴더, `outline=True`면 목차 파생까지. 우회 장치가 아니다.
+- 테스트 `tests/test_plan_enforcement.py`(`test_r_plan_gated_commands_check_first`·`test_r_plan_approve_only_in_approve_command`·`test_r_plan_entrypoints_refuse_without_approval`·`test_r_plan_outline_derived_from_plan`·`test_r_plan_outline_hand_edit_is_stale`·`test_r_plan_external_render_not_gated_and_reported`·`test_r_plan_no_bypass_flag` 외).
+
+### Changed (v1.12-p4 — 절차 BREAKING(스키마 무변경))
+
+- 승인된 최신 기획서가 없는 출력 폴더에서 조사·작성·검토·렌더·autopilot·내보내기 명령과 `merge_research`·`autopilot_step`·`render`(TechDoc 원고) 스크립트가 거부된다. 기존 프로젝트는 기획서를 만들어 승인받은 뒤(`/techdoc-plan --from-existing`, 이전 골격 `plan_gate migrate`는 p6) `plan_gate outline`으로 목차를 다시 파생한다. 카드·KeyRef·writer_state·`draft_outline.json` 형식은 그대로.
+
 ### Added (v1.12-p3 — 기획 승인 도장·낡음·개정 `plan_gate`, 결정 E24)
 
 - **승인 도장** 새 `techdoc_core/plan/gate.py` `approve(out, typed=, quote=, mode="직접")` — 방식 「직접」만(위임·일괄 거부), 승인 문구 있음, 입력 8자 = `plan_sha256[:8]`, 필수 관점 검토(독자·분야 전문가·편집자·디자이너, 덱 형식이면 청중) 기록과 「반드시」 미해결 0(읽지 못한 수는 0이 아님), 완전성 V101~V103 막음 0(프로젝트 설정 층 사전으로)일 때만 `plan/approval.json`(`techdoc-plan-approval/1`: `revision`·`plan_sha256`·`typed`·`by: user`·`mode: 직접`·`at`·`quote`)을 쓰고 `plan/plan.json`과 승인판 사본 `plan/history/rev<N>/`을 남긴다. 거부는 `PlanApprovalError(reason)`. 이미 승인된 판·승인 뒤 고친 판은 개정을 거쳐야 다시 승인. 도장을 찍는 길은 승인 명령 하나 — 에이전트·autopilot·다른 명령·지시문에 승인 호출이 없음을 시험으로 고정.

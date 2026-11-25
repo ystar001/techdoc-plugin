@@ -10,6 +10,18 @@ argument-hint: "--from research|write|review|render [--outline FILE] [-o OUTPUT]
 
 기존 산출물을 자동 감지하고 지정 단계부터 재시작. 파이프라인 중단·크래시 복구용.
 
+## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
+
+승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(기본 `./output`).
+
+```bash
+python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage resume
+```
+
+- **실패면 이 명령의 다른 단계를 실행하지 않고 이유와 next_command만 보고**한다 — 출력의 `plan_gate <단계>: <이유>` 줄과 `다음:` 줄을 그대로 사용자에게 전하고 멈춘다(종료 1 막음 · 2 기획서 없음 · 4 설정 오류). 막힌 채로 아래 단계를 「일단」 진행하지 않는다.
+- 게이트를 끄는 플래그·환경 변수는 없다. 승인 도장은 사용자가 `/techdoc-plan-approve`를 직접 입력할 때만 찍힌다 — 이 명령과 서브에이전트는 승인을 실행하지 않고, 승인 토큰을 셈하거나 옮겨 적지 않는다(P0-14).
+- 승인 뒤 목차(`draft_outline.json`)는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가 기획서 6절에서 만든다. 손으로 고친 목차는 낡음(`stale`)으로 거부되니 목차를 바꾸려면 기획서를 개정한다.
+
 ## 입력 분석
 - `--from STEP` (필수, research | write | review | render)
 - `--outline FILE` (옵션, 기본: `$OUTPUT/final_outline.json` 또는 `draft_outline.json`)

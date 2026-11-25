@@ -81,10 +81,18 @@ AI가 기존 subtopic을 보강·재배열. 섹션 제목은 유지.
 
 통합 `/techdoc` 대신 단계별로 호출:
 
+> **v1.12 기획 우선(결정 E24)**: 조사·작성·검토·별첨·렌더·autopilot·내보내기 명령은 첫 단계에서
+> `python -m scripts.plan_gate check --doc <출력 폴더> --stage <단계>`를 돌려 **승인된 최신 기획서**
+> (`plan/기획서.md` + 사용자가 직접 입력한 `/techdoc-plan-approve` 도장)를 확인하고, 없으면 이유와 다음 명령만
+> 알리고 멈춘다. 끄는 옵션은 없다. 승인 뒤 목차는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가
+> 기획서 6절에서 만들고, 손으로 고친 `draft_outline.json`은 낡음으로 거부된다(목차를 바꾸려면 기획서 개정).
+
 ```bash
-# Step 1: 목차 확정 (사용자 검토 대기)
-/techdoc-outline "제목" --toc ./my_toc.txt
-# → draft_outline.json 수동 수정 가능
+# Step 0: 기획 — 기획서 작성·검토 → 사용자 승인 → 목차 파생
+/techdoc-outline "제목" --toc ./my_toc.txt      # 장 구성 초안(기획서 6절 재료)
+/techdoc-plan "제목"                             # 기획서 (p5)
+/techdoc-plan-approve <승인 토큰>                 # 사용자가 직접
+python -m scripts.plan_gate outline --doc ./output   # → draft_outline.json + plan/derived.json
 
 # Step 2: 자료 조사 (5~8분)
 /techdoc-research --outline ./output/draft_outline.json

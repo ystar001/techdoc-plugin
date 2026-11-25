@@ -152,7 +152,8 @@ def test_r_plan_approve_only_from_explicit_command():
     """도장은 사람이 부르는 승인 명령 경로만 찍는다 — 에이전트·autopilot·다른 명령·지시문에 승인 호출이 없다."""
     allowed = {PLUGIN / "scripts" / "plan_gate.py",
                PLUGIN / "techdoc_core" / "plan" / "gate.py",
-               PLUGIN / "commands" / "techdoc-plan-approve.md"}
+               PLUGIN / "commands" / "techdoc-plan-approve.md",
+               PLUGIN / "scripts" / "check_prompts.py"}  # p4 lint 자체 — 찾을 글자를 정규식으로 가짐
     pat = re.compile(r"plan_gate\s+approve|plan_gate\.py\s+approve|plan\.gate\s+import[^\n]*\bapprove\b"
                      r"|\bapprove\s*\(")
     hits = []
