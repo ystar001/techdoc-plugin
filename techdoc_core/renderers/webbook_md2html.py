@@ -77,11 +77,16 @@ def _protect_mermaid(md: str) -> tuple[str, list[str]]:
     return _MERMAID_FENCE.sub(repl, md), codes
 
 
-def _restore_mermaid(html: str, codes: list[str]) -> str:
-    """placeholder → <pre class="mermaid"> (코드는 HTML 이스케이프 — mermaid는 textContent 사용)."""
+def _restore_mermaid(html: str, codes: list[str], render=None) -> str:
+    """placeholder → <pre class="mermaid"> (코드는 HTML 이스케이프 — mermaid는 textContent 사용).
+
+    render: 주면 `render(code) -> HTML | None` — 미리 그린 블록(단일 HTML의 인라인 SVG 등, v1.12-d4).
+    None을 돌려주면 그 도표는 `<pre class="mermaid">` 그대로."""
     for i, code in enumerate(codes):
         token = _MM_TOKEN.format(i)
-        block = f'<pre class="mermaid">{_html.escape(code)}</pre>'
+        block = render(code) if render is not None else None
+        if block is None:
+            block = f'<pre class="mermaid">{_html.escape(code)}</pre>'
         html = html.replace(f"<p>{token}</p>", block).replace(token, block)
     return html
 
@@ -183,11 +188,19 @@ def has_math(md: str) -> bool:
     return bool(protect_math(_protect_mermaid(_protect_charts(md or "")[0])[0])[1])
 
 
-def _restore_math(html: str, store: list[str]) -> str:
-    """placeholder → 원본 수식(그대로). 디스플레이는 <p>token</p>도 복원."""
+def _restore_math(html: str, store: list[str], render=None) -> str:
+    """placeholder → 원본 수식(그대로). 디스플레이는 <p>token</p>도 복원.
+
+    render: 주면 `render(tex, display) -> HTML | None` — 미리 그린 수식(v1.12-d4). None이면 원본 그대로."""
     for i, raw in enumerate(store):
         token = _MATH_TOKEN.format(i)
-        html = html.replace(f"<p>{token}</p>", raw).replace(token, raw)
+        out = None
+        if render is not None:
+            display = raw.startswith("$$")
+            out = render(raw[2:-2] if display else raw[1:-1], display)
+        if out is None:
+            out = raw
+        html = html.replace(f"<p>{token}</p>", out).replace(token, out)
     return html
 
 
@@ -327,6 +340,7 @@ def _tag_captions(html: str) -> str:
 def md_to_html(
     md: str, refs_href: str = "", *, attr_list: bool = False, cite: CiteIndex | None = None,
     chart_tokens=None, chart_errors: list[str] | None = None,
+    mermaid_html=None, math_html=None,
 ) -> tuple[str, list[tuple[str, str]]]:
     """markdown → (html_body, h2_toc).
 
@@ -336,6 +350,8 @@ def md_to_html(
                (예: '../references.html'). 비면 인용에 링크를 달지 않는다.
     chart_tokens: ```chart 펜스를 그릴 디자인 토큰(`Tokens`, 글꼴·색·글자 크기). 없으면 본체 + `light`.
     chart_errors: 주면 그리지 못한 차트의 오류 메시지를 덧붙인다(오류 상자는 본문에 남고 캡션도 보존).
+    mermaid_html·math_html: 미리 그리는 쪽(단일 HTML·DOCX, v1.12-d4)이 주는 `(code) -> HTML|None`·
+        `(tex, display) -> HTML|None`. 없거나 None을 돌려주면 이전과 같다(웹북은 쓰지 않음).
     cite: 인용 색인(`techdoc_core.renderers.cite.CiteIndex`, v1.12-c1 F89). 주면 원고 `[REF-xxx]`를
         독자 표기 `(지은이, 연도)` 링크(`refs_href#ref-<번호>`)로 바꾼다. 없으면 옛 번호 꼴
         (`refs_href#REF-xxx`). 어느 쪽이든 인용은 markdown 변환 **전에** 자리표시로 바꿔 두므로
@@ -354,10 +370,10 @@ def md_to_html(
     md_obj = markdown.Markdown(extensions=exts, output_format="html5")
     html = _unescape_pipe_in_code_spans(md_obj.convert(protected))
     html = restore_refs(html, cite_tokens, cite, refs_href or None)
-    html = _restore_math(html, math_store)
+    html = _restore_math(html, math_store, math_html)
     if not math_store:  # 수식 없는 쪽 — MathJax가 없어 `\$`가 그대로 보인다(c7 P10)
         html = _unescape_dollar(html)
-    html = _restore_mermaid(html, mm_codes)
+    html = _restore_mermaid(html, mm_codes, mermaid_html)
     html = _restore_charts(html, chart_codes, chart_tokens, chart_errors, cite, refs_href)
     html = _wrap_tables(html)
     html = _map_admonitions(html)

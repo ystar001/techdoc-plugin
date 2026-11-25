@@ -8,9 +8,10 @@ argument-hint: "--input FILE | --cards-dir DIR | --from-md DIR [--refs FILE] [--
 
 `scripts/render.py` 오케스트레이터가 수행. **v1.12-d4부터 입력을 먼저 중간 표현 IR(`<출력>/render/ir/`)로 만들고 HTML·PDF·DOCX·MD가 모두 IR을 읽는다**(설계 Q6). 카드·별첨 자동 포함.
 
-- **HTML** — 한 파일. 웹북과 같은 md 변환·CSS(값은 모두 토큰), 인용은 저자-연도 링크 → 같은 파일 끝 참고문헌. 도표·수식이 있으면 동봉 mermaid·MathJax를 `<출력>/assets/vendor/`로 복사(오프라인)
-- **PDF** — IR 웹북(`<출력>/render/webbook/`)을 인쇄한 책 조판 PDF(아래 `--pdf`와 같은 판면·프로필·책갈피 3단·쪽 표지·`pdf_report.json` 점검, 지적이 있으면 종료 1). playwright가 없거나 인쇄하지 못하면 이전처럼 건너뛰고 알린다
-- **DOCX** — IR md 구조 그대로(F84①): 제목 단계, 표(머리 행 반복·머리 칸 음영), 중첩 목록·번호 목록(목록마다 1부터), 인용, 코드, 상자 5종(왼쪽 선 + 제목), 캡션, 그림(차트 SVG·mermaid는 Playwright로 PNG, 이미지 파일은 그대로), Word 차례 필드(열 때 갱신), 저자-연도 인용 → 참고문헌 항목 책갈피 링크, 참고문헌 절(발췌 전문). 그림을 못 넣으면 **버리지 않고** 「[그림을 넣지 못함: 사유]」 + 도표 원문 코드 + 캡션을 남기고 stderr로 알린다. 같은 IR이면 같은 바이트(zip 시각·core properties = `SOURCE_DATE_EPOCH` 또는 IR 원천 해시)
+- **HTML** — **혼자 서는 한 파일**(파일만 옮겨도 그대로). 웹북과 같은 md 변환·CSS(값은 모두 토큰), 인용은 저자-연도 링크 → 같은 파일 끝 참고문헌. 차트는 인라인 SVG, 도표(mermaid)·수식(MathJax)은 빌드 때 동봉 라이브러리로 인라인 SVG로 미리 그리고, 그림 파일은 data URI — 스크립트·외부 경로 없음. 브라우저(Playwright)가 없을 때만 동봉 mermaid·MathJax를 `<출력>/assets/vendor/`로 복사해 브라우저에서 그리고 stderr로 한 줄 알린다
+- **PDF** — IR 웹북(`<출력>/render/webbook/`)을 인쇄한 책 조판 PDF(아래 `--pdf`와 같은 판면·프로필·책갈피 3단·쪽 표지·`pdf_report.json` 점검, 지적이 있으면 종료 1). playwright가 없거나 Chromium 131 미만이거나 인쇄하지 못하면 다른 형식은 그대로 만들고 **종료 2**(「Chromium 131+ 또는 `--legacy`」 안내). 색은 같은 실행의 `--theme`·`design.theme`과 무관하게 중립 `light`(d1 결정)
+- **그림 파일** — IR을 만들 때 장 md 기준(편집된 md는 그 장 폴더 → md 루트, 카드는 카드 폴더, `document_final.json`은 입력 폴더·`cards/`)으로 찾아 `render/ir/figs/<내용 해시>_<이름>`에 품는다. HTML·DOCX·웹북(`assets/figs/`)이 모두 여기서 읽는다. 못 찾은 경로는 바꾸지 않고 알린다
+- **DOCX** — IR md 구조 그대로(F84①): 제목 단계, 표(머리 행 반복·머리 칸 음영·colspan·rowspan 병합 칸), 중첩 목록·번호 목록(목록마다 1부터), 인용, 코드, 상자 5종(왼쪽 선 + 제목), 캡션, 그림(차트 SVG·mermaid는 Playwright로 PNG, 이미지 파일은 그대로), 수식(동봉 MathJax로 그린 그림, 대체 글 = LaTeX 원문 — 못 그리면 원문 글), Word 차례 필드(열 때 갱신), 바닥글 쪽 번호(표지·차례 구획 로마 숫자, 본문 구획 1부터), 저자-연도 인용 → 참고문헌 항목 책갈피 링크, 참고문헌 절(발췌 전문). 그림을 못 넣으면 **버리지 않고** 「[그림을 넣지 못함: 사유]」 + 도표 원문 코드 + 캡션을 남기고 stderr로 알린다. 같은 IR이면 같은 바이트(zip 시각·core properties = `SOURCE_DATE_EPOCH` 또는 IR 원천 해시)
 - **MD** — IR 장 md 그대로(앞에 책 제목). 참고문헌 목록이 있으면 인용만 독자 표기 평문 `(지은이, 연도)`로 바꾸고 끝에 참고문헌 절. 코드·차트 명세 펜스 안은 원고 글자 그대로
 - 글꼴·크기·색은 토큰(`--project` 설정 층 · 테마 `--theme` → 설정 `design.theme` → `light`, 웹북과 같은 우선순위). `design_templates/`는 쓰지 않는다(F92)
 - **옛 경로는 `--legacy`** (v2.0에서 제거) — `document_final.json` → `design_templates` HTML → PDF·DOCX(HTML 평문)·MD. 옮길 때는 플래그만 빼면 된다(파일 이름 규칙 같음)
@@ -114,13 +115,13 @@ python -m scripts.render --input ./output/document_final.json --formats html,doc
 
 ## 의존성 선택적
 
-- **playwright 없음** → PDF 스킵, 경고만. DOCX 그림(차트·도표)도 PNG로 못 바꿔 자리에 표지·원문·캡션을 남기고 알린다(이미지 파일은 그대로 들어감)
+- **playwright 없음** → PDF를 만들지 못해 종료 2(다른 형식은 만든다). DOCX 그림(차트·도표)도 PNG로 못 바꿔 자리에 표지·원문·캡션을 남기고(수식은 원문 글) 알린다(이미지 파일은 그대로 들어감). 단일 HTML은 동봉 라이브러리 폴백(`assets/vendor/`)
 - **python-docx 없음** → DOCX 스킵, 경고만
 - HTML + MD는 항상 생성 (core 의존성만 필요)
 
 ## 별첨·수식 렌더링
 
-- 기본 경로: 수식·도표가 있으면 동봉 MathJax·mermaid를 `<출력>/assets/vendor/`로 복사해 HTML이 오프라인으로 그린다(CDN 없음). PDF는 웹북 인쇄가 그린다
+- 기본 경로: 수식·도표는 빌드 때 동봉 MathJax·mermaid로 인라인 SVG(HTML)·PNG(DOCX)로 미리 그린다(CDN 없음, 브라우저가 없을 때만 HTML이 `<출력>/assets/vendor/` 폴백). PDF는 웹북 인쇄가 그린다
 - `--legacy`: 별첨 내 MathJax LaTeX·Mermaid → HTML에 CDN 로더 자동 주입, PDF 변환 시 playwright가 확정 렌더
 
 ## 실행 시간

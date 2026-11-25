@@ -35,9 +35,11 @@ from techdoc_core.renderers.webbook_md2html import md_to_html
 REF_HREF = "tdref"  # 인용 링크 표지 — `tdref#ref-012` → 문서 안 책갈피 `ref_012`
 _TOC_INSTR = 'TOC \\o "1-3" \\h \\z \\u'
 _SVG_RE = re.compile(r"<svg\b.*?</svg>", re.S | re.I)
-_VOID = {"br", "img", "hr", "meta", "input", "wbr", "col", "source", "link", "tdsvg"}
+_VOID = {"br", "img", "hr", "meta", "input", "wbr", "col", "source", "link", "tdsvg", "tdmath",
+         "tdmathd"}
 _INLINE = {"a", "strong", "b", "em", "i", "code", "span", "sup", "sub", "br", "img", "u", "s",
-           "del", "mark", "small", "abbr", "kbd", "q", "cite", "label", "time", "var", "ins"}
+           "del", "mark", "small", "abbr", "kbd", "q", "cite", "label", "time", "var", "ins",
+           "tdmath"}
 _CALLOUT = {"key": "color.callout.key", "formula": "color.callout.formula",
             "example": "color.callout.example", "caution": "color.semantic.caution",
             "definition": "color.semantic.info"}
@@ -220,6 +222,7 @@ class DocxExporter:
         self._marks: dict[str, str] = {}
         self._nums: dict[str, tuple[str, int]] = {}
         self._svgs: list[str] = []
+        self._maths: list[str] = []
         self.doc = Docx()
         try:
             self._setup()
@@ -234,7 +237,8 @@ class DocxExporter:
                     errs: list[str] = []
                     html, _toc = md_to_html(ch.md, refs_href=REF_HREF if used_cite else "",
                                             attr_list=attr_list, cite=used_cite,
-                                            chart_tokens=self.t, chart_errors=errs)
+                                            chart_tokens=self.t, chart_errors=errs,
+                                            math_html=self._math_mark)
                     self.report.chart_errors += [f"{ch.id}: {e}" for e in errs]
                     self._body(html, offset, ch.id)
             if used_cite is not None and used_cite.by_id:
@@ -372,7 +376,6 @@ class DocxExporter:
 
     def _front(self, title: str) -> None:
         """표지(제목) + 차례 필드 — 쪽 나눔으로 본문과 가른다."""
-        from docx.enum.text import WD_BREAK
         from docx.oxml import OxmlElement
         from docx.oxml.ns import qn
 
@@ -395,7 +398,87 @@ class DocxExporter:
         fld("separate")
         p.add_run("차례는 Word에서 필드를 갱신하면 채워진다(F9 또는 열 때 「예」).")
         fld("end")
-        p.add_run().add_break(WD_BREAK.PAGE)
+        # 앞붙이(표지·차례) 구획은 로마 숫자, 본문 구획은 1부터 아라비아 — 바닥글 쪽 번호는 본문 구획이 잇는다
+        from docx.enum.section import WD_SECTION
+
+        self._page_numbers(self.doc.sections[0], "lowerRoman", start=1)
+        self._footer_page(self.doc.sections[0])
+        body = self.doc.add_section(WD_SECTION.NEW_PAGE)
+        self._page_numbers(body, "decimal", start=1)
+
+    def _page_numbers(self, section, fmt: str, start: int) -> None:
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+
+        sp = section._sectPr
+        pg = sp.find(qn("w:pgNumType"))
+        if pg is None:
+            pg = OxmlElement("w:pgNumType")
+            # sectPr 순서: … pgSz·pgMar·paperSrc·pgBorders·lnNumType 뒤, cols·formProt… 앞
+            sp.insert_element_before(pg, "w:cols", "w:formProt", "w:vAlign", "w:noEndnote",
+                                     "w:titlePg", "w:textDirection", "w:bidi", "w:rtlGutter",
+                                     "w:docGrid", "w:printerSettings", "w:sectPrChange")
+        pg.set(qn("w:fmt"), fmt)
+        pg.set(qn("w:start"), str(start))
+
+    def _footer_page(self, section) -> None:
+        """바닥글 가운데 PAGE 필드 — 글꼴·크기는 토큰(`font.body`·`print.size.folio`)."""
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+        from docx.shared import Pt
+
+        p = section.footer.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        fam = self.t.get("font.body")
+        name = fam[0] if isinstance(fam, list) else str(fam)
+
+        def run(child=None, text: str | None = None):
+            r = p.add_run(text or "")
+            r.font.size = Pt(self.t.pt("print.size.folio"))
+            r.font.name = name
+            r._r.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), name)
+            if child is not None:
+                r._r.append(child)
+            return r
+
+        def fld(kind: str):
+            el = OxmlElement("w:fldChar")
+            el.set(qn("w:fldCharType"), kind)
+            return el
+
+        instr = OxmlElement("w:instrText")
+        instr.set(qn("xml:space"), "preserve")
+        instr.text = "PAGE"
+        run(fld("begin"))
+        run(instr)
+        run(fld("separate"))
+        run(text="1")
+        run(fld("end"))
+
+    def _math_mark(self, tex: str, display: bool) -> str:
+        """md_to_html 수식 자리 → 자리표시(`tdmath`·`tdmathd`). 그림은 `_math`가 넣는다."""
+        self._maths.append(tex)
+        tag = "tdmathd" if display else "tdmath"
+        return f'<{tag} data-i="{len(self._maths) - 1}">'
+
+    def _math_png(self, tex: str, display: bool) -> bytes | None:
+        try:
+            return self.raster.math_png(tex, display)
+        except Exception as e:
+            self.report.fallbacks.append(f"{self._where}: 수식 {tex[:40]} — {e}")
+            return None
+
+    def _math_picture(self, p, png: bytes, tex: str) -> None:
+        from docx.shared import Mm
+
+        size = _png_size(png)
+        width = None
+        if size:
+            width = min(Mm(size[0] / _SCALE_HINT / _CSS_PX_PER_IN * _MM_PER_IN), self.text_width)
+        shape = p.add_run().add_picture(io.BytesIO(png), width=width)
+        shape._inline.docPr.set("descr", tex)  # 대체 글 = LaTeX 원문(읽기 도구·검색)
+        self.report.figures += 1
 
     # ── 본문 ──
     def _body(self, html: str, offset: int, where: str) -> None:
@@ -462,7 +545,8 @@ class DocxExporter:
 
         def flush() -> None:
             if any((isinstance(n, str) and n.strip()) or
-                   (not isinstance(n, str) and (n.tag in ("img", "tdsvg") or n.text().strip()))
+                   (not isinstance(n, str) and (n.tag in ("img", "tdsvg", "tdmath")
+                                                or n.text().strip()))
                    for n in pending):
                 p = self._par(container, ctx)
                 self._inline_into(p, pending, {}, ctx)
@@ -525,6 +609,18 @@ class DocxExporter:
             return
         if tag == "tdsvg":
             self._svg_figure(container, self._svgs[int(n.attrs.get("data-i", "0"))], ctx)
+            return
+        if tag == "tdmathd":  # 따로 선 수식 — 가운데 그림 한 문단, 못 그리면 원문 글
+            from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+            tex = self._maths[int(n.attrs.get("data-i", "0"))]
+            png = self._math_png(tex, True)
+            p = self._par(container, ctx)
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            if png is None:
+                p.add_run(f"$${tex}$$")
+            else:
+                self._math_picture(p, png, tex)
             return
         if tag == "figure":
             for k in n.kids:
@@ -661,45 +757,65 @@ class DocxExporter:
             return
         cells_of = [[c for c in r.kids if isinstance(c, _N) and c.tag in ("th", "td")]
                     for r, _ in rows]
-        ncols = max((len(c) for c in cells_of), default=1) or 1
+
+        def span(c: _N, key: str) -> int:
+            m = re.match(r"\s*(\d+)", c.attrs.get(key, "") or "")
+            return max(1, int(m.group(1))) if m else 1
+
+        # 칸 자리 — colspan·rowspan이 차지한 자리는 건너뛴다(HTML 표 배치 규칙)
+        taken: set[tuple[int, int]] = set()
+        places: list[tuple[int, int, int, int, _N]] = []
+        for ri, cells in enumerate(cells_of):
+            ci = 0
+            for c in cells:
+                while (ri, ci) in taken:
+                    ci += 1
+                rs, cs = min(span(c, "rowspan"), len(rows) - ri), span(c, "colspan")
+                taken.update((r, k) for r in range(ri, ri + rs) for k in range(ci, ci + cs))
+                places.append((ri, ci, rs, cs, c))
+                ci += cs
+        ncols = max((k for _, k in taken), default=0) + 1
         table = container.add_table(rows=len(rows), cols=ncols)
         table.style = self.doc.styles["Table Grid"]
+        for ri, ci, rs, cs, _c in places:  # 병합 먼저(글을 채운 뒤 병합하면 문단이 섞인다)
+            if rs > 1 or cs > 1:
+                table.cell(ri, ci).merge(table.cell(ri + rs - 1, ci + cs - 1))
         th_fill = self._hexval("color.theme.th-bg")
         th_fg = self._rgb("color.theme.th-fg")
         head_done = False
-        for ri, ((_tr, is_head), cells) in enumerate(zip(rows, cells_of, strict=True)):
-            row = table.rows[ri]
+        for ri, (_tr, is_head) in enumerate(rows):
             if is_head and not head_done:
-                trpr = row._tr.get_or_add_trPr()
+                trpr = table.rows[ri]._tr.get_or_add_trPr()
                 trpr.append(OxmlElement("w:tblHeader"))
             else:
                 head_done = True
-            for ci, c in enumerate(cells):
-                cell = row.cells[ci]
-                cctx = _Ctx(cell=cell)
-                start = len(cell.paragraphs)
-                self._flow(cell, c.kids, cctx)
-                align = re.search(r"text-align:\s*(left|right|center)",
-                                  c.attrs.get("style", "") + " " + c.attrs.get("align", ""))
-                if not align and c.attrs.get("align") in ("left", "right", "center"):
-                    align = re.match(r"(.*)", c.attrs["align"])
-                for p in cell.paragraphs[max(0, start - 1):]:
-                    if align:
-                        p.alignment = {"left": WD_ALIGN_PARAGRAPH.LEFT,
-                                       "right": WD_ALIGN_PARAGRAPH.RIGHT,
-                                       "center": WD_ALIGN_PARAGRAPH.CENTER}[align.group(1)]
-                    if c.tag == "th" or is_head:
-                        for r in p.runs:
-                            r.bold = True
-                            if th_fg is not None:
-                                r.font.color.rgb = th_fg
+        for ri, ci, _rs, _cs, c in places:
+            is_head = rows[ri][1]
+            cell = table.cell(ri, ci)
+            cctx = _Ctx(cell=cell)
+            start = len(cell.paragraphs)
+            self._flow(cell, c.kids, cctx)
+            align = re.search(r"text-align:\s*(left|right|center)",
+                              c.attrs.get("style", "") + " " + c.attrs.get("align", ""))
+            if not align and c.attrs.get("align") in ("left", "right", "center"):
+                align = re.match(r"(.*)", c.attrs["align"])
+            for p in cell.paragraphs[max(0, start - 1):]:
+                if align:
+                    p.alignment = {"left": WD_ALIGN_PARAGRAPH.LEFT,
+                                   "right": WD_ALIGN_PARAGRAPH.RIGHT,
+                                   "center": WD_ALIGN_PARAGRAPH.CENTER}[align.group(1)]
                 if c.tag == "th" or is_head:
-                    tcpr = cell._tc.get_or_add_tcPr()
-                    shd = OxmlElement("w:shd")
-                    shd.set(qn("w:val"), "clear")
-                    shd.set(qn("w:color"), "auto")
-                    shd.set(qn("w:fill"), th_fill)
-                    tcpr.insert_element_before(shd, *_SHD_AFTER)
+                    for r in p.runs:
+                        r.bold = True
+                        if th_fg is not None:
+                            r.font.color.rgb = th_fg
+            if c.tag == "th" or is_head:
+                tcpr = cell._tc.get_or_add_tcPr()
+                shd = OxmlElement("w:shd")
+                shd.set(qn("w:val"), "clear")
+                shd.set(qn("w:color"), "auto")
+                shd.set(qn("w:fill"), th_fill)
+                tcpr.insert_element_before(shd, *_SHD_AFTER)
         if hasattr(container, "_tc"):
             container.add_paragraph()  # 칸 안 표 뒤에는 문단이 있어야 한다(Word 규칙)
 
@@ -791,10 +907,11 @@ class DocxExporter:
         self._first = True
         for n in nodes:
             self._inline(p, n, fmt, ctx, None)
-        if p.runs:  # 문단 끝 공백 — 들여쓴 HTML의 줄바꿈 흔적
-            last = p.runs[-1]
-            if last.text:
-                last.text = last.text.rstrip()
+        # 문단 끝 공백 — 들여쓴 HTML의 줄바꿈 흔적. 문단 XML의 맨 끝 글 run만 다룬다(링크 run은
+        # `w:hyperlink` 안에 있어 `p.runs`에 없다 — 링크 앞 공백을 끝 공백으로 잘못 지우지 않게, 리뷰 1차)
+        tail = p._p[-1] if len(p._p) else None
+        if p.runs and tail is p.runs[-1]._r and p.runs[-1].text:
+            p.runs[-1].text = p.runs[-1].text.rstrip()
 
     def _run(self, p, text: str, fmt: dict, ctx: _Ctx, link):
         from docx.shared import Pt
@@ -844,6 +961,15 @@ class DocxExporter:
             return
         if tag == "img":
             self._image_run(p, n.attrs.get("src", ""), ctx)
+            self._first = False
+            return
+        if tag == "tdmath":  # 줄 안 수식 — 그림(대체 글 = LaTeX), 못 그리면 원문 글
+            tex = self._maths[int(n.attrs.get("data-i", "0"))]
+            png = self._math_png(tex, False)
+            if png is None:
+                self._run(p, f"${tex}$", fmt, ctx, link)
+            else:
+                self._math_picture(p, png, tex)
             self._first = False
             return
         if tag == "tdsvg":

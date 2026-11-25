@@ -109,7 +109,8 @@ def _section_md(sid: str, title: str, html: str) -> str:
 
 
 def assemble_ir_from_document(doc: Document, *, routing_config=None, refs: Path | None = None,
-                              project: ProjectConfig | None = None) -> IRBook:
+                              project: ProjectConfig | None = None,
+                              base_dirs: list[Path] | None = None) -> IRBook:
     """Document → IRBook (디스크에 쓰지 않음). 제목은 설정 개요 → Document 제목 순."""
     config = routing_config or DEFAULT_ROUTING
     cards = document_cards(doc)
@@ -138,14 +139,17 @@ def assemble_ir_from_document(doc: Document, *, routing_config=None, refs: Path 
                 .encode("utf-8"))]
     entries += _common_inputs(routing_config, refs) + proj_entries
     return _assemble(parts_in, config, title=title or doc.title, front_matter=front,
-                     source_hash=_source_hash(entries), forced_roman=roman)
+                     source_hash=_source_hash(entries), forced_roman=roman,
+                     default_bases=[Path(b) for b in (base_dirs or [])])
 
 
 def build_ir_from_document(doc: Document, out_dir: Path, *, routing_config=None,
-                           refs: Path | None = None,
-                           project: ProjectConfig | None = None) -> IRBook:
-    """Document → IR. `<out_dir>/render/ir/`에 쓰고 IRBook을 돌려준다."""
+                           refs: Path | None = None, project: ProjectConfig | None = None,
+                           base_dirs: list[Path] | None = None) -> IRBook:
+    """Document → IR. `<out_dir>/render/ir/`에 쓰고 IRBook을 돌려준다.
+
+    base_dirs: 블록·카드 그림 상대 경로를 찾을 폴더(입력 폴더·`cards/` 등) — 찾은 그림은 IR `figs/`로."""
     book = assemble_ir_from_document(doc, routing_config=routing_config, refs=refs,
-                                     project=project)
+                                     project=project, base_dirs=base_dirs)
     book.write(out_dir)
     return book

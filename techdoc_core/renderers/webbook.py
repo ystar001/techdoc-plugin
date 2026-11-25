@@ -257,6 +257,7 @@ def _tokens_for(theme: str, tokens: Tokens | None) -> Tokens:
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 VENDOR_DIR = ASSETS_DIR / "vendor"
 _READER_CSS = "webbook-reader.css"  # 본문 쪽 전용 읽기 층 — 원본·출력 이름 같음, 기본 층 뒤에 싣는다
+IR_FIGS = "figs"  # IR 그림 폴더 이름(`render/ir/figs/`) — 웹북은 `assets/figs/`로 옮겨 싣는다
 # 검색 색인 조각 하나의 대략 글자 수 — 쪽 경계에서만 나눈다(쪽 하나를 둘로 쪼개지 않음, 글을 자르지 않음)
 _SEARCH_CHUNK_CHARS = 400_000
 
@@ -681,6 +682,9 @@ class WebbookExporter:
                 chart_errors_by_page.extend(f"{url}: {e}" for e in chart_errors)
                 chart_errors.clear()
                 body_html = _mark_captions(body_html)
+                if book.assets:  # IR 그림(`figs/<이름>`) → 웹북 `assets/figs/` (v1.12-d4 리뷰 1차)
+                    body_html = body_html.replace(
+                        'src="figs/', f'src="{"../" * url.count("/")}assets/{IR_FIGS}/')
                 if cite is not None and "REF-" in page_title:  # 쪽 제목의 원고 표기도 독자 표기로
                     page_title = _plain(md_to_html(page_title, cite=cite)[0])
                 chapter = series_key_of(ch.id, 1)
@@ -711,6 +715,12 @@ class WebbookExporter:
             })
             nav.append(("참고문헌", [(REFERENCES_PAGE, "참고문헌")]))
         stats = self._write_book(output_dir, title, nav, records, **book_kw)
+        figs_out = output_dir / "assets" / IR_FIGS
+        if figs_out.is_dir():
+            shutil.rmtree(figs_out)  # 이 렌더러가 만든 폴더 — 묵은 그림을 남기지 않는다
+        for name in sorted(book.assets):
+            figs_out.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(book.assets[name], figs_out / name)
         if chart_errors_by_page:
             stats["chart_errors"] = chart_errors_by_page
         stale = output_dir / REFERENCES_PAGE

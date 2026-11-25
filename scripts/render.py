@@ -512,7 +512,7 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     try:
         if args.input:
             book = build_ir_from_document(Document.load(src), out_dir, routing_config=routing,
-                                          refs=refs_path, project=cfg)
+                                          refs=refs_path, project=cfg, base_dirs=assets)
         elif args.cards_dir:
             book = build_ir_from_cards(src, out_dir, routing_config=routing, refs=refs_path,
                                        project=cfg)
@@ -535,10 +535,14 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         from techdoc_core.renderers.single_html import SingleHtmlExporter
         path = out_dir / f"{base}.html"
         stats = SingleHtmlExporter(tokens).export(book, path, cite=cite, attr_list=attr_list,
-                                                  asset_dirs=assets)
+                                                  asset_dirs=[ir_dir, *assets])
         print(f"OK: {path} ({stats['chapters']} 장, {tokens.theme} 테마)")
         for e in stats.get("chart_errors", []):
             print(f"경고: 그리지 못한 차트 — {e}", file=sys.stderr)
+        if stats.get("vendor_fallback"):  # 이때만 HTML이 파일 하나로 서지 않는다
+            print(f"경고: 단일 HTML — {stats['vendor_fallback']}", file=sys.stderr)
+        for m in stats.get("missing_images", []):
+            print(f"경고: 단일 HTML 그림 파일 없음 — {m}", file=sys.stderr)
     if "pdf" in formats:
         code = max(code, _single_pdf(ap, args, book, cite, attr_list, out_dir / f"{base}.pdf"))
     if "docx" in formats:
@@ -577,13 +581,17 @@ def _single_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, book, cit
                 out: Path) -> int:
     """단일파일 기본 경로 PDF — IR 웹북(`<출력>/render/webbook/`)을 책 조판 PDF로 인쇄(d1).
 
-    playwright·브라우저가 없으면 이전처럼 건너뛰고 알린다(종료 코드 그대로). 점검 지적은 종료 1.
+    PDF를 요청했는데 못 만들면(playwright 없음·Chromium 131 미만·인쇄 실패) 다른 형식은 그대로 두고
+    종료 2 — 조용히 0으로 끝내지 않는다(d4 리뷰 1차). 점검 지적은 종료 1.
     """
     import importlib.util
 
+    hint = ("Chromium 131+가 필요하다(`playwright install chromium`, `/techdoc-doctor`로 확인) — "
+            "옛 경로가 필요하면 `--legacy`")
     if importlib.util.find_spec("playwright") is None:
-        print("  [SKIP] PDF: playwright 미설치 — `pip install techdoc-plugin[pdf]`", file=sys.stderr)
-        return 0
+        print(f"오류: PDF를 만들지 못함 — playwright 미설치(`pip install techdoc-plugin[pdf]`). {hint}",
+              file=sys.stderr)
+        return 2
     from techdoc_core.renderers.webbook import WebbookExporter
     from techdoc_core.routing_config import DEFAULT_ROUTING, load_routing_config
 
@@ -594,8 +602,8 @@ def _single_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, book, cit
                        refs=cite)
     code = _book_pdf(ap, args, exporter, wb_dir, out=out)
     if code == 2:
-        print("  [SKIP] PDF: 인쇄하지 못했다(위 오류) — 다른 형식은 그대로 만든다", file=sys.stderr)
-        return 0
+        print(f"오류: PDF를 만들지 못함(위 오류) — 다른 형식은 그대로 만든다. {hint}",
+              file=sys.stderr)
     return code
 
 

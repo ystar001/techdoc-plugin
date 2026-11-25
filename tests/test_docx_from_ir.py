@@ -77,6 +77,30 @@ class FakeRaster:
             raise RuntimeError("브라우저 없음")
         return _png()
 
+    def mermaid_svg(self, code: str) -> str:
+        self.mermaids.append(code)
+        if self.fail:
+            raise RuntimeError("브라우저 없음")
+        return '<svg class="fake-mermaid" viewBox="0 0 10 10"><text>도표</text></svg>'
+
+    def math_svg(self, tex: str, display: bool) -> str:
+        self.maths.append(tex)
+        if self.fail:
+            raise RuntimeError("브라우저 없음")
+        return f'<svg class="fake-math" data-display="{int(display)}"><title>{tex}</title></svg>'
+
+    def math_png(self, tex: str, display: bool) -> bytes:
+        self.maths.append(tex)
+        if self.fail:
+            raise RuntimeError("브라우저 없음")
+        return _png(6, 2)
+
+    @property
+    def maths(self) -> list[str]:
+        if not hasattr(self, "_maths"):
+            self._maths: list[str] = []
+        return self._maths
+
     def close(self) -> None:
         pass
 
@@ -381,3 +405,221 @@ def test_default_render_pdf_goes_through_book_pdf(tmp_path: Path, monkeypatch):
     assert (seen["webbook"] / "index.html").is_file()
     assert seen["out"].suffix == ".pdf" and seen["out"].parent == out
     assert seen["chapters"] == 2
+
+
+# ── d4 리뷰 1차 ──────────────────────────────────────────────────
+MATH_MD = "에너지는 $E_k = mc^2$ 이다.\n\n$$\\int_0^1 x\\,dx$$\n"
+
+
+def _external_refs(html: str, own: str) -> list[str]:
+    """HTML이 밖에서 끌어오는 주소 — data:·#·http(s)·자기 파일 앵커가 아닌 src·href."""
+    out = []
+    for m in re.finditer(r'\b(?:src|href)="([^"]*)"', html):
+        u = m.group(1)
+        if u.startswith(("data:", "#", "http://", "https://", "mailto:")) or \
+                u.split("#")[0] == own:
+            continue
+        out.append(u)
+    return out
+
+
+def test_single_html_is_self_contained(ir: Path, tmp_path: Path):
+    """리뷰 1차 ① — 한 파일만 다른 폴더로 옮겨도 그림·도표·수식이 깨지지 않는다(외부 상대 경로 0).
+
+    도표·수식은 빌드 때 인라인 SVG로, 이미지는 data URI로, 차트는 이미 인라인 SVG."""
+    import shutil
+
+    from techdoc_core.design.tokens import load_tokens
+    from techdoc_core.renderers.single_html import SingleHtmlExporter
+
+    book = load_ir(ir)
+    book.parts[0].chapters[0].md += "\n" + MATH_MD
+    a = tmp_path / "a" / "book.html"
+    raster = FakeRaster()
+    stats = SingleHtmlExporter(load_tokens()).export(book, a, cite=_cite(ir), rasterizer=raster,
+                                                     asset_dirs=[ir])
+    moved = tmp_path / "elsewhere" / "book.html"
+    moved.parent.mkdir()
+    shutil.move(str(a), moved)
+    html = moved.read_text(encoding="utf-8")
+    assert _external_refs(html, "book.html") == []
+    assert "<script" not in html  # 동봉 라이브러리 불필요
+    assert not (tmp_path / "a" / "assets").exists()
+    assert 'class="fake-mermaid"' in html and html.count('class="fake-math"') == 2
+    assert re.search(r'<img[^>]+src="data:image/png;base64,', html)
+    assert 'class="chart' in html and "<svg" in html
+    assert "vendor_fallback" not in stats
+
+
+def test_single_html_vendor_fallback_without_browser(ir: Path, tmp_path: Path):
+    """브라우저가 없을 때만 동봉 라이브러리 폴백 — 통계에 사유 한 줄(렌더가 stderr로 알림)."""
+    from techdoc_core.design.tokens import load_tokens
+    from techdoc_core.renderers.single_html import SingleHtmlExporter
+
+    out = tmp_path / "b" / "book.html"
+    stats = SingleHtmlExporter(load_tokens()).export(load_ir(ir), out,
+                                                     rasterizer=FakeRaster(fail=True))
+    assert stats["vendor_fallback"]
+    assert (out.parent / "assets" / "vendor" / "mermaid").is_dir()
+    assert 'class="mermaid"' in out.read_text(encoding="utf-8")
+
+
+def _md_tree(tmp_path: Path) -> Path:
+    md_dir = tmp_path / "tree"
+    ch = md_dir / "Part-본문" / "1"
+    ch.mkdir(parents=True)
+    (ch / "photo.png").write_bytes(_png(5, 5))
+    (ch / "1.1. 관개.md").write_text("# 1.1 — 관개\n\n현장이다.\n\n![현장 사진](photo.png)\n\n"
+                                    "*그림 1. 현장 사진*\n", encoding="utf-8")
+    return md_dir
+
+
+def test_from_md_images_resolved_into_ir(tmp_path: Path, monkeypatch):
+    """리뷰 1차 ② — md 트리의 장 폴더 기준 이미지가 IR `figs/`로 들어가 HTML·DOCX·웹북 모두에 실린다."""
+    from scripts.render import main
+
+    md_dir = _md_tree(tmp_path)
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", ["render", "--from-md", str(md_dir), "--formats",
+                                      "html,docx", "--gate", "off", "-o", str(out)])
+    import techdoc_core.render.raster as raster_mod
+    monkeypatch.setattr(raster_mod, "PlaywrightRasterizer", lambda *a, **k: FakeRaster())
+    assert main() == 0
+    ir_dir = out / "render" / "ir"
+    figs = [p for p in (ir_dir / "figs").iterdir() if p.suffix == ".png"]
+    assert len(figs) == 1
+    md = load_ir(ir_dir).chapters()[0].md
+    assert f"(figs/{figs[0].name})" in md
+    html = next(out.glob("*.html")).read_text(encoding="utf-8")
+    assert re.search(r'<img[^>]+src="data:image/png;base64,', html)
+    assert len(Docx(str(next(out.glob("*.docx")))).inline_shapes) == 1
+
+    from techdoc_core.renderers.webbook import WebbookExporter
+    wb = tmp_path / "wb"
+    WebbookExporter().export_md_dir(md_dir, wb)
+    page = next(wb.glob("Part-*/**/*.html"))
+    src = re.search(r'<img[^>]+src="([^"]+)"', page.read_text(encoding="utf-8")).group(1)
+    assert (page.parent / src).resolve().is_file()
+
+
+def test_default_pdf_failure_is_nonzero(tmp_path: Path, monkeypatch, capsys):
+    """리뷰 1차 ③ — PDF를 요청했는데 못 만들면(Chromium 131 미만 등) 종료 코드가 0이 아니다.
+    다른 형식은 그대로 만들고, 메시지는 「Chromium 131+ 또는 --legacy」를 알린다."""
+    from scripts.render import main
+    from techdoc_core.renderers import pdf_book
+
+    def boom(self, *a, **k):
+        raise pdf_book.PdfBookError("chromium 120은 @page 여백 상자를 지원하지 않는다")
+
+    monkeypatch.setattr(pdf_book.PdfBookExporter, "export", boom)
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", ["render", "-i", str(_doc_json(tmp_path)), "--formats",
+                                      "pdf,md", "--gate", "off", "-o", str(out)])
+    assert main() != 0
+    err = capsys.readouterr().err
+    assert "Chromium 131" in err and "--legacy" in err
+    assert next(out.glob("*.md")).is_file()
+
+
+def test_docx_page_numbers(ir: Path, tmp_path: Path):
+    """리뷰 1차 ④ — 바닥글 쪽 번호(PAGE 필드, 토큰 글꼴·크기), 앞붙이 로마 숫자 · 본문 1부터 아라비아."""
+    from techdoc_core.design.tokens import load_tokens
+
+    out = tmp_path / "a.docx"
+    _export(ir, out)
+    doc = Docx(str(out))
+    assert len(doc.sections) == 2
+    front, body = (s._sectPr for s in doc.sections)
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    assert front.find(f"{ns}pgNumType").get(f"{ns}fmt") == "lowerRoman"
+    pg = body.find(f"{ns}pgNumType")
+    assert pg.get(f"{ns}start") == "1" and pg.get(f"{ns}fmt") == "decimal"
+    foot = doc.sections[0].footer
+    assert "PAGE" in foot._element.xml
+    run = next(r for p in foot.paragraphs for r in p.runs if r.font.size is not None)
+    assert run.font.size.pt == pytest.approx(load_tokens().pt("print.size.folio"))
+
+
+def _ir_with(tmp_path: Path, body: str) -> Path:
+    cards = tmp_path / "c2"
+    cards.mkdir()
+    (cards / "1.1_card.json").write_text(json.dumps(
+        {"card_id": "1.1", "title": "수식", "sections": {"sec1": {"title": "본문", "body": body}}},
+        ensure_ascii=False), encoding="utf-8")
+    build_ir_from_cards(cards, tmp_path / "o2")
+    return tmp_path / "o2" / "render" / "ir"
+
+
+def test_docx_math_as_picture_with_alt(tmp_path: Path):
+    """리뷰 1차 ⑤ — 수식은 동봉 MathJax로 그린 그림(alt = LaTeX 원문). 못 그리면 원문 글 + 보고."""
+    from techdoc_core.renderers.docx_export import DocxExporter
+
+    ir_dir = _ir_with(tmp_path, MATH_MD)
+    raster = FakeRaster()
+    out = tmp_path / "m.docx"
+    rep = DocxExporter().from_ir(ir_dir, out, rasterizer=raster)
+    doc = Docx(str(out))
+    assert raster.maths == ["E_k = mc^2", "\\int_0^1 x\\,dx"]
+    assert len(doc.inline_shapes) == 2 and rep.figures == 2
+    descr = re.findall(r'<wp:docPr [^>]*descr="([^"]*)"', doc.element.xml)
+    assert "E_k = mc^2" in descr
+    text = _all_text(doc)
+    assert "$" not in text and "에너지는" in text
+
+    bad = tmp_path / "m2.docx"
+    rep2 = DocxExporter().from_ir(ir_dir, bad, rasterizer=FakeRaster(fail=True))
+    assert "E_k = mc^2" in _all_text(Docx(str(bad)))
+    assert any("수식" in f for f in rep2.fallbacks)
+
+
+def test_docx_merged_header_cells(tmp_path: Path):
+    """리뷰 1차 ⑥ — 표의 colspan·rowspan은 Word 병합 칸으로."""
+    from techdoc_core.renderers.docx_export import DocxExporter
+
+    table = ('<table><tr><th colspan="2">묶은 머리</th><th rowspan="2">세로</th></tr>'
+             "<tr><td>가</td><td>나</td></tr></table>")
+    ir_dir = _ir_with(tmp_path, table)
+    out = tmp_path / "t.docx"
+    DocxExporter().from_ir(ir_dir, out, rasterizer=FakeRaster())
+    t = Docx(str(out)).tables[0]
+    xml = t._tbl.xml
+    assert 'w:gridSpan w:val="2"' in xml and "w:vMerge" in xml
+    assert t.cell(0, 0).text == "묶은 머리" and t.cell(1, 1).text == "나"
+    assert t.cell(1, 2).text == "세로"
+
+
+def test_docx_reference_url_keeps_space(tmp_path: Path):
+    """리뷰 1차 ⑥ — 참고문헌 항목 끝 URL 앞 공백이 지워지지 않는다."""
+    from techdoc_core.renderers.docx_export import DocxExporter
+
+    ir_dir = _ir_with(tmp_path, "근거다 [REF-001].")
+    refs = tmp_path / "r.json"
+    refs.write_text(json.dumps({"refs": [{"id": "REF-001", "authors": ["Kim, C."], "year": 2020,
+                                          "title": "T", "url": "https://x.org/a"}]}),
+                    encoding="utf-8")
+    out = tmp_path / "u.docx"
+    DocxExporter().from_ir(ir_dir, out, cite=CiteIndex.from_reference_list(refs),
+                           rasterizer=FakeRaster())
+    entry = next(p for p in Docx(str(out)).paragraphs if p.style.name == "Reference")
+    assert entry.text == "Kim, C. (2020). T. https://x.org/a"
+
+
+def test_legacy_output_bytes_unchanged(tmp_path: Path, monkeypatch):
+    """리뷰 1차 ⑥ — `--legacy` HTML·MD는 옛 함수(render_html·render_md)를 바로 부른 결과와 바이트가 같다."""
+    import scripts.render as r
+    from techdoc_core.models import Document
+
+    doc = _doc_json(tmp_path)
+    out = tmp_path / "legacy"
+    monkeypatch.setattr(sys, "argv", ["render", "-i", str(doc), "--formats", "html,md",
+                                      "--legacy", "--gate", "off", "-o", str(out)])
+    assert r.main() == 0
+    from scripts.select_design import detect_type, load_design_config, load_design_css
+    d = Document.load(doc)
+    css = load_design_css(load_design_config(detect_type(d.title)))
+    ref = tmp_path / "direct"
+    same = Document.load(doc)  # 옛 경로는 HTML이 카드 HTML을 절에 넣은 같은 Document로 MD를 쓴다
+    h = r.render_html(same, css, ref, "x.html")
+    m = r.render_md(same, ref, "x.md")
+    assert next(out.glob("*.html")).read_bytes() == h.read_bytes()
+    assert next(out.glob("*.md")).read_bytes() == m.read_bytes()

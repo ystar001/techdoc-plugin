@@ -122,6 +122,9 @@ class IRBook:
     front_matter: dict
     figures: list[IRFigure]
     source_hash: str
+    # 장 md가 가리키는 그림 파일 — `figs/<이름>` → 원본 경로(v1.12-d4 리뷰 1차). `write`가 `figs/`에
+    # 복사하고 `load_ir`는 그 폴더에서 채운다. book.json·manifest 꼴은 그대로.
+    assets: dict[str, Path] = field(default_factory=dict)
 
     def chapters(self) -> list[IRChapter]:
         return [c for p in self.parts for c in p.chapters]
@@ -157,6 +160,8 @@ class IRBook:
         for ch in self.chapters():
             _write_text(ir_dir / ch.file, ch.md)
         _write_json(ir_dir / "figs" / "manifest.json", self.manifest())
+        for name in sorted(self.assets):
+            shutil.copyfile(self.assets[name], ir_dir / "figs" / name)
         return ir_dir
 
 
@@ -193,8 +198,10 @@ def load_ir(ir_dir: Path | str) -> IRBook:
         m = manifest.get(f["id"], {})
         figures.append(IRFigure(f["id"], f["chapter"], m.get("caption", ""), m.get("kind", ""),
                                 m.get("source", ""), m.get("svg"), m.get("min_text_pt")))
+    assets = {p.name: p for p in sorted((ir_dir / "figs").iterdir(), key=lambda x: x.name)
+              if p.is_file() and p.name != "manifest.json"}
     return IRBook(data["title"], parts, data["refs_used"], data["front_matter"], figures,
-                  data["source_hash"])
+                  data["source_hash"], assets)
 
 
 # ── md 해석 (두 경로 공통) ───────────────────────────────────────
@@ -262,6 +269,59 @@ def _figures(chapter_id: str, md: str) -> list[IRFigure]:
     return figs
 
 
+_HTML_IMG_RE = re.compile(r'(<img\b[^>]*?\bsrc=")([^"]+)(")', re.I)
+_NOT_LOCAL = re.compile(r"(?i)^(?:[a-z][a-z0-9+.-]+:|#|figs/)")  # 주소·앵커·이미 IR 그림
+
+
+def _asset_name(path: Path) -> str:
+    """그림 파일 → IR 이름 `<내용 해시 12자>_<파일 이름>` (같은 그림은 한 번, 결정적)."""
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+    return f"{digest}_{re.sub(r'[^0-9A-Za-z가-힣._-]', '_', path.name)}"
+
+
+def _localize_images(md: str, bases: list[Path], assets: dict[str, Path]) -> str:
+    """md 그림 상대 경로(`![](x.png)`·`<img src>`)를 찾은 첫 기준 폴더에서 읽어 IR `figs/<이름>`으로.
+
+    코드 펜스 안은 그대로. 못 찾은 경로는 바꾸지 않는다(내용 보존 — 렌더가 표지를 단다).
+    """
+    def resolve(src: str) -> str | None:
+        raw = src.strip()
+        cand = Path(raw.replace("\\", "/"))
+        if not cand.is_absolute() and _NOT_LOCAL.match(raw):
+            return None
+        hits = [cand] if cand.is_absolute() else [b / cand for b in bases]
+        for f in hits:
+            if f.is_file():
+                name = _asset_name(f)
+                assets.setdefault(name, f)
+                return f"figs/{name}"
+        return None
+
+    def swap(m: re.Match, group: int) -> str:
+        new = resolve(m.group(group))
+        if new is None:
+            return m.group(0)
+        s, a, b = m.group(0), m.start(group) - m.start(), m.end(group) - m.start()
+        return s[:a] + new + s[b:]
+
+    out: list[str] = []
+    fence = 0
+    for line in md.split("\n"):
+        if fence:
+            if is_fence_close(line, fence):
+                fence = 0
+            out.append(line)
+            continue
+        opened = fence_open(line)
+        if opened:
+            fence = opened[0]
+            out.append(line)
+            continue
+        line = _IMAGE_RE.sub(lambda m: swap(m, 2), line)
+        out.append(_HTML_IMG_RE.sub(lambda m: swap(m, 2), line))
+    return "\n".join(out)
+
+
 def _refs_used(mds: list[str]) -> list[str]:
     """원고에 쓰인 REF id — `REF-205~208` 범위는 펼친다. 자연 정렬."""
     found: set[str] = set()
@@ -309,11 +369,16 @@ def _common_inputs(routing_config: dict | None, refs: Path | None) -> list[tuple
 # ── 조립 ─────────────────────────────────────────────────────────
 def _assemble(parts_in: dict[str, dict[str, str]], config: dict, *, title: str,
               front_matter: dict, source_hash: str, forced_roman: bool,
-              sources: dict[tuple[str, str], str] | None = None) -> IRBook:
+              sources: dict[tuple[str, str], str] | None = None,
+              bases: dict[tuple[str, str], list[Path]] | None = None,
+              default_bases: list[Path] | None = None) -> IRBook:
     """parts_in: part_key → {장 id: 장 md}. 정렬·파일 이름·절·그림·REF를 한 곳에서 정한다.
 
     sources: (part_key, 장 id) → 원래 md 상대 경로 (md 경로만, `IRChapter.source`).
+    bases·default_bases: 장 md의 그림 상대 경로를 찾을 폴더(장별 → 기본). 찾은 그림은 `figs/`로
+        옮겨 IR이 혼자 선다(v1.12-d4 리뷰 1차) — 어느 출력도 원래 입력 폴더를 다시 찾지 않는다.
     """
+    assets: dict[str, Path] = {}
     tree = MarkdownTreeExporter(config)
     order = ordered_part_keys(set(parts_in), config)
     sequence = [(pk, cid) for pk in order
@@ -323,6 +388,9 @@ def _assemble(parts_in: dict[str, dict[str, str]], config: dict, *, title: str,
     figures: list[IRFigure] = []
     for n, (pk, cid) in enumerate(sequence, start=1):
         md = _normalize_newlines(parts_in[pk][cid])
+        where = (bases or {}).get((pk, cid)) or default_bases or []
+        if where:
+            md = _localize_images(md, [Path(b) for b in where], assets)
         hid, label = chapter_heading(md)
         if not label and hid and hid != cid:  # `# 머리말` 꼴 헤딩 — 장 id는 파일 이름, 헤딩 글은 제목
             label = hid
@@ -339,7 +407,7 @@ def _assemble(parts_in: dict[str, dict[str, str]], config: dict, *, title: str,
     if labels:
         front_matter = {**front_matter, "chapter_labels": labels}
     refs = _refs_used([c.md for p in part_list for c in p.chapters])
-    return IRBook(title, part_list, refs, front_matter, figures, source_hash)
+    return IRBook(title, part_list, refs, front_matter, figures, source_hash, assets)
 
 
 def _project_meta(project: ProjectConfig | None) -> tuple[str, dict, bool, list]:
@@ -389,7 +457,8 @@ def assemble_ir_from_cards(cards_dir: Path, *, routing_config=None, refs: Path |
                     .encode("utf-8")) for f in files]
     entries += _common_inputs(routing_config, refs) + proj_entries
     return _assemble(parts_in, config, title=title, front_matter=front,
-                     source_hash=_source_hash(entries), forced_roman=roman)
+                     source_hash=_source_hash(entries), forced_roman=roman,
+                     default_bases=[cards_dir])
 
 
 def build_ir_from_cards(cards_dir: Path, out_dir: Path, *, routing_config=None,
@@ -465,5 +534,7 @@ def assemble_ir_from_md(md_dir: Path, *, routing_config=None, refs=None,
     title, front, roman, proj_entries = _project_meta(project)
     entries += _common_inputs(routing_config, Path(refs) if refs is not None else None)
     entries += proj_entries
+    bases = {key: [md_dir / Path(rel).parent, md_dir] for key, rel in origin.items()}
     return _assemble(parts_in, config, title=title, front_matter=front,
-                     source_hash=_source_hash(entries), forced_roman=roman, sources=origin)
+                     source_hash=_source_hash(entries), forced_roman=roman, sources=origin,
+                     bases=bases)
