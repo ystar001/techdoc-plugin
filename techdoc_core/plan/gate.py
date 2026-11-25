@@ -651,8 +651,8 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
     if plan is None:
         return res(False, "incomplete", err or "기획서를 읽지 못함", "/techdoc-plan  (기획서 고침)")
     kw = {"revision": plan.revision}
-    revise_cmd = (f"/techdoc-plan --revise  (python -m scripts.plan_gate revise --doc {doc} "
-                  "--why \"…\") → /techdoc-plan-approve")
+    revise_cmd = (f"/techdoc-plan --revise --why \"…\" -o {doc}  (개정 사유를 사용자에게 묻는다) "
+                  "→ 사용자가 /techdoc-plan-approve")
 
     # 도장이 있어도 매번 — 도장은 완전성·검토 막음을 덮지 못한다(리뷰 1차 I1)
     blocking = completeness_blocking(out, plan)

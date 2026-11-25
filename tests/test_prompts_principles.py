@@ -24,7 +24,7 @@ PLUGIN = Path(__file__).resolve().parent.parent
 PROMPTS = PLUGIN / "prompts"
 CORE_YAML = PLUGIN / "bundles" / "core" / "principles.yaml"
 PRINCIPLES_MD = PROMPTS / "_shared" / "principles.md"
-BRIEF_STAGES = ("outline", "research", "write", "review", "render", "deck", "edition")
+BRIEF_STAGES = ("plan", "outline", "research", "write", "review", "render", "deck", "edition")
 # 작성·검토·다시 쓰기 지시문(브리프 「주입 대상」) — h·i의 deck_*·edition_*는 생기면 같이 걸린다
 WRITER_REVIEWER_GLOBS = ("*_card.md", "appendix_*.md", "section_*.md", "review_*.md",
                          "design_review.md", "enrich_card.md", "deck_*.md", "edition_*.md")
@@ -326,6 +326,7 @@ def test_r1_p0_review_fixes_text():
 ASSEMBLY = {"techdoc-write": ("write",), "techdoc-rewrite": ("write",), "techdoc-enrich": ("write",),
             "techdoc-deepdive": ("research", "write"), "techdoc-research": ("research",),
             "techdoc-review": ("review",), "techdoc-outline": ("outline",),
+            "techdoc-plan": ("plan",),
             "techdoc": ("outline", "research", "write", "review")}
 
 

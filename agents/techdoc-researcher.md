@@ -15,6 +15,7 @@ model: inherit
 - `prompts/research_sites.md` — 타깃 사이트 카탈로그 (대학·기업 R&D·전문연구기관)
 - `prompts/research_queries.md` — 5라운드 쿼리 템플릿
 - `prompts/research_deepdive.md` — 6라운드 별첨 심화 조사
+- `prompts/research_prelim.md` — 기획 예비 조사 1라운드 (prelim 모드, KeyRef 없음)
 - `prompts/keyref_schema.md` — KeyRef YAML 스키마
 - `prompts/ref_targets.md` — 문서 유형별 목표치
 - `prompts/_shared/data_boundary.md` — **P0 데이터 외부 반출 금지 (반드시 먼저 읽을 것)**
@@ -28,7 +29,7 @@ model: inherit
 섹션 목록: [{id, title, subtopics, analysis_tags}, ...]
 문서 유형: 기술보고서 | 연구보고서 | 사업계획서 | 정책보고서 | 교육자료
 출력 디렉토리: ./output/
-모드: body (본문 5라운드) | deepdive (별첨 6라운드, 개별 별첨당)
+모드: body (본문 5라운드) | deepdive (별첨 6라운드, 개별 별첨당) | prelim (기획 예비 조사 1라운드, plan/prelim/만)
 별첨 카드 ID (deepdive 모드): 예) "1.1.1"
 사용자 참고 자료 (옵션): [{type: file|url|site, path: ...}]
 ```
@@ -201,6 +202,14 @@ Write tool 호출이 권한 거부로 실패한 경우 (사용자가 `[n]` 선�
 
 5. `unwritten_payload`는 메인 세션이 사용자 권한 확보 후 디스크에 기록할 수 있도록 **구조화된 형태**로 반환.
 6. `KeyRef_overlap_*` 같은 임시 디렉토리 생성·우회 금지. 위반 시 사용자 신뢰 손실 + 중복 산출 사고(2026-04-29 cat13/14 사례).
+
+## Prelim 모드: 기획 예비 조사 1라운드 (결정 E24)
+
+`/techdoc-plan` ③ 단계에서 `모드: prelim`으로 호출된다. 지시문은 `prompts/research_prelim.md`.
+1. 입력: 기획서 7절 조사 질문 id와 메인 세션이 넘긴 **공개 주제어**만. 검색어는 공개 주제어로만 만든다 — 원고 문장·기획서 문장·미공개 수치·내부 이름을 검색어나 URL에 넣지 않는다(P0-08, `_shared/data_boundary.md`).
+2. 1라운드, 질문마다 후보 출처 2~3건과 판정 `yes`·`partial`·`no`.
+3. 출력은 `plan/prelim/<질문 id>.json`에만. **KeyRef를 쓰지 않는다** — `KeyRef/`·`reference_list.json`·`research_round_*.json`을 만들거나 고치지 않는다(후보는 아직 검증한 자료가 아니다. 본조사가 승인 뒤 이어받는다).
+4. 후보 내용으로 기획서의 메시지·주장을 고치지 않는다. 승인 명령을 부르지 않는다(P0-14).
 
 ## Deepdive 모드: 별첨 6라운드
 

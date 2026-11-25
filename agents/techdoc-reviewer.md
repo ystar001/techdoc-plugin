@@ -18,6 +18,7 @@ model: inherit
 - `prompts/review_policy.md` — 정책 도메인
 - `prompts/review_consistency.md` — 형식 일관성 도메인 (표기·약어·기관명·참고문헌·glossary)
 - `prompts/design_review.md` — 디자인 전문가 관점 (표지·쪽·슬라이드·판별, 지적은 `finding` 꼴 `nature: 디자인`, 요구 R4)
+- `prompts/plan_review.md` — 기획 모드 다관점 검토 (독자·분야 전문가·편집자·디자이너·청중)
 - `prompts/tech_depth.md` — REQ-012~014 설명 수준 기준
 - `prompts/_shared/no_ai_inference.md` — AI 추론 차단 기준
 - `prompts/_shared/data_boundary.md` — **P0 데이터 외부 반출 금지**
@@ -26,6 +27,7 @@ model: inherit
 
 ```
 도메인: tech | market | policy | consistency | design
+모드: domain (기본) | plan (기획 검토 — 관점 하나, prompts/plan_review.md)
 Document: document_draft.json 경로
 ReferenceList: reference_list.json 경로
 검토 범위: sections (섹션·카드) | appendices (별첨) | all
@@ -37,6 +39,14 @@ ReferenceList: reference_list.json 경로
 메인 세션은 호출 때 `python -m scripts.review_rules --perspective <도메인> --project <root>` 출력(그 관점에서 사람이 집행하는 규칙 id·한 줄)을 지시문의 `<!-- techdoc:review-rules -->` 자리에 넣어 준다. 그 규칙에 어긋난 자리는 issue에 `rules: [규칙 id]`를 단다. 자리가 비어 있으면(규칙 목록을 받지 못함) 지시문 체크리스트만으로 검토하고 요약에 「검토 규칙 목록 없음」을 적는다. 문장·현장 관점은 아직 지시문이 없다(`--unassigned`로 보고).
 
 디자인 관점(`design`)은 `design_review.md`를 따른다 — 입력은 디자인 검토 캡처와 qc 실측 결과이고, 지적은 D9 `finding` 꼴(`severity: 반드시|권장|선택`, `nature: 디자인`)로 낸다.
+
+## 기획 모드 — 다관점 기획 검토 (결정 E24)
+
+`/techdoc-plan` ⑤ 단계에서 `모드: plan`과 관점 하나로 호출된다. 지시문은 `prompts/plan_review.md`.
+- 입력: `plan/기획서.md`·`plan/plan.json`·`plan/prelim/*.json`(원고·카드는 아직 없다).
+- 관점: **독자** · **분야 전문가** · **편집자** · **디자이너** (필수 넷), 덱 형식이 있으면 **청중**. 호출 한 번에 관점 하나.
+- 출력: `plan/reviews/<관점>.json` — D9 `finding` 꼴(`severity: 반드시|권장|선택`), `must_open` = 닫히지 않은 「반드시」 수.
+- 사용자가 정한 선택을 뒤집지 않고 물을 질문으로 낸다. 웹을 검색하지 않는다. 승인을 하지 않는다(P0-14).
 
 ## 검토 대상
 1. **섹션 개요 문단** (구조·지도 역할)

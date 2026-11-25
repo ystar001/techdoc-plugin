@@ -44,7 +44,7 @@ ASSEMBLY_CMD = "python -m scripts.check_prompts --project <project_root> --print
 ASSEMBLY_COMMANDS = {
     "techdoc-write": ("write",), "techdoc-rewrite": ("write",), "techdoc-enrich": ("write",),
     "techdoc-deepdive": ("research", "write"), "techdoc-research": ("research",),
-    "techdoc-review": ("review",), "techdoc-outline": ("outline",),
+    "techdoc-review": ("review",), "techdoc-outline": ("outline",), "techdoc-plan": ("plan",),
     "techdoc": ("outline", "research", "write", "review"),
 }
 

@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-p5 — `/techdoc-plan`·`/techdoc-plan-approve`·기획 지시문, 결정 E24)
+
+- **새 명령 `/techdoc-plan`** `"<제목>" [--kind book|deck|book+deck] [--formats webbook,pdf,web_deck,pptx] [--levels expert,general,summary] [--toc FILE] [--from-existing] [--revise --why TEXT] [-o OUTPUT]` — 일곱 단계: ① 틀 복사·기존 입력 → ② 인터뷰(빈 칸마다 선택지+권장안, 한 번에 묶어 묻기, 답은 「사용자 답(날짜)」, 추정 금지 — 못 정한 것은 11절 「물을 질문」) → ③ 예비 조사(researcher prelim 모드 1라운드, 질문당 후보 2~3건, `plan/prelim/`만 쓰고 KeyRef 없음, 검색어는 공개 주제어만) → ④ 초안 → ⑤ 다관점 검토(reviewer 기획 모드 — 독자·분야 전문가·편집자·디자이너, 덱이면 청중 → `plan/reviews/<관점>.json`, D9 `finding`) → ⑥ 완전성 검사 V101~V103(막음이면 ②로) → ⑦ `plan_gate status`·`show-token` 출력과 승인 안내를 보이고 **멈춤**(다음 명령·승인을 자동으로 실행하지 않음). 덱 기획은 발표자료 진단·기획 틀(목적 검토용·보고용·장별 파일, 청중·시간)을 인터뷰에 흡수.
+- **새 명령 `/techdoc-plan-approve`** `<승인 토큰 8자> [--doc OUTPUT]` — 앞머리 `disable-model-invocation: true`(사용자 전용). 사용자가 친 토큰과 그 메시지 글 그대로를 `plan_gate approve --typed --quote`로 넘기고, 성공 뒤 `plan_gate outline`. 토큰이 없으면 `plan_gate show-token` 요약을 보이고 멈춘다.
+- **새 지시문 4종** `prompts/plan_interview.md`·`plan_draft.md`·`plan_review.md`·`research_prelim.md` + 지시문 틀 `prompts/briefs/plan.md`. 에이전트는 셋 그대로 — researcher **Prelim 모드**·reviewer **기획 모드** 절 추가. `check_prompts` 브리프 조립 표에 `techdoc-plan → plan`.
+- **P0-15** `must_not/process` 「승인된 최신 기획서 없이 조사·작성·렌더·덱·판을 시작하지 않는다 — 모르는 것은 추정하지 말고 묻는다」(출처 결정 E24) → `principles.md` P0 블록 동기.
+- 게이트 `next_command`의 개정 안내를 새 명령 인자(`/techdoc-plan --revise --why "…" -o <out>`)에 맞춤.
+- 테스트 `tests/test_plan_command.py`(`test_r_plan_command_steps_and_stop`·`test_r_plan_interview_prompt_forbids_guessing`·`test_r_plan_prelim_uses_public_terms_only`·`test_r_plan_prelim_writes_no_keyref`·`test_r_plan_review_prompt_perspectives`·`test_r_plan_prompts_have_principles_include`·`test_r_plan_p0_item_present_and_synced`·`test_r_plan_agent_count_unchanged`·`test_r_plan_approve_command_user_only_wording`).
+
 ### Added (v1.12-p4 — 하위 단계 차단: 명령 첫 단계·스크립트 진입점·목차 파생, 결정 E24)
 
 - **진입점 공용** `techdoc_core.plan.gate.require_plan(out_dir, stage, *, formats, level, project)` — 막히면 `PlanGateError`(판정 `result`에 이유·`next_command`). `is_techdoc_project(path)`(`writer_state.json`·`draft_outline.json`·기획 흔적이 있는 `plan/` — 이름만 plan인 폴더는 흔적이 아님) · `check_for_derivation`·`record_derived`(파생 파일 쓰기 + `plan/derived.json` 해시 묶음) · `PLAN_REFUSED_EXIT = 5`. 형식 글(`"webbook,pdf"`)은 쉼표로 나눔(글자 단위로 쪼개지 않음).
