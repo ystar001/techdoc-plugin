@@ -1,0 +1,40 @@
+{
+  "schema_version": "0.1.0",
+  "title": "관개 보고서",
+  "subtitle": "",
+  "sections": [
+    {
+      "section_id": "1",
+      "title": "관개",
+      "html_content": "<p>개요 글이다 [REF-001].</p>",
+      "order": 0
+    }
+  ],
+  "tech_cards": [
+    {
+      "id": "1.1",
+      "name": "점적 관개",
+      "name_en": "",
+      "importance": "medium",
+      "blocks": {
+        "overview": "<p>점적 관개는 물을 아낀다.</p>",
+        "principle": "<ul><li>압력</li><li>유량</li></ul>",
+        "components": "",
+        "performance": "<table><tr><th>지표</th><th>값</th></tr><tr><td>효율</td><td>90%</td></tr></table>",
+        "pros_cons": "",
+        "differentiation": "",
+        "references": ""
+      },
+      "ref_ids": [],
+      "self_check": null,
+      "figures": [],
+      "diagrams": []
+    }
+  ],
+  "project_cards": [],
+  "product_cards": [],
+  "tech_appendices": [],
+  "project_appendices": [],
+  "metadata": {},
+  "figures": []
+}

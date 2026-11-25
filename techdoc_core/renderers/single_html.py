@@ -36,6 +36,13 @@ from techdoc_core.renderers.webbook import (
 from techdoc_core.renderers.webbook_md2html import md_to_html
 
 _IMG_SRC = re.compile(r'(<img\b[^>]*?\bsrc=")([^"]+)(")')
+# 단일 HTML 전용 — 미리 그린 따로 선 수식·도표를 사진·캡션처럼 가운데로(웹북 CSS 바이트는 그대로, d4 리뷰 2차).
+# 넓은 수식은 줄이지 않고 가로로 밀어 본다.
+_SINGLE_CSS = """
+.article .math-display{display:flex;justify-content:center;margin:1.2em 0;overflow-x:auto}
+.article figure.diagram{margin:1.4em 0;text-align:center}
+.article figure.diagram svg{max-width:100%;height:auto}
+"""
 _MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
          ".svg": "image/svg+xml", ".webp": "image/webp", ".bmp": "image/bmp"}
 
@@ -162,7 +169,7 @@ class SingleHtmlExporter:
             '<meta charset="utf-8">',
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
             f"<title>{_esc(doc_title or 'TechDoc')}</title>",
-            f"<style>\n{_css(self.t)}\n{_asset_text(_READER_CSS, self.t)}\n</style>",
+            f"<style>\n{_css(self.t)}\n{_asset_text(_READER_CSS, self.t)}\n{_SINGLE_CSS}</style>",
         ]
         self._vendor(out_dir, need["mermaid"], need["mathjax"])
         if need["mathjax"]:

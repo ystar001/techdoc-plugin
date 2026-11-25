@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>관개 보고서</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+    <style>
+/* === palette: 기술보고서 === */
+:root {
+  --color-primary: #1B3A5C;
+  --color-secondary: #2D6A9F;
+  --color-accent: #0891B2;
+  --color-background: #FFFFFF;
+  --color-surface: #F8FAFC;
+  --color-text: #1E293B;
+  --color-text-secondary: #64748B;
+  --color-border: #E2E8F0;
+  --color-success: #059669;
+  --color-warning: #D97706;
+  --color-error: #DC2626;
+}
+
+
+/* === _shared/cards.css === */
+/* ========================================
+ * 본문 카드 공통 스타일 (v1.2)
+ * tech-card / project-card / product-card
+ * 각 디자인은 색상·폰트만 CSS 변수로 재정의
+ * ======================================== */
+
+:root {
+  --card-border: 1px solid var(--color-border, #dcdcdc);
+  --card-radius: 6px;
+  --card-padding: 20px 24px;
+  --card-margin: 24px 0;
+  --card-bg: var(--color-card-bg, #fafafa);
+
+  --card-header-bg: var(--color-primary, #2c3e50);
+  --card-header-fg: #fff;
+  --card-header-padding: 10px 16px;
+
+  --card-type-fg: var(--color-accent, #e67e22);
+  --card-block-margin: 16px 0;
+  --card-block-title-fg: var(--color-primary, #2c3e50);
+
+  --card-meta-bg: #f0f4f8;
+  --card-meta-padding: 10px 14px;
+  --card-footer-fg: var(--color-muted, #666);
+  --card-footer-size: 0.85em;
+}
+
+/* 공통 카드 골격 */
+.tech-card,
+.project-card,
+.product-card {
+  border: var(--card-border);
+  border-radius: var(--card-radius);
+  background: var(--card-bg);
+  margin: var(--card-margin);
+  padding: 0;
+  page-break-inside: avoid;
+}
+
+.card-header {
+  background: var(--card-header-bg);
+  color: var(--card-header-fg);
+  padding: var(--card-header-padding);
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.card-header h3 {
+  margin: 0;
+  font-size: 1.15em;
+  color: var(--card-header-fg);
+}
+.card-header .card-type {
+  font-weight: bold;
+  font-size: 0.9em;
+  color: var(--card-type-fg);
+  background: rgba(255,255,255,0.1);
+  padding: 2px 8px;
+  border-radius: 3px;
+}
+.name-en {
+  font-weight: normal;
+  font-size: 0.9em;
+  opacity: 0.85;
+}
+
+.card-body {
+  padding: var(--card-padding);
+}
+
+.card-block {
+  margin: var(--card-block-margin);
+}
+.card-block h4 {
+  margin: 0 0 8px 0;
+  color: var(--card-block-title-fg);
+  font-size: 1em;
+  border-bottom: 1px dotted var(--color-border, #ccc);
+  padding-bottom: 4px;
+}
+
+/* 프로젝트·제품 메타 박스 */
+.project-meta,
+.product-meta {
+  background: var(--card-meta-bg);
+  padding: var(--card-meta-padding);
+  border-left: 3px solid var(--color-accent, #e67e22);
+  margin: 0 var(--card-padding) 16px;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  font-size: 0.92em;
+}
+.project-meta dt,
+.product-meta dt {
+  font-weight: bold;
+  color: var(--color-primary, #2c3e50);
+}
+.project-meta dd,
+.product-meta dd {
+  margin: 0;
+}
+
+/* 카드 풋터 (별첨 링크) */
+.card-footer {
+  padding: 10px var(--card-padding);
+  border-top: 1px dotted var(--color-border, #ccc);
+  font-size: var(--card-footer-size);
+  color: var(--card-footer-fg);
+  font-style: italic;
+}
+.card-footer a {
+  color: var(--color-link, #2980b9);
+  text-decoration: none;
+}
+.card-footer a:hover {
+  text-decoration: underline;
+}
+
+/* 중요도별 강조 */
+.importance-high {
+  border-left: 4px solid var(--color-accent, #e67e22);
+}
+.importance-medium {
+  border-left: 4px solid var(--color-primary, #2c3e50);
+}
+.importance-low {
+  border-left: 4px solid var(--color-muted, #bbb);
+}
+
+/* 카드 타입별 배경 미세 차이 */
+.tech-card .card-body { background: transparent; }
+.project-card .card-body { background: transparent; }
+.product-card .card-body { background: transparent; }
+
+
+/* === _shared/appendix.css === */
+/* ========================================
+ * 별첨 심층분석 공통 스타일 (v1.4/v1.5)
+ * tech-appendix / project-appendix
+ * 문서 말미 Appendix 블록 (논문 수준 리뷰)
+ * ======================================== */
+
+:root {
+  --appendix-bg: var(--color-appendix-bg, #fcfcfd);
+  --appendix-header-bg: var(--color-primary, #2c3e50);
+  --appendix-header-fg: #fff;
+  --appendix-block-bg: #fff;
+  --appendix-block-border: 1px solid #eee;
+  --appendix-block-padding: 18px 22px;
+}
+
+/* 부록 전체 래퍼 */
+.appendices {
+  margin-top: 60px;
+  padding-top: 40px;
+  border-top: 4px double var(--color-primary, #2c3e50);
+  page-break-before: always;
+}
+
+.appendices-cover {
+  text-align: center;
+  padding: 60px 0 40px;
+  background: linear-gradient(135deg,
+    var(--color-primary, #2c3e50) 0%,
+    var(--color-accent, #e67e22) 100%);
+  color: #fff;
+  border-radius: 8px;
+  margin-bottom: 32px;
+}
+.appendices-cover h1 {
+  font-size: 2.5em;
+  margin: 0 0 12px 0;
+  color: #fff;
+}
+.appendices-note {
+  font-size: 0.95em;
+  opacity: 0.92;
+  margin: 0;
+}
+
+/* 부록 TOC */
+.appendix-toc {
+  background: #f8f9fa;
+  padding: 20px 28px;
+  border-left: 4px solid var(--color-accent, #e67e22);
+  margin-bottom: 40px;
+}
+.appendix-toc h2 {
+  margin: 0 0 12px 0;
+  color: var(--color-primary, #2c3e50);
+}
+.appendix-toc ol {
+  padding-left: 24px;
+  margin: 0;
+}
+.appendix-toc li {
+  margin: 6px 0;
+}
+.appendix-toc a {
+  color: var(--color-link, #2980b9);
+  text-decoration: none;
+}
+.appendix-toc a:hover {
+  text-decoration: underline;
+}
+
+/* 개별 별첨 */
+.tech-appendix,
+.project-appendix {
+  background: var(--appendix-bg);
+  margin: 40px 0;
+  padding: 0;
+  border-radius: 8px;
+  page-break-before: always;
+}
+
+.appendix-cover {
+  background: var(--appendix-header-bg);
+  color: var(--appendix-header-fg);
+  padding: 50px 40px;
+  border-radius: 8px 8px 0 0;
+  text-align: left;
+}
+.appendix-cover .appendix-id {
+  font-size: 0.95em;
+  opacity: 0.85;
+  letter-spacing: 2px;
+  font-weight: bold;
+}
+.appendix-cover .appendix-type {
+  display: inline-block;
+  background: var(--color-accent, #e67e22);
+  color: #fff;
+  padding: 3px 12px;
+  border-radius: 3px;
+  font-size: 0.9em;
+  margin: 10px 0;
+}
+.appendix-cover h2 {
+  color: var(--appendix-header-fg);
+  font-size: 2em;
+  margin: 8px 0 0 0;
+}
+
+.appendix-header {
+  padding: 12px 40px;
+  background: #eef2f5;
+  border-bottom: 1px solid #ddd;
+  font-size: 0.9em;
+}
+.appendix-header a {
+  color: var(--color-link, #2980b9);
+  text-decoration: none;
+}
+
+.appendix-meta {
+  background: #f0f4f8;
+  padding: 16px 40px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 20px;
+  border-bottom: 1px solid #ddd;
+}
+.appendix-meta dt {
+  font-weight: bold;
+  color: var(--color-primary, #2c3e50);
+}
+.appendix-meta dd { margin: 0; }
+
+.appendix-body {
+  padding: 32px 40px;
+}
+
+.appendix-block {
+  background: var(--appendix-block-bg);
+  border: var(--appendix-block-border);
+  border-radius: 6px;
+  padding: var(--appendix-block-padding);
+  margin: 24px 0;
+  page-break-inside: avoid;
+}
+.appendix-block h3 {
+  color: var(--color-primary, #2c3e50);
+  border-bottom: 2px solid var(--color-accent, #e67e22);
+  padding-bottom: 8px;
+  margin: 0 0 16px 0;
+}
+
+/* 블록 타입별 특수 스타일 */
+.block-theory,
+.block-algorithms,
+.block-experiment {
+  background: #fafcff;
+}
+.block-theory {
+  font-family: "Cambria Math", "STIX Two Math", Georgia, serif;
+}
+
+/* 수식 컨테이너 */
+.equation-block {
+  background: #fafcff;
+  padding: 16px;
+  margin: 16px 0;
+  overflow-x: auto;
+  border-left: 3px solid var(--color-primary, #2c3e50);
+}
+
+/* 의사코드 */
+.pseudocode,
+pre.pseudocode {
+  font-family: "Consolas", "Courier New", monospace;
+  background: #f5f7fa;
+  border: 1px solid #d1d9e0;
+  border-radius: 4px;
+  padding: 14px 16px;
+  font-size: 0.9em;
+  line-height: 1.45;
+  overflow-x: auto;
+  margin: 12px 0;
+}
+
+/* Mermaid 다이어그램 컨테이너 */
+pre.mermaid,
+.mermaid {
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  padding: 16px;
+  margin: 16px 0;
+  text-align: center;
+}
+
+/* 벤치마크 비교표 강조 */
+.appendix-block table.benchmark,
+.appendix-block table.comparison {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0;
+  font-size: 0.92em;
+}
+.appendix-block table.benchmark th,
+.appendix-block table.comparison th {
+  background: var(--color-primary, #2c3e50);
+  color: #fff;
+  padding: 8px 10px;
+  text-align: left;
+}
+.appendix-block table.benchmark td,
+.appendix-block table.comparison td {
+  padding: 6px 10px;
+  border-bottom: 1px solid #eee;
+}
+.appendix-block table.benchmark tr:nth-child(even),
+.appendix-block table.comparison tr:nth-child(even) {
+  background: #f8f9fa;
+}
+
+/* 참고문헌 블록 (전문) */
+.block-references ol,
+.block-references ul {
+  font-size: 0.9em;
+  line-height: 1.5;
+}
+
+/* 인쇄 최적화 */
+@media print {
+  .tech-appendix,
+  .project-appendix {
+    page-break-before: always;
+  }
+  .appendix-cover {
+    background: #2c3e50 !important;
+    color: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+
+/* === tech_report/components.css === */
+/* ══════════════════════════════════════════════════════════
+   Techdoc — 기술보고서 컴포넌트 CSS
+   ══════════════════════════════════════════════════════════ */
+
+:root {
+  --color-primary: #1B3A5C;
+  --color-secondary: #2D6A9F;
+  --color-accent: #0891B2;
+  --color-bg: #FFFFFF;
+  --color-surface: #F8FAFC;
+  --color-text: #1E293B;
+  --color-text-secondary: #64748B;
+  --color-border: #E2E8F0;
+  --color-success: #059669;
+  --color-warning: #D97706;
+  --color-error: #DC2626;
+
+  --font-heading: 'Pretendard', -apple-system, sans-serif;
+  --font-body: 'Pretendard', -apple-system, sans-serif;
+  --line-height: 1.8;
+  --section-spacing: 2.5rem;
+}
+
+/* ── 기본 타이포그래피 ── */
+
+body {
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: var(--line-height);
+  color: var(--color-text);
+  background: var(--color-bg);
+  max-width: 210mm;
+  margin: 0 auto;
+  padding: 25mm 20mm 25mm 25mm;
+}
+
+h1 { font-family: var(--font-heading); font-size: 2.0rem; font-weight: 700; color: var(--color-primary); margin: 2rem 0 1rem; line-height: 1.3; }
+h2 { font-family: var(--font-heading); font-size: 1.5rem; font-weight: 700; color: var(--color-primary); margin: 1.8rem 0 0.8rem; line-height: 1.3; border-bottom: 2px solid var(--color-primary); padding-bottom: 0.4rem; }
+h3 { font-family: var(--font-heading); font-size: 1.25rem; font-weight: 600; color: var(--color-secondary); margin: 1.5rem 0 0.6rem; line-height: 1.4; }
+h4 { font-family: var(--font-heading); font-size: 1.1rem; font-weight: 600; color: var(--color-text); margin: 1.2rem 0 0.5rem; }
+
+p { margin: 0 0 var(--line-height)em; }
+strong { font-weight: 600; }
+
+/* ── 1. Callout (강조 박스) ── */
+
+.callout {
+  border-left: 4px solid var(--color-accent);
+  background: var(--color-surface);
+  padding: 1.2rem 1.5rem;
+  margin: 1.5rem 0;
+  border-radius: 0 6px 6px 0;
+}
+.callout-info { border-left-color: var(--color-secondary); }
+.callout-warning { border-left-color: var(--color-warning); }
+.callout-success { border-left-color: var(--color-success); }
+.callout-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  margin-bottom: 0.5rem;
+  color: var(--color-primary);
+}
+.callout p { margin-bottom: 0.5rem; }
+.callout p:last-child { margin-bottom: 0; }
+
+/* ── 2. Data Table (데이터 테이블) ── */
+
+.data-table {
+  width: 100%;
+  max-width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+  font-size: 0.9rem;
+  table-layout: fixed;
+  word-wrap: break-word;
+}
+.data-table th {
+  background: var(--color-primary);
+  color: white;
+  padding: 0.7rem 1rem;
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.data-table td {
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.data-table tr:nth-child(even) td { background: var(--color-surface); }
+.data-table tr:hover td { background: #EFF6FF; }
+
+/* 스타일 미적용 일반 table 대응 (class 없는 테이블도 정돈) */
+.doc-section table:not([class]) {
+  width: 100%;
+  max-width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+  font-size: 0.9rem;
+  table-layout: fixed;
+  word-wrap: break-word;
+}
+.doc-section table:not([class]) th {
+  background: var(--color-primary);
+  color: white;
+  padding: 0.7rem 1rem;
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.85rem;
+  border: 1px solid var(--color-primary);
+}
+.doc-section table:not([class]) td {
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--color-border);
+}
+.doc-section table:not([class]) tr:nth-child(even) td {
+  background: var(--color-surface);
+}
+
+/* ── 3. Stat Highlight (핵심 수치 강조) ── */
+
+.stat-highlight {
+  display: flex;
+  gap: 1.5rem;
+  margin: 1.5rem 0;
+  flex-wrap: wrap;
+}
+.stat-item {
+  flex: 1;
+  min-width: 140px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-accent);
+  padding: 1.2rem;
+  border-radius: 0 0 6px 6px;
+  text-align: center;
+}
+.stat-value {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: var(--color-primary);
+  line-height: 1.2;
+}
+.stat-label {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  margin-top: 0.3rem;
+}
+.stat-source {
+  font-size: 0.7rem;
+  color: var(--color-text-secondary);
+  margin-top: 0.2rem;
+}
+
+/* ── 4. Key Point (핵심 포인트) ── */
+
+.key-point {
+  background: linear-gradient(135deg, var(--color-surface), #EFF6FF);
+  border: 1px solid var(--color-border);
+  padding: 1.5rem;
+  margin: 1.5rem 0;
+  border-radius: 8px;
+}
+.key-point-title {
+  font-weight: 700;
+  color: var(--color-primary);
+  margin-bottom: 0.5rem;
+  font-size: 1.05rem;
+}
+.key-point ul { margin: 0; padding-left: 1.5rem; }
+.key-point li { margin-bottom: 0.3rem; }
+
+/* ── 5. Doc Quote (인용문) ── */
+
+.doc-quote {
+  border-left: 3px solid var(--color-text-secondary);
+  padding: 1rem 1.5rem;
+  margin: 1.5rem 0;
+  font-style: italic;
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+}
+.doc-quote-source {
+  font-style: normal;
+  font-size: 0.85rem;
+  margin-top: 0.5rem;
+  text-align: right;
+}
+
+/* ── 6. Comparison Matrix (비교 매트릭스) ── */
+
+.comparison-matrix {
+  width: 100%;
+  max-width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+  font-size: 0.85rem;
+  table-layout: fixed;
+  word-wrap: break-word;
+}
+.comparison-matrix th {
+  background: var(--color-primary);
+  color: white;
+  padding: 0.6rem 0.8rem;
+  text-align: center;
+  font-weight: 600;
+}
+.comparison-matrix th:first-child { text-align: left; background: #0F2A43; }
+.comparison-matrix td {
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--color-border);
+  text-align: center;
+}
+.comparison-matrix td:first-child {
+  font-weight: 600;
+  text-align: left;
+  background: var(--color-surface);
+}
+
+/* ── 7. Timeline (타임라인) ── */
+
+.timeline {
+  position: relative;
+  padding-left: 2rem;
+  margin: 1.5rem 0;
+}
+.timeline::before {
+  content: "";
+  position: absolute;
+  left: 0.5rem;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--color-secondary);
+}
+.timeline-item {
+  position: relative;
+  margin-bottom: 1.5rem;
+  padding-left: 1rem;
+}
+.timeline-item::before {
+  content: "";
+  position: absolute;
+  left: -1.65rem;
+  top: 0.5rem;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  border: 2px solid white;
+}
+.timeline-year {
+  font-weight: 700;
+  color: var(--color-primary);
+  font-size: 0.95rem;
+}
+.timeline-content { margin-top: 0.2rem; }
+
+/* ── 8. Process Flow (프로세스 흐름) ── */
+
+.process-flow {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: 1.5rem 0;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.process-step {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  padding: 0.8rem 1.2rem;
+  border-radius: 6px;
+  text-align: center;
+  min-width: 100px;
+  font-size: 0.85rem;
+}
+.process-step-title { font-weight: 600; color: var(--color-primary); }
+.process-arrow {
+  font-size: 1.5rem;
+  color: var(--color-accent);
+  padding: 0 0.3rem;
+}
+
+/* ── 9. Insight Box (인사이트) ── */
+
+.insight-box {
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-left: 4px solid var(--color-warning);
+  padding: 1.2rem 1.5rem;
+  margin: 1.5rem 0;
+  border-radius: 0 6px 6px 0;
+}
+.insight-box-title {
+  font-weight: 700;
+  color: #92400E;
+  margin-bottom: 0.5rem;
+}
+
+/* ── 10. Section Summary (섹션 요약) ── */
+
+.section-summary {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-primary);
+  padding: 1.2rem 1.5rem;
+  margin: 2rem 0 1rem;
+  border-radius: 0 6px 6px 0;
+}
+.section-summary-title {
+  font-weight: 700;
+  color: var(--color-primary);
+  margin-bottom: 0.5rem;
+  font-size: 0.95rem;
+}
+.section-summary ul { margin: 0; padding-left: 1.5rem; }
+.section-summary li { margin-bottom: 0.3rem; font-size: 0.9rem; }
+
+/* ── 11. Executive Summary ── */
+
+.executive-summary {
+  background: linear-gradient(to right, var(--color-surface), #EFF6FF);
+  border: 1px solid var(--color-border);
+  padding: 2rem;
+  margin: 1.5rem 0;
+  border-radius: 8px;
+}
+
+/* ── 12. Sidebar Box ── */
+
+.sidebar-box {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  padding: 1rem 1.2rem;
+  margin: 1rem 0;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+.sidebar-box-title {
+  font-weight: 600;
+  color: var(--color-secondary);
+  margin-bottom: 0.5rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ── 13. Two Column ── */
+
+.two-column {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  margin: 1.5rem 0;
+}
+
+/* ── 신뢰도 태그 ── */
+
+.confidence {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.confidence.verified { background: #D1FAE5; color: #065F46; }
+.confidence.estimated { background: #FEF3C7; color: #92400E; }
+.confidence.inferred { background: #DBEAFE; color: #1E40AF; }
+
+/* ── 인용 참조 ── */
+
+.cite-ref {
+  color: var(--color-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: default;
+}
+
+/* ── 그림·표 캡션 ── */
+
+figure {
+  margin: 1.5rem 0;
+  text-align: center;
+}
+figure img {
+  max-width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+}
+figcaption {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+  margin-top: 0.5rem;
+  text-align: center;
+}
+
+/* ── 섹션 구분 ── */
+
+.doc-section {
+  margin-bottom: var(--section-spacing);
+}
+.doc-section + .doc-section {
+  border-top: 1px solid var(--color-border);
+  padding-top: 2rem;
+}
+
+
+/* === tech_report/cover.css === */
+/* ══════════════════════════════════════════════════════════
+   Techdoc — 기술보고서 표지 CSS
+   4단 분리: 문서 제목 / Part / 장 / 작성 연월
+   ══════════════════════════════════════════════════════════ */
+
+.cover-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  page-break-after: always;
+  background: linear-gradient(170deg, #FFFFFF 0%, #F8FAFC 60%, #EFF6FF 100%);
+}
+
+/* 좌측 세로 바 */
+.cover-page::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 6px;
+  height: 100%;
+  background: linear-gradient(to bottom, #1B3A5C, #2D6A9F, #0891B2);
+}
+
+.cover-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 3em 2em;
+}
+
+/* 문서 제목 (가장 큼) */
+.cover-title {
+  font-family: 'Pretendard', sans-serif;
+  font-size: 2.4rem;
+  font-weight: 800;
+  color: #1B3A5C;
+  line-height: 1.3;
+  margin-bottom: 0.3em;
+  letter-spacing: -0.02em;
+}
+
+/* 구분선 */
+.cover-divider {
+  width: 80px;
+  height: 3px;
+  background: linear-gradient(to right, #1B3A5C, #0891B2);
+  margin: 1.5em auto;
+  border-radius: 2px;
+}
+
+/* Part 번호 */
+.cover-part {
+  font-family: 'Pretendard', sans-serif;
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: #2D6A9F;
+  margin-bottom: 0.4em;
+  letter-spacing: 0.02em;
+}
+
+/* 장 번호 */
+.cover-chapter {
+  font-family: 'Pretendard', sans-serif;
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: #64748B;
+  margin-bottom: 1em;
+}
+
+/* 부제목 */
+.cover-subtitle {
+  font-size: 1.1rem;
+  color: #64748B;
+  font-weight: 400;
+  margin-top: 1em;
+}
+
+/* 작성 연월 (하단) */
+.cover-meta {
+  font-size: 1rem;
+  color: #64748B;
+  padding-bottom: 3em;
+}
+
+
+/* === tech_report/print.css === */
+/* ══════════════════════════════════════════════════════════
+   Techdoc — 기술보고서 인쇄 CSS
+   ══════════════════════════════════════════════════════════ */
+
+@media print {
+  body {
+    font-size: 10pt;
+    line-height: 1.6;
+    max-width: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  @page {
+    size: A4;
+    margin: 25mm 20mm 25mm 25mm;
+  }
+
+  /* 표지: 별도 페이지 */
+  .cover-page {
+    min-height: auto;
+    height: 100vh;
+    page-break-after: always;
+  }
+
+  /* 목차: 별도 페이지 */
+  .toc {
+    page-break-after: always;
+  }
+
+  /* 섹션 내부 분리 방지 */
+  .doc-section {
+    page-break-inside: avoid;
+  }
+
+  /* 표·그림 분리 방지 */
+  .data-table, .comparison-matrix, figure, .stat-highlight {
+    page-break-inside: avoid;
+  }
+
+  /* h2/h3 이후 분리 방지 */
+  h2, h3, h4 {
+    page-break-after: avoid;
+  }
+
+  /* 배경색 인쇄 */
+  .callout, .key-point, .insight-box, .section-summary, .stat-item {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* 링크 URL 표시 안 함 */
+  a[href]::after {
+    content: none;
+  }
+
+  /* 페이지 번호 */
+  @page {
+    @bottom-center {
+      content: counter(page);
+      font-size: 9pt;
+      color: #64748B;
+    }
+  }
+}
+
+    </style>
+</head>
+<body>
+
+<!-- 표지 -->
+<div class="cover-page">
+    <div class="cover-content">
+        <h1 class="cover-title">관개 보고서</h1>
+        
+        
+        
+    </div>
+    <div class="cover-meta">
+        <p></p>
+    </div>
+</div>
+
+<!-- 목차 -->
+<div class="toc" style="page-break-after: always;">
+    <h2>목차</h2>
+    <ul style="list-style:none; padding:0;">
+        <li><a href="#section-1">관개</a></li>
+    </ul>
+    <p style="margin-top:1em; border-top:1px solid #E2E8F0; padding-top:0.8em; font-size:0.9rem;">
+        <span style="color:#64748B;"><a href="#references">참고문헌</a></span>
+    </p>
+</div>
+
+
+
+
+
+<!-- 본문 -->
+<div class="doc-section" id="section-1">
+<p>개요 글이다 [REF-001].</p>
+<section class="tech-card importance-medium" id="card-1.1">
+  <header class="card-header">
+    <span class="card-type">[기술]</span>
+    <h3>1.1 점적 관개</h3>
+  </header>
+  <div class="card-body">
+    <div class="card-block block-overview"><h4>기술 개요·배경</h4><p>점적 관개는 물을 아낀다.</p></div>
+<div class="card-block block-principle"><h4>작동 원리</h4><ul><li>압력</li><li>유량</li></ul></div>
+<div class="card-block block-performance"><h4>성능 지표</h4><table><tr><th>지표</th><th>값</th></tr><tr><td>효율</td><td>90%</td></tr></table></div>
+
+  </div>
+  <div class="card-footer">→ 본 기술의 수식·알고리즘·구현체 상세는 <a href="#appendix-tech-1.1">부록 참조</a></div>
+</section>
+
+</div>
+
+<!-- 각주 -->
+
+
+<!-- 참고문헌 -->
+
+
+</body>
+</html>

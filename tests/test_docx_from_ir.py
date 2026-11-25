@@ -604,22 +604,84 @@ def test_docx_reference_url_keeps_space(tmp_path: Path):
     assert entry.text == "Kim, C. (2020). T. https://x.org/a"
 
 
-def test_legacy_output_bytes_unchanged(tmp_path: Path, monkeypatch):
-    """리뷰 1차 ⑥ — `--legacy` HTML·MD는 옛 함수(render_html·render_md)를 바로 부른 결과와 바이트가 같다."""
-    import scripts.render as r
-    from techdoc_core.models import Document
+LEGACY_FIX = Path(__file__).resolve().parent / "fixtures" / "legacy_d4"
 
-    doc = _doc_json(tmp_path)
+
+def _lf(b: bytes) -> bytes:
+    """줄끝만 맞춘다 — 옛 경로는 `write_text`(Windows에서 CRLF)로 쓰고, git은 체크아웃 줄끝을 바꾼다."""
+    return b.replace(b"\r\n", b"\n")
+
+
+def test_legacy_output_bytes_unchanged(tmp_path: Path, monkeypatch):
+    """리뷰 1·2차 — `--legacy` HTML·MD가 d4 첫 커밋(92c731c) 옛 경로 출력과 같다(줄끝 외 바이트 동일).
+
+    기대 파일은 92c731c 작업 트리에서 같은 입력(`fixtures/legacy_d4/document_final.json`)으로
+    `render --legacy --formats html,md --gate off`를 돌려 얻은 것(트리 안 함수와 비교하지 않음)."""
+    import scripts.render as r
+
     out = tmp_path / "legacy"
-    monkeypatch.setattr(sys, "argv", ["render", "-i", str(doc), "--formats", "html,md",
-                                      "--legacy", "--gate", "off", "-o", str(out)])
+    monkeypatch.setattr(sys, "argv", ["render", "-i", str(LEGACY_FIX / "document_final.json"),
+                                      "--formats", "html,md", "--legacy", "--gate", "off",
+                                      "-o", str(out)])
     assert r.main() == 0
-    from scripts.select_design import detect_type, load_design_config, load_design_css
-    d = Document.load(doc)
-    css = load_design_css(load_design_config(detect_type(d.title)))
-    ref = tmp_path / "direct"
-    same = Document.load(doc)  # 옛 경로는 HTML이 카드 HTML을 절에 넣은 같은 Document로 MD를 쓴다
-    h = r.render_html(same, css, ref, "x.html")
-    m = r.render_md(same, ref, "x.md")
-    assert next(out.glob("*.html")).read_bytes() == h.read_bytes()
-    assert next(out.glob("*.md")).read_bytes() == m.read_bytes()
+    assert _lf(next(out.glob("*.html")).read_bytes()) == \
+        _lf((LEGACY_FIX / "expected_92c731c.html").read_bytes())
+    assert _lf(next(out.glob("*.md")).read_bytes()) == \
+        _lf((LEGACY_FIX / "expected_92c731c.md").read_bytes())
+
+
+# ── d4 리뷰 2차 ──────────────────────────────────────────────────
+def test_single_html_centres_display_math_and_diagrams(tmp_path: Path):
+    """리뷰 2차 ① — 단일 HTML 전용 CSS: 따로 선 수식·도표 가운데(웹북 CSS 바이트는 그대로)."""
+    from techdoc_core.design.tokens import load_tokens
+    from techdoc_core.renderers.single_html import SingleHtmlExporter
+    from techdoc_core.renderers.webbook import _css
+
+    ir_dir = _ir_with(tmp_path, MATH_MD + "\n```mermaid\ngraph TD; A-->B\n```\n")
+    out = tmp_path / "s.html"
+    t = load_tokens()
+    SingleHtmlExporter(t).export(load_ir(ir_dir), out, rasterizer=FakeRaster())
+    css = "".join(re.findall(r"<style>(.*?)</style>", out.read_text(encoding="utf-8"), re.S))
+    flat = re.sub(r"\s+", "", css)
+    assert ".article.math-display{display:flex;justify-content:center;" in flat
+    assert ".articlefigure.diagram{" in flat and "text-align:center" in flat
+    assert ".articlefigure.diagramsvg{max-width:100%;height:auto}" in flat
+    assert ".math-display" not in _css(t)  # 웹북 기본 층은 그대로
+
+
+def test_table_column_alignment_kept(tmp_path: Path):
+    """리뷰 2차 ② — md 열 정렬(`:--`·`--:`·`:-:`)이 HTML(단일·웹북 공용 md_to_html)과 DOCX에 남는다."""
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+    from techdoc_core.renderers.docx_export import DocxExporter
+    from techdoc_core.renderers.webbook_md2html import md_to_html
+
+    md = "| 왼 | 오른 | 가운데 |\n|:--|--:|:-:|\n| 1 | 2 | 3 |\n"
+    html = md_to_html(md)[0]
+    assert re.findall(r'<td style="text-align: (\w+);">', html) == ["left", "right", "center"]
+    ir_dir = _ir_with(tmp_path, md)
+    out = tmp_path / "a.docx"
+    DocxExporter().from_ir(ir_dir, out, rasterizer=FakeRaster())
+    row = Docx(str(out)).tables[0].rows[1]
+    assert [c.paragraphs[0].alignment for c in row.cells] == [
+        WD_ALIGN_PARAGRAPH.LEFT, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.CENTER]
+
+
+def test_docx_control_characters_stripped_and_counted(tmp_path: Path):
+    """리뷰 2차 ③ — md 속 제어 문자(폼 피드 등)가 lxml을 죽이지 않는다: 빼고 건수 보고, 글은 남는다."""
+    from techdoc_core.renderers.docx_export import DocxExporter
+
+    ir_dir = _ir_with(tmp_path, "앞 글\x0c뒤 글이다.\x01 끝.")
+    out = tmp_path / "c.docx"
+    rep = DocxExporter().from_ir(ir_dir, out, rasterizer=FakeRaster())
+    text = _all_text(Docx(str(out)))
+    assert "앞 글" in text and "뒤 글이다." in text and "끝." in text
+    assert "\x0c" not in text and rep.control_chars == 2
+
+
+def test_docx_mermaid_picture_has_alt(ir: Path, tmp_path: Path):
+    """리뷰 2차 ④ — 도표 그림의 대체 글 = 캡션(있으면) 또는 원문 첫 줄."""
+    out = tmp_path / "a.docx"
+    _export(ir, out)
+    descr = re.findall(r'<wp:docPr [^>]*descr="([^"]*)"', Docx(str(out)).element.xml)
+    assert "그림 1. 처리 흐름" in descr

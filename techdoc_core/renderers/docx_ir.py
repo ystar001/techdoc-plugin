@@ -35,6 +35,7 @@ from techdoc_core.renderers.webbook_md2html import md_to_html
 REF_HREF = "tdref"  # 인용 링크 표지 — `tdref#ref-012` → 문서 안 책갈피 `ref_012`
 _TOC_INSTR = 'TOC \\o "1-3" \\h \\z \\u'
 _SVG_RE = re.compile(r"<svg\b.*?</svg>", re.S | re.I)
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")  # XML 1.0 밖 제어 문자 (탭·줄끝은 허용)
 _VOID = {"br", "img", "hr", "meta", "input", "wbr", "col", "source", "link", "tdsvg", "tdmath",
          "tdmathd"}
 _INLINE = {"a", "strong", "b", "em", "i", "code", "span", "sup", "sub", "br", "img", "u", "s",
@@ -80,6 +81,7 @@ class DocxReport:
     figures: int = 0
     fallbacks: list[str] = field(default_factory=list)
     chart_errors: list[str] = field(default_factory=list)
+    control_chars: int = 0  # 뺀 제어 문자 수(XML에 못 싣는 글자 — 폼 피드 등, d4 리뷰 2차)
     citations: dict | None = None
 
 
@@ -227,12 +229,12 @@ class DocxExporter:
         try:
             self._setup()
             doc_title = book.title or title
-            self._front(doc_title)
+            self._front(self._clean(doc_title or ""))
             used_cite = self._cite_for(book, cite)
             offset = 1 if len(book.parts) > 1 else 0
             for part in book.parts:
                 if offset:
-                    self.doc.add_heading(part.label or part.id, level=1)
+                    self.doc.add_heading(self._clean(part.label or part.id), level=1)
                 for ch in part.chapters:
                     errs: list[str] = []
                     html, _toc = md_to_html(ch.md, refs_href=REF_HREF if used_cite else "",
@@ -246,7 +248,7 @@ class DocxExporter:
             self._prune_links()
             when = fixed_datetime(book.source_hash)
             props = self.doc.core_properties
-            props.title = doc_title or ""
+            props.title = _CTRL_RE.sub("", doc_title or "")
             props.author = "TechDoc"
             props.last_modified_by = "TechDoc"
             props.revision = 1
@@ -484,7 +486,7 @@ class DocxExporter:
     def _body(self, html: str, offset: int, where: str) -> None:
         from techdoc_core.renderers.webbook import _mark_captions
 
-        html = _mark_captions(html)
+        html = _mark_captions(self._clean(html))
 
         def keep(m: re.Match) -> str:
             self._svgs.append(m.group(0))
@@ -494,6 +496,16 @@ class DocxExporter:
         self._offset = offset
         self._where = where
         self._flow(self.doc, _parse(html).kids, _Ctx())
+
+    def _clean(self, text: str) -> str:
+        """XML 1.0에 못 싣는 제어 문자 → 쪽·줄 나눔 꼴(`\\x0b`·`\\x0c`)은 빈칸, 나머지는 뺀다. 건수는 보고서에.
+
+        lxml이 이 글자에서 멈춰 DOCX 전체가 나오지 않던 것을 막는다(d4 리뷰 2차) — 글자는 지우지 않는다."""
+        n = len(_CTRL_RE.findall(text))
+        if not n:
+            return text
+        self.report.control_chars += n
+        return _CTRL_RE.sub(lambda m: " " if m.group(0) in "\x0b\x0c" else "", text)
 
     def _new_par(self, container, style: str | None = None):
         if hasattr(container, "_tc"):  # 표 칸 — 빈 첫 문단을 먼저 쓴다
@@ -552,11 +564,17 @@ class DocxExporter:
                 self._inline_into(p, pending, {}, ctx)
             pending.clear()
 
-        for n in nodes:
+        for i, n in enumerate(nodes):
             if isinstance(n, str) or n.tag in _INLINE:
                 pending.append(n)
                 continue
             flush()
+            if n.tag == "pre" and "mermaid" in n.cls():  # 대체 글용 — 바로 뒤 캡션 문단
+                nxt = next((k for k in nodes[i + 1:] if not (isinstance(k, str) and not k.strip())),
+                           None)
+                self._next_caption = (re.sub(r"\s+", " ", nxt.text()).strip()
+                                      if isinstance(nxt, _N) and nxt.tag == "p"
+                                      and "caption" in nxt.cls() else "")
             self._block(container, n, ctx)
         flush()
 
@@ -835,7 +853,8 @@ class DocxExporter:
         p = self._par(container, ctx, style="Figure Note")
         p.add_run(f"[그림을 넣지 못함: {why}]")
 
-    def _picture(self, container, png: bytes, ctx: _Ctx, *, scale: int = _SCALE_HINT) -> None:
+    def _picture(self, container, png: bytes, ctx: _Ctx, *, scale: int = _SCALE_HINT,
+                 alt: str = "") -> None:
         from docx.enum.text import WD_ALIGN_PARAGRAPH
         from docx.shared import Mm
 
@@ -846,7 +865,9 @@ class DocxExporter:
             width = min(Mm(mm), self.text_width)
         p = self._par(container, ctx)
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.add_run().add_picture(io.BytesIO(png), width=width)
+        shape = p.add_run().add_picture(io.BytesIO(png), width=width)
+        if alt:
+            shape._inline.docPr.set("descr", alt)
         self.report.figures += 1
 
     def _svg_figure(self, container, svg: str, ctx: _Ctx) -> None:
@@ -864,7 +885,11 @@ class DocxExporter:
             self._fallback(container, ctx, str(e) or type(e).__name__, "도표")
             self._code(container, code, ctx)  # 원문은 남긴다 — 고칠 수 있게
             return
-        self._picture(container, png, ctx)
+        # 대체 글 — 바로 뒤 캡션, 없으면 도표 원문 첫 줄(d4 리뷰 2차)
+        first = next((ln.strip() for ln in code.splitlines() if ln.strip()), "")
+        alt = getattr(self, "_next_caption", "") or first
+        self._next_caption = ""
+        self._picture(container, png, ctx, alt=alt)
 
     def _image_run(self, p, src: str, ctx: _Ctx) -> None:
         from docx.shared import Mm
