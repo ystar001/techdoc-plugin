@@ -154,11 +154,11 @@ _DOMAIN = re.compile(r"\.(?:com|org|net|io|gov|edu|co|kr|ai)\b", re.I)
 
 
 def _named_in(name: str, ref: dict | None, fields) -> bool:
-    """같은 자료의 기관·출처(·단체 지은이 칸) 글이 이 이름으로 시작하는가 — 「Rain Bird」 ↔ 「Rain Bird Corporation」."""
+    """같은 자료의 기관(·단체 지은이 칸) 글이 이 이름으로 시작하는가 — 「Rain Bird」 ↔ 「Rain Bird Corporation」."""
     if not ref:
         return False
     n = name.casefold()
-    for f in ("institution", "source", *fields):
+    for f in ("institution", *fields):  # 출처(source) 칸은 사람 이름도 들어 있어 보지 않는다
         v = re.sub(r"\s+", " ", str(ref.get(f) or "")).strip().casefold()
         if v.startswith(n) and (len(v) == len(n) or not v[len(n)].isalnum()):
             return True

@@ -682,6 +682,8 @@ GROUP_REFS = [
      "source": "S"},
     {"id": "REF-404", "authors": ["Kim, C.", "Jose Luis de la Cruz Perez"], "year": 2021, "title": "K",
      "source": "S"},
+    {"id": "REF-405", "authors": ["Evan Vale", "Mia Rho"], "year": 2019, "title": "V",
+     "institution": "Some University", "source": "Evan Vale (Some University)"},
 ]
 
 
@@ -693,6 +695,7 @@ def test_f89_c7_group_author_not_shortened_in_text():
     assert c.label(["REF-402"]) == "(Acme Water Systems & Smith, 2023)"     # 단체 낱말
     assert c.label(["REF-403"]) == "(Smith & Jones, 2022)"                   # 사람 이름은 그대로 성
     assert c.label(["REF-404"]) == "(Kim & Jose Luis de la Cruz Perez, 2021)"  # 4어 이상은 전체
+    assert c.label(["REF-405"]) == "(Vale & Rho, 2019)"  # 출처 칸에 사람 이름이 있어도 사람
 
 
 def test_f89_c7_m2_paren_with_second_citation_not_locator():
