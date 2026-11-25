@@ -31,7 +31,6 @@ from typing import TYPE_CHECKING
 
 from markdown.extensions.toc import slugify_unicode
 
-from techdoc_core.formal_blocks import render_formal_blocks
 from techdoc_core.renderers.markdown_tree import (
     MarkdownTreeExporter,
     bucket_cards,
@@ -384,25 +383,6 @@ def _assemble(parts_in: dict[str, dict[str, str]], config: dict, *, title: str,
     return IRBook(title, part_list, refs, front_matter, figures, source_hash)
 
 
-def _card_visuals_md(cards: list[dict]) -> str:
-    """카드 `figures`(`{path, caption}`)·`diagrams`(`{mermaid, caption}`, F22) → md 블록.
-
-    `--tree` md는 이 필드를 싣지 않으므로, 카드 경로 IR은 장 끝에 덧붙여 잃지 않는다.
-    """
-    blocks: list[str] = []
-    for card in cards:
-        for fig in card.get("figures") or []:
-            if isinstance(fig, dict) and fig.get("path"):
-                blocks.append(f"![{fig.get('caption', '')}]({fig['path']})")
-        for dia in card.get("diagrams") or []:
-            if isinstance(dia, dict) and dia.get("mermaid"):
-                block = f"```mermaid\n{dia['mermaid'].strip()}\n```"
-                if dia.get("caption"):
-                    block += f"\n\n*{dia['caption']}*"
-                blocks.append(block)
-    return "\n\n".join(blocks)
-
-
 def _project_meta(project: ProjectConfig | None) -> tuple[str, dict, bool, list]:
     """설정 → (제목, 앞붙이, 로마 숫자 강제, 원천 해시 항목)."""
     if project is None:
@@ -431,13 +411,8 @@ def build_ir_from_cards(cards_dir: Path, out_dir: Path, *, routing_config=None,
     for pk, pfiles in bucket_cards(files, config).items():
         for pid, group in group_by_parent(pfiles).items():
             cards = [load_card(g) for g in group]
+            # 도표·그림(F22)·정형 블록(F32)은 render_group_md가 싣는다 — `--tree` md와 같은 md(F83①)
             _, md = render_group_md(pid, cards)
-            formal = render_formal_blocks(cards[0])  # F32 — 웹북 export와 같은 자리(본문 뒤)
-            if formal:
-                md = md.rstrip() + "\n\n" + formal + "\n"
-            visuals = _card_visuals_md(cards)
-            if visuals:
-                md = md.rstrip("\n") + "\n\n" + visuals + "\n"
             parts_in.setdefault(pk, {})[pid] = md
     title, front, roman, proj_entries = _project_meta(project)
     entries = [(f"cards/{f.name}", f.read_bytes()) for f in files]

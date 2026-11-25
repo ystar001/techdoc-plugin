@@ -353,3 +353,43 @@ def test_webbook_tokens_from_project_layer(tmp_path, monkeypatch):
     css = (out / "assets" / "webbook.css").read_text(encoding="utf-8")
     assert "--tok-web-layout-sidebar-w: 320px;" in css
     assert "--ink:#111318" in css  # slate (설정 테마)
+
+
+# ── F83 부분 대응 (③) — md 왕복 웹북의 부 순서·라벨 ─────────────────────────────
+def _md(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_f83_from_md_roman_part_order(tmp_path):
+    md_dir = tmp_path / "md"
+    _md(md_dir / "Part-III_셋" / "III.1.md", "# III.1 — 셋째 부\n\n셋.")
+    _md(md_dir / "Part-II_둘" / "II.1.md", "# II.1 — 둘째 부\n\n둘.")
+    _md(md_dir / "Part-I_하나" / "s" / "1.10.md", "# 1.10 — 열째\n\n열.")
+    _md(md_dir / "Part-I_하나" / "s" / "1.2.md", "# 1.2 — 둘째\n\n둘.")
+    out = tmp_path / "wb"
+    WebbookExporter().export_md_dir(md_dir, out)
+    contents = (out / "contents.html").read_text(encoding="utf-8")
+    # 문자열 정렬이면 Part-III_ < Part-II_ < Part-I_, 1.10 < 1.2 — 자연 정렬로 바로잡는다
+    order = [contents.index(s) for s in ("1.2.html", "1.10.html", "II.1.html", "III.1.html")]
+    assert order == sorted(order)
+    # 쪽 넘김(다음 쪽)도 같은 순서
+    first = (out / "Part-I_하나" / "s" / "1.2.html").read_text(encoding="utf-8")
+    assert "1.10.html" in first
+
+
+def test_f83_from_md_labels_from_config(tmp_path):
+    routing = {"parts": [
+        {"key": "p2", "pattern": r"^II\.", "dir": "Part-II_둘", "label": "제2부 운용"},
+        {"key": "p1", "pattern": r"^I\.", "dir": "Part-I_하나", "label": "제1부 설계"},
+    ]}
+    md_dir = tmp_path / "md"
+    _md(md_dir / "Part-I_하나" / "I.1.md", "# I.1 — 하나\n\n가.")
+    _md(md_dir / "Part-II_둘" / "II.1.md", "# II.1 — 둘\n\n나.")
+    _md(md_dir / "Part-기타" / "Z.1.md", "# Z.1 — 기타\n\n다.")
+    out = tmp_path / "wb"
+    WebbookExporter(routing).export_md_dir(md_dir, out)
+    contents = (out / "contents.html").read_text(encoding="utf-8")
+    # 라벨은 config label, 없으면 폴더 이름 / 순서는 config 순서(p2 먼저) → 그 밖
+    labels = re.findall(r'class="plabel">([^<]*)<', contents)
+    assert labels == ["제2부 운용", "제1부 설계", "Part-기타"]

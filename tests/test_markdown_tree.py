@@ -135,3 +135,78 @@ def test_render_main_tree_flag(tmp_path, capsys):
         sys.argv = old
     assert rc == 0
     assert (out / "INDEX.md").exists()
+
+
+# ── F83 부분 대응 (①②) — 카드 도표·그림 렌더, 절 제목 원문, 분할 병합 번호 ─────────
+F83_CARD = {
+    "card_id": "1.1", "title": "관개 제어",
+    "sections": {
+        "sec1": {"title": "1.1.1 처리 흐름", "body": "첫 문단.\n\n흐름은 그림 1-1과 같다.\n\n마지막 문단."},
+        "sec2": {"title": "1.1.2 원리", "body": "원리 문단. 그림 1-10은 따로 없다."},
+    },
+    "diagrams": [
+        {"id": "그림 1-1", "caption": "처리 흐름", "mermaid": "graph LR; A-->B"},
+        {"caption": "그림 1-2 예외 흐름", "mermaid": "graph TD; C-->D"},
+    ],
+    "figures": [{"id": "그림 1-3", "caption": "그림 1-3 현장 사진", "path": "assets/a.png"}],
+    "references_used": ["REF-001"],
+}
+
+
+def test_f83_diagrams_rendered_in_tree_and_webbook(tmp_path):
+    from scripts.render import render_md_tree
+    from techdoc_core.renderers.webbook import WebbookExporter
+
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    (cards / "1.1_card.json").write_text(json.dumps(F83_CARD, ensure_ascii=False),
+                                         encoding="utf-8")
+    tree = tmp_path / "tree"
+    render_md_tree(cards, tree)
+    md = next(p for p in tree.rglob("1.1. *.md")).read_text(encoding="utf-8")
+
+    dia1 = "```mermaid\ngraph LR; A-->B\n```\n\n*그림 1-1 처리 흐름*"  # id 번호를 캡션 앞에(V89)
+    dia2 = "```mermaid\ngraph TD; C-->D\n```\n\n*그림 1-2 예외 흐름*"
+    fig = "![그림 1-3 현장 사진](assets/a.png)\n\n*그림 1-3 현장 사진*"
+    for block in (dia1, dia2, fig):
+        assert md.count(block) == 1, block
+    # 번호가 처음 나오는 문단 바로 뒤 — 「그림 1-10」은 「그림 1-1」 언급이 아니다
+    assert md.index("흐름은 그림 1-1과 같다.") < md.index(dia1) < md.index("마지막 문단.")
+    # 언급이 없으면 카드 끝(참고문헌 줄 앞) — 그림 먼저, 도표 다음
+    assert md.index("원리 문단.") < md.index(fig) < md.index(dia2) < md.index("인용 참고문헌")
+
+    out = tmp_path / "wb"
+    WebbookExporter().export(cards, out)
+    page = next(p for p in out.rglob("1.1.html")).read_text(encoding="utf-8")
+    assert '<pre class="mermaid">graph LR; A--&gt;B</pre>' in page
+    assert '<pre class="mermaid">graph TD; C--&gt;D</pre>' in page
+    assert "그림 1-1 처리 흐름" in page and 'src="assets/a.png"' in page
+
+
+def test_f83_section_title_from_card():
+    from techdoc_core.renderers.markdown_tree import render_card_md
+    from techdoc_core.renderers.section_heading import section_key_to_heading
+
+    assert section_key_to_heading("sec1", card_title="1.1.1 처리 흐름") == "1.1.1 처리 흐름"
+    assert section_key_to_heading("sec1", card_title="  ") == "정의·범위"
+    assert section_key_to_heading("sec1") == "정의·범위"
+    md = render_card_md(F83_CARD, card_id="1.1")
+    assert "## 1.1.1 처리 흐름" in md and "## 1.1.2 원리" in md
+    assert "정의·범위" not in md and "원리·구조" not in md
+
+
+def test_f83_split_cards_keep_numbers():
+    from techdoc_core.renderers.markdown_tree import render_merged_md
+
+    cards = [
+        {"card_id": "A-1.XL1", "title": "가이드 — 분할 1/2",
+         "sections": {"sec1": {"title": "A.1 읽는 법", "body": "a."},
+                      "sec2": {"title": "A.1.1 설치", "body": "b."}}},
+        {"card_id": "A-1.XL2", "title": "가이드 — 분할 2/2",
+         "sections": {"sec1": {"title": "A.2 읽는 법", "body": "c."},
+                      "sec2": {"body": "d."}}},
+    ]
+    md = render_merged_md("A-1", cards)
+    heads = [ln for ln in md.splitlines() if ln.startswith("## ")]
+    # 절 제목은 원문 그대로, 제목 없는 절은 원래 번호(sec2 → 2) — L 분할을 이어 3·4로 매기지 않는다
+    assert heads == ["## A.1 읽는 법", "## A.1.1 설치", "## A.2 읽는 법", "## 2. 원리·구조"]

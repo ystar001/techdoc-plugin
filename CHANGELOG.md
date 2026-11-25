@@ -10,6 +10,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - 데이터 외부 반출 금지(P0) 공통 규칙 `prompts/_shared/data_boundary.md` — 로컬 문서·데이터는 사용자가 명시적으로 요청한 전송이 아니면 밖으로 내보내지 않는다. 대상·외부·금지 예·허용 범위·조사 검색어 규칙을 정하고, researcher·writer·reviewer 에이전트의 필수 참조로 걸었으며 `/techdoc-export-notion`·`/techdoc-autopilot`(`--push-notion`은 사용자가 준 때만)에 명시했다.
 
+### Fixed (v1.12-b4 — 카드 도표 렌더·절 제목 원문·md 왕복 순서와 라벨)
+
+- **`--tree`·웹북·IR이 카드 `diagrams`·`figures`(F22)를 싣는다** — `render_card_md`가 도표는 ```` ```mermaid ```` + `*캡션*` 줄, 그림은 `![캡션](path)` + `*캡션*` 줄로 내고, 캡션 번호(「그림 1-1」)가 처음 나오는 문단 바로 뒤에(「그림 1-10」은 「그림 1-1」 언급이 아님), 언급이 없으면 카드 끝(참고문헌 줄 앞)에 둔다. `id`에만 번호가 있으면 캡션 앞에 붙인다(V89와 같은 규칙). 정형 블록(F32)도 `render_group_md`가 본문 뒤에 실어 `--tree` md·웹북 카드 경로·IR 카드 경로가 같은 md를 낸다 — IR의 별도 덧붙임(`_card_visuals_md`)은 없앴고 카드 경로·md 경로 IR이 시각 필드·정형 블록까지 일치한다.
+- **절 제목은 카드 원문** — `section_key_to_heading(key, fallback, *, card_title=None)`: 카드 절 `title`이 있으면 그것, 없을 때만 고정 헤딩(「정의·범위」…). 분할 카드 병합은 절 제목을 그대로 두고, 제목 없는 절만 원래 번호(`secN` → N)로 — L 분할을 이어 번호 매기지 않는다. 절 제목·도표·정형 블록이 없는 카드의 `--tree` 출력은 바이트 그대로(스냅숏 대조).
+- **md 왕복 웹북(`--webbook --from-md`) 순서·라벨** — `export_md_dir`가 IR과 같은 규칙으로 정렬한다: 부는 routing config 순서 → 그 밖은 자연 정렬(`Part-I` < `Part-II` < `Part-III`), 부 안의 장은 장 id 자연 정렬(`1.2` < `1.10`, 로마 숫자 값은 rule `numbering: "roman"`일 때만). 부 라벨은 config `label`, 없으면 폴더 이름. F83 부분 대응 — ①②③⑤; 남은 것 ④ `--from-md` 참고문헌 쪽·인용 링크(c1)
+
 ### Fixed (v1.12-b1 — 길이 규범은 산문에만)
 
 - `paragraph.enforce_length`·`format_paragraphs`의 길이 ceiling·키워드 break는 산문에만 적용 — 표·코드 펜스(```·~~~·4백틱, 안쪽 다른 펜스·빈 줄 포함)·들여쓴 코드·인용·목록(빈 줄 낀 이어쓰기 포함)·`$$` 수식(빈 줄 포함)·블록 HTML(주석·`pre` 포함)은 빈 줄이 끼어도 들여쓰기까지 바이트 그대로 보존(`_split_blocks`·`_is_protected_block`). 인라인 HTML로 시작하는 산문은 그대로 산문. 800자 초과 표가 물음표·마침표에서 쪼개지던 결함 수정. F65 부분 대응 — 길이 규범 산문 전용 보호; 남은 것: 메타 단락 strip 규범이 플러그인에 없음(프롬프트 쪽 Plan H 담당)·자식 렌더러 복제본 15편 전파(T8 운영)

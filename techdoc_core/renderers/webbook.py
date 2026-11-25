@@ -29,7 +29,6 @@ from pathlib import Path
 
 from techdoc_core.design.tokens import THEME_ALIASES as TOKEN_THEME_ALIASES
 from techdoc_core.design.tokens import Tokens, load_tokens, themes_dir
-from techdoc_core.formal_blocks import render_formal_blocks
 from techdoc_core.localize import localize_terms
 from techdoc_core.renderers.markdown_tree import (
     MarkdownTreeExporter,
@@ -37,8 +36,7 @@ from techdoc_core.renderers.markdown_tree import (
     bucket_cards,
     group_by_parent,
     load_card,
-    render_card_md,
-    render_merged_md,
+    render_group_md,
     safe_dirname,
 )
 from techdoc_core.renderers.webbook_cover import (
@@ -393,6 +391,19 @@ class WebbookExporter:
         self.config = routing_config
         self._tree = MarkdownTreeExporter(routing_config)  # config 접근자·part 순서 재사용
 
+    def _md_part(self, dirname: str) -> tuple[str, str]:
+        """md 트리 첫 폴더 이름 → (부 키, 라벨). config `dir`에 맞으면 그 규칙 키·`label`(F83③).
+
+        맞는 규칙이 없으면 키는 `Part-` 뺀 이름(IR과 같음), 라벨은 폴더 이름 그대로.
+        최상위 md(폴더 없음)는 `body` — 라벨은 body 규칙 label 또는 「본문」.
+        """
+        if not dirname:
+            return "body", self._tree._rule_for("body").get("label") or "본문"
+        for rule in self.config.get("parts", []):
+            if self._tree._part_dir_name(rule["key"]) == dirname:
+                return rule["key"], rule.get("label") or dirname
+        return (dirname[len("Part-"):] if dirname.startswith("Part-") else dirname), dirname
+
     def _write_book(self, output_dir: Path, title: str, nav: list, records: list,
                     version: str, edition: str, theme: str,
                     logo: str = "", subtitle: str = "", institutions: list | None = None,
@@ -479,13 +490,8 @@ class WebbookExporter:
             pages_meta: list = []
             for parent_id, gfiles in group_by_parent(buckets[part_key]).items():
                 cards = [load_card(f) for f in gfiles]
-                if len(cards) > 1:
-                    md = render_merged_md(parent_id, cards, heading_level=1)
-                else:
-                    md = render_card_md(cards[0], heading_level=1, card_id=parent_id)
-                formal = render_formal_blocks(cards[0])  # F32
-                if formal:
-                    md = md.rstrip() + "\n\n" + formal + "\n"
+                # 도표·그림(F83①)·정형 블록(F32)까지 `--tree`·IR과 같은 md
+                _, md = render_group_md(parent_id, cards)
                 if term_map:  # F29
                     md = localize_terms(md, term_map)
                 body_html, toc = md_to_html(md, refs_href="", attr_list=attr_list)
@@ -511,27 +517,47 @@ class WebbookExporter:
         """편집된 md 디렉토리(--tree 중간물) → 웹북 재렌더 (md 왕복 편집, F51).
 
         md_dir 하위 `*.md`(INDEX.md 제외)를 트리 구조 그대로 병렬 `.html` 페이지로 변환.
+        순서와 부 라벨은 IR(`techdoc_core.render.ir`)과 같다(F83③): 부는 routing config 순서 →
+        그 밖은 자연 정렬, 부 안의 장은 장 id 자연 정렬(`1.2 < 1.10`, 로마 숫자 값은 rule
+        `numbering: "roman"`일 때만). 부 라벨은 config `label`, 없으면 폴더 이름.
         """
+        from techdoc_core.render.ir import (
+            _heading,
+            _ordered_part_keys,
+            _roman_part,
+            natural_key,
+        )
+
         md_dir = Path(md_dir)
         output_dir = Path(output_dir)
 
-        parts: dict[str, list] = {}
-        records: list = []
-        for md_file in sorted(md_dir.rglob("*.md")):
-            if md_file.name == "INDEX.md":
-                continue
+        files = sorted((p for p in md_dir.rglob("*.md") if p.is_file() and p.name != "INDEX.md"),
+                       key=lambda p: p.relative_to(md_dir).as_posix())
+        pages: dict[str, list[tuple]] = {}
+        labels: dict[str, str] = {}
+        for md_file in files:
             rel = md_file.relative_to(md_dir)
             content = md_file.read_text(encoding="utf-8")
-            if term_map:  # F29
-                content = localize_terms(content, term_map)
-            body_html, toc = md_to_html(content, refs_href="", attr_list=attr_list)
-            page_title = _first_heading(content) or rel.stem
-            url = rel.with_suffix(".html").as_posix()
-            records.append({"url": url, "title": page_title, "body": body_html, "toc": toc})
-            part_name = rel.parts[0] if len(rel.parts) > 1 else "본문"
-            parts.setdefault(part_name, []).append((url, page_title))
+            pk, label = self._md_part(rel.parts[0] if len(rel.parts) > 1 else "")
+            labels.setdefault(pk, label)
+            cid = _heading(content)[0] or rel.stem.split(". ", 1)[0]
+            pages.setdefault(pk, []).append((cid, rel, content))
 
-        nav = list(parts.items())
+        nav: list = []
+        records: list = []
+        for pk in _ordered_part_keys(set(pages), self.config):
+            roman = _roman_part(pk, self.config, False)
+            entries = sorted(pages[pk], key=lambda e: (natural_key(e[0], roman), e[1].as_posix()))
+            pages_meta: list = []
+            for _cid, rel, content in entries:
+                if term_map:  # F29
+                    content = localize_terms(content, term_map)
+                body_html, toc = md_to_html(content, refs_href="", attr_list=attr_list)
+                page_title = _first_heading(content) or rel.stem
+                url = rel.with_suffix(".html").as_posix()
+                records.append({"url": url, "title": page_title, "body": body_html, "toc": toc})
+                pages_meta.append((url, page_title))
+            nav.append((labels[pk], pages_meta))
         return self._write_book(output_dir, title, nav, records, version, edition, theme,
                                 logo=logo, subtitle=subtitle, institutions=institutions,
                                 cover=cover, tokens=tokens)

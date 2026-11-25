@@ -418,7 +418,7 @@ tech · market · policy · **consistency**(표기 일관성 — 약어·기관�
 
 ### 📑 기능 7 — 4종 문서 동시 생성 (`/techdoc-render`)
 
-HTML (마스터) + PDF + DOCX + MD. 카드·별첨·MathJax 수식·Mermaid 다이어그램·matplotlib 차트 자동 포함. MD 출력은 단락 break(`renderers/paragraph`, 키워드+800자 ceiling, F10)·섹션 키 한글 헤딩(`renderers/section_heading`, F12) 적용. Part 라우팅은 `routing_config`로 외부화(F21, 프로젝트별 config 교체). `--tree`로 config 기반 트리 디렉토리 출력(`renderers/markdown_tree`, F15) — Part/시리즈 + 계층 INDEX, split 카드 병합, 단일 시리즈 INDEX 생략(F17). `--webbook`으로 file:// 다중 페이지 HTML 웹북 출력(`renderers/webbook`+`webbook_md2html`, F52) — 책 표지(`index.html`, 본문·목차·사이드바 없음, `renderers/webbook_cover` v1.12) + 목차(`contents.html`) + Part별 페이지 + assets, 수식 `$…$` 보호(F38)·fenced mermaid `<br/>` 보존(F48).
+HTML (마스터) + PDF + DOCX + MD. 카드·별첨·MathJax 수식·Mermaid 다이어그램·matplotlib 차트 자동 포함. MD 출력은 단락 break(`renderers/paragraph`, 키워드+800자 ceiling, F10)·섹션 헤딩은 카드 절 제목 원문, 없을 때만 섹션 키 한글 헤딩(`renderers/section_heading`, F12·F83) 적용. Part 라우팅은 `routing_config`로 외부화(F21, 프로젝트별 config 교체). `--tree`로 config 기반 트리 디렉토리 출력(`renderers/markdown_tree`, F15) — Part/시리즈 + 계층 INDEX, split 카드 병합, 단일 시리즈 INDEX 생략(F17). `--webbook`으로 file:// 다중 페이지 HTML 웹북 출력(`renderers/webbook`+`webbook_md2html`, F52) — 책 표지(`index.html`, 본문·목차·사이드바 없음, `renderers/webbook_cover` v1.12) + 목차(`contents.html`) + Part별 페이지 + assets, 수식 `$…$` 보호(F38)·fenced mermaid `<br/>` 보존(F48).
 
 ### 🌐 기능 8 — LLM Wiki 누적 (`/techdoc-export-wiki`) ⭐ v1.1.0
 
@@ -466,7 +466,7 @@ LLM 호출 0회. 결정론적 흐름. 자세한 사용은 [26절](#26-자체-업
 
 ### 본문 카드 시각 필드 (v1.4)
 
-본문 카드(tech/project/product)는 블록 외에 선택적 `figures`(`{path, caption}` — `generate_chart`로 렌더)·`diagrams`(`{mermaid, caption}`) 필드를 가질 수 있다. 렌더러가 HTML `<figure>`·Mermaid로 출력하며 MD/PDF에도 보존된다 (별첨 전용이던 시각 필드를 본문 카드로 확장).
+본문 카드(tech/project/product)는 블록 외에 선택적 `figures`(`{path, caption}` — `generate_chart`로 렌더)·`diagrams`(`{mermaid, caption}`) 필드를 가질 수 있다. 렌더러가 HTML `<figure>`·Mermaid로 출력하며 MD/PDF에도 보존된다 (별첨 전용이던 시각 필드를 본문 카드로 확장). `--tree` md·웹북·IR은 캡션 번호가 처음 나오는 문단 뒤(없으면 카드 끝)에 싣고, `id`에만 있는 번호는 캡션 앞에 붙인다(v1.12, F83).
 
 ### 섹션당 카드 수 (기본)
 

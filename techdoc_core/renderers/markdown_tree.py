@@ -20,6 +20,8 @@ import json
 import re
 from pathlib import Path
 
+from techdoc_core.formal_blocks import render_formal_blocks
+from techdoc_core.qc.numbering import CAPTION_KINDS
 from techdoc_core.renderers.paragraph import format_paragraphs
 from techdoc_core.renderers.section_heading import section_key_to_heading
 from techdoc_core.routing_config import (
@@ -169,12 +171,123 @@ def _card_title(card: dict, card_id: str) -> str:
     return (card.get("title") or card.get("name") or card_id or "").strip()
 
 
+# ── 카드 시각 필드(F22) → md 블록 (F83①) ─────────────────────────
+# 캡션 번호 꼴 — v1.11 V89 게이트와 같은 규칙(종류 + 숫자가 든 번호 토큰)
+_CAPTION_NUM_RE = re.compile(rf"({CAPTION_KINDS})\s*([\dA-Za-z][0-9A-Za-z.\-]*)")
+_SEC_NUM_RE = re.compile(r"^sec(\d+)")
+
+
+def _caption_number(text) -> tuple[str, str] | None:
+    """캡션·id에서 첫 「종류 + 번호」 → (종류, 번호). 번호 끝의 `.`·`-`는 문장부호로 본다."""
+    if not isinstance(text, str):
+        return None
+    for m in _CAPTION_NUM_RE.finditer(text.replace("**", "")):
+        num = m.group(2).rstrip(".-")
+        if re.search(r"\d", num):
+            return m.group(1), num
+    return None
+
+
+def visual_caption(item: dict) -> str:
+    """시각 항목 캡션 — `id`에 번호가 있는데 캡션에 없으면 id를 앞에 붙인다(V89와 같은 규칙)."""
+    cap = str(item.get("caption") or "").strip()
+    ident = str(item.get("id") or "").strip()
+    if ident and _caption_number(cap) is None:
+        return f"{ident} {cap}".strip()
+    return cap
+
+
+def _visual_block(field: str, item: dict) -> str:
+    cap = visual_caption(item)
+    if field == "figures":
+        alt = cap.replace("[", "").replace("]", "")
+        block = f"![{alt}]({item['path']})"
+    else:
+        block = f"```mermaid\n{str(item['mermaid']).strip()}\n```"
+    return block + (f"\n\n*{cap}*" if cap else "")
+
+
+def _card_visuals(card: dict) -> list[tuple[tuple[str, str] | None, str]]:
+    """카드 `figures`→`diagrams` 순서의 (캡션 번호, md 블록). 경로·mermaid 없는 항목은 건너뛴다."""
+    out: list[tuple[tuple[str, str] | None, str]] = []
+    for field, need in (("figures", "path"), ("diagrams", "mermaid")):
+        items = card.get(field)
+        for item in items if isinstance(items, list) else []:
+            if isinstance(item, dict) and item.get(need):
+                out.append((_caption_number(visual_caption(item)), _visual_block(field, item)))
+    return out
+
+
+def _paragraphs(text: str) -> list[str]:
+    """빈 줄로 나눈 문단 — 코드 펜스 안의 빈 줄에서는 나누지 않는다."""
+    paras: list[str] = []
+    cur: list[str] = []
+    in_fence = False
+    for line in text.split("\n"):
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+        if not line.strip() and not in_fence:
+            if cur:
+                paras.append("\n".join(cur))
+                cur = []
+            continue
+        cur.append(line)
+    if cur:
+        paras.append("\n".join(cur))
+    return paras
+
+
+def _mentions(para: str, number: tuple[str, str]) -> bool:
+    if para.lstrip().startswith("```"):
+        return False
+    kind, num = number
+    rx = rf"{re.escape(kind)}\s*{re.escape(num)}(?![0-9]|[.\-][0-9A-Za-z])"
+    return re.search(rx, para.replace("**", "")) is not None
+
+
+def _card_body(card: dict) -> tuple[list[tuple[str, str, str]], list[str]]:
+    """카드 → ([(키, 절 제목, 본문 md)], 카드 끝 시각 블록).
+
+    도표·그림은 캡션 번호가 처음 나오는 문단 바로 뒤에, 언급이 없으면 카드 끝에 둔다(F83①).
+    끼울 것이 없는 절의 본문은 `format_paragraphs` 결과 그대로(바이트 불변).
+    """
+    sections: list[tuple[str, str, str]] = []
+    for key, val in card_sections_or_blocks(card):
+        sec_title, body = _extract_section(val)
+        formatted = format_paragraphs((body or "").strip())
+        if formatted.strip():
+            sections.append((key, (sec_title or "").strip(), formatted))
+    paras = [_paragraphs(text) for _, _, text in sections]
+    inserts: dict[tuple[int, int], list[str]] = {}
+    tail: list[str] = []
+    for number, block in _card_visuals(card):
+        spot = None
+        if number is not None:
+            spot = next(((si, pi) for si, ps in enumerate(paras)
+                         for pi, p in enumerate(ps) if _mentions(p, number)), None)
+        if spot is None:
+            tail.append(block)
+        else:
+            inserts.setdefault(spot, []).append(block)
+    out: list[tuple[str, str, str]] = []
+    for si, (key, title, text) in enumerate(sections):
+        if any(s == si for s, _ in inserts):
+            chunks: list[str] = []
+            for pi, p in enumerate(paras[si]):
+                chunks.append(p)
+                chunks.extend(inserts.get((si, pi), []))
+            text = "\n\n".join(chunks)
+        out.append((key, title, text))
+    return out, tail
+
+
 # ── 카드 → markdown 렌더링 ──────────────────────────────────────
 def render_card_md(card: dict, heading_level: int = 1, card_id: str | None = None) -> str:
     """단일 카드 → markdown. 각 .md는 `# <card_id> — <title>` 으로 시작.
 
-    섹션 키는 section_key_to_heading(F12)로 한글 헤딩, body는
-    format_paragraphs(F10)로 단락 정리한다.
+    절 헤딩은 카드 절 `title` 원문, 없으면 section_key_to_heading(F12) 기본 헤딩(F83②).
+    body는 format_paragraphs(F10)로 단락 정리하고, 카드 `diagrams`·`figures`(F22)는
+    첫 언급 문단 뒤 또는 카드 끝(참고문헌 줄 앞)에 싣는다(F83①).
     """
     cid = (card_id or card_id_of(card) or "?").strip()
     title = _card_title(card, cid)
@@ -182,14 +295,14 @@ def render_card_md(card: dict, heading_level: int = 1, card_id: str | None = Non
     h2 = "#" * (heading_level + 1)
 
     out = [f"{h1} {cid} — {title}".rstrip(" —"), ""]
-    for key, val in card_sections_or_blocks(card):
-        sec_title, body = _extract_section(val)
-        formatted = format_paragraphs((body or "").strip())
-        if not formatted.strip():
-            continue
-        out.append(f"{h2} {section_key_to_heading(key, sec_title)}")
+    sections, tail = _card_body(card)
+    for key, sec_title, text in sections:
+        out.append(f"{h2} {section_key_to_heading(key, card_title=sec_title)}")
         out.append("")
-        out.append(formatted)
+        out.append(text)
+        out.append("")
+    for block in tail:
+        out.append(block)
         out.append("")
 
     refs = _ref_ids(card)
@@ -203,7 +316,9 @@ def render_merged_md(parent_id: str, cards: list[dict | Path], heading_level: in
     """여러 split 카드(L1·L2·L3 …)를 한 .md로 병합.
 
     부모 제목은 첫 카드 title을 _clean_parent_title로 정리(분할 미주 제거).
-    섹션 헤딩은 누적 sequential 번호(1, 2, …)로 재부여하고, 참고문헌은 통합한다.
+    절 헤딩은 카드 절 `title` 원문 그대로, 제목이 없는 절만 `<원래 번호>. <기본 헤딩>` —
+    원래 번호는 절 키(`secN` → N, 없으면 카드 안 순번)이고 분할을 이어 매기지 않는다(F83②).
+    각 분할 카드의 도표·그림은 그 카드 몫 안(첫 언급 뒤 또는 그 카드 끝)에 둔다. 참고문헌은 통합한다.
     """
     h1 = "#" * heading_level
     h2 = "#" * (heading_level + 1)
@@ -212,21 +327,24 @@ def render_merged_md(parent_id: str, cards: list[dict | Path], heading_level: in
     parent_title = _clean_parent_title(_card_title(first, parent_id))
     out = [f"{h1} {parent_id} — {parent_title}".rstrip(" —"), ""]
 
-    sec_counter = 0
     all_refs: list[str] = []
     for c in cards:
         card = load_card(c)
-        for key, val in card_sections_or_blocks(card):
-            sec_title, body = _extract_section(val)
-            formatted = format_paragraphs((body or "").strip())
-            if not formatted.strip():
-                continue
-            heading = section_key_to_heading(key, sec_title)
-            heading_body = re.sub(r"^\d+\.\s*", "", heading)
-            sec_counter += 1
-            out.append(f"{h2} {sec_counter}. {heading_body}")
+        sections, tail = _card_body(card)
+        for pos, (key, sec_title, text) in enumerate(sections, start=1):
+            if sec_title:
+                heading = sec_title
+            else:
+                m = _SEC_NUM_RE.match(key)
+                num = int(m.group(1)) if m else pos
+                base = re.sub(r"^\d+\.\s*", "", section_key_to_heading(key, key))
+                heading = f"{num}. {base}"
+            out.append(f"{h2} {heading}")
             out.append("")
-            out.append(formatted)
+            out.append(text)
+            out.append("")
+        for block in tail:
+            out.append(block)
             out.append("")
         all_refs.extend(_ref_ids(card))
 
@@ -240,15 +358,20 @@ def render_merged_md(parent_id: str, cards: list[dict | Path], heading_level: in
 def render_group_md(parent_id: str, group: list[dict | Path]) -> tuple[str, str]:
     """부모 한 그룹(단독 카드 또는 분할 카드들) → (부모 제목, md).
 
-    `--tree`의 부모당 1파일과 IR(`techdoc_core.render.ir`)의 장 md가 같은 함수를 쓴다.
+    `--tree`의 부모당 1파일·웹북 카드 경로·IR(`techdoc_core.render.ir`)의 장 md가 같은 함수를
+    쓴다. 첫 카드의 정형 블록(F32)은 본문 뒤에 붙인다 — 세 경로가 같은 md를 낸다(F83①).
     """
-    if len(group) == 1:
-        card = load_card(group[0])
-        return _card_title(card, parent_id), render_card_md(card, heading_level=1,
-                                                            card_id=parent_id)
     cards = [load_card(g) for g in group]
-    title = _clean_parent_title(_card_title(cards[0], parent_id))
-    return title, render_merged_md(parent_id, cards, heading_level=1)
+    if len(cards) == 1:
+        title = _card_title(cards[0], parent_id)
+        md = render_card_md(cards[0], heading_level=1, card_id=parent_id)
+    else:
+        title = _clean_parent_title(_card_title(cards[0], parent_id))
+        md = render_merged_md(parent_id, cards, heading_level=1)
+    formal = render_formal_blocks(cards[0])
+    if formal:
+        md = md.rstrip() + "\n\n" + formal + "\n"
+    return title, md
 
 
 def _ref_ids(card: dict) -> list[str]:

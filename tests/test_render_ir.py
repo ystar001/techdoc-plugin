@@ -285,8 +285,8 @@ def test_ir_md_path_project_meta_agrees(tmp_path: Path):
     assert _chapter_ids(a) == _chapter_ids(b) == ["I.1", "II.1", "X.1"]
 
 
-@pytest.mark.xfail(strict=True, reason="F83① — --tree md가 figures·diagrams를 버림, b4에서 고침")
 def test_ir_paths_agree_with_card_visuals(tmp_path: Path):
+    # F83① — --tree md가 figures·diagrams를 싣는다(b4) → 두 경로 IR이 같다
     from scripts.render import render_md_tree
 
     d = tmp_path / "cards"
@@ -347,8 +347,12 @@ def test_render_cli_ir(cards: Path, tmp_path: Path, monkeypatch, capsys):
 
 
 # ── 기존 --tree 출력 불변 ────────────────────────────────────────
-# 변경 전 코드(b998d97)로 같은 fixture를 렌더한 결과의 해시 — 발행일 줄만 날짜와 무관하게 바꿔 비교.
-TREE_SNAPSHOT = "c59ea8e95c95f5b982060e0733b4f78a891c5c82095a81290a777a916abcf4db"
+# 같은 fixture를 렌더한 결과의 해시 — 발행일 줄만 날짜와 무관하게 바꿔 비교.
+# b4(F83②)에서 한 번 갱신: fixture 카드의 절에 `title`(「정의」·「원리」)이 있어 헤딩이 고정 라벨
+# (「정의·범위」·「원리·구조」, 분할 병합은 「1.~4.」 이어 번호)에서 절 제목 원문으로 바뀐 것뿐이다
+# (변경 전 b998d97 해시 c59ea8e9…, 헤딩 줄 외 차이 없음을 diff로 확인). 절 제목·도표·정형 블록이
+# 없는 카드가 바이트 그대로인지는 test_tree_output_unchanged_without_titles_or_visuals_f83이 본다.
+TREE_SNAPSHOT = "9decfd83ba0f18e0205c2d3a513eeb1750c5acf44082eb3186d8869365f2c9fc"
 
 
 def _tree_hash(root: Path) -> str:
@@ -369,3 +373,56 @@ def test_tree_output_unchanged(cards: Path, tmp_path: Path):
     stats = render_md_tree(cards, tree, None, True)
     assert stats == {"body": 6, "appendix": 2}
     assert _tree_hash(tree) == TREE_SNAPSHOT
+
+
+# 절 제목·시각 필드·정형 블록이 없는 카드는 b4(F83) 뒤에도 --tree 출력이 바이트 그대로여야 한다.
+# 해시는 b4 변경 전 코드(6913039)로 같은 fixture를 렌더한 값.
+TREE_SNAPSHOT_PLAIN = "686e1969925101f92c1d9b4871734b83fa65fc80f004e57b92b72ed521566ef4"
+
+
+def _plain_cards(d: Path) -> Path:
+    d.mkdir()
+    specs = [("1.1", {"sec1": {"body": "관개 본문[REF-001]."}, "sec2": "원리 본문."}),
+             ("1.2", {"sec3": {"body": "동향 본문."}}),
+             ("1.4.L1", {"sec1": {"body": "앞쪽."}}),
+             ("1.4.L2", {"sec2": {"body": "뒤쪽."}, "sec3": {"body": "더 뒤쪽."}}),
+             ("A-1", {"sec1": {"body": "별첨 본문."}})]
+    for cid, sections in specs:
+        data = {"card_id": cid, "title": f"제목 {cid}", "sections": sections}
+        (d / f"{cid}_card.json").write_text(json.dumps(data, ensure_ascii=False, indent=2),
+                                            encoding="utf-8")
+    return d
+
+
+def test_tree_output_unchanged_without_titles_or_visuals_f83(tmp_path: Path):
+    # F83①② — 바뀌는 것은 절 제목·도표·정형 블록이 있는 카드뿐
+    from scripts.render import render_md_tree
+
+    d = _plain_cards(tmp_path / "cards")
+    tree = tmp_path / "tree"
+    render_md_tree(d, tree, None, True)
+    assert _tree_hash(tree) == TREE_SNAPSHOT_PLAIN
+
+
+def test_ir_paths_agree_with_formal_blocks_f32_f83(tmp_path: Path):
+    # F83①·F32 — --tree md도 정형 블록을 싣는다 → 카드 경로·md 경로 IR이 같다
+    from scripts.render import render_md_tree
+    from techdoc_core.formal_blocks import render_formal_blocks
+
+    d = tmp_path / "cards"
+    d.mkdir()
+    formal = {"param_table": {"columns": ["항목", "값"], "rows": [["정격 전압", "24 V"]]}}
+    _card(d, "1.1", "정형", formal_section=True, formal_blocks=formal)
+    _card(d, "1.2", "보통")
+    block = render_formal_blocks(json.loads((d / "1.1_card.json").read_text(encoding="utf-8")))
+    render_md_tree(d, tmp_path / "tree")
+    tree_md = next((tmp_path / "tree").rglob("1.1. *.md")).read_text(encoding="utf-8")
+    assert block.strip() in tree_md
+    a = build_ir_from_cards(d, tmp_path / "a")
+    b = build_ir_from_md(tmp_path / "tree", tmp_path / "b")
+    da, db = a.to_dict(), b.to_dict()
+    da.pop("source_hash")
+    db.pop("source_hash")
+    assert da == db
+    assert a.chapter_md("1.1") == b.chapter_md("1.1")
+    assert a.chapter_md("1.1").count(block.strip()) == 1
