@@ -14,6 +14,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `paragraph.enforce_length`·`format_paragraphs`의 길이 ceiling·키워드 break는 산문에만 적용 — 표·코드 펜스(```·~~~·4백틱, 안쪽 다른 펜스·빈 줄 포함)·들여쓴 코드·인용·목록(빈 줄 낀 이어쓰기 포함)·`$$` 수식(빈 줄 포함)·블록 HTML(주석·`pre` 포함)은 빈 줄이 끼어도 들여쓰기까지 바이트 그대로 보존(`_split_blocks`·`_is_protected_block`). 인라인 HTML로 시작하는 산문은 그대로 산문. 800자 초과 표가 물음표·마침표에서 쪼개지던 결함 수정. F65 부분 대응 — 길이 규범 산문 전용 보호; 남은 것: 메타 단락 strip 규범이 플러그인에 없음(프롬프트 쪽 Plan H 담당)·자식 렌더러 복제본 15편 전파(T8 운영)
 
+### Added (v1.12-b3 — 웹북 렌더 결함 스캔 V91)
+
+- **V91 웹북 렌더 결함 게이트**(본체·막음, 게이트 90 → 91종) — 카드가 옳아도 렌더가 틀린 것을 산출물에서 잡는다. 웹북 HTML의 `<main>`(표지·목차 포함)을 `techdoc_core/qc/adapters_output.py`(`build_output_model`)로 읽어 `raw_fence`·`raw_pipe`·`raw_pre`·`chart_err`·`raw_callout`·`raw_tag`·`math_unpaired`·`dead_ref` 8종을 (쪽 url, 종류, 줄 앞 40자) 고유 지적으로 낸다(`techdoc_core/qc/gates/render_scan.py`). 위양성 둘 — 짝 맞는 `$$…$$`·`<pre class="mermaid">`의 `&lt;br/&gt;` — 과 코드·수식 안의 태그 글은 제외. 웹북 폴더(`paths.webbook`, 기본 `output/webbook`)가 없으면 「대상 없음」. `render --webbook`은 생성 직후 같은 스캔 요약을 출력(종료 코드 불변). F74 ① 통화 판별은 b2에서 닫혀 ①②③ 모두 충족. (findings F74)
+
 ### Fixed (v1.12-b2 — md2html 결함 셋·통화 판별 하나로)
 
 - **웹북 md2html에서 `attr_list`를 끄고 `admonition`을 켰다** — 표 셀 끝 `{…}`가 HTML 속성으로 소비돼 셀 내용이 사라지던 결함 수정. 필요한 문서만 설정 `render.markdown.attr_list: true`(`techdoc.project.yaml` → `ProjectConfig.render_markdown_attr_list` → `render --webbook --project` → `WebbookExporter(attr_list=)` → `md_to_html(attr_list=)`)로 켠다. (findings F68)

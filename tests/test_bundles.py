@@ -18,6 +18,7 @@ def test_core_gate_specs_load():
                           "V64", "V7", "V14",
                           "V87", "V88",  # v1.11-b 신규
                           "V89", "V90",  # v1.11-c 신규(F82 ③·F75)
+                          "V91",  # v1.12-b3 웹북 렌더 결함(F74 ②③)
                           # v1.11-c 기존 품질 도구 흡수(D3.5)
                           *(f"PLG-CQ-{m}" for m in (
                               "section_length", "section_citations", "ai_estimate_ratio",

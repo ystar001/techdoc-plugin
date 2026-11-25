@@ -11,6 +11,22 @@ class TreeFile:
     text: str
 
 
+@dataclass(frozen=True)
+class OutputPage:
+    """웹북 HTML 한 쪽 — `<main>`(없으면 `<body>`)만. 게이트는 본문 밖(사이드바·머리)을 보지 않는다."""
+    url: str  # 웹북 폴더 기준 POSIX 상대 경로
+    title: str
+    main_html: str
+    main_text: str  # 태그를 걷고 엔티티를 푼 글
+    ids: frozenset = frozenset()  # 쪽 전체의 id·name — 앵커 대상 검사용
+
+
+@dataclass(frozen=True)
+class OutputModel:
+    pages: tuple = ()
+    files: frozenset = frozenset()  # 웹북 폴더의 모든 파일 상대 경로 — 링크 대상 검사용
+
+
 @dataclass
 class DocModel:
     root: Path
@@ -31,6 +47,8 @@ class DocModel:
     # standard 모드 원본 {doc, reference_list, glossary} — PLG-CQ 게이트(check_quality 지표)가 읽는다.
     # None이면 self-model 카드(또는 카드 없음) — PLG-FG·PLG-CQ self-model·VC 게이트가 카드를 본다
     standard: dict | None = None
+    # 웹북 산출물(렌더 결함 스캔 V91) — None이면 웹북 없음(대상 0)
+    output: OutputModel | None = None
 
     def is_empty(self) -> bool:
         return not self.cards and not self.tree and not self.draft

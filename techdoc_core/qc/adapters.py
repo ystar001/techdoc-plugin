@@ -209,6 +209,16 @@ def _load_license(path: Path, errors: list[str]) -> str | None:
     return _read_md(path, path.name, errors)
 
 
+def _load_output(webbook: Path | None):
+    """웹북 폴더에 html이 있으면 출력 모델, 없으면 None(V91 대상 0)."""
+    from techdoc_core.qc.adapters_output import build_output_model
+
+    if webbook is None or not webbook.is_dir():
+        return None
+    model = build_output_model(webbook)
+    return model if model.pages else None
+
+
 def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
     errors: list[str] = []
     tree, ref_md = _load_tree(cfg.paths.render_tree, errors)
@@ -235,4 +245,5 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         load_errors=errors,
         layers=layer_dirs(cfg),
         standard=standard,
+        output=_load_output(cfg.paths.webbook),
     )

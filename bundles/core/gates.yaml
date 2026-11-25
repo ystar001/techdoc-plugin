@@ -453,6 +453,14 @@
   core: [일관성]
   level: 경고
   inputs: [cards, tree]
+- id: V91
+  title: 웹북 렌더 결함 — 원시 펜스·파이프·상자 표기·태그·$$ 짝·죽은 링크 8종
+  rules: []   # 신규 게이트(F74 ②③) — 산출물(웹북 HTML) 층. 웹북이 없으면 대상 없음
+  layer: 본체
+  core: [품질]
+  level: 막음   # 위양성 둘($$…$$ 짝 맞음·mermaid &lt;br/&gt;)을 빼면 렌더 결함은 확실
+  inputs: [output]
+  exemptable: false   # 지적 위치가 카드가 아니라 웹북 쪽
 # ── v1.11-c Task 3: 기존 품질 도구 흡수(설계 D3.5) — 지표 이름·판정은 도구 그대로 ──
 # 수준: 도구의 FAIL → 막음, WARNING → 경고. 절대 분량 하한(섹션 길이·카드 최소 길이·self-model 사이즈·
 # VC 분량)은 E18에 따라 본체 기본 「경고」 — 문서 종류 프로필이 막음으로 올린다. 기존 CLI 래퍼는 FAIL 그대로.

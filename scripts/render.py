@@ -229,6 +229,20 @@ def _main_ir(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     return 0
 
 
+def print_webbook_scan(out_dir: Path, top: int = 10) -> int:
+    """웹북 생성 뒤 렌더 결함 스캔(V91, F74) 요약 — 결함 건수를 돌려준다(종료 코드는 바꾸지 않음)."""
+    from techdoc_core.qc.adapters_output import build_output_model
+    from techdoc_core.qc.gates.render_scan import LABELS, scan_output
+
+    hits = scan_output(build_output_model(out_dir))
+    print(f"렌더 결함 {len(hits)}건 (V91 웹북 스캔 — `/techdoc-qc`에서 막음 수준)")
+    for url, kind, line in hits[:top]:
+        print(f"  {url}  {kind} ({LABELS[kind]})  「{line}」")
+    if len(hits) > top:
+        print(f"  … 외 {len(hits) - top}건")
+    return len(hits)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Render Document to HTML/PDF/DOCX/MD")
     ap.add_argument("-i", "--input", help="document_final.json")
@@ -313,6 +327,7 @@ def main() -> int:
             src = f"{args.variant}판"
         print(f"OK: {out_dir / 'index.html'} ({stats['pages']} 페이지, {stats['parts']} Part, "
               f"{src}, {stats['theme']} 테마, 표지 {stats['cover']['motif']}/{stats['cover']['layout']})")
+        print_webbook_scan(out_dir)
         return 0
 
     # ── 트리 모드: 단일파일 render 경로와 독립 (non-breaking) ──
