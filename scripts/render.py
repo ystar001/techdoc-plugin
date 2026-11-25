@@ -186,9 +186,13 @@ def main() -> int:
     ap.add_argument("--edition", default="", help="--webbook 표지 판본 배지 (F43)")
     ap.add_argument("--term-map", dest="term_map", help="--webbook 용어 한글화 토큰맵 JSON (F29)")
     ap.add_argument("--theme", choices=["light", "green", "premium", "slate", "classic"],
-                    default="light",
+                    default=None,
                     help="--webbook 디자인 테마 (light 기본=중립 라이트·green 그린 리포트·premium·"
-                         "slate). classic은 green의 옛 이름(별칭, 곧 green으로 바꿔 쓰기 권장)")
+                         "slate). classic은 green의 옛 이름(별칭, 곧 green으로 바꿔 쓰기 권장). "
+                         "없으면 --project 설정 design.theme, 그것도 없으면 light")
+    ap.add_argument("--project", default="",
+                    help="--webbook 디자인 토큰 층을 읽을 프로젝트 루트(techdoc.project.yaml — "
+                         "문서 종류·분야·시리즈·프로젝트 토큰이 본체 토큰을 덮음, F92)")
     ap.add_argument("--logo", default="", help="--webbook 표지 로고 이미지 경로 (전 테마 공통)")
     ap.add_argument("--subtitle", default="", help="--webbook 표지 영문 부제")
     ap.add_argument("--institutions", default="",
@@ -212,8 +216,15 @@ def main() -> int:
             import json as _json
             term_map = _json.loads(Path(args.term_map).read_text(encoding="utf-8"))
         institutions = [s.strip() for s in args.institutions.split(",") if s.strip()]
-        brand = dict(theme=args.theme, logo=args.logo, subtitle=args.subtitle,
-                     institutions=institutions, cover=args.cover or None)
+        tokens = None
+        if args.project:  # F92 — 토큰 층 겹침(본체 → 테마 → 문서 종류·분야·시리즈·프로젝트)
+            from techdoc_core.design.tokens import load_tokens
+            from techdoc_core.qc.config import load_config
+            from techdoc_core.renderers.webbook import resolve_theme
+            tokens = load_tokens(load_config(Path(args.project)),
+                                 theme=resolve_theme(args.theme) if args.theme else None)
+        brand = dict(theme=args.theme or "light", logo=args.logo, subtitle=args.subtitle,
+                     institutions=institutions, cover=args.cover or None, tokens=tokens)
         if args.from_md:
             stats = exporter.export_md_dir(
                 args.from_md, out_dir, title=args.title,
@@ -227,7 +238,7 @@ def main() -> int:
             )
             src = f"{args.variant}판"
         print(f"OK: {out_dir / 'index.html'} ({stats['pages']} 페이지, {stats['parts']} Part, "
-              f"{src}, {args.theme} 테마, 표지 {stats['cover']['motif']}/{stats['cover']['layout']})")
+              f"{src}, {stats['theme']} 테마, 표지 {stats['cover']['motif']}/{stats['cover']['layout']})")
         return 0
 
     # ── 트리 모드: 단일파일 render 경로와 독립 (non-breaking) ──

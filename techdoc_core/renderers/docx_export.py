@@ -1,4 +1,8 @@
-"""DOCX Exporter — HTML → DOCX 변환."""
+"""DOCX Exporter — HTML → DOCX 변환.
+
+색·글자 크기·판형·여백은 토큰에서만 읽는다(v1.12-a3, F92): 판형 `print.page.*`,
+여백 `legacy.page.margin.*`, 색 `color.legacy.*`, 표지 글자 `legacy.docx.size.*`.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +11,14 @@ from pathlib import Path
 
 from rich.console import Console
 
+from techdoc_core.design.tokens import Tokens, load_tokens
+
 console = Console()
+
+
+def _rgb(tokens: Tokens, name: str):
+    from docx.shared import RGBColor
+    return RGBColor.from_string(str(tokens.get(name)).lstrip("#").upper())
 
 
 class DOCXExporter:
@@ -19,17 +30,18 @@ class DOCXExporter:
         output_dir: Path,
         title: str = "",
         filename: str = "document.docx",
+        tokens: Tokens | None = None,
     ) -> Path | None:
-        """HTML → DOCX 변환. python-docx 미설치 시 건너뜀."""
+        """HTML → DOCX 변환. python-docx 미설치 시 건너뜀. tokens 없으면 본체 토큰."""
         try:
             from docx import Document as DocxDocument
-            from docx.enum.text import WD_ALIGN_PARAGRAPH
-            from docx.shared import Cm, Pt, RGBColor
+            from docx.shared import Mm
         except ImportError:
             console.print("  [dim]DOCX 변환 건너뜀 (python-docx 필요)[/dim]")
             return None
 
         output_path = output_dir / filename
+        t = tokens if tokens is not None else load_tokens()
 
         try:
             html_text = html_path.read_text(encoding="utf-8")
@@ -38,15 +50,15 @@ class DOCXExporter:
 
             # 페이지 설정
             section = doc.sections[0]
-            section.page_width = Cm(21.0)
-            section.page_height = Cm(29.7)
-            section.top_margin = Cm(2.5)
-            section.bottom_margin = Cm(2.5)
-            section.left_margin = Cm(2.5)
-            section.right_margin = Cm(2.0)
+            section.page_width = Mm(t.mm("print.page.width"))
+            section.page_height = Mm(t.mm("print.page.height"))
+            section.top_margin = Mm(t.mm("legacy.page.margin.top"))
+            section.bottom_margin = Mm(t.mm("legacy.page.margin.bottom"))
+            section.left_margin = Mm(t.mm("legacy.page.margin.left"))
+            section.right_margin = Mm(t.mm("legacy.page.margin.right"))
 
             # 표지
-            self._add_cover(doc, title)
+            self._add_cover(doc, title, t)
 
             # 본문 파싱
             sections = self._extract_sections(html_text)
@@ -54,7 +66,7 @@ class DOCXExporter:
                 # 섹션 제목
                 h = doc.add_heading(sec_title, level=1)
                 for run in h.runs:
-                    run.font.color.rgb = RGBColor(0x1B, 0x3A, 0x5C)
+                    run.font.color.rgb = _rgb(t, "color.legacy.primary")
 
                 # 본문
                 text = re.sub(r'<[^>]+>', '', sec_html)
@@ -74,10 +86,12 @@ class DOCXExporter:
             return None
 
     @staticmethod
-    def _add_cover(doc, title: str) -> None:
+    def _add_cover(doc, title: str, tokens: Tokens | None = None) -> None:
         """표지 페이지 추가."""
         from docx.enum.text import WD_ALIGN_PARAGRAPH
-        from docx.shared import Pt, RGBColor
+        from docx.shared import Pt
+
+        t = tokens if tokens is not None else load_tokens()
 
         # 제목 파싱
         main_title = title
@@ -89,7 +103,6 @@ class DOCXExporter:
             main_title = parts[0].strip()
             rest = parts[1].strip()
 
-            import re
             part_match = re.search(r'(Part\s*[A-Z]\.\s*[^\d]+?)(?=\d+장|$)', rest, re.IGNORECASE)
             if part_match:
                 part_label = part_match.group(1).strip()
@@ -103,25 +116,25 @@ class DOCXExporter:
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         run = p.add_run(main_title)
-        run.font.size = Pt(24)
+        run.font.size = Pt(t.pt("legacy.docx.size.title"))
         run.font.bold = True
-        run.font.color.rgb = RGBColor(0x1B, 0x3A, 0x5C)
+        run.font.color.rgb = _rgb(t, "color.legacy.primary")
 
         if part_label:
             doc.add_paragraph()
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             run = p.add_run(part_label)
-            run.font.size = Pt(18)
+            run.font.size = Pt(t.pt("legacy.docx.size.part"))
             run.font.bold = True
-            run.font.color.rgb = RGBColor(0x2D, 0x6A, 0x9F)
+            run.font.color.rgb = _rgb(t, "color.legacy.secondary")
 
         if chapter_label:
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             run = p.add_run(chapter_label)
-            run.font.size = Pt(14)
-            run.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
+            run.font.size = Pt(t.pt("legacy.docx.size.chapter"))
+            run.font.color.rgb = _rgb(t, "color.legacy.muted")
 
         for _ in range(4):
             doc.add_paragraph()
@@ -130,8 +143,8 @@ class DOCXExporter:
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         run = p.add_run(date.today().strftime("%Y년 %m월"))
-        run.font.size = Pt(12)
-        run.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
+        run.font.size = Pt(t.pt("legacy.docx.size.date"))
+        run.font.color.rgb = _rgb(t, "color.legacy.muted")
 
         doc.add_page_break()
 

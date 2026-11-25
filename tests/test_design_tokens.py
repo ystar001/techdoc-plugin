@@ -1,7 +1,6 @@
 """디자인 토큰 정본·층 로더 (v1.12-a2, F92 첫 단계)."""
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
@@ -191,16 +190,15 @@ def test_theme_files_complete(theme):
 
 
 def test_theme_values_match_webbook_themes():
-    from techdoc_core.renderers import webbook
+    """테마 토큰 = a3 이전 webbook._THEMES 값(스냅숏 fixture, v1.12-a3에서 _THEMES 삭제)."""
+    import json
 
+    snap_path = Path(__file__).resolve().parent / "fixtures" / "design_a3" / "theme_css_vars.json"
+    snap = json.loads(snap_path.read_text(encoding="utf-8"))
     for theme in ("light", "green", "premium", "slate"):
         t = load_tokens(theme=theme)
-        decl = re.findall(r"--([a-z0-9-]+):([^;]+);", webbook._THEMES[theme])
-        assert decl
-        for name, val in decl:
-            expect = val.strip().replace("}", "")
-            assert t.get(f"color.theme.{name}") == expect, (theme, name)
-        assert len(decl) == len([n for n in t.names() if n.startswith("color.theme.")])
+        got = {n[len("color.theme."):]: t.get(n) for n in t.names() if n.startswith("color.theme.")}
+        assert got == snap[theme], theme
 
 
 def test_theme_alias_and_unknown(tmp_path):

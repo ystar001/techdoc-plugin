@@ -3,7 +3,11 @@
 카드 JSON 디렉토리 → file:// 정적 다중 페이지 HTML 웹북 (index + Part 페이지 + assets).
 """
 import json
+import re
 import sys
+from pathlib import Path
+
+import pytest
 
 from techdoc_core.renderers.webbook import WebbookExporter
 
@@ -267,3 +271,85 @@ def test_render_cli_webbook(tmp_path, monkeypatch):
     )
     assert main() == 0
     assert (out / "index.html").exists()
+
+
+# ── v1.12-a3 (F92): 렌더러 디자인 값은 토큰에서만 — 이전 출력과 같은지 스냅숏 대조 ──
+_A3 = Path(__file__).resolve().parent / "fixtures" / "design_a3"
+_STRUCT_VARS = {"sb", "radius", "mono", "sans", "serif"}
+
+
+def _book_css(tmp_path, theme, **kw):
+    cards = tmp_path / f"cards-{theme}"
+    cards.mkdir(exist_ok=True)
+    _write_card(cards, "1.1", "제목", "본문.")
+    out = tmp_path / f"wb-{theme}"
+    WebbookExporter().export(cards, out, theme=theme, **kw)
+    return (out / "assets" / "webbook.css").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("theme", ["light", "green", "premium", "slate"])
+def test_theme_css_values_unchanged(tmp_path, theme):
+    """F92 — 토큰화 뒤에도 테마 4종의 CSS 변수 값이 a3 이전 스냅숏과 같다(Review Focus 1)."""
+    snap = json.loads((_A3 / "theme_css_vars.json").read_text(encoding="utf-8"))[theme]
+    css = _book_css(tmp_path, theme)
+    got = {k: v.strip() for k, v in re.findall(r"--([a-z0-9-]+):([^;]+);", css)
+           if not k.startswith("tok-") and k not in _STRUCT_VARS and not k.startswith("cv-")}
+    assert got == snap
+
+
+@pytest.mark.parametrize("theme", ["light", "slate"])
+def test_struct_css_resolves_to_previous(tmp_path, theme):
+    """F92 — 구조·표지 CSS의 var(--tok-*)를 토큰 값으로 풀면 a3 이전 글과 바이트 같다."""
+    css = _book_css(tmp_path, theme)
+    toks = dict(re.findall(r"(--tok-[a-z0-9-]+): ([^;\n]+);", css))
+    start = css.index(":root{--sb:")
+    resolved = re.sub(r"var\((--tok-[a-z0-9-]+)\)", lambda m: toks[m.group(1)], css[start:])
+    assert resolved == (_A3 / "struct_pre_a3.css").read_text(encoding="utf-8")
+
+
+def test_webbook_css_deterministic(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    a = _book_css(tmp_path / "a", "light")
+    b = _book_css(tmp_path / "b", "light")
+    assert a == b and "--tok-" in a
+
+
+def test_cover_unchanged_after_tokens():
+    """F92 — 표지 팔레트가 토큰(cover.*)으로 옮겨도 같은 설계 → 같은 표지 HTML 해시(34250be)."""
+    import hashlib
+
+    from techdoc_core.renderers.webbook_cover import render_cover_page, resolve_cover
+
+    snap = json.loads((_A3 / "cover_hashes.json").read_text(encoding="utf-8"))
+    labels = ["기술 개요", "사례 분석", "토양 관수", "데이터 플랫폼"]
+    for key, row in snap.items():
+        spec = resolve_cover(row["spec"], "로봇 설계 자동화 보고서", labels)
+        html = render_cover_page(spec, title="로봇 설계 자동화 보고서", head='<meta charset="utf-8">',
+                                 first_url="1/1.1.html", logo_src="assets/logo.png")
+        assert hashlib.sha256(html.encode("utf-8")).hexdigest() == row["sha256"], key
+
+
+def test_webbook_tokens_from_project_layer(tmp_path, monkeypatch):
+    """F92 층 — 프로젝트(시리즈) 층 토큰이 웹북에 반영되고, --theme 없으면 설정 design.theme."""
+    import yaml
+
+    from scripts.render import main
+
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "techdoc.project.yaml").write_text("design:\n  theme: slate\n  tokens: t.yaml\n",
+                                               encoding="utf-8")
+    (proj / "t.yaml").write_text(yaml.safe_dump({"schema": "techdoc-tokens/1", "tokens": [
+        {"name": "web.layout.sidebar_w", "value": 320, "unit": "px", "class": "readability",
+         "why": "긴 편 이름"}]}), encoding="utf-8")
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    _write_card(cards, "1.1", "제목", "본문.")
+    out = tmp_path / "wb"
+    monkeypatch.setattr(sys, "argv", ["render", "--webbook", "--cards-dir", str(cards),
+                                      "--project", str(proj), "-o", str(out)])
+    assert main() == 0
+    css = (out / "assets" / "webbook.css").read_text(encoding="utf-8")
+    assert "--tok-web-layout-sidebar-w: 320px;" in css
+    assert "--ink:#111318" in css  # slate (설정 테마)

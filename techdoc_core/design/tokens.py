@@ -20,6 +20,9 @@ SCHEMA = "techdoc-tokens/1"
 CLASSES = ("readability", "identity", "kind_layout")
 THEME_ALIASES = {"classic": "green"}
 TOKENS_FILE = "tokens.yaml"
+# 본체 층 파일 — 가독성 정본(tokens.yaml) 뒤에 테마와 무관한 기본값 묶음을 차례로 겹친다.
+# tokens_cover: 표지 모티프 팔레트·표지 구조 값(v1.12-a3), tokens_legacy: 옛 단일파일 HTML·DOCX·PDF 값.
+CORE_FILES = (TOKENS_FILE, "tokens_cover.yaml", "tokens_legacy.yaml")
 _KEYS = {"name", "value", "unit", "class", "why", "override"}
 _CSS_UNSAFE = re.compile(r"[;{}\n\r]")
 _PT_PER_MM = 72 / 25.4
@@ -81,14 +84,27 @@ class Tokens:
             return v * _PT_PER_PX
         raise TypeError(f"{name}: 길이 단위가 아님 ({t.unit})")
 
+    def _as(self, name: str, unit: str, per: float) -> float:
+        t = self.token(name)
+        if t.unit == unit and _is_num(t.value):
+            return float(t.value)  # 같은 단위면 환산 없이 그대로(부동소수 오차 없음)
+        return self._pt(name) / per
+
     def pt(self, name: str) -> float:
         return self._pt(name)
 
     def mm(self, name: str) -> float:
-        return self._pt(name) / _PT_PER_MM
+        return self._as(name, "mm", _PT_PER_MM)
 
     def px(self, name: str) -> float:
-        return self._pt(name) / _PT_PER_PX
+        return self._as(name, "px", _PT_PER_PX)
+
+    def css(self, name: str) -> str:
+        """토큰 한 개의 CSS 값 글 (`16px`·`#fff`·그림자 글 그대로). CSS로 못 쓰는 값이면 TypeError."""
+        text = _css_value(self.token(name))
+        if text is None:
+            raise TypeError(f"{name}: CSS 값으로 쓸 수 없는 토큰")
+        return text
 
     def css_vars(self, prefix: str = "--tok-") -> str:
         """`--tok-<이름>: 값;` 줄들 — 이름순 정렬, 같은 입력이면 같은 문자열."""
@@ -178,7 +194,7 @@ def _apply(entries: dict[str, Token], layer: str, rows: list[dict], where: Path)
 
 
 def load_tokens(config=None, theme: str | None = None) -> Tokens:
-    """토큰 겹쳐 읽기 — 설정이 없으면 본체 + 테마만.
+    """토큰 겹쳐 읽기 — 설정이 없으면 본체(CORE_FILES) + 테마만.
 
     테마 우선순위: 인자 theme → 설정 `design.theme` → "light".
     옛 이름 `classic`은 `green`의 별칭. 모르는 테마는 `TokenLayerError`.
@@ -190,8 +206,9 @@ def load_tokens(config=None, theme: str | None = None) -> Tokens:
         theme = config.design_theme if config is not None and config.design_theme else "light"
     theme = THEME_ALIASES.get(theme, theme)
     entries: dict[str, Token] = {}
-    core = core_tokens_path()
-    _apply(entries, "core", _read_layer("core", core), core)
+    for fname in CORE_FILES:
+        core = core_tokens_path().parent / fname
+        _apply(entries, "core", _read_layer("core", core), core)
     tfile = themes_dir() / f"{theme}.yaml"
     if not tfile.is_file():
         known = sorted(p.stem for p in themes_dir().glob("*.yaml"))

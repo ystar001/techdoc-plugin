@@ -238,3 +238,196 @@ tokens:
     unit: ratio
     class: readability
     why: 그래픽(선·도형·막대) 대비 바닥
+
+  # ── 웹북 구조 값 (v1.12-a3, F92 — 렌더러 CSS에서 옮김, 값은 a3 이전과 같다) ──
+  # 테마와 무관하게 모든 웹북이 같이 쓰는 치수·선·그림자. 색 팔레트는 테마 파일에 있다.
+  - name: web.layout.sidebar_w
+    value: 296
+    unit: px
+    class: readability
+    why: 사이드바 폭 — 긴 Part·카드 제목이 두 줄 안에 들어오면서 본문 폭을 덜 빼앗는 값
+  - name: web.layout.content_max_w
+    value: 860
+    unit: px
+    class: readability
+    why: 본문 지면 최대 폭 — 16px 본문에서 한 줄 글자 수가 긴 글 읽기에 알맞은 범위에 머문다
+  - name: web.layout.breakpoint
+    value: 900
+    unit: px
+    class: readability
+    why: 이 화면 폭 아래에서는 사이드바를 접어 본문 폭을 먼저 확보한다
+  - name: web.layout.search_max_w
+    value: 440
+    unit: px
+    class: readability
+    why: 검색 칸 최대 폭 — 넓은 화면에서 머리 막대의 문서 제목을 가리지 않는다
+  - name: web.layout.scrollbar_w
+    value: 8
+    unit: px
+    class: readability
+    why: 사이드바 스크롤 막대 폭 — 잡을 수 있으면서 목록을 가리지 않는 폭
+  - name: web.layout.part_num_col
+    value: 88
+    unit: px
+    class: readability
+    why: 목차 Part 번호 열 폭 — 두 자리 번호가 줄바꿈 없이 들어간다
+  - name: web.layout.stat_min_w
+    value: 118
+    unit: px
+    class: readability
+    why: 목차 통계 칩 최소 폭 — 숫자와 이름표가 찌그러지지 않는다
+  - name: web.layout.brand_mark
+    value: 30
+    unit: px
+    class: readability
+    why: 사이드바 머리 글자 표식 크기 — 첫 글자 하나가 또렷이 읽힌다
+  - name: web.layout.hero_grid
+    value: 44
+    unit: px
+    class: readability
+    why: 목차 머리 바탕 격자 간격(장식) — 글자보다 충분히 커서 글자와 겹쳐 보이지 않는다
+  - name: web.logo.hero_h
+    value: 56
+    unit: px
+    class: readability
+    why: 목차 머리 로고 높이 — 제목보다 작아 위계를 흐리지 않는다
+  - name: web.radius.sheet
+    value: 16
+    unit: px
+    class: readability
+    why: 본문 지면 모서리 둥글기
+  - name: web.radius.box
+    value: 12
+    unit: px
+    class: readability
+    why: 표 감싸개·코드 블록·이전/다음 카드·통계 칩 모서리
+  - name: web.radius.input
+    value: 11
+    unit: px
+    class: readability
+    why: 검색 칸 모서리
+  - name: web.radius.quote
+    value: 10
+    unit: px
+    class: readability
+    why: 인용 상자 오른쪽 모서리
+  - name: web.radius.nav
+    value: 9
+    unit: px
+    class: readability
+    why: 사이드바 항목·머리 표식·메뉴 단추 모서리
+  - name: web.radius.scroll
+    value: 8
+    unit: px
+    class: readability
+    why: 스크롤 막대 손잡이 모서리
+  - name: web.radius.code
+    value: 6
+    unit: px
+    class: readability
+    why: 인라인 코드 모서리
+  - name: web.radius.bar
+    value: 3
+    unit: px
+    class: readability
+    why: 제목 밑 장식 막대 모서리
+  - name: web.radius.pill
+    value: 999
+    unit: px
+    class: readability
+    why: 알약 꼴(배지·단추) — 높이와 무관하게 끝이 반원이 되는 큰 값
+  - name: web.line.hair
+    value: 1
+    unit: px
+    class: readability
+    why: 구분선·테두리 기본 굵기 — 면을 나누되 글자보다 눈에 덜 띈다
+  - name: web.line.nav_active
+    value: 2
+    unit: px
+    class: readability
+    why: 사이드바 현재 항목 왼쪽 표시선
+  - name: web.line.quote
+    value: 3
+    unit: px
+    class: readability
+    why: 인용 상자 왼쪽 선 — 칠하지 않고 선으로만 구분(채운 인용 상자 금지)
+  - name: web.line.focus
+    value: 3
+    unit: px
+    class: readability
+    why: 입력 칸 초점 테두리 — 키보드 사용자가 초점을 놓치지 않는 굵기
+  - name: web.line.heading
+    value: 4
+    unit: px
+    class: readability
+    why: 2단 제목 왼쪽 선 — 제목 위계를 크기 말고 선으로도 보인다
+  - name: web.line.stroke
+    value: 1.4
+    unit: px
+    class: readability
+    why: 목차 Part 번호 윤곽 글자 굵기 — 속이 빈 큰 숫자가 끊겨 보이지 않는다
+  - name: web.rule.h1_w
+    value: 56
+    unit: px
+    class: readability
+    why: 1단 제목 밑 장식 막대 길이
+  - name: web.rule.h1_h
+    value: 4
+    unit: px
+    class: readability
+    why: 1단 제목 밑 장식 막대 두께
+  - name: web.rule.hero_w
+    value: 120
+    unit: px
+    class: readability
+    why: 목차 머리 장식 막대 길이
+  - name: web.rule.hero_h
+    value: 3
+    unit: px
+    class: readability
+    why: 목차 머리 장식 막대 두께
+  - name: web.motion.lift
+    value: -2
+    unit: px
+    class: readability
+    why: 이전/다음 카드에 마우스를 올리면 떠오르는 거리 — 눌리는 대상임을 알리는 최소 움직임
+  - name: web.blur.topbar
+    value: 12
+    unit: px
+    class: readability
+    why: 머리 막대 뒤 흐림 — 스크롤되는 본문 글자가 머리 막대 글자와 겹쳐 읽히지 않게
+  - name: web.shadow.sheet
+    value: '0 1px 2px rgba(16,24,40,.04),0 12px 40px -12px rgba(16,24,40,.14)'
+    unit: css
+    class: readability
+    why: 본문 지면 그림자 — 지면을 책 바깥 배경에서 떼어 보이게 하는 옅은 두 겹
+  - name: web.shadow.subtle
+    value: '0 1px 2px rgba(16,24,40,.04)'
+    unit: css
+    class: readability
+    why: 표 감싸개 그림자 — 지면보다 한 단계 옅다
+  - name: web.shadow.lift
+    value: '0 8px 24px -10px'
+    unit: css
+    class: readability
+    why: 떠오른 단추·카드 그림자의 모양(색은 테마 accent-soft)
+  - name: web.shadow.drawer
+    value: '0 0 50px rgba(0,0,0,.5)'
+    unit: css
+    class: readability
+    why: 좁은 화면에서 펼친 사이드바 그림자 — 본문 위에 떠 있음을 보인다
+  - name: web.mask.solid
+    value: '#000'
+    unit: hex
+    class: readability
+    why: 마스크 그림의 불투명 끝 — 마스크는 알파만 쓰므로 색이 아니라 가림 정도다
+  - name: color.on_accent.dark
+    value: '#04211d'
+    unit: hex
+    class: readability
+    why: 강조색 띠(머리 표식·판본 배지) 위 어두운 글자 — 네 테마의 밝은 강조색 위에서 대비를 지킨다
+  - name: color.on_accent.light
+    value: '#fff'
+    unit: hex
+    class: readability
+    why: 강조색 단추(처음부터 읽기) 위 흰 글자

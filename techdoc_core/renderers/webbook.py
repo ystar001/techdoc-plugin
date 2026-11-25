@@ -7,7 +7,9 @@ routing_config(F21)로 Part 버킷팅, split 카드는 parent_id로 병합(F13),
 
 디자인: 테마 선택식(`--theme`) — 구조(사이드바·표지·지면 시트·검색·pager)는 공유,
 색 팔레트만 테마로 교체. light(정갈 라이트, 기본)·green(그린 리포트, 옛 classic)·
-premium(다크 에디토리얼)·slate(다크) 4종.
+premium(다크 에디토리얼)·slate(다크) 4종. 디자인 값(색·치수·선·그림자)은 이 파일에 두지 않고
+토큰(`bundles/core/tokens*.yaml`·`themes/`, 설정 층 겹침)에서만 읽는다 (v1.12-a3, F92 —
+`scripts.check_design_literals`가 리터럴을 막는다).
 
 출력: output_dir/
   ├── index.html                (책 표지만 — 본문·목차·사이드바 없음, v1.12 `webbook_cover`)
@@ -25,6 +27,8 @@ import re
 import shutil
 from pathlib import Path
 
+from techdoc_core.design.tokens import THEME_ALIASES as TOKEN_THEME_ALIASES
+from techdoc_core.design.tokens import Tokens, load_tokens, themes_dir
 from techdoc_core.formal_blocks import render_formal_blocks
 from techdoc_core.localize import localize_terms
 from techdoc_core.renderers.markdown_tree import (
@@ -47,95 +51,61 @@ from techdoc_core.renderers.webbook_cover import (
 from techdoc_core.renderers.webbook_md2html import md_to_html
 from techdoc_core.routing_config import DEFAULT_ROUTING
 
-# ── 테마(색 팔레트) — 구조는 _STRUCT 공유, :root 변수만 교체 ──────────
-_RADIAL_HERO = ("radial-gradient(1200px 500px at 78% -10%,var(--accent-soft),transparent 60%),"
-                "radial-gradient(900px 500px at 0% 110%,rgba(199,154,61,.12),transparent 55%),var(--ink)")
-_THEMES: dict[str, str] = {
-    # 그린 리포트 (짙은 녹색 + 밝은 녹색 + 골드) — 옛 이름 classic(별칭으로 받음)
-    "green": """:root{
-  --ink:#0e3a26;--ink-2:#164a32;--ink-line:#1e5238;--ink-fg:#d7e8dd;--ink-mut:#9fc0ae;
-  --page:#fafcfc;--sheet:#fff;--soft:#f0f6f3;--line:#dde7e6;
-  --fg:#3c3c3b;--mut:#6e6e6c;--heading:#0e3a26;
-  --accent:#147646;--accent-2:#009e4d;--gold:#baa660;--accent-soft:rgba(0,158,77,.10);
-  --th-bg:#147646;--th-fg:#ffffff;--nav-active-fg:#fff;--hero-fg:#fff;
-  --pre-bg:#0e3a26;--pre-fg:#dfeee6;--code-fg:#147646;
-  --hero-bg:linear-gradient(135deg,#0e3a26 0%,#147646 52%,#009e4d 100%);}""",
-    # 프리미엄 다크 에디토리얼 (먹 + 청록 + 골드)
-    "premium": """:root{
-  --ink:#0c0f16;--ink-2:#141924;--ink-line:#232a38;--ink-fg:#e9edf4;--ink-mut:#8b95a7;
-  --page:#eceef2;--sheet:#fff;--soft:#f6f7f9;--line:#e6e9ef;
-  --fg:#171b23;--mut:#5f6875;--heading:#0f1420;
-  --accent:#0e9384;--accent-2:#12b3a0;--gold:#c79a3d;--accent-soft:rgba(14,147,132,.10);
-  --th-bg:#0c0f16;--th-fg:#eef2f8;--nav-active-fg:#fff;--hero-fg:#fff;
-  --pre-bg:#0e131c;--pre-fg:#dfe6f0;--code-fg:#b0492e;--hero-bg:%RADIAL%;}""",
-    # 정갈한 라이트 (백지 + 네이비블루 + 앰버) — 공공문서 정석
-    "light": """:root{
-  --ink:#f5f7fb;--ink-2:#eef1f7;--ink-line:#e3e8f0;--ink-fg:#1a2130;--ink-mut:#6b7688;
-  --page:#eef1f5;--sheet:#fff;--soft:#f6f8fb;--line:#e6eaf1;
-  --fg:#1a2130;--mut:#5c6676;--heading:#0f1626;
-  --accent:#2f5fe0;--accent-2:#4a76ef;--gold:#b7791f;--accent-soft:rgba(47,95,224,.10);
-  --th-bg:#243244;--th-fg:#f2f5fa;--nav-active-fg:#12294f;--hero-fg:#141b2b;
-  --pre-bg:#101725;--pre-fg:#dbe4f2;--code-fg:#b0492e;--hero-bg:%RADIAL%;}""",
-    # 뉴트럴 다크 (전체 다크 + 블루 액센트)
-    "slate": """:root{
-  --ink:#111318;--ink-2:#1a1d24;--ink-line:#2a2e37;--ink-fg:#e8eaf0;--ink-mut:#98a0ad;
-  --page:#181a1f;--sheet:#1f232b;--soft:#20242d;--line:#2c313b;
-  --fg:#e6e9f0;--mut:#98a0ad;--heading:#f3f5fa;
-  --accent:#6aa1ff;--accent-2:#8bb8ff;--gold:#d6a95a;--accent-soft:rgba(106,161,255,.14);
-  --th-bg:#0c0e12;--th-fg:#e8eaf0;--nav-active-fg:#fff;--hero-fg:#fff;
-  --pre-bg:#0c0e12;--pre-fg:#dfe6f0;--code-fg:#e0956f;--hero-bg:%RADIAL%;}""",
-}
-_THEMES = {k: v.replace("%RADIAL%", _RADIAL_HERO) for k, v in _THEMES.items()}
+# ── 테마(색 팔레트) — 값은 토큰 테마 파일(bundles/core/themes/)에서만 (v1.12-a3, F92) ──
+# 구조는 _STRUCT 공유, 테마 :root 변수(--ink 등)는 토큰 `color.theme.<변수>`에서 만든다.
 _DEFAULT_THEME = "light"  # 중립 기본 — 한 기관의 색을 모든 문서의 기본으로 두지 않음(E18 6)
 # 옛 이름 → 지금 이름 (하위 호환). classic은 v1.10.1~v1.10.2의 기본 그린 테마였다.
-THEME_ALIASES: dict[str, str] = {"classic": "green"}
-THEME_NAMES: tuple[str, ...] = tuple(_THEMES)
+THEME_ALIASES: dict[str, str] = dict(TOKEN_THEME_ALIASES)
+THEME_NAMES: tuple[str, ...] = tuple(sorted(p.stem for p in themes_dir().glob("*.yaml")))
+_THEME_PREFIX = "color.theme."
 
 
 def resolve_theme(theme: str) -> str:
     """테마 이름 → 실제 테마(별칭 풀기, 모르는 이름은 기본 테마)."""
     name = THEME_ALIASES.get(theme, theme)
-    return name if name in _THEMES else _DEFAULT_THEME
+    return name if name in THEME_NAMES else _DEFAULT_THEME
 
-# 구조·컴포넌트 CSS (색은 전부 var()) — 모든 테마 공유
+
+# 구조·컴포넌트 CSS (색은 테마 var(), 치수·선·그림자는 토큰 var(--tok-*)) — 모든 테마 공유.
+# `$tok(이름)`은 var()를 쓸 수 없는 자리(@media 조건)라 빌드 때 토큰 값으로 바꿔 넣는다.
 _STRUCT = """\
-:root{--sb:296px;--radius:16px;
+:root{--sb:var(--tok-web-layout-sidebar-w);--radius:var(--tok-web-radius-sheet);
   --mono:ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace;
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;
   --serif:"Iowan Old Style","Apple Garamond",Georgia,"Nanum Myeongjo","Batang",serif;}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--page);color:var(--fg);
-  font:16px/1.75 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  font:var(--tok-web-size-body)/1.75 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
 
 .layout{display:grid;grid-template-columns:var(--sb) 1fr;min-height:100vh}
 .sidebar{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--ink);
-  color:var(--ink-fg);border-right:1px solid var(--ink-line)}
-.sidebar::-webkit-scrollbar{width:8px}.sidebar::-webkit-scrollbar-thumb{background:var(--ink-line);border-radius:8px}
+  color:var(--ink-fg);border-right:var(--tok-web-line-hair) solid var(--ink-line)}
+.sidebar::-webkit-scrollbar{width:var(--tok-web-layout-scrollbar-w)}.sidebar::-webkit-scrollbar-thumb{background:var(--ink-line);border-radius:var(--tok-web-radius-scroll)}
 .content{min-width:0;display:flex;flex-direction:column;background:var(--page)}
 .topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:1rem;
   padding:.85rem 2rem;background:color-mix(in srgb,var(--page) 86%,transparent);
-  backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  backdrop-filter:blur(var(--tok-web-blur-topbar));border-bottom:var(--tok-web-line-hair) solid var(--line)}
 .topbar .doc-title{font-weight:700;font-size:.9rem;color:var(--mut);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.topbar .search{flex:1;max-width:440px;margin-left:auto;position:relative}
+.topbar .search{flex:1;max-width:var(--tok-web-layout-search-max-w);margin-left:auto;position:relative}
 .topbar .search::before{content:"⌕";position:absolute;left:.7rem;top:50%;transform:translateY(-50%);
   color:var(--mut);font-size:1.05rem}
-.topbar input{width:100%;padding:.55rem .9rem .55rem 2rem;border-radius:11px;border:1px solid var(--line);
+.topbar input{width:100%;padding:.55rem .9rem .55rem 2rem;border-radius:var(--tok-web-radius-input);border:var(--tok-web-line-hair) solid var(--line);
   background:var(--soft);color:var(--fg);font:inherit;font-size:.9rem}
-.topbar input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.topbar input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 var(--tok-web-line-focus) var(--accent-soft)}
 
-main.article{max-width:860px;width:calc(100% - 3rem);margin:2.4rem auto 5rem;background:var(--sheet);
-  border:1px solid var(--line);border-radius:var(--radius);padding:3.4rem 3.6rem 4rem;
-  box-shadow:0 1px 2px rgba(16,24,40,.04),0 12px 40px -12px rgba(16,24,40,.14)}
+main.article{max-width:var(--tok-web-layout-content-max-w);width:calc(100% - 3rem);margin:2.4rem auto 5rem;background:var(--sheet);
+  border:var(--tok-web-line-hair) solid var(--line);border-radius:var(--radius);padding:3.4rem 3.6rem 4rem;
+  box-shadow:var(--tok-web-shadow-sheet)}
 
 .brand{display:flex;align-items:center;gap:.7rem;padding:1.4rem 1.4rem;
-  border-bottom:1px solid var(--ink-line);color:var(--ink-fg);font-weight:750;letter-spacing:-.01em}
-.brand .mark{width:30px;height:30px;border-radius:9px;flex:none;
+  border-bottom:var(--tok-web-line-hair) solid var(--ink-line);color:var(--ink-fg);font-weight:750;letter-spacing:-.01em}
+.brand .mark{width:var(--tok-web-layout-brand-mark);height:var(--tok-web-layout-brand-mark);border-radius:var(--tok-web-radius-nav);flex:none;
   background:linear-gradient(135deg,var(--accent-2),var(--accent));display:grid;place-items:center;
-  color:#04211d;font-weight:900;font-size:.95rem}
+  color:var(--tok-color-on-accent-dark);font-weight:900;font-size:.95rem}
 .brand small{display:block;font-weight:500;font-size:.7rem;color:var(--ink-mut);
   letter-spacing:.12em;text-transform:uppercase;margin-top:.15rem}
 .nav{padding:1rem .7rem 3rem}
@@ -147,8 +117,8 @@ main.article{max-width:860px;width:calc(100% - 3rem);margin:2.4rem auto 5rem;bac
 .nav .part.collapsed .chev{transform:rotate(-90deg)}
 .nav .part.collapsed ul{display:none}
 .nav ul{list-style:none;margin:.15rem 0 .4rem;padding:0}
-.nav li a{display:block;padding:.46rem .8rem;border-radius:9px;color:var(--ink-mut);
-  font-size:.9rem;line-height:1.45;border-left:2px solid transparent}
+.nav li a{display:block;padding:.46rem .8rem;border-radius:var(--tok-web-radius-nav);color:var(--ink-mut);
+  font-size:.9rem;line-height:1.45;border-left:var(--tok-web-line-nav-active) solid transparent}
 .nav li a:hover{background:var(--ink-2);color:var(--ink-fg);text-decoration:none}
 .nav li a.active{background:linear-gradient(90deg,var(--accent-soft),transparent);
   border-left-color:var(--accent-2);color:var(--nav-active-fg);font-weight:600}
@@ -156,10 +126,10 @@ main.article{max-width:860px;width:calc(100% - 3rem);margin:2.4rem auto 5rem;bac
 .article h1{font-family:var(--serif);font-size:2.35rem;line-height:1.16;letter-spacing:-.01em;
   margin:0 0 .3rem;font-weight:800;color:var(--heading)}
 .article h1+p,.article h1+h2{margin-top:1.3rem}
-.article>h1::after{content:"";display:block;width:56px;height:4px;margin:1.1rem 0 0;
-  border-radius:3px;background:linear-gradient(90deg,var(--gold),transparent)}
+.article>h1::after{content:"";display:block;width:var(--tok-web-rule-h1-w);height:var(--tok-web-rule-h1-h);margin:1.1rem 0 0;
+  border-radius:var(--tok-web-radius-bar);background:linear-gradient(90deg,var(--gold),transparent)}
 .article h2{font-size:1.42rem;margin:2.6rem 0 .9rem;font-weight:750;letter-spacing:-.01em;
-  padding-left:.9rem;border-left:4px solid var(--accent);color:var(--heading)}
+  padding-left:.9rem;border-left:var(--tok-web-line-heading) solid var(--accent);color:var(--heading)}
 .article h3{font-size:1.13rem;margin:1.9rem 0 .5rem;font-weight:700;color:var(--fg)}
 .article p{margin:.9rem 0}
 .article ul,.article ol{margin:.8rem 0;padding-left:1.35rem}
@@ -167,31 +137,31 @@ main.article{max-width:860px;width:calc(100% - 3rem);margin:2.4rem auto 5rem;bac
 .article li::marker{color:var(--accent)}
 .article strong{color:var(--heading);font-weight:700}
 .article blockquote{margin:1.4rem 0;padding:.9rem 1.2rem;background:var(--soft);
-  border-left:3px solid var(--gold);border-radius:0 10px 10px 0;color:var(--mut)}
+  border-left:var(--tok-web-line-quote) solid var(--gold);border-radius:0 var(--tok-web-radius-quote) var(--tok-web-radius-quote) 0;color:var(--mut)}
 .ref{font-size:.78em;color:var(--accent);font-weight:600;vertical-align:.18em;
   padding:0 .1em;text-decoration:none}
 
-.table-wrap{overflow-x:auto;margin:1.6rem 0;border:1px solid var(--line);border-radius:12px;
-  box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.table-wrap{overflow-x:auto;margin:1.6rem 0;border:var(--tok-web-line-hair) solid var(--line);border-radius:var(--tok-web-radius-box);
+  box-shadow:var(--tok-web-shadow-subtle)}
 table{border-collapse:collapse;width:100%;font-size:.9rem}
-th,td{padding:.68rem .95rem;text-align:left;border-bottom:1px solid var(--line)}
+th,td{padding:.68rem .95rem;text-align:left;border-bottom:var(--tok-web-line-hair) solid var(--line)}
 thead th{background:var(--th-bg);color:var(--th-fg);font-weight:650;letter-spacing:.01em;
   border-bottom:0;white-space:nowrap}
 tbody tr:nth-child(even){background:var(--soft)}
 tbody tr:hover{background:var(--accent-soft)}
 tbody tr:last-child td{border-bottom:0}
 
-pre{background:var(--pre-bg);color:var(--pre-fg);border-radius:12px;padding:1.1rem 1.3rem;
+pre{background:var(--pre-bg);color:var(--pre-fg);border-radius:var(--tok-web-radius-box);padding:1.1rem 1.3rem;
   overflow-x:auto;font:.85rem/1.6 var(--mono);margin:1.4rem 0}
-:not(pre)>code{background:var(--soft);border:1px solid var(--line);border-radius:6px;
+:not(pre)>code{background:var(--soft);border:var(--tok-web-line-hair) solid var(--line);border-radius:var(--tok-web-radius-code);
   padding:.08em .42em;font:.85em var(--mono);color:var(--code-fg)}
-pre.mermaid{background:var(--soft);color:inherit;text-align:center;padding:1.6rem;border:1px solid var(--line)}
+pre.mermaid{background:var(--soft);color:inherit;text-align:center;padding:1.6rem;border:var(--tok-web-line-hair) solid var(--line)}
 
-.pager{display:flex;gap:1rem;margin-top:3.6rem;padding-top:1.8rem;border-top:1px solid var(--line)}
-.pager a{flex:1;display:block;padding:1rem 1.2rem;border:1px solid var(--line);border-radius:12px;
+.pager{display:flex;gap:1rem;margin-top:3.6rem;padding-top:1.8rem;border-top:var(--tok-web-line-hair) solid var(--line)}
+.pager a{flex:1;display:block;padding:1rem 1.2rem;border:var(--tok-web-line-hair) solid var(--line);border-radius:var(--tok-web-radius-box);
   background:var(--sheet);transition:.16s}
-.pager a:hover{border-color:var(--accent);box-shadow:0 8px 24px -10px var(--accent-soft);
-  transform:translateY(-2px);text-decoration:none}
+.pager a:hover{border-color:var(--accent);box-shadow:var(--tok-web-shadow-lift) var(--accent-soft);
+  transform:translateY(var(--tok-web-motion-lift));text-decoration:none}
 .pager a.next{text-align:right}
 .pager .dir{display:block;font-size:.7rem;color:var(--mut);text-transform:uppercase;letter-spacing:.09em}
 .pager .lbl{display:block;font-weight:700;margin-top:.25rem;color:var(--fg)}
@@ -199,57 +169,57 @@ pre.mermaid{background:var(--soft);color:inherit;text-align:center;padding:1.6re
 .cover{background:var(--ink);color:var(--ink-fg);min-height:100vh}
 .hero{position:relative;overflow:hidden;padding:9vh 8vw 7vh;background:var(--hero-bg)}
 .hero::after{content:"";position:absolute;inset:0;pointer-events:none;
-  background-image:linear-gradient(color-mix(in srgb,var(--ink-fg) 6%,transparent) 1px,transparent 1px),
-    linear-gradient(90deg,color-mix(in srgb,var(--ink-fg) 6%,transparent) 1px,transparent 1px);
-  background-size:44px 44px;mask-image:radial-gradient(80% 60% at 60% 20%,#000,transparent)}
+  background-image:linear-gradient(color-mix(in srgb,var(--ink-fg) 6%,transparent) var(--tok-web-line-hair),transparent var(--tok-web-line-hair)),
+    linear-gradient(90deg,color-mix(in srgb,var(--ink-fg) 6%,transparent) var(--tok-web-line-hair),transparent var(--tok-web-line-hair));
+  background-size:var(--tok-web-layout-hero-grid) var(--tok-web-layout-hero-grid);mask-image:radial-gradient(80% 60% at 60% 20%,var(--tok-web-mask-solid),transparent)}
 .hero>*{position:relative}
 .eyebrow{font-size:.78rem;font-weight:800;letter-spacing:.24em;text-transform:uppercase;color:var(--gold)}
 .hero h1{font-family:var(--serif);font-size:clamp(2.6rem,7vw,5rem);line-height:1.02;
   letter-spacing:-.02em;margin:1rem 0 .2rem;font-weight:850;color:var(--hero-fg);max-width:16ch}
-.hero .rule{width:120px;height:3px;margin:1.6rem 0 1.3rem;
+.hero .rule{width:var(--tok-web-rule-hero-w);height:var(--tok-web-rule-hero-h);margin:1.6rem 0 1.3rem;
   background:linear-gradient(90deg,var(--gold),transparent)}
-.cover-logo{height:56px;width:auto;margin-bottom:1.8rem;display:block}
+.cover-logo{height:var(--tok-web-logo-hero-h);width:auto;margin-bottom:1.8rem;display:block}
 .hero .subtitle{font-size:1.15rem;color:var(--ink-fg);opacity:.86;font-weight:500;
   margin:.1rem 0 0;max-width:42ch;line-height:1.4}
 .insts{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1.3rem}
-.inst{display:inline-flex;align-items:center;padding:.34rem .95rem;border-radius:999px;
+.inst{display:inline-flex;align-items:center;padding:.34rem .95rem;border-radius:var(--tok-web-radius-pill);
   font-size:.8rem;font-weight:600;color:var(--ink-fg);
-  border:1px solid color-mix(in srgb,var(--ink-fg) 34%,transparent)}
+  border:var(--tok-web-line-hair) solid color-mix(in srgb,var(--ink-fg) 34%,transparent)}
 .badges{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.4rem}
-.badge{display:inline-flex;align-items:center;padding:.36rem .95rem;border-radius:999px;font-size:.78rem;
-  font-weight:650;border:1px solid var(--ink-line);color:var(--ink-fg)}
-.badge.edition{background:linear-gradient(135deg,var(--accent),var(--accent-2));border-color:transparent;color:#04211d}
+.badge{display:inline-flex;align-items:center;padding:.36rem .95rem;border-radius:var(--tok-web-radius-pill);font-size:.78rem;
+  font-weight:650;border:var(--tok-web-line-hair) solid var(--ink-line);color:var(--ink-fg)}
+.badge.edition{background:linear-gradient(135deg,var(--accent),var(--accent-2));border-color:transparent;color:var(--tok-color-on-accent-dark)}
 .badge.version{color:var(--ink-mut)}
 .cover .meta{color:var(--ink-mut);font-size:.92rem;margin-top:1.4rem;letter-spacing:.01em}
 .stat-row{display:flex;flex-wrap:wrap;gap:.9rem;margin:2.2rem 0 .3rem}
-.stat-chip{flex:1;min-width:118px;background:color-mix(in srgb,var(--ink-fg) 7%,transparent);
-  border:1px solid var(--ink-line);border-radius:12px;padding:1rem 1.2rem}
+.stat-chip{flex:1;min-width:var(--tok-web-layout-stat-min-w);background:color-mix(in srgb,var(--ink-fg) 7%,transparent);
+  border:var(--tok-web-line-hair) solid var(--ink-line);border-radius:var(--tok-web-radius-box);padding:1rem 1.2rem}
 .stat-chip .num{font-family:var(--serif);font-size:1.85rem;font-weight:800;color:var(--gold);line-height:1}
 .stat-chip .lbl{font-size:.75rem;color:var(--ink-mut);margin-top:.45rem;letter-spacing:.05em}
 .btn-primary{display:inline-flex;align-items:center;gap:.5rem;margin-top:1.8rem;padding:.72rem 1.5rem;
-  border-radius:999px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;
-  font-weight:750;font-size:.95rem;box-shadow:0 8px 24px -10px var(--accent-soft)}
+  border-radius:var(--tok-web-radius-pill);background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--tok-color-on-accent-light);
+  font-weight:750;font-size:.95rem;box-shadow:var(--tok-web-shadow-lift) var(--accent-soft)}
 .btn-primary:hover{text-decoration:none;filter:brightness(1.08)}
 .toc{padding:4vh 8vw 8vh}
 .toc-h{font-size:.8rem;font-weight:800;letter-spacing:.2em;text-transform:uppercase;
   color:var(--ink-mut);margin-bottom:1.6rem}
-.part-row{display:grid;grid-template-columns:88px 1fr;gap:1.4rem;padding:1.8rem 0;
-  border-top:1px solid var(--ink-line)}
+.part-row{display:grid;grid-template-columns:var(--tok-web-layout-part-num-col) 1fr;gap:1.4rem;padding:1.8rem 0;
+  border-top:var(--tok-web-line-hair) solid var(--ink-line)}
 .part-row .num{font-family:var(--serif);font-size:2.6rem;font-weight:800;line-height:1;
-  color:transparent;-webkit-text-stroke:1.4px color-mix(in srgb,var(--gold) 65%,transparent)}
+  color:transparent;-webkit-text-stroke:var(--tok-web-line-stroke) color-mix(in srgb,var(--gold) 65%,transparent)}
 .part-row .plabel{font-size:1.15rem;font-weight:750;color:var(--hero-fg);margin:.2rem 0 1rem}
 .part-row ul{list-style:none;margin:0;padding:0;columns:2;column-gap:2.2rem}
 .part-row li{break-inside:avoid;margin:.15rem 0}
 .part-row li a{display:block;padding:.4rem .1rem;color:var(--ink-mut);font-size:.94rem;
-  border-bottom:1px solid var(--ink-line)}
+  border-bottom:var(--tok-web-line-hair) solid var(--ink-line)}
 .part-row li a:hover{color:var(--accent-2)}
 
-.menu-btn{display:none;background:var(--soft);border:1px solid var(--line);border-radius:9px;
+.menu-btn{display:none;background:var(--soft);border:var(--tok-web-line-hair) solid var(--line);border-radius:var(--tok-web-radius-nav);
   color:var(--fg);font-size:1.1rem;padding:.3rem .6rem;cursor:pointer}
-@media (max-width:900px){
+@media (max-width:$tok(web.layout.breakpoint)){
   .layout{grid-template-columns:1fr}
   .sidebar{position:fixed;left:0;top:0;width:var(--sb);z-index:20;transform:translateX(-100%);
-    transition:transform .2s;box-shadow:0 0 50px rgba(0,0,0,.5)}
+    transition:transform .2s;box-shadow:var(--tok-web-shadow-drawer)}
   .sidebar.open{transform:none}
   .menu-btn{display:inline-block}
   main.article{padding:2rem 1.4rem 3rem;width:calc(100% - 1.6rem)}
@@ -258,8 +228,24 @@ pre.mermaid{background:var(--soft);color:inherit;text-align:center;padding:1.6re
 """
 
 
-def _css(theme: str) -> str:
-    return _THEMES[resolve_theme(theme)] + "\n" + _STRUCT + COVER_CSS
+_TOK_FILL = re.compile(r"\$tok\(([a-z0-9_.-]+)\)")
+
+
+def _theme_root(t: Tokens) -> str:
+    """테마 토큰 `color.theme.<변수>` → `:root{--<변수>:값;…}` (이름순, 결정론)."""
+    names = sorted(n for n in t.names() if n.startswith(_THEME_PREFIX))
+    return ":root{" + "".join(f"--{n[len(_THEME_PREFIX):]}:{t.get(n)};" for n in names) + "}"
+
+
+def _css(t: Tokens) -> str:
+    """webbook.css — 테마 변수 + 토큰 변수(--tok-*) + 구조·표지 CSS. 값은 모두 토큰에서."""
+    struct = _TOK_FILL.sub(lambda m: t.css(m.group(1)), _STRUCT + COVER_CSS)
+    return _theme_root(t) + "\n:root{\n" + t.css_vars() + "}\n" + struct
+
+
+def _tokens_for(theme: str, tokens: Tokens | None) -> Tokens:
+    """주어진 토큰(설정 층 반영)이 있으면 그것, 없으면 본체 + 테마(모르는 이름은 기본 테마)."""
+    return tokens if tokens is not None else load_tokens(theme=resolve_theme(theme))
 
 
 _JS = """\
@@ -410,13 +396,15 @@ class WebbookExporter:
     def _write_book(self, output_dir: Path, title: str, nav: list, records: list,
                     version: str, edition: str, theme: str,
                     logo: str = "", subtitle: str = "", institutions: list | None = None,
-                    cover: dict | str | Path | None = None) -> dict:
+                    cover: dict | str | Path | None = None, tokens: Tokens | None = None) -> dict:
         """nav(사이드바) + records(페이지) → 자산·페이지·목차·표지 기록.
 
         cover: 표지 설계(dict 또는 JSON·YAML 경로). 없으면 제목·목차 낱말로 제안(v1.12).
+        tokens: 겹친 디자인 토큰(`load_tokens(config)`). 주면 theme 대신 그 테마·층 값을 쓴다.
         """
+        t = _tokens_for(theme, tokens)
         (output_dir / "assets").mkdir(parents=True, exist_ok=True)
-        (output_dir / "assets" / "webbook.css").write_text(_css(theme), encoding="utf-8")
+        (output_dir / "assets" / "webbook.css").write_text(_css(t), encoding="utf-8")
         (output_dir / "assets" / "webbook.js").write_text(_JS, encoding="utf-8")
         search = [{"u": r["url"], "t": r["title"], "x": _plain(r["body"])} for r in records]
         (output_dir / "assets" / "search-index.js").write_text(
@@ -443,7 +431,7 @@ class WebbookExporter:
         for k, v in brand.items():  # 명령줄 값이 설계 파일보다 앞선다
             if v:
                 spec_in[k] = v
-        spec = resolve_cover(spec_in, title, cover_labels(nav))
+        spec = resolve_cover(spec_in, title, cover_labels(nav), tokens=t)
         image_src = ""
         if spec.get("image") and Path(spec["image"]).is_file():
             dest_name = "cover" + Path(spec["image"]).suffix
@@ -455,14 +443,15 @@ class WebbookExporter:
                               logo_src=logo_src, image_src=image_src),
             encoding="utf-8",
         )
-        return {"parts": len(nav), "pages": len(records), "theme": resolve_theme(theme),
+        return {"parts": len(nav), "pages": len(records), "theme": t.theme,
                 "cover": {"motif": spec["motif"], "layout": spec["layout"]}}
 
     def export(self, cards_dir: Path | str, output_dir: Path | str,
                title: str = "기술보고서", variant: str = "full",
                version: str = "", edition: str = "", term_map: dict | None = None,
                theme: str = _DEFAULT_THEME, logo: str = "", subtitle: str = "",
-               institutions: list | None = None, cover: dict | str | Path | None = None) -> dict:
+               institutions: list | None = None, cover: dict | str | Path | None = None,
+               tokens: Tokens | None = None) -> dict:
         """cards_dir의 `*_card.json` → output_dir 웹북. 통계 dict 반환.
 
         variant: "full"(전체) | "general"(일반용 — formal_section 카드 제외, F36·F43).
@@ -470,6 +459,7 @@ class WebbookExporter:
         theme: light(기본, 중립)·green·premium·slate. 옛 이름 classic은 green 별칭.
         logo·subtitle·institutions: 표지 브랜딩(로고 이미지·영문 부제·기관 배지) — 전 테마 공통.
         cover: 책 표지 설계(모티프·배치·팔레트·문구 — `webbook_cover`). 없으면 내용 낱말로 제안.
+        tokens: 디자인 토큰(설정 층 겹침 결과, F92). 없으면 본체 + theme 토큰.
         """
         cards_dir = Path(cards_dir)
         output_dir = Path(output_dir)
@@ -509,13 +499,14 @@ class WebbookExporter:
 
         return self._write_book(output_dir, title, nav, records, version, edition, theme,
                                 logo=logo, subtitle=subtitle, institutions=institutions,
-                                cover=cover)
+                                cover=cover, tokens=tokens)
 
     def export_md_dir(self, md_dir: Path | str, output_dir: Path | str,
                       title: str = "기술보고서", version: str = "", edition: str = "",
                       term_map: dict | None = None, theme: str = _DEFAULT_THEME,
                       logo: str = "", subtitle: str = "", institutions: list | None = None,
-                      cover: dict | str | Path | None = None) -> dict:
+                      cover: dict | str | Path | None = None,
+                      tokens: Tokens | None = None) -> dict:
         """편집된 md 디렉토리(--tree 중간물) → 웹북 재렌더 (md 왕복 편집, F51).
 
         md_dir 하위 `*.md`(INDEX.md 제외)를 트리 구조 그대로 병렬 `.html` 페이지로 변환.
@@ -542,4 +533,4 @@ class WebbookExporter:
         nav = list(parts.items())
         return self._write_book(output_dir, title, nav, records, version, edition, theme,
                                 logo=logo, subtitle=subtitle, institutions=institutions,
-                                cover=cover)
+                                cover=cover, tokens=tokens)

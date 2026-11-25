@@ -12,6 +12,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **책 내용에 맞춘 표지 디자인** `techdoc_core/renderers/webbook_cover.py` — 생성 선화 모티프 8종(`blueprint` 설계·`contour` 지형·`network` 데이터·`wave` 에너지·`orbit` 우주·`lattice` 소재·`circuit` 전자·`strata` 정책·시장)과 배치 4종(`classic`·`centered`·`split`·`band`). 선화는 seed로 결정론적이고 색은 CSS 변수로만 칠해 팔레트만 바꿔 쓸 수 있다. 글자·바탕 대비는 4.5:1 이상으로 맞춘다. 모바일 배치 포함.
 - `/techdoc-render --webbook --cover FILE` — 표지 설계(JSON·YAML). 렌더 전에 Claude가 새 프롬프트 `prompts/webbook_cover.md`로 제목·목차·요지를 읽고 모티프·배치·팔레트·머리말·문구를 정해 `cover.json`을 쓴다(문구는 본문 근거, 없는 지은이·날짜는 만들지 않음). 설계가 없으면 제목·목차 낱말로 모티프·팔레트를 고른다. `palette: "theme"`이면 웹북 테마 색을 따르고, `image`를 주면 생성 선화 대신 그 그림을 쓴다.
 
+### Changed (v1.12-a3 — 렌더러 디자인 값을 토큰에서만)
+
+- **렌더러는 디자인 값을 토큰에서만 읽는다** — 웹북(`webbook.py`의 `_THEMES` 삭제 → 테마 토큰 `color.theme.*`, 구조 CSS의 치수·선·그림자 → `var(--tok-*)`, 사이드바 296px·본문 860px·중단점 900px → `web.layout.*`)·표지(`webbook_cover.py`의 `MOTIF_STYLE` 팔레트·`COVER_CSS` 값 → `cover.*`, 새 `bundles/core/tokens_cover.yaml`)·옛 단일파일 HTML·DOCX·PDF(색·글자 크기·여백 → 새 `bundles/core/tokens_legacy.yaml`). 층 = 본체 → 테마 → 문서 종류·분야·시리즈·프로젝트가 덮어씀 — 웹북은 새 `/techdoc-render --webbook --project <root>`로 설정 층 토큰·`design.theme`을 읽는다(`WebbookExporter.export(..., tokens=)`). 테마 4종 CSS 변수 값·표지 HTML 해시는 이전과 같다(스냅숏 대조 시험). 신규 lint `scripts/check_design_literals.py`(렌더러 5파일 리터럴 0, `design-literal-ok: <이유>` 허용). `design_templates/` 5종 CSS 합치기는 옛 단일파일 경로 몫이라 남김 (findings F92)
+
 ### Changed (v1.12-a1 — 출력·디자인 규칙 층 재점검)
 
 - `scripts.bundle_split --design-report [--design-map FILE]` — 출력(Q8)·디자인(Q9) 규칙을 가독성·정체성·책 조판·기능으로 가르고 제안 층을 `design_rules_report.json`에 낸다. 공개 본체의 Q8·Q9 규칙은 가독성·기능뿐이며, 책 조판 관례(`Q8-061` 절 끝 묶음)는 문서 종류 `methodology`로, 덱 전용 대비 토큰 이름(`text_deck`)은 `text_body`로 바꿨다. 공개 Q8·Q9 규칙은 하나하나 사람 판정(`design_class`)과 근거 한 줄(`basis`)을 갖는다(`--public-out`은 `--design-map` 필수).

@@ -17,7 +17,10 @@ import math
 import random
 import re
 import zlib
+from functools import lru_cache
 from pathlib import Path
+
+from techdoc_core.design.tokens import Tokens, load_tokens
 
 COVER_MOTIFS: tuple[str, ...] = (
     "blueprint", "contour", "network", "wave", "orbit", "lattice", "circuit", "strata",
@@ -28,7 +31,6 @@ SPEC_KEYS: frozenset[str] = frozenset({
     "title", "eyebrow", "subtitle", "tagline", "authors", "institutions", "date",
     "edition", "version", "motif", "layout", "palette", "image", "seed",
 })
-MIN_CONTRAST = 4.5
 
 # 모티프별 어울리는 낱말 (제목 3점·Part/페이지 제목 1점). 영문 낱말은 단어 경계로 센다.
 MOTIF_KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -53,26 +55,25 @@ MOTIF_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 _GENERIC_MOTIFS = ("network", "wave", "strata")
 
-# 모티프별 기본 팔레트·배치 — 분위기가 내용과 맞도록 (글자 대비 4.5:1 이상)
-MOTIF_STYLE: dict[str, dict] = {
-    "blueprint": {"layout": "classic",
-                  "palette": {"bg": "#0b2545", "fg": "#eef4fb", "accent": "#5bc0eb", "accent2": "#f4b942"}},
-    "contour": {"layout": "band",
-                "palette": {"bg": "#1f3a2e", "fg": "#f3efe2", "accent": "#d9b44a", "accent2": "#8fbf6a"}},
-    "network": {"layout": "classic",
-                "palette": {"bg": "#14112b", "fg": "#f1efff", "accent": "#8b6cff", "accent2": "#2ee6c5"}},
-    "wave": {"layout": "band",
-             "palette": {"bg": "#08313a", "fg": "#eefaf8", "accent": "#3fd0c9", "accent2": "#ffb347"}},
-    "orbit": {"layout": "centered",
-              "palette": {"bg": "#0a0a12", "fg": "#f4f1e8", "accent": "#d4af37", "accent2": "#6f8cff"}},
-    "lattice": {"layout": "split",
-                "palette": {"bg": "#2a1636", "fg": "#fbf1fb", "accent": "#ff7eb6", "accent2": "#7ee3c8"}},
-    "circuit": {"layout": "split",
-                "palette": {"bg": "#0d1f17", "fg": "#e9f7ee", "accent": "#39d98a", "accent2": "#f2c94c"}},
-    "strata": {"layout": "classic",
-               "palette": {"bg": "#1d1f24", "fg": "#f5f2ec", "accent": "#ff6b4a", "accent2": "#f2c14e"}},
+# 모티프별 기본 배치 — 분위기가 내용과 맞도록. 팔레트 색은 토큰 `cover.<모티프>.{bg,fg,accent,
+# accent2}`(bundles/core/tokens_cover.yaml, 글자 대비 4.5:1 이상)에서만 읽는다 (v1.12-a3, F92).
+MOTIF_LAYOUT: dict[str, str] = {
+    "blueprint": "classic", "contour": "band", "network": "classic", "wave": "band",
+    "orbit": "centered", "lattice": "split", "circuit": "split", "strata": "classic",
 }
 _HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+
+
+@lru_cache(maxsize=1)
+def _default_tokens() -> Tokens:
+    """설정이 없을 때의 토큰 — 표지 값은 테마와 무관하므로 본체 + 기본 테마."""
+    return load_tokens()
+
+
+def motif_palette(motif: str, tokens: Tokens | None = None) -> dict:
+    """모티프 기본 팔레트 {bg, fg, accent, accent2} — 토큰에서 (시리즈·프로젝트 층이 덮을 수 있다)."""
+    t = tokens if tokens is not None else _default_tokens()
+    return {k: t.get(f"cover.{motif}.{k}") for k in PALETTE_KEYS}
 
 
 class CoverSpecError(ValueError):
@@ -148,7 +149,7 @@ def _score(text: str, kw: str) -> int:
     return text.count(kw)
 
 
-def suggest_cover(title: str, labels: list[str]) -> dict:
+def suggest_cover(title: str, labels: list[str], tokens: Tokens | None = None) -> dict:
     """설계 파일이 없을 때 — 제목·목차 낱말로 모티프·배치·팔레트를 고른다(결정론)."""
     body = " ".join(labels or [])
     best, best_score = "", 0
@@ -159,26 +160,33 @@ def suggest_cover(title: str, labels: list[str]) -> dict:
     seed = zlib.crc32((title or "").encode("utf-8"))
     if not best:
         best = _GENERIC_MOTIFS[seed % len(_GENERIC_MOTIFS)]
-    style = MOTIF_STYLE[best]
-    return {"motif": best, "layout": style["layout"], "palette": dict(style["palette"]), "seed": seed}
+    return {"motif": best, "layout": MOTIF_LAYOUT[best], "palette": motif_palette(best, tokens),
+            "seed": seed}
 
 
-def resolve_cover(spec: dict | None, title: str, labels: list[str]) -> dict:
-    """제안 위에 설계 파일 값을 덮어 최종 표지 설계를 만든다. 글자 대비는 4.5:1 이상으로 맞춘다."""
+def resolve_cover(spec: dict | None, title: str, labels: list[str],
+                  tokens: Tokens | None = None) -> dict:
+    """제안 위에 설계 파일 값을 덮어 최종 표지 설계를 만든다.
+
+    글자 대비는 토큰 `contrast.text_min`(4.5:1) 이상으로 맞춘다 — 모자라면 `cover.fallback.*` 중
+    바탕과 대비가 큰 쪽.
+    """
+    t = tokens if tokens is not None else _default_tokens()
     spec = validate_cover_spec(dict(spec or {}))
-    base = suggest_cover(title, labels)
+    base = suggest_cover(title, labels, t)
     if "motif" in spec and "layout" not in spec:
-        base["layout"] = MOTIF_STYLE[spec["motif"]]["layout"]
+        base["layout"] = MOTIF_LAYOUT[spec["motif"]]
     if "motif" in spec and "palette" not in spec:
-        base["palette"] = dict(MOTIF_STYLE[spec["motif"]]["palette"])
+        base["palette"] = motif_palette(spec["motif"], t)
     out = {**base, **{k: v for k, v in spec.items() if k != "palette" and v not in (None, "", [])}}
     pal = spec.get("palette")
     if pal == "theme":
         out["palette"] = "theme"
     else:
         merged = {**base["palette"], **(pal or {})}
-        if contrast_ratio(merged["fg"], merged["bg"]) < MIN_CONTRAST:
-            merged["fg"] = max(("#ffffff", "#111111"), key=lambda c: contrast_ratio(c, merged["bg"]))
+        if contrast_ratio(merged["fg"], merged["bg"]) < t.get("contrast.text_min"):
+            candidates = (t.get("cover.fallback.light"), t.get("cover.fallback.dark"))
+            merged["fg"] = max(candidates, key=lambda c: contrast_ratio(c, merged["bg"]))
         out["palette"] = merged
     return out
 
@@ -436,6 +444,7 @@ def cover_art_svg(motif: str, seed: int) -> str:
 
 
 # ── 표지 CSS (webbook.css에 덧붙인다 — 테마와 무관하게 --cv-* 로 칠함) ──
+# 치수·선은 토큰 var(--tok-*), @media 조건은 `$tok(이름)` — webbook._css가 토큰 값으로 채운다.
 COVER_CSS = """
 /* ── 책 표지 (v1.12) ── */
 .cover-body{margin:0;background:var(--cv-bg)}
@@ -460,43 +469,43 @@ COVER_CSS = """
 .cv-eyebrow{font-size:.8rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;
   color:var(--cv-accent)}
 .cv-badges{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:flex-end}
-.cv-badges .badge{border:1px solid color-mix(in srgb,var(--cv-fg) 35%,transparent);
-  color:var(--cv-fg);border-radius:999px;padding:.3rem .9rem;font-size:.76rem;font-weight:650}
+.cv-badges .badge{border:var(--tok-web-line-hair) solid color-mix(in srgb,var(--cv-fg) 35%,transparent);
+  color:var(--cv-fg);border-radius:var(--tok-web-radius-pill);padding:.3rem .9rem;font-size:.76rem;font-weight:650}
 .cv-badges .badge.edition{background:var(--cv-accent);border-color:transparent;color:var(--cv-bg)}
 .cv-main{align-self:end;max-width:min(62rem,62%)}
-.cv-logo{height:52px;width:auto;display:block;margin-bottom:1.6rem}
+.cv-logo{height:var(--tok-cover-logo-h);width:auto;display:block;margin-bottom:1.6rem}
 .cv-title{font-size:clamp(2.8rem,6.4vw,5.8rem);line-height:1.04;letter-spacing:-.035em;
   font-weight:850;margin:0;word-break:keep-all;overflow-wrap:break-word;text-wrap:balance}
 .cv-title.title-long{font-size:clamp(2.3rem,4.8vw,4.2rem)}
 .cv-title.title-xlong{font-size:clamp(1.9rem,3.7vw,3.2rem)}
-.cv-rule{width:88px;height:4px;border-radius:2px;margin:1.6rem 0 1.2rem;
+.cv-rule{width:var(--tok-cover-rule-w);height:var(--tok-cover-rule-h);border-radius:var(--tok-cover-rule-radius);margin:1.6rem 0 1.2rem;
   background:linear-gradient(90deg,var(--cv-accent),var(--cv-accent2))}
 .cv-subtitle{font-size:clamp(1rem,1.6vw,1.3rem);font-weight:500;margin:0 0 .5rem;opacity:.86;
   letter-spacing:.01em}
 .cv-tagline{font-size:clamp(1.05rem,1.8vw,1.45rem);font-weight:600;margin:.9rem 0 0;line-height:1.5;
   max-width:34ch;word-break:keep-all;color:color-mix(in srgb,var(--cv-fg) 92%,var(--cv-accent))}
 .cv-foot{display:flex;justify-content:space-between;align-items:flex-end;gap:1.4rem;flex-wrap:wrap;
-  margin-top:2.6rem;padding-top:1.3rem;border-top:1px solid color-mix(in srgb,var(--cv-fg) 22%,transparent)}
+  margin-top:2.6rem;padding-top:1.3rem;border-top:var(--tok-web-line-hair) solid color-mix(in srgb,var(--cv-fg) 22%,transparent)}
 .cv-by{display:flex;flex-direction:column;gap:.35rem;font-size:.95rem}
 .cv-authors{font-weight:700}
 .cv-insts{display:flex;gap:.45rem 1.1rem;flex-wrap:wrap;opacity:.78;font-size:.88rem}
 .cv-date{opacity:.7;font-size:.85rem;letter-spacing:.06em}
 .cv-open{display:flex;gap:.7rem;align-items:center}
-.cv-open a{color:var(--cv-fg);font-size:.88rem;font-weight:700;padding:.55rem 1.2rem;border-radius:999px;
-  border:1px solid color-mix(in srgb,var(--cv-fg) 34%,transparent);text-decoration:none;
-  backdrop-filter:blur(6px);transition:background .15s,border-color .15s}
+.cv-open a{color:var(--cv-fg);font-size:.88rem;font-weight:700;padding:.55rem 1.2rem;border-radius:var(--tok-web-radius-pill);
+  border:var(--tok-web-line-hair) solid color-mix(in srgb,var(--cv-fg) 34%,transparent);text-decoration:none;
+  backdrop-filter:blur(var(--tok-cover-blur));transition:background .15s,border-color .15s}
 .cv-open a:hover{border-color:var(--cv-accent);background:color-mix(in srgb,var(--cv-accent) 18%,transparent)}
 .cv-open a.go{background:var(--cv-accent);border-color:transparent;color:var(--cv-bg)}
 .cv-open a.go:hover{filter:brightness(1.08);background:var(--cv-accent)}
 /* 배치 4종 */
 .layout-classic .cv-shade{background:linear-gradient(20deg,var(--cv-bg) 26%,
   color-mix(in srgb,var(--cv-bg) 55%,transparent) 52%,transparent 78%)}
-.layout-band .cv-art{inset:0 0 38% 0;-webkit-mask-image:linear-gradient(#000 62%,transparent);
-  mask-image:linear-gradient(#000 62%,transparent)}
+.layout-band .cv-art{inset:0 0 38% 0;-webkit-mask-image:linear-gradient(var(--tok-web-mask-solid) 62%,transparent);
+  mask-image:linear-gradient(var(--tok-web-mask-solid) 62%,transparent)}
 .layout-band .cv-main{max-width:min(66rem,78%)}
 .layout-centered{text-align:center}
-.layout-centered .cv-art{-webkit-mask-image:radial-gradient(circle at 50% 40%,#000 26%,transparent 64%);
-  mask-image:radial-gradient(circle at 50% 40%,#000 26%,transparent 64%)}
+.layout-centered .cv-art{-webkit-mask-image:radial-gradient(circle at 50% 40%,var(--tok-web-mask-solid) 26%,transparent 64%);
+  mask-image:radial-gradient(circle at 50% 40%,var(--tok-web-mask-solid) 26%,transparent 64%)}
 .layout-centered .cv-shade{background:linear-gradient(transparent 45%,var(--cv-bg) 82%)}
 .layout-centered .cv-main{justify-self:center;max-width:min(60rem,86%)}
 .layout-centered .cv-rule{margin-left:auto;margin-right:auto}
@@ -504,10 +513,10 @@ COVER_CSS = """
 .layout-split .cv-art{left:50%}
 .layout-split .cv-shade{background:linear-gradient(90deg,var(--cv-bg) 50%,transparent 50%);
   border-left:0}
-.layout-split::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:3px;z-index:-1;
+.layout-split::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:var(--tok-cover-split-w);z-index:-1;
   background:linear-gradient(var(--cv-accent),var(--cv-accent2))}
 .layout-split .cv-main{max-width:calc(50% - 3rem);align-self:center}
-@media (max-width:820px){
+@media (max-width:$tok(cover.breakpoint)){
   .cv-main,.layout-band .cv-main,.layout-split .cv-main{max-width:100%;align-self:end}
   .layout-split .cv-art{left:0;bottom:55%}
   .layout-split .cv-shade{background:linear-gradient(transparent 30%,var(--cv-bg) 48%)}

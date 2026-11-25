@@ -1,0 +1,34 @@
+# 옛 단일파일 출력(HTML·DOCX·PDF, `scripts.render` 기본 경로) 토큰 (v1.12-a3, F92).
+# 값은 html_renderer.py·docx_export.py·pdf_export.py에 박혀 있던 값과 같다(출력 불변).
+# 이 경로는 v2.0에서 `--legacy`로 물러나므로 웹북 토큰(web.*)과 섞지 않고 따로 둔다.
+# 색(color.legacy.*)은 옛 기본 디자인의 팔레트라 class identity — 시리즈·프로젝트 층이
+# `override: true`로 바꾼다. 쪽 여백·글자 크기는 readability.
+schema: techdoc-tokens/1
+tokens:
+  # ── 옛 팔레트 (identity) ──
+  - {name: color.legacy.primary, value: '#1B3A5C', unit: hex, class: identity, why: 제목·참고문헌 위 선 — 옛 기본 디자인의 주색(남색)}
+  - {name: color.legacy.secondary, value: '#2D6A9F', unit: hex, class: identity, why: 원본 링크·표지 Part 이름 — 주색보다 밝은 보조색}
+  - {name: color.legacy.muted, value: '#64748B', unit: hex, class: identity, why: 주석·안내·표지 날짜 같은 보조 글자 — 흰 바탕 4.5:1 이상}
+  - {name: color.legacy.text, value: '#1E293B', unit: hex, class: identity, why: 표·그림 목차 항목 글자}
+  - {name: color.legacy.rule, value: '#E2E8F0', unit: hex, class: identity, why: 목차·주석 위 가는 구분선}
+  - {name: color.legacy.keyref, value: '#0891B2', unit: hex, class: identity, why: KeyRef 요약 링크 — 원본 링크와 구분되는 청록}
+  - {name: color.legacy.ok, value: '#059669', unit: hex, class: identity, why: 참고문헌 신뢰도 배지 「확인됨」}
+  - {name: color.legacy.warn, value: '#D97706', unit: hex, class: identity, why: 참고문헌 신뢰도 배지 「단일출처」}
+
+  # ── 쪽 여백 — DOCX·PDF 같이 씀 (readability) ──
+  - {name: legacy.page.margin.top, value: 25, unit: mm, class: readability, why: 옛 단일파일 DOCX·PDF 위 여백}
+  - {name: legacy.page.margin.bottom, value: 25, unit: mm, class: readability, why: 옛 단일파일 DOCX·PDF 아래 여백}
+  - {name: legacy.page.margin.left, value: 25, unit: mm, class: readability, why: 옛 단일파일 DOCX·PDF 왼쪽(제본) 여백 — 오른쪽보다 넓다}
+  - {name: legacy.page.margin.right, value: 20, unit: mm, class: readability, why: 옛 단일파일 DOCX·PDF 오른쪽 여백}
+
+  # ── DOCX 표지 글자 크기 (readability) ──
+  - {name: legacy.docx.size.title, value: 24, unit: pt, class: readability, why: DOCX 표지 제목 — 표지에서 가장 큰 글자}
+  - {name: legacy.docx.size.part, value: 18, unit: pt, class: readability, why: DOCX 표지 Part 이름}
+  - {name: legacy.docx.size.chapter, value: 14, unit: pt, class: readability, why: DOCX 표지 장 이름}
+  - {name: legacy.docx.size.date, value: 12, unit: pt, class: readability, why: DOCX 표지 날짜}
+
+  # ── HTML 참고문헌 (readability) ──
+  - {name: legacy.line.refs, value: 2, unit: px, class: readability, why: 참고문헌 위 선 — 본문 끝과 참고문헌을 가르는 굵은 선}
+  - {name: legacy.badge.padding, value: '1px 6px', unit: css, class: readability, why: 신뢰도 배지 안쪽 여백}
+  - {name: legacy.badge.radius, value: 3, unit: px, class: readability, why: 신뢰도 배지 모서리}
+  - {name: legacy.badge.gap, value: 4, unit: px, class: readability, why: 참고문헌 글과 배지 사이 간격}

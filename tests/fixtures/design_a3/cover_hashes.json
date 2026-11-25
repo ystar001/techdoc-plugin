@@ -1,0 +1,191 @@
+{
+ "motif-blueprint": {
+  "spec": {
+   "motif": "blueprint",
+   "seed": 7,
+   "authors": [
+    "가",
+    "나"
+   ],
+   "institutions": [
+    "기관"
+   ],
+   "date": "2026",
+   "edition": "일반판",
+   "version": "v1",
+   "tagline": "한 줄",
+   "subtitle": "Sub",
+   "eyebrow": "Report"
+  },
+  "sha256": "dc62b83587e0b5e51185ec0f6f4623e9ebb856169c5d5bd8fc84251cdeb65603"
+ },
+ "motif-contour": {
+  "spec": {
+   "motif": "contour",
+   "seed": 7,
+   "authors": [
+    "가",
+    "나"
+   ],
+   "institutions": [
+    "기관"
+   ],
+   "date": "2026",
+   "edition": "일반판",
+   "version": "v1",
+   "tagline": "한 줄",
+   "subtitle": "Sub",
+   "eyebrow": "Report"
+  },
+  "sha256": "cadc1668183d678f500800ca8395a1468db0e07adef230135320955e954ce38a"
+ },
+ "motif-network": {
+  "spec": {
+   "motif": "network",
+   "seed": 7,
+   "authors": [
+    "가",
+    "나"
+   ],
+   "institutions": [
+    "기관"
+   ],
+   "date": "2026",
+   "edition": "일반판",
+   "version": "v1",
+   "tagline": "한 줄",
+   "subtitle": "Sub",
+   "eyebrow": "Report"
+  },
+  "sha256": "61e60dd5581b0fdbfacda35c7ffadc6145fbb5cd2e0153870484700a36678a4f"
+ },
+ "motif-wave": {
+  "spec": {
+   "motif": "wave",
+   "seed": 7,
+   "authors": [
+    "가",
+    "나"
+   ],
+   "institutions": [
+    "기관"
+   ],
+   "date": "2026",
+   "edition": "일반판",
+   "version": "v1",
+   "tagline": "한 줄",
+   "subtitle": "Sub",
+   "eyebrow": "Report"
+  },
+  "sha256": "e6d72ffe25d06365f1c437d53bb07aab6e362ffd5e524168ba8c9e73690c4faa"
+ },
+ "motif-orbit": {
+  "spec": {
+   "motif": "orbit",
+   "seed": 7,
+   "authors": [
+    "가",
+    "나"
+   ],
+   "institutions": [
+    "기관"
+   ],
+   "date": "2026",
+   "edition": "일반판",
+   "version": "v1",
+   "tagline": "한 줄",
+   "subtitle": "Sub",
+   "eyebrow": "Report"
+  },
+  "sha256": "1f1484de9f180aebd408a7564a37cd654ca9571a7411359d1765631e2bc4c802"
+ },
+ "motif-lattice": {
+  "spec": {
+   "motif": "lattice",
+   "seed": 7,
+   "authors": [
+    "가",
+    "나"
+   ],
+   "institutions": [
+    "기관"
+   ],
+   "date": "2026",
+   "edition": "일반판",
+   "version": "v1",
+   "tagline": "한 줄",
+   "subtitle": "Sub",
+   "eyebrow": "Report"
+  },
+  "sha256": "3c66518a643310215909b4ab9c01326b3c5b3d94545fd7e99c063c1dea32bdd3"
+ },
+ "motif-circuit": {
+  "spec": {
+   "motif": "circuit",
+   "seed": 7,
+   "authors": [
+    "가",
+    "나"
+   ],
+   "institutions": [
+    "기관"
+   ],
+   "date": "2026",
+   "edition": "일반판",
+   "version": "v1",
+   "tagline": "한 줄",
+   "subtitle": "Sub",
+   "eyebrow": "Report"
+  },
+  "sha256": "d29406743af380ce826b18a82ee100f3951287b509e83acd6a332e9ec6a86412"
+ },
+ "motif-strata": {
+  "spec": {
+   "motif": "strata",
+   "seed": 7,
+   "authors": [
+    "가",
+    "나"
+   ],
+   "institutions": [
+    "기관"
+   ],
+   "date": "2026",
+   "edition": "일반판",
+   "version": "v1",
+   "tagline": "한 줄",
+   "subtitle": "Sub",
+   "eyebrow": "Report"
+  },
+  "sha256": "59fef33f7c094bcb1734568b865e384103b00ccf2ea2848169b6fe5b8a55b2b9"
+ },
+ "suggest": {
+  "spec": {},
+  "sha256": "f361cb044f6bb78977b3722e26ebc35c5a6a304c1f2e3f712cb42a7a4946b721"
+ },
+ "theme-palette": {
+  "spec": {
+   "palette": "theme",
+   "motif": "wave"
+  },
+  "sha256": "bfc4af3f33d76208f74c4d49c2a736969100527bc1d0d427dc1a9fdcabeef9c8"
+ },
+ "low-contrast": {
+  "spec": {
+   "palette": {
+    "bg": "#101010",
+    "fg": "#202020"
+   }
+  },
+  "sha256": "3777300976d3a398ef5e186824d9b5ff610b81d314e0df6e2b9793228e5385ec"
+ },
+ "partial-palette": {
+  "spec": {
+   "motif": "orbit",
+   "palette": {
+    "accent": "#ff0000"
+   }
+  },
+  "sha256": "1d4795eb9ebae5120e3dee062819ec93cae4ba7e01c17ca547058799f491f212"
+ }
+}

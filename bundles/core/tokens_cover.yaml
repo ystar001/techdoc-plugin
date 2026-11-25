@@ -1,0 +1,91 @@
+# 웹북 책 표지 토큰 — 테마와 무관한 본체 기본값 (v1.12-a3, F92).
+# 값은 webbook_cover.py의 옛 MOTIF_STYLE·COVER_CSS와 같다(표지 출력 해시 불변).
+#
+# 모티프 팔레트(cover.<모티프>.*)는 class identity다. 한 기관의 색이 아니라 「내용에 맞춘」
+# 표지 기본 색이라 모든 테마가 같이 쓰므로 테마 파일에 두지 않고, 가독성 정본(tokens.yaml)과도
+# 섞지 않으려고 이 파일에 따로 둔다. 시리즈·프로젝트 층이 `override: true`로 바꿀 수 있다.
+# 각 팔레트는 fg와 bg의 대비가 4.5:1 이상이다(표지 글자가 그 위에 놓인다).
+schema: techdoc-tokens/1
+tokens:
+  # ── 모티프 팔레트 (identity) ──
+  - {name: cover.blueprint.bg, value: '#0b2545', unit: hex, class: identity, why: 설계·기계 — 도면 청색 바탕}
+  - {name: cover.blueprint.fg, value: '#eef4fb', unit: hex, class: identity, why: 설계·기계 — 바탕 위 글자(4.5:1 이상)}
+  - {name: cover.blueprint.accent, value: '#5bc0eb', unit: hex, class: identity, why: 설계·기계 — 도면 선 강조}
+  - {name: cover.blueprint.accent2, value: '#f4b942', unit: hex, class: identity, why: 설계·기계 — 치수선 보조 강조}
+  - {name: cover.contour.bg, value: '#1f3a2e', unit: hex, class: identity, why: 토양·작물·지형 — 짙은 녹색 바탕}
+  - {name: cover.contour.fg, value: '#f3efe2', unit: hex, class: identity, why: 토양·작물·지형 — 바탕 위 글자(4.5:1 이상)}
+  - {name: cover.contour.accent, value: '#d9b44a', unit: hex, class: identity, why: 토양·작물·지형 — 등고선 강조}
+  - {name: cover.contour.accent2, value: '#8fbf6a', unit: hex, class: identity, why: 토양·작물·지형 — 보조 등고선}
+  - {name: cover.network.bg, value: '#14112b', unit: hex, class: identity, why: 데이터·AI — 짙은 남보라 바탕}
+  - {name: cover.network.fg, value: '#f1efff', unit: hex, class: identity, why: 데이터·AI — 바탕 위 글자(4.5:1 이상)}
+  - {name: cover.network.accent, value: '#8b6cff', unit: hex, class: identity, why: 데이터·AI — 허브 마디 강조}
+  - {name: cover.network.accent2, value: '#2ee6c5', unit: hex, class: identity, why: 데이터·AI — 연결선 보조 강조}
+  - {name: cover.wave.bg, value: '#08313a', unit: hex, class: identity, why: 에너지·신호 — 짙은 청록 바탕}
+  - {name: cover.wave.fg, value: '#eefaf8', unit: hex, class: identity, why: 에너지·신호 — 바탕 위 글자(4.5:1 이상)}
+  - {name: cover.wave.accent, value: '#3fd0c9', unit: hex, class: identity, why: 에너지·신호 — 파형 강조}
+  - {name: cover.wave.accent2, value: '#ffb347', unit: hex, class: identity, why: 에너지·신호 — 보조 파형}
+  - {name: cover.orbit.bg, value: '#0a0a12', unit: hex, class: identity, why: 우주·물리 — 검은 하늘 바탕}
+  - {name: cover.orbit.fg, value: '#f4f1e8', unit: hex, class: identity, why: 우주·물리 — 바탕 위 글자(4.5:1 이상)}
+  - {name: cover.orbit.accent, value: '#d4af37', unit: hex, class: identity, why: 우주·물리 — 궤도 강조}
+  - {name: cover.orbit.accent2, value: '#6f8cff', unit: hex, class: identity, why: 우주·물리 — 천체 보조 강조}
+  - {name: cover.lattice.bg, value: '#2a1636', unit: hex, class: identity, why: 소재·바이오 — 짙은 자주 바탕}
+  - {name: cover.lattice.fg, value: '#fbf1fb', unit: hex, class: identity, why: 소재·바이오 — 바탕 위 글자(4.5:1 이상)}
+  - {name: cover.lattice.accent, value: '#ff7eb6', unit: hex, class: identity, why: 소재·바이오 — 결정 격자 강조}
+  - {name: cover.lattice.accent2, value: '#7ee3c8', unit: hex, class: identity, why: 소재·바이오 — 꼭짓점 보조 강조}
+  - {name: cover.circuit.bg, value: '#0d1f17', unit: hex, class: identity, why: 반도체·전자 — 기판 녹색 바탕}
+  - {name: cover.circuit.fg, value: '#e9f7ee', unit: hex, class: identity, why: 반도체·전자 — 바탕 위 글자(4.5:1 이상)}
+  - {name: cover.circuit.accent, value: '#39d98a', unit: hex, class: identity, why: 반도체·전자 — 배선 강조}
+  - {name: cover.circuit.accent2, value: '#f2c94c', unit: hex, class: identity, why: 반도체·전자 — 단자 보조 강조}
+  - {name: cover.strata.bg, value: '#1d1f24', unit: hex, class: identity, why: 정책·시장 — 짙은 먹 바탕}
+  - {name: cover.strata.fg, value: '#f5f2ec', unit: hex, class: identity, why: 정책·시장 — 바탕 위 글자(4.5:1 이상)}
+  - {name: cover.strata.accent, value: '#ff6b4a', unit: hex, class: identity, why: 정책·시장 — 지층 강조}
+  - {name: cover.strata.accent2, value: '#f2c14e', unit: hex, class: identity, why: 정책·시장 — 보조 지층선}
+
+  # ── 대비 보정 (readability) ──
+  - name: cover.fallback.light
+    value: '#ffffff'
+    unit: hex
+    class: readability
+    why: 설계 팔레트의 글자 대비가 4.5:1 미만이면 고르는 밝은 글자색 후보
+  - name: cover.fallback.dark
+    value: '#111111'
+    unit: hex
+    class: readability
+    why: 설계 팔레트의 글자 대비가 4.5:1 미만이면 고르는 어두운 글자색 후보
+
+  # ── 표지 구조 값 (readability) ──
+  - name: cover.breakpoint
+    value: 820
+    unit: px
+    class: readability
+    why: 이 화면 폭 아래에서 표지를 한 단으로 바꿔 제목이 그림과 겹치지 않게 한다
+  - name: cover.logo_h
+    value: 52
+    unit: px
+    class: readability
+    why: 표지 로고 높이 — 제목보다 작아 위계를 흐리지 않는다
+  - name: cover.rule.w
+    value: 88
+    unit: px
+    class: readability
+    why: 표지 제목 밑 장식 막대 길이
+  - name: cover.rule.h
+    value: 4
+    unit: px
+    class: readability
+    why: 표지 제목 밑 장식 막대 두께
+  - name: cover.rule.radius
+    value: 2
+    unit: px
+    class: readability
+    why: 표지 장식 막대 모서리
+  - name: cover.split_w
+    value: 3
+    unit: px
+    class: readability
+    why: 좌우 나눔(split) 배치의 가운데 선 굵기
+  - name: cover.blur
+    value: 6
+    unit: px
+    class: readability
+    why: 표지 단추 뒤 흐림 — 선화 위에서도 단추 글자가 읽힌다

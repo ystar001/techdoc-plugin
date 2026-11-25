@@ -3,13 +3,31 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
+from types import SimpleNamespace
 
 from rich.console import Console
 
+from techdoc_core.design.tokens import load_tokens
 from techdoc_core.models import Document, ReferenceList
 
 console = Console()
+
+
+@lru_cache(maxsize=1)
+def _style() -> SimpleNamespace:
+    """인라인 style 값 — 토큰(`color.legacy.*`·`legacy.*`·`web.line.hair`)에서만 (v1.12-a3, F92)."""
+    t = load_tokens()
+    return SimpleNamespace(
+        primary=t.get("color.legacy.primary"), secondary=t.get("color.legacy.secondary"),
+        muted=t.get("color.legacy.muted"), text=t.get("color.legacy.text"),
+        rule=t.get("color.legacy.rule"), keyref=t.get("color.legacy.keyref"),
+        ok=t.get("color.legacy.ok"), warn=t.get("color.legacy.warn"),
+        hair=t.css("web.line.hair"), refs=t.css("legacy.line.refs"),
+        badge_pad=t.css("legacy.badge.padding"), badge_radius=t.css("legacy.badge.radius"),
+        badge_gap=t.css("legacy.badge.gap"),
+    )
 
 
 class HTMLRenderer:
@@ -167,8 +185,8 @@ class HTMLRenderer:
     <ul style="list-style:none; padding:0;">
 {chr(10).join(items)}
     </ul>
-    <p style="margin-top:1em; border-top:1px solid #e2e8f0; padding-top:0.8em; font-size:0.9rem;">
-        <span style="color:#64748B;">{appendix_html}</span>
+    <p style="margin-top:1em; border-top:{_style().hair} solid {_style().rule}; padding-top:0.8em; font-size:0.9rem;">
+        <span style="color:{_style().muted};">{appendix_html}</span>
     </p>
 </div>"""
 
@@ -221,7 +239,7 @@ class HTMLRenderer:
 
         if table_list:
             items = "\n".join(
-                f'        <li><a href="#{t["id"]}" style="color:#1E293B; text-decoration:none;">{t["caption"]}</a></li>'
+                f'        <li><a href="#{t["id"]}" style="color:{_style().text}; text-decoration:none;">{t["caption"]}</a></li>'
                 for t in table_list
             )
             parts.append(f"""<div id="table-list" style="page-break-after: always;">
@@ -233,7 +251,7 @@ class HTMLRenderer:
 
         if figure_list:
             items = "\n".join(
-                f'        <li><a href="#{f["id"]}" style="color:#1E293B; text-decoration:none;">{f["caption"]}</a></li>'
+                f'        <li><a href="#{f["id"]}" style="color:{_style().text}; text-decoration:none;">{f["caption"]}</a></li>'
                 for f in figure_list
             )
             parts.append(f"""<div id="figure-list" style="page-break-after: always;">
@@ -299,16 +317,17 @@ class HTMLRenderer:
 
         items = []
         for fn in footnotes:
-            url_link = f' <a href="{fn["url"]}" target="_blank" style="font-size:0.75rem; color:#2D6A9F;">원본</a>' if fn.get("url") and fn["url"].startswith("http") else ""
+            url_link = f' <a href="{fn["url"]}" target="_blank" style="font-size:0.75rem; color:{_style().secondary};">원본</a>' if fn.get("url") and fn["url"].startswith("http") else ""
             items.append(
                 f'        <li id="fn-{fn["index"]}" style="margin-bottom:0.3rem;">'
                 f'<a href="#fnref-{fn["index"]}" style="text-decoration:none;">^</a> '
                 f'[{fn["ref_id"]}] {fn["text"]}{url_link}</li>'
             )
 
-        return f"""<div class="footnotes" style="border-top:1px solid #E2E8F0; margin-top:2rem; padding-top:1rem;">
-    <h3 style="font-size:1rem; color:#64748B;">주석</h3>
-    <ol style="font-size:0.8rem; line-height:1.6; color:#64748B;">
+        s = _style()
+        return f"""<div class="footnotes" style="border-top:{s.hair} solid {s.rule}; margin-top:2rem; padding-top:1rem;">
+    <h3 style="font-size:1rem; color:{s.muted};">주석</h3>
+    <ol style="font-size:0.8rem; line-height:1.6; color:{s.muted};">
 {chr(10).join(items)}
     </ol>
 </div>"""
@@ -329,6 +348,7 @@ class HTMLRenderer:
     @staticmethod
     def _build_references(document: Document, ref_list: ReferenceList | None = None) -> str:
         """참고문헌 HTML 생성. ReferenceList가 있으면 원본 URL + KeyRef 링크 포함."""
+        s = _style()
 
         # ReferenceList가 있으면 풍부한 참고문헌 생성
         if ref_list and ref_list.references:
@@ -338,24 +358,27 @@ class HTMLRenderer:
                 text = f"[{ref.id}] {ref.source}, 「{ref.title}」, {ref.year}"
 
                 # 신뢰도 배지
-                badge_color = {"확인됨": "#059669", "단일출처": "#D97706"}.get(ref.reliability, "#64748B")
-                badge = f'<span style="display:inline-block; padding:1px 6px; border-radius:3px; font-size:0.7rem; background:{badge_color}20; color:{badge_color}; font-weight:600; margin-left:4px;">{ref.reliability}</span>'
+                badge_color = {"확인됨": s.ok, "단일출처": s.warn}.get(ref.reliability, s.muted)
+                badge = (f'<span style="display:inline-block; padding:{s.badge_pad}; '
+                         f'border-radius:{s.badge_radius}; font-size:0.7rem; '
+                         f'background:{badge_color}20; color:{badge_color}; font-weight:600; '
+                         f'margin-left:{s.badge_gap};">{ref.reliability}</span>')
 
                 # 원본 URL 링크
                 url_link = ""
                 if ref.url and ref.url.startswith("http"):
-                    url_link = f' <a href="{ref.url}" target="_blank" style="font-size:0.75rem; color:#2D6A9F; text-decoration:none;" title="원본 보기">📄 원본</a>'
+                    url_link = f' <a href="{ref.url}" target="_blank" style="font-size:0.75rem; color:{s.secondary}; text-decoration:none;" title="원본 보기">📄 원본</a>'
 
                 # KeyRef 파일 링크
                 keyref_link = ""
                 if ref.file:
-                    keyref_link = f' <a href="{ref.file}" target="_blank" style="font-size:0.75rem; color:#0891B2; text-decoration:none;" title="요약 보기">📋 요약</a>'
+                    keyref_link = f' <a href="{ref.file}" target="_blank" style="font-size:0.75rem; color:{s.keyref}; text-decoration:none;" title="요약 보기">📋 요약</a>'
 
                 # 핵심 데이터 미리보기
                 key_data_preview = ""
                 if ref.key_data:
                     previews = [kd.data for kd in ref.key_data[:2]]
-                    key_data_preview = f'<br><span style="font-size:0.75rem; color:#64748B; margin-left:2rem;">핵심: {" | ".join(previews)}</span>'
+                    key_data_preview = f'<br><span style="font-size:0.75rem; color:{s.muted}; margin-left:2rem;">핵심: {" | ".join(previews)}</span>'
 
                 items.append(
                     f'        <li style="margin-bottom:0.6rem;">'
@@ -365,9 +388,9 @@ class HTMLRenderer:
                 )
 
             items_html = "\n".join(items)
-            return f"""<div class="references" id="references" style="border-top:2px solid var(--color-primary,#1B3A5C); margin-top:3rem; padding-top:1.5rem;">
+            return f"""<div class="references" id="references" style="border-top:{s.refs} solid var(--color-primary,{s.primary}); margin-top:3rem; padding-top:1.5rem;">
     <h2>참고문헌</h2>
-    <p style="font-size:0.8rem; color:#64748B; margin-bottom:1rem;">📄 원본: 출처 원문 링크 | 📋 요약: KeyRef 요약 파일</p>
+    <p style="font-size:0.8rem; color:{s.muted}; margin-bottom:1rem;">📄 원본: 출처 원문 링크 | 📋 요약: KeyRef 요약 파일</p>
     <ol style="font-size:0.9rem; line-height:1.6;">
 {items_html}
     </ol>
@@ -379,7 +402,7 @@ class HTMLRenderer:
             return ""
 
         items = "\n".join(f"        <li>{src}</li>" for src in sources)
-        return f"""<div class="references" id="references" style="border-top:2px solid var(--color-primary,#1B3A5C); margin-top:3rem; padding-top:1.5rem;">
+        return f"""<div class="references" id="references" style="border-top:{s.refs} solid var(--color-primary,{s.primary}); margin-top:3rem; padding-top:1.5rem;">
     <h2>참고문헌</h2>
     <ol style="font-size:0.9rem; line-height:1.8;">
 {items}

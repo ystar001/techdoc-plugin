@@ -201,6 +201,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── build_reflist.py   merge_research.py
 │   ├── dedupe_keyref.py   verify_cards.py            # v1.10.2 (F63·F72·F101)
 │   ├── qc.py   bundle_split.py   check_public_boundary.py   # v1.11.0 (F85)
+│   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
 │   ├── migrate.py         generate_chart.py
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
 │   ├── render.py          monitor.py     doctor.py
@@ -220,6 +221,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │
 ├── bundles/                                     # v1.11.0 규칙·게이트 묶음 (배포 ZIP 포함)
 │   ├── core/     gates.yaml · rules.yaml · dicts/        # 본체 게이트 명세 90종 · 공개 본체 규칙 298건 · 사전
+│   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
 │   └── kinds/    tech_report/ · methodology/  (kind.yaml)  # 문서 종류 묶음 — 기본 설정·분량 프로필
 ├── techdoc_core/                                # 데이터 모델·렌더러
 │   ├── __init__.py  constants.py  models.py  schemas.py
@@ -229,6 +231,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality   # 게이트 90종
 │   │   └── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
 │   ├── bundles/  schema · loader                          # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트)
+│   ├── design/   tokens                                   # v1.12 디자인 토큰 층 로더 — 렌더러는 값을 여기서만 읽음(F92)
 │   ├── renderers/                               # 출력 렌더러
 │   │   ├── html_renderer.py  card_renderer.py
 │   │   ├── pdf_export.py     docx_export.py     md_export.py
@@ -339,6 +342,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core (models · schemas · constants · renderers)│
 │   techdoc_core.card_id · keyref_normalize (v1.10.2)      │
 │   techdoc_core.bundles + bundles/{core,kinds} (v1.11.0)  │
+│   techdoc_core.design (토큰 층 로더, v1.12 F92)          │
 │   wiki/markers.py · frontmatter.py · filename.py · assets.py · lint.py · mkdocs_setup.py (v1.1.0) │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -986,6 +990,7 @@ techdoc_auto: true
 | 명령·옵션 | 기본값 | 값 | 효과 |
 |---|---|---|---|
 | `/techdoc-render --webbook --theme` | `light` | `light` / `green` / `premium` / `slate` | 웹북 색 팔레트. 옛 이름 `classic`은 `green`의 별칭(v1.11.0부터 기본이 중립 `light`) |
+| `/techdoc-render --webbook --project` | (없음 — 본체 토큰) | 프로젝트 루트 | `techdoc.project.yaml`의 디자인 토큰 층(문서 종류·분야·시리즈·프로젝트 `design.tokens`)과 `design.theme`을 웹북에 겹친다. `--theme`이 없으면 설정 테마 (v1.12 — F92) |
 | `/techdoc-render --webbook --cover` | (없음 — 낱말로 제안) | JSON·YAML 경로 | 책 표지 설계: 모티프 8종(`blueprint`·`contour`·`network`·`wave`·`orbit`·`lattice`·`circuit`·`strata`)·배치 4종(`classic`·`centered`·`split`·`band`)·팔레트·머리말·한 줄 문구·지은이·그림. `/techdoc-render`가 렌더 전에 `prompts/webbook_cover.md`로 내용에 맞춰 쓴다 (v1.12) |
 | `/techdoc-qc <root> --config` | `<root>/techdoc.project.yaml` | 파일 경로 | 층·번호 꼴·문서 종류(`kind`)·끄기·면제·수준·`extra` 설정 |
 | `/techdoc-qc --gates` | (전부) | `V8,V68,…` | 지정한 게이트만 실행 |

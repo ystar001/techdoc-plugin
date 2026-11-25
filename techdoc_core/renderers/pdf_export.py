@@ -6,18 +6,25 @@ from pathlib import Path
 
 from rich.console import Console
 
+from techdoc_core.design.tokens import Tokens, load_tokens
+
 console = Console()
 
 
 class PDFExporter:
     """HTML 파일을 PDF로 변환."""
 
-    def export(self, html_path: Path, output_dir: Path, filename: str = "document.pdf") -> Path | None:
+    def export(self, html_path: Path, output_dir: Path, filename: str = "document.pdf",
+               tokens: Tokens | None = None) -> Path | None:
         """HTML → PDF 변환.
 
         playwright 또는 weasyprint 사용. 미설치 시 건너뜀.
+        쪽 여백은 토큰 `legacy.page.margin.*`에서 (F92). tokens 없으면 본체 토큰.
         """
         output_path = output_dir / filename
+        t = tokens if tokens is not None else load_tokens()
+        margin = {side: t.css(f"legacy.page.margin.{side}")
+                  for side in ("top", "bottom", "left", "right")}
 
         # 방법 1: playwright
         try:
@@ -29,7 +36,7 @@ class PDFExporter:
                 page.pdf(
                     path=str(output_path),
                     format="A4",
-                    margin={"top": "25mm", "bottom": "25mm", "left": "25mm", "right": "20mm"},
+                    margin=margin,
                     print_background=True,
                 )
                 browser.close()
