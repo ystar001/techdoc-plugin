@@ -123,3 +123,12 @@ def test_thresholds_override_via_extra(tmp_path):
     assert _count("PLG-CQ-self_model_length", model) == 0
     # VC-C: foo(ID 인식 실패 경고)·0.1(front matter 면제 표시)만 남는다
     assert _count("VC-C", model) == 2
+
+
+def test_generic_size_table_single_source():
+    """범용 분량 바닥은 CLI(doc_metrics)와 qc 게이트가 같은 객체를 쓴다 — 두 곳에서 따로 정하지 않음(f6 수정)."""
+    from techdoc_core.qc.gates import legacy_quality
+    from techdoc_core.qc.legacy import doc_metrics
+
+    assert legacy_quality.GENERIC_SIZE_THRESHOLDS is doc_metrics.GENERIC_SIZE_THRESHOLDS
+    assert legacy_quality.GENERIC_FLOOR == doc_metrics.GENERIC_SIZE_FLOOR

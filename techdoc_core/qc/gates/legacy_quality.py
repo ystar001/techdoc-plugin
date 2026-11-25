@@ -21,14 +21,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from techdoc_core.constants import CARD_LENGTH_BY_IMPORTANCE
 from techdoc_core.models import Document
 from techdoc_core.qc.adapters import CARD_JSON_ERROR
 from techdoc_core.qc.gates.readability import visual_density_issue
 from techdoc_core.qc.legacy.card_checks import THRESHOLDS as VC_THRESHOLDS
 from techdoc_core.qc.legacy.card_checks import check_card_data
 from techdoc_core.qc.legacy.doc_metrics import (
-    SIZE_THRESHOLDS,
+    GENERIC_SIZE_FLOOR,
+    GENERIC_SIZE_THRESHOLDS,
     check_captions,
     measure_document,
     self_model_section_text,
@@ -58,8 +58,8 @@ def _extra(model: DocModel, name: str) -> dict:
 # (기술 카드 low 800자). 모듈 기본표(SIZE_THRESHOLDS·VC THRESHOLDS 14,000 등)는 시리즈 방법론 편
 # 값이고 CLI 계약이라 CLI 래퍼만 쓴다. qc에서는 문서 종류 묶음·시리즈 설정이 extra로 표를 실을 때만
 # 그 값을 쓰고, 아무도 싣지 않으면(묶음 없는 kind) 이 범용 바닥으로 본다(E18 1·2).
-GENERIC_FLOOR = CARD_LENGTH_BY_IMPORTANCE["low"]["tech"][0]
-GENERIC_SIZE_THRESHOLDS = dict.fromkeys(SIZE_THRESHOLDS, GENERIC_FLOOR)
+# 값은 CLI와 한 곳(doc_metrics.GENERIC_SIZE_FLOOR·GENERIC_SIZE_THRESHOLDS)에서 정한다.
+GENERIC_FLOOR = GENERIC_SIZE_FLOOR
 
 
 def _generic_vc_table() -> dict:
