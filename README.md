@@ -425,7 +425,7 @@ TechDoc의 핵심 혁신 — 섹션은 **카드의 집합**이고, 핵심 카드
 
 ### 👥 기능 5 — 도메인 전문가 검토 (`/techdoc-review`)
 
-tech · market · policy · **consistency**(표기 일관성 — 약어·기관명·외래어·참고문헌·glossary) 4개 도메인 중 선택. reviewer subagent가 카드·별첨 단위로 `revision_instruction` 생성 → writer가 **외과적 수정** (다른 카드 보존). `/techdoc-outline` 단계에서 `extract_glossary`가 KeyRef·카드에서 약어·용어를 자동 추출해 `outline.glossary`를 채우며(비면 WARN), `check_quality`가 표기 일관성을 측정한다 (v1.4).
+tech · market · policy · **consistency**(표기 일관성 — 약어·기관명·외래어·참고문헌·glossary) 4개 도메인 중 선택. reviewer subagent가 카드·별첨 단위로 `revision_instruction` 생성 → writer가 **외과적 수정** (다른 카드 보존). `/techdoc-outline` 단계에서 `extract_glossary`가 KeyRef·카드에서 약어·용어를 자동 추출해 `outline.glossary`를 채우며(비면 WARN), `check_quality`가 표기 일관성을 측정한다 (v1.4). `extract_glossary --terms-draft`는 카드에서 용어 대장 초안 `terms_draft.yaml`(약어·정의 자리·같은 뜻 후보 쌍 — 후보와 증거만, 확정은 사람·Claude)을 만든다 (v1.12-e2).
 
 ### 🔄 기능 6 — 카드 단위 재실행 (`/techdoc-rewrite`)
 

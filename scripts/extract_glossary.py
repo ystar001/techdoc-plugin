@@ -341,6 +341,143 @@ def inject_into_outline(outline_path, glossary: dict[str, str]) -> int:
 
 
 # ---------------------------------------------------------------------------
+# 용어 대장 초안 (v1.12-e2, F94 부분 대응) — 후보와 증거만. 확정(핵심어·버린 말)은 사람 또는 Claude 지시문
+# ---------------------------------------------------------------------------
+
+TERMS_DRAFT_FILE = "terms_draft.yaml"
+_PLACEHOLDER = "(뜻 미확정 — 확정 필요)"
+_HANGUL = "가-힣"
+_PAREN_PAIR_RE = re.compile(rf"(?<![{_HANGUL}])([{_HANGUL}]{{1,12}})\(([{_HANGUL}]{{1,12}})\)")
+_SPACED_RE = re.compile(rf"(?=(?<![{_HANGUL}])([{_HANGUL}]{{2,}}) ([{_HANGUL}]{{2,}}))")
+_BOLD_DEF_RE = re.compile(
+    r"\*\*([^*\n]{1,30}?)\*\*[ \t]*(?:[:\uff1a][ \t]*|(?:이란|란|은|는)(?=[ \t]))([^\n]*)")
+_HEAD_DEF_RE = re.compile(r"^#{1,6}[ \t]+(.+?)(?:이란|란|의 정의)\??[ \t]*$", re.MULTILINE)
+_TRAIL_PARTICLE_RE = re.compile(r"(?:으로|에서|에는|와의|은|는|이|가|을|를|의|에|와|과|도|로)$")
+
+
+def _load_cards(output_dir: Path) -> list[tuple[str, str]]:
+    """(카드 이름, 본문) — 이름순. 읽을 수 없는 카드는 건너뛴다."""
+    cards_dir = Path(output_dir) / "cards"
+    out: list[tuple[str, str]] = []
+    if cards_dir.exists():
+        for p in sorted(cards_dir.glob("*_card.json")):
+            try:
+                card = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            out.append((p.name.removesuffix("_card.json"), extract_card_text(card)))
+    return out
+
+
+def _first_sentence(text: str) -> str:
+    """첫 문장(자르기 아님 — 문장 끝에서 끊는다). 끝 마침표·공백은 뺀다."""
+    m = re.match(r"(.+?)(?:[.。!?](?:\s|$)|$)", text.strip())
+    return (m.group(1) if m else text).strip().rstrip(".。")
+
+
+def _strip_trail(word: str) -> str:
+    s = _TRAIL_PARTICLE_RE.sub("", word)
+    return s if len(s) >= 2 else word
+
+
+def _count(text: str, word: str) -> int:
+    return len(re.findall(rf"(?<![{_HANGUL}]){re.escape(word)}", text))
+
+
+def _pair_candidates(cards: list[tuple[str, str]]) -> list[dict]:
+    """같은 뜻 후보 쌍 — 괄호 병기 `A(B)`와 띄어쓰기만 다른 꼴 `X Y`/`XY`. 어느 쪽이 정본인지는 정하지 않는다."""
+    all_text = "\n".join(t for _, t in cards)
+    found: dict[tuple[str, str], str] = {}
+    for m in _PAREN_PAIR_RE.finditer(all_text):
+        a, b = sorted((m.group(1), m.group(2)))
+        if a != b:
+            found.setdefault((a, b), "paren")
+    vocab = {_strip_trail(w) for w in re.findall(rf"[{_HANGUL}]+", all_text)}
+    vocab |= set(re.findall(rf"[{_HANGUL}]+", all_text))
+    for m in _SPACED_RE.finditer(all_text):
+        x, y = m.group(1), _strip_trail(m.group(2))
+        if len(y) >= 2 and (x + y) in vocab:
+            spaced, joined = f"{x} {y}", x + y
+            found.setdefault(tuple(sorted((spaced, joined))), "spacing")  # type: ignore[arg-type]
+    out = []
+    for (a, b), basis in sorted(found.items()):
+        counts = {a: _count(all_text, a), b: _count(all_text, b)}
+        names = sorted(n for n, t in cards if _count(t, a) or _count(t, b))
+        out.append({"a": a, "b": b, "basis": basis, "counts": counts, "cards": names})
+    return out
+
+
+def _definition_spots(cards: list[tuple[str, str]]) -> dict[str, dict]:
+    """굵게 정의(`**X**은 …`·`**X**: …`)와 정의 표제(`## X란`) 자리 — 먼저 나온 것을 쓴다."""
+    spots: dict[str, dict] = {}
+    for name, text in cards:
+        for m in _BOLD_DEF_RE.finditer(text):
+            term = m.group(1).strip()
+            meaning = _first_sentence(m.group(2))
+            if term and term not in spots:
+                spots[term] = {"meaning": meaning or _PLACEHOLDER, "defined_at": name}
+        for m in _HEAD_DEF_RE.finditer(text):
+            term = m.group(1).strip()
+            if not term or term in spots:
+                continue
+            rest = text[m.end():].lstrip("\n")
+            body = next((ln for ln in rest.splitlines() if ln.strip()), "")
+            body = "" if body.lstrip().startswith("#") else body
+            spots[term] = {"meaning": _first_sentence(body) or _PLACEHOLDER, "defined_at": name}
+    return spots
+
+
+def build_terms_draft(output_dir) -> dict:
+    """카드 본문 → `techdoc-terms/1` 꼴 초안(dict). `terms`는 e1 로더가 읽는 꼴, `draft`는 사람이 볼 증거.
+
+    LLM 0회·결정론적(모든 목록 정렬). 버린 말(`rejected`)은 비워 둔다 — 정본을 고르는 것은 사람 또는
+    Claude의 확정 단계다.
+    """
+    from techdoc_core.terms import TERMS_SCHEMA
+
+    output_dir = Path(output_dir)
+    cards = _load_cards(output_dir)
+    rich = build_rich_glossary(output_dir)
+    terms: dict[str, dict] = {}
+    abbrs = []
+    for abbr in sorted(rich):
+        entry = rich[abbr]
+        meaning = _glossary_definition(entry)
+        if not meaning and entry.get("frequency", 0) < 2:
+            continue
+        where = next((n for n, t in cards if re.search(
+            rf"(?<![A-Za-z]){re.escape(abbr)}(?![A-Za-z])", t)), None)
+        terms[abbr] = {"meaning": meaning or _PLACEHOLDER, "defined_at": where}
+        abbrs.append({"abbr": abbr, "frequency": entry.get("frequency", 0),
+                      "variants": [{"korean": v["korean"], "english": v["english"],
+                                    "count": v["count"]} for v in entry.get("variants", [])]})
+    for term, spot in _definition_spots(cards).items():
+        terms[term] = spot
+    return {
+        "schema": TERMS_SCHEMA,
+        "terms": [{"term": t, "meaning": v["meaning"], "defined_at": v["defined_at"],
+                   "rejected": [], "kind": "word"} for t, v in sorted(terms.items())],
+        "draft": {
+            "note": "후보와 증거만 — 핵심어 확정·버린 말(rejected) 기입은 사람 또는 Claude가 한다",
+            "synonym_candidates": _pair_candidates(cards),
+            "abbreviations": abbrs,
+        },
+    }
+
+
+def write_terms_draft(output_dir) -> Path:
+    import yaml
+
+    output_dir = Path(output_dir)
+    draft = build_terms_draft(output_dir)
+    path = output_dir / TERMS_DRAFT_FILE
+    header = ("# 용어 대장 초안 — 자동 후보. terms를 확정해 terms.yaml로 옮기고 draft 절은 지운다.\n")
+    body = yaml.safe_dump(draft, allow_unicode=True, sort_keys=True, default_flow_style=False)
+    path.write_text(header + body, encoding="utf-8", newline="\n")
+    return path
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -357,9 +494,18 @@ def main(argv: list[str] | None = None) -> int:
         "--no-write", action="store_true",
         help="outline·산출 파일을 쓰지 않고 추출만 (dry-run)",
     )
+    parser.add_argument(
+        "--terms-draft", action="store_true",
+        help="용어 대장 초안 <output>/terms_draft.yaml 만 만든다(후보·증거, LLM 0회 — 확정은 사람·Claude)",
+    )
     args = parser.parse_args(argv)
 
     output_dir = Path(args.output)
+    if args.terms_draft:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        path = write_terms_draft(output_dir)
+        print(f"[extract_glossary] 용어 대장 초안 → {path}")
+        return 0
     rich = build_rich_glossary(output_dir)
     flat = flatten_glossary(rich)
 

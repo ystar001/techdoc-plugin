@@ -11,8 +11,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **용어 대장 형식** — 새 `bundles/core/terms.schema.yaml`(`techdoc-terms/1`): 핵심어 `term`·뜻 `meaning`·정의 자리 `defined_at`·버린 동의어 `rejected`(낱말 또는 `{word, only_in_sense}`)·종류 `kind`(word·code)·단위 `units`(`canonical`·`variants`). 본체에는 형식만, 값은 문서 종류·분야·시리즈·프로젝트 층 `terms.yaml`(경계 규칙: 둘 이상 시리즈가 쓰면 분야, 하나면 시리즈).
 - **문체 금지 목록 한 벌** — 새 `bundles/core/style.yaml`(`techdoc-style/1`, PD-09): 옛 `edit_rules`·`terminology_rules` 프롬프트의 금지 목록을 데이터로 옮기고 프롬프트는 이 파일을 가리킨다. 요구 R5 묶음 `translationese`(「~에 있어서」「~함에 있어」「~하는 데 있어」「~를 가지다(추상 명사 — 소유 뜻은 놓아 줌)」「~되어지다」「~에 의해 ~되다」「~하는 것이 가능하다」「~를 필요로 하다」「~에 다름 아니다」「~로부터 기인하다」「~을 통해」 거듭·「~에 대한」 거듭·「가장 ~한 것 중 하나」·「이루어지고 있다」)·`noun_chain`(「의」 3연속·조사 없는 명사 5연속·「~적 ~적」·서술 문단 명사형 종결) + `loanword`·`notation`. 규칙마다 `replace_hint`(쉬운 대안)·본체 수준 경고·오탐 방지 `unless`·위반/통과 표본 `examples`. 분야 낱말 0. 「~에 있어서」는 앞 명사가 아니라 문장 꼴로 가른다(있어서는·도·의는 늘, 문장 끝·앞 두 어절 안 주어·공간 낱말 뒤는 서술어 「있다」로 보고 놓아 줌). 앞에 붙는 `[가-힣]*`는 낱말 머리에 고정해 띄어쓰기 없는 긴 글에서도 선형 시간(20,000자 시험 1초 안). 검토·작성 지시문(`review_consistency`·`section_write`·`techdoc-reviewer`)도 style.yaml을 가리킨다.
 - 새 `techdoc_core/terms.py` — `load_terms(config) -> TermBook`(층 겹침, 같은 핵심어·단위 정본을 아래 층이 바꾸면 `override` 필요, 버린 말과 핵심어·단위 변이 겹침 검사, `canonical_unit`)·`load_style(config) -> list[StyleRule]`(`find(text)`). 설정 `techdoc.project.yaml`에 `terms:`·`style:` 경로(프로젝트 층)와 `narration: 서술형|개조식`(개조식이면 명사형 종결 규칙 NC-04를 끈다 — 규칙 필드 `off_in_narration`). 수준 영어 별칭(`warning`·`warn`·`block`·`record`·`trial`), 문체 규칙에는 「구조」 수준 불허, 형식 오류는 `rules[0](TR-01): 필드: 빠짐(필수)`처럼 규칙 id와 한국어 안내. 게이트 V93·V94 대조는 e3.
-- F94 부분 대응 — 형식·층 로더·본체 문체 목록; 남은 것: 원고·웹북·표지·덱 글 대조 게이트(V93·V94), 대장 초안 생성.
+- F94 부분 대응 — 형식·층 로더·본체 문체 목록; 남은 것: 원고·웹북·표지·덱 글 대조 게이트(V93·V94).
 - 테스트 `tests/test_terms.py`(`test_f94_terms_schema_and_layers`·`test_f94_style_core_has_no_domain_words`·`test_units_canonical_forms`·`test_prompts_reference_style_yaml`·`test_r5_style_has_translationese_and_noun_chain_groups`·규칙마다 표본 `test_r5_style_rule_samples`).
+
+### Added (v1.12-e2 — 용어 대장 초안 생성)
+
+- **`extract_glossary --terms-draft`** — 카드 본문에서 `<출력>/terms_draft.yaml`(`techdoc-terms/1`, e1 로더가 그대로 읽음)을 만든다. `terms`: 약어(풀이가 있거나 2회 이상)·굵게 정의(`**X**은 …`·`**X**: …`)·정의 표제(`## X란`)와 정의 자리(카드 이름)·뜻 한 문장(없으면 「뜻 미확정」 표시). `draft.synonym_candidates`: 같은 뜻 후보 쌍 — 괄호 병기 `A(B)`·띄어쓰기만 다른 꼴, 쓰인 횟수·카드. 후보와 증거만 낸다(버린 말 `rejected`는 비움 — 확정은 사람 또는 `/techdoc-outline` 뒤 Claude, 명령 문서에 한 단락). LLM 0회·정렬된 결정론적 출력. 새 함수 `build_terms_draft`·`write_terms_draft`.
+- F94 부분 대응 — 대장 초안 생성; 남은 것: 원고·웹북·표지·덱 글 대조 게이트(V93·V94).
+- 테스트 `tests/test_terms_draft.py`(`test_terms_draft_candidates`·`test_terms_draft_deterministic`·`test_terms_draft_validates_against_schema`·`test_terms_draft_cli`).
 
 ### Added (v1.12-d5 — doctor: markdown·pypdf·배포본 암호 설정 여부·동봉 라이브러리)
 

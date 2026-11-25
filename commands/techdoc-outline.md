@@ -54,6 +54,13 @@ Case 1/2에서 Claude가 직접 수행:
 - 섹션 제목·subtopics에서 반복 등장 용어
 - 영문 약어 + 한국어 풀이 쌍
 
+### 용어 대장 확정 (카드가 생긴 뒤, 선택)
+카드가 있는 출력 폴더에서 `python -m scripts.extract_glossary --output "$OUTPUT_DIR" --terms-draft`를 돌리면
+`terms_draft.yaml`(`techdoc-terms/1`)이 나온다. 스크립트는 **후보와 증거만** 낸다(약어·굵게/표제 정의 자리·
+같은 뜻 후보 쌍 `draft.synonym_candidates` — 괄호 병기·띄어쓰기 변이, 쓰인 횟수·카드). Claude는 이를 읽어
+쌍마다 **정본 한 낱말을 고르고** 나머지를 `rejected`에 적어 `terms.yaml`로 옮긴 뒤 `draft` 절을 지운다. 뜻 미확정
+항목은 채우거나 버린다. 이 확정은 사람 또는 Claude의 판단이며 스크립트가 자동으로 하지 않는다.
+
 ## 사용자 검토 대기
 
 완료 후 **다음 단계 자동 진행 금지**. 사용자가 `draft_outline.json` 검토 후 수동으로:
