@@ -21,7 +21,9 @@ from pathlib import Path
 EXCLUDE_SCHEMA = "techdoc-exclude/1"
 _SPLIT_RE = re.compile(r"\.(?:X?L\d+)$")
 _LETTER_RE = re.compile(r"^([A-Za-z]+)(?=[-.\d]|$)")
-_SKIP_KEYS = frozenset({"card_id", "id", "parent_id", "citations", "refs", "references"})
+# 문장 패치는 본문 글(제목·절 본문·캡션 등)에만 — 식별자·인용·그림 경로·도표 원본은 건드리지 않는다
+_SKIP_KEYS = frozenset({"card_id", "id", "parent_id", "citations", "refs", "references",
+                        "path", "mermaid", "src", "url", "image"})
 
 
 @dataclass
@@ -69,24 +71,49 @@ def load_exclude_config(path: str | Path) -> ExcludeConfig:
     unknown = sorted(set(data) - known)
     if unknown:
         raise ValueError(f"{path}: 모르는 키 {unknown}")
+    where = str(path)
+
+    def _strlist(field: str, v) -> list[str]:
+        if v is None:
+            return []
+        if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+            raise ValueError(f"{where}: `{field}`는 문자열 목록이어야 함 (받은 값 {v!r})")
+        return list(v)
+
+    cards = _strlist("cards", data.get("cards"))
+    letters = _strlist("appendix_letters_excluded", data.get("appendix_letters_excluded"))
+    sec = data.get("sections") or {}
+    if not isinstance(sec, dict):
+        raise ValueError(f"{where}: `sections`는 {{카드 id: [절 키]}} 객체여야 함 (받은 값 {sec!r})")
+    sections = {str(k): _strlist(f"sections.{k}", v) for k, v in sec.items()}
+    raw_patches = data.get("text_patches") or []
+    if not isinstance(raw_patches, list):
+        raise ValueError(f"{where}: `text_patches`는 목록이어야 함")
     patches = []
-    for i, p in enumerate(data.get("text_patches") or []):
-        if not isinstance(p, dict) or not p.get("find"):
-            raise ValueError(f"{path}: text_patches[{i}]에 find 필수")
+    for i, p in enumerate(raw_patches):
+        if not isinstance(p, dict) or not isinstance(p.get("find"), str) or not p["find"]:
+            raise ValueError(f"{path}: text_patches[{i}]에 문자열 find 필수")
+        if not isinstance(p.get("replace", ""), str):
+            raise ValueError(f"{path}: text_patches[{i}].replace는 문자열이어야 함")
+        if p.get("scope") is not None and not isinstance(p["scope"], str):
+            raise ValueError(f"{path}: text_patches[{i}].scope는 문자열이어야 함")
         if p.get("regex"):
             try:
-                re.compile(p["find"])
-            except re.error as e:
-                raise ValueError(f"{path}: text_patches[{i}] 정규식 오류: {e}") from e
+                re.compile(p["find"]).sub(p.get("replace", ""), "")  # 잘못된 역참조도 읽을 때 잡는다
+            except (re.error, IndexError) as e:
+                raise ValueError(f"{path}: text_patches[{i}] 정규식·치환 오류: {e}") from e
         patches.append({"find": p["find"], "replace": p.get("replace", ""),
                         "regex": bool(p.get("regex")), "scope": p.get("scope") or ""})
     badge = data.get("badge") or {}
+    if not isinstance(badge, dict):
+        raise ValueError(f"{where}: `badge`는 {{label, color_token}} 객체여야 함 (받은 값 {badge!r})")
+    for k in ("label", "color_token"):
+        if k in badge and not isinstance(badge[k], str):
+            raise ValueError(f"{where}: badge.{k}는 문자열이어야 함")
     if badge and not badge.get("label"):
         raise ValueError(f"{path}: badge에 label 필수")
     return ExcludeConfig(
-        cards=[str(c) for c in data.get("cards") or []],
-        sections={str(k): [str(s) for s in v] for k, v in (data.get("sections") or {}).items()},
-        appendix_letters_excluded=[str(x) for x in data.get("appendix_letters_excluded") or []],
+        cards=cards, sections=sections, appendix_letters_excluded=letters,
         text_patches=patches, badge=dict(badge))
 
 

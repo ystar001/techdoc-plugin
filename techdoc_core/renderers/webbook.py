@@ -292,7 +292,7 @@ def _plain(html_str: str, cap: int = 1500) -> str:
 
 
 # 장 층 라벨 머리글 행 — 구조 CSS(바이트 고정)를 건드리지 않도록 인라인
-_CHAP_STYLE = "padding:.5rem .8rem .15rem;font-size:.78rem;font-weight:700;opacity:.75;column-span:all"
+_CHAP_STYLE = "padding:.5rem .8rem .15rem;font-size:.78rem;font-weight:700;opacity:.75"
 
 
 def _sidebar(doc_title: str, nav: list, current_url: str, prefix: str) -> str:

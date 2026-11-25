@@ -175,3 +175,52 @@ def test_variant_badge_color_from_token(tmp_path):
         "label": "x", "color_token": "color.없음"}))
     with pytest.raises(ValueError, match=r"color\.없음"):
         exp.export(cards, tmp_path / "out2", variant="general", exclude_config=bad)
+
+
+@pytest.mark.parametrize("bad", [
+    {"cards": "1.2"},
+    {"cards": [1, 2]},
+    {"appendix_letters_excluded": "H"},
+    {"sections": ["a"]},
+    {"sections": {"1.1": "sec2"}},
+    {"badge": "일반용"},
+    {"badge": {"label": 3}},
+    {"text_patches": "x"},
+    {"text_patches": [{"find": 3}]},
+    {"text_patches": [{"find": "a", "replace": 5}]},
+])
+def test_f62_load_rejects_wrong_types(tmp_path, bad):
+    with pytest.raises(ValueError, match=r"general_exclude.json"):
+        load_exclude_config(_cfg(tmp_path, **bad))
+
+
+def test_f62_regex_replace_validated_at_load(tmp_path):
+    with pytest.raises(ValueError, match="정규식"):
+        load_exclude_config(_cfg(tmp_path, text_patches=[
+            {"find": "(a)", "replace": r"\2", "regex": True}]))
+
+
+def test_f62_patch_skips_figure_path_and_mermaid(tmp_path):
+    card = {"card_id": "1.1", "title": "개요 foo",
+            "sections": {"s1": {"body": "foo 본문"}},
+            "figures": [{"path": "figs/foo.png", "caption": "foo 그림"}],
+            "diagrams": [{"mermaid": "graph TD; foo-->B", "caption": "foo 도표"}]}
+    cfg = ExcludeConfig(text_patches=[{"find": "foo", "replace": "BAR"}])
+    out, _ = apply_variant([card], cfg)
+    c = out[0]
+    assert c["figures"][0]["path"] == "figs/foo.png"
+    assert c["diagrams"][0]["mermaid"] == "graph TD; foo-->B"
+    assert c["figures"][0]["caption"] == "BAR 그림" and c["sections"]["s1"]["body"] == "BAR 본문"
+
+
+@pytest.mark.parametrize("extra", [["--tree"], ["--ir"], []])
+def test_f62_exclude_config_rejected_outside_webbook_cards(tmp_path, monkeypatch, extra):
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    _card(cards, "1.1", "개요")
+    from scripts import render
+    monkeypatch.setattr(sys, "argv", ["render", "--cards-dir", str(cards), "-o", str(tmp_path / "o"),
+                                      "--exclude-config", str(_cfg(tmp_path, cards=[])), *extra])
+    with pytest.raises(SystemExit) as e:
+        render.main()
+    assert e.value.code == 2

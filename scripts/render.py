@@ -294,6 +294,9 @@ def main() -> int:
     args = ap.parse_args()
 
     # ── IR 모드: 디자인 토큰을 쓰지 않으므로 토큰 로드보다 앞에 ──
+    if args.exclude_config and not (args.webbook and args.cards_dir and not args.from_md):
+        # 제외 규칙이 조용히 무시되면 전문가판이 '일반용'으로 나갈 수 있다 — 막는다 (F62)
+        ap.error("--exclude-config는 --webbook --cards-dir(--from-md 아님)에서만 쓸 수 있다")
     if args.ir:
         return _main_ir(ap, args)
 
@@ -317,9 +320,6 @@ def main() -> int:
         brand =dict(theme=args.theme or "light", logo=args.logo, subtitle=args.subtitle,
                      institutions=institutions, cover=args.cover or None, tokens=tokens,
                      attr_list=_project_attr_list(ap, args))
-        if args.exclude_config and args.from_md:
-            print("경고: --exclude-config는 --cards-dir 입력에만 적용된다 — --from-md에서는 무시",
-                  file=sys.stderr)
         if args.from_md:
             stats = exporter.export_md_dir(
                 args.from_md, out_dir, title=args.title,
