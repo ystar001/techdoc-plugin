@@ -203,7 +203,7 @@ extra:
 - V21 `extra.structure.summary_retired_fields`(기본 없음): 남아 있으면 결함인 폐지 칸(시리즈는 `[one_sentence]`). `summary_limits`(`min_chars`·`max_chars`·`min_sentences`·`max_sentences`·`sentence_max`, 기본 20·160·1·2·110). `summary_fields`(옛 꼴 요약 칸 이름, 기본 `[summary]`) — 문서 종류 묶음(`kind.yaml`)이 핵심요약 규약(칸 이름·한계)을 싣고, writer 지시문의 `quick_summary.summary`·20~160자·1~2문장과 같다(시험으로 고정, F117).
 - **렌더되지 않는 칸은 막음에서 뺌(v1.12-f9, F117)** — 렌더러가 실제로 싣는 카드 칸(`markdown_tree.RENDERED_CARD_FIELDS`: 제목·`sections`/`blocks`·`figures`·`diagrams`·`formal_blocks`·참고문헌·카드 맨 위 「핵심요약」 상자의 `quick_summary.summary`·`.goal`·`.questions`)에 설정 `render.fields`(프로젝트 렌더러가 더 싣는 칸 목록, 하위 칸은 `quick_summary.summary` 꼴)를 더한 것 밖의 칸 지적은 「기록만」(확인 목록 `records`, 건수·판정 밖)이다. V21과 V87 카드 칸(`scope_note` 등 메모 칸)이 같은 판정을 쓴다. 상자에 나오지 않는 폐지 칸(`one_sentence`)의 잔존은 기록만 — 칸 전체를 싣는 렌더러(시리즈 웹북)는 `render: {fields: [quick_summary]}`로 막음 판정을 되살린다.
 - V24 자칭 서술 낱말은 층 사전 `dicts/meta_self_reference.json`(`nouns`·`verbs` — 「섹션」·「정한다·정리한다·본다·묻는다」 포함). `extra.prose.selfref_nouns`·`selfref_verbs`는 목록을 통째로 바꾼다.
-- 같은 위치·같은 글의 지적은 보고에 `[중복] Vnn n건`으로 따로 알린다(건수는 원본 계약대로). V6·V14·V30·V87은 지적마다 대상(표 번호·낱말·차례)을 글에 담아 고유하다.
+- **모든 게이트 지적은 (위치, 글) 고유(v1.12-f11, F111)** — V6·V14·V30·V68·V87은 지적마다 대상(표 번호·낱말·차례)을 글에 담고, 그 밖의 게이트에서 같은 자리에 같은 결손이 되풀이되면(꼴이 같은 표 두 개 등) 등록 단계가 두 번째부터 글 끝에 「(같은 자리 n번째)」를 단다 — 결손 수만큼 세되 건수 = 고유 지적 수. V7은 한 카드가 같은 이미지를 여러 번 불러도 대장에 빠진 항목 하나로 센다. 엔진의 `[중복] Vnn n건` 알림은 등록 밖 함수용 안전망으로 남는다.
 
 ### 시각 필드·코드 네임스페이스(신규) (2)
 

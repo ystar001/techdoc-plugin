@@ -385,17 +385,23 @@ IMG = re.compile(r"!\[[^\]]*\]\(([^)]*)\)")
                         image_license="a.png\tCC-BY\n"), expect=0),
 ])
 def v7_image_license(model: DocModel) -> GateOutput:
-    """본문 이미지(![]())가 라이선스 대장에 없음 — 대장이 없으면 이미지마다 1건."""
+    """본문 이미지(![]())가 라이선스 대장에 없음 — 대장이 없으면 이미지마다 1건.
+
+    한 카드에서 같은 이미지를 두 번 불러도 대장에 빠진 항목은 하나다 — 이미지 이름마다 1건(F111)."""
     lic = model.image_license
     out: list[Finding] = []
     n = 0
     for cid, card in model.cards.items():
         whole = "\n".join(b for _, _, b in card_texts(card))
+        seen: set[str] = set()
         for m in IMG.finditer(whole):
             n += 1
             parts = m.group(1).split()
             # 원본은 빈 주소 「![]()」에서 멈춘다(split()[0]) — 여기서는 빈 이름으로 본다
             name = Path(parts[0].strip("\"'")).name if parts else ""
+            if name in seen:
+                continue
+            seen.add(name)
             if lic is None or name not in lic:
                 out.append(Finding(f"{cid} 이미지: {name}", f"{cid} 이미지 {name} — 라이선스 대장에 없음"))
     return GateOutput(n, out)

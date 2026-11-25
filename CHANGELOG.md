@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (v1.12-f11 — 모든 게이트 지적을 (위치, 글) 고유로)
+
+- **등록 단계에서 고유화** — `techdoc_core/qc/registry.unique_findings`: 같은 (위치, 글) 지적이 되풀이되면 두 번째부터 글 끝에 「(같은 자리 n번째)」를 단다(첫 지적·순서·`kind` 그대로, 건수는 줄지 않음 — 원본 「결손 수만큼 센다」). `@gate` 데코레이터가 모든 등록 게이트의 결과에 적용하므로 새 게이트도 따른다. 자기검사·「두 번 되풀이」 표본에서 중복이 나던 V2·V15·V17·V18·V22·V23이 고유해졌다. 엔진 `[중복]` 알림은 등록 밖 함수용 안전망으로 남김(결과 JSON 꼴 그대로).
+- **V7** — 한 카드가 같은 이미지를 여러 번 불러도 라이선스 대장에 빠진 항목은 하나로 센다(이미지 이름마다 1건, 대상 수는 그대로 이미지 참조 수). 시리즈 15편 V7·V2·V15·V17·V18·V22·V23 원본 건수는 모두 0이라 차분 회귀 건수는 바뀌지 않는다.
+- 같은 위치·같은 글의 지적이 여러 번 나와 건수가 부풀던 문제 — 모든 등록 게이트가 고유 지적만 낸다 (findings F111)
+- 테스트 `tests/test_qc_unique_findings.py`(`test_f111_all_gates_unique_loc_msg` 게이트별 파라미터화·`test_f111_counts_kept_when_defect_repeats`·`test_f111_unique_findings_helper`·`test_f111_v7_same_image_twice_one_finding`).
+
 ### Added (v1.12-f10 — 긴 KeyRef 발췌를 본문으로 옮기는 keyref_tidy, 자르지 않음)
 
 - **새 `scripts/keyref_tidy.py`** — frontmatter `excerpt`가 `LONG_EXCERPT_CHARS`(2,000자)를 넘는 KeyRef의 발췌를 본문 맨 앞 `## 발췌` 절로 **글자 그대로** 옮기고 frontmatter는 `excerpt: ""`(스키마 그대로 — 기존 필드와 본문만 씀). 기본 dry-run(후보 보고만), `--apply`로 옮기고 원본은 `KeyRef_backup_tidy/`(이미 있으면 덮지 않음), 옮긴 파일마다 `[NORM]` 한 줄, 두 번째 실행은 바뀌는 것 없음(멱등). 본문에 이미 `## 발췌` 절이 있거나 frontmatter를 그대로 다시 쓸 수 없으면 건드리지 않고 `[WARN]`·종료 코드 3. frontmatter는 `excerpt` 줄만 바꾸고(다른 칸의 글 꼴 보존) 되읽어 전문·다른 칸이 같을 때만 쓴다. CRLF 파일은 CRLF로.

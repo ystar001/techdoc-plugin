@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,6 +42,31 @@ class Sample:
     expect: int
 
 
+def unique_findings(findings: list[Finding]) -> list[Finding]:
+    """같은 (위치, 글) 지적이 되풀이되면 두 번째부터 글 끝에 「같은 자리 n번째」를 단다 (F111).
+
+    같은 결손이 한 자리에 여러 번 있으면(같은 꼴의 표 두 개 등) 원본처럼 결손 수만큼 세되, 지적마다
+    대상이 달라 (위치, 글)이 고유하다. 첫 지적과 순서·종류(kind)는 그대로 — 건수는 줄지 않는다."""
+    seen: set[tuple[str, str]] = set()
+    nth: dict[tuple[str, str], int] = {}
+    out: list[Finding] = []
+    for f in findings:
+        key = (f.loc, f.msg)
+        if key in seen:
+            n = nth.get(key, 1)
+            while True:
+                n += 1
+                msg = f"{f.msg} (같은 자리 {n}번째)"
+                if (f.loc, msg) not in seen:
+                    break
+            nth[key] = n
+            f = Finding(f.loc, msg, f.kind)
+            key = (f.loc, msg)
+        seen.add(key)
+        out.append(f)
+    return out
+
+
 GateFunc = Callable[[DocModel], GateOutput]
 REGISTRY: dict[str, GateFunc] = {}
 
@@ -51,10 +77,20 @@ def gate(gate_id: str, samples: list[Sample] | None = None):
     def deco(fn: GateFunc) -> GateFunc:
         if gate_id in REGISTRY:
             raise ValueError(f"게이트 {gate_id} 중복 등록")
-        fn.gate_id = gate_id  # type: ignore[attr-defined]
-        fn.samples = list(samples or [])  # type: ignore[attr-defined]
-        REGISTRY[gate_id] = fn
-        return fn
+
+        @functools.wraps(fn)
+        def run(model: DocModel) -> GateOutput:
+            # 모든 게이트 지적을 (위치, 글) 고유로(F111) — 건수는 그대로, 되풀이에 순번
+            out = fn(model)
+            keys = {(f.loc, f.msg) for f in out.findings}
+            if len(keys) == len(out.findings):
+                return out
+            return GateOutput(out.targets_read, unique_findings(out.findings))
+
+        run.gate_id = gate_id  # type: ignore[attr-defined]
+        run.samples = list(samples or [])  # type: ignore[attr-defined]
+        REGISTRY[gate_id] = run
+        return run
 
     return deco
 

@@ -133,7 +133,8 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
                     summary["record_items" if f.kind == RECORD_KIND else "pilot_items"] += 1
             row["targets_read"] = out.targets_read
             row["count"] = len(items)
-            # 같은 (위치, 글) 지적 — 건수는 원본 계약대로 두고 따로 알린다(F111, 게이트가 고칠 일)
+            # 같은 (위치, 글) 지적 — 안전망(F111). 등록 게이트는 데코레이터가 되풀이에 순번을 달아
+            # 늘 고유하다(건수 = 고유 지적 수). 등록 밖 함수가 내면 건수는 두고 따로 알린다
             dups = len(items) - len({(f.loc, f.msg) for f in items})
             if dups:
                 row["duplicates"] = dups
