@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (v1.12-f — 게이트 이월 정리)
+
+- **qc 설정 오류는 종료 코드 4** — `techdoc.project.yaml` 문법·키·값 오류가 traceback + 종료 1(막음 실패와 같음)이던 것을 `ConfigError`(`ValueError` 하위)로 잡아 한 줄 메시지(파일·이유) + 종료 4. 표: 0 통과 · 1 막음 실패 · 2 입력 없음 · 3 자기검사·게이트 오류 · 4 설정 오류. `render`의 설정 오류 처리(종료 2)는 그대로. 테스트 `tests/test_qc_exit_codes.py`.
+
 ### Added (v1.12-e3 — 원고·출력물 대조 게이트 V93·V94)
 
 - **V93 용어 대장 대조**(본체·경고) — 버린 동의어(뒤에 조사까지만), `kind: code` 핵심어의 정의가 대장 `meaning`과 다른 자리(V90과 같은 정의 찾기), 단위 변이 꼴(숫자 바로 뒤)을 정본 꼴로. 뜻 한정 버린 말(`only_in_sense`)은 **기록만** — 결과 행의 `records`(확인 목록)에 싣고 건수·판정 밖(PD-06, 엔진의 새 지적 종류 `record`, 합계는 기록만에). 대장이 없으면 대상 없음, 문서 종류가 `expects`로 요구하면 실패.

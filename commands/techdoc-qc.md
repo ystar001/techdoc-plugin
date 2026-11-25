@@ -43,6 +43,7 @@ python -m scripts.qc "$PROJECT_ROOT" --selftest          # 게이트 자기검�
 | 1 | 막음 수준 실패 있음 |
 | 2 | 입력 없음 — self-model 카드·standard 모드 카드(`document_draft.json` 등)·렌더 트리를 모두 못 찾음(경로 설정 확인), 또는 `--gates`로 남은 게이트가 없음 |
 | 3 | 게이트 자기검사 실패, 또는 실행 중 게이트 오류(그 게이트만 건너뛰고 나머지는 끝까지 돈다) |
+| 4 | 설정 오류 — `techdoc.project.yaml`의 문법·키·값이 틀림. 한 줄 메시지(파일·이유)만 내고 게이트는 돌리지 않음(막음 실패 1과 구별) |
 
 ## 프로젝트 설정 `techdoc.project.yaml` (선택)
 

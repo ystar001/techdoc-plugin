@@ -24,6 +24,11 @@ from techdoc_core.bundles.loader import core_bundle_dir, kinds_bundle_dir, read_
 from techdoc_core.bundles.schema import GateSpec, Level
 
 CONFIG_NAME = "techdoc.project.yaml"
+
+
+class ConfigError(ValueError):
+    """설정 파일 오류 — qc CLI는 종료 코드 4로 알린다(막음 실패 1과 구별). ValueError 하위라 기존 처리와 호환."""
+
 SECTION_STYLES = ("arabic", "roman", "letter_middle")
 NARRATIONS = ("서술형", "개조식")
 # 문서 종류 이름(설계 D7) — 오타를 잡으려는 목록. 플러그인 디자인 종류(design_templates/ 폴더 이름,
@@ -175,16 +180,16 @@ def validate_extra(extra) -> None:
     함 — 예전에는 조용히 기본 3이 됐다), `check_quality.size_thresholds: {S: "많이"}`.
     """
     if not isinstance(extra, dict):
-        raise ValueError(f"extra는 표(dict)여야 함: {type(extra).__name__}")
+        raise ConfigError(f"extra는 표(dict)여야 함: {type(extra).__name__}")
     for group, keys in EXTRA_SHAPES.items():
         if group not in extra or extra[group] is None:
             continue
         g = extra[group]
         if not isinstance(g, dict):
-            raise ValueError(f"extra.{group}는 표(dict)여야 함: {g!r}")
+            raise ConfigError(f"extra.{group}는 표(dict)여야 함: {g!r}")
         for key, shape in keys.items():
             if key in g and g[key] is not None and not _shape_ok(shape, g[key]):
-                raise ValueError(f"extra.{group}.{key}는 {shape}여야 함: {g[key]!r}")
+                raise ConfigError(f"extra.{group}.{key}는 {shape}여야 함: {g[key]!r}")
 
 
 def _read_kind(cfg: ProjectConfig) -> dict | None:
@@ -200,7 +205,7 @@ def _levels(raw, where: str) -> dict[str, str]:
     levels = {str(k): str(v) for k, v in (raw or {}).items()}
     bad = {k: v for k, v in levels.items() if v not in _LEVELS}
     if bad:
-        raise ValueError(f"{where} 값은 {_LEVELS} 중 하나: {bad}")
+        raise ConfigError(f"{where} 값은 {_LEVELS} 중 하나: {bad}")
     return levels
 
 
@@ -213,7 +218,13 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
     cfg_path = Path(path) if path else root / CONFIG_NAME
     data = {}
     if cfg_path.is_file():
-        data = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        try:
+            data = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        except (yaml.YAMLError, UnicodeDecodeError) as exc:
+            reason = " ".join(str(exc).split())
+            raise ConfigError(f"{cfg_path.name}를 읽지 못함: {reason}") from exc
+        if not isinstance(data, dict):
+            raise ConfigError(f"{cfg_path.name}의 최상위는 표(dict)여야 함: {type(data).__name__}")
     cfg = default_config(root)
     cfg.kind = str(data.get("kind", cfg.kind))
     cfg.kind_dir = _opt_path(root, data.get("kind_dir"))
@@ -223,38 +234,38 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
     cfg.style = _opt_path(root, data.get("style"))
     cfg.narration = str(data.get("narration") or cfg.narration)
     if cfg.narration not in NARRATIONS:
-        raise ValueError(f"narration은 {'·'.join(NARRATIONS)} 중 하나여야 함: {cfg.narration!r}")
+        raise ConfigError(f"narration은 {'·'.join(NARRATIONS)} 중 하나여야 함: {cfg.narration!r}")
     design = data.get("design") or {}
     if not isinstance(design, dict):
-        raise ValueError(f"design은 표(dict)여야 함: {design!r}")
+        raise ConfigError(f"design은 표(dict)여야 함: {design!r}")
     cfg.design_theme = str(design["theme"]) if design.get("theme") else None
     cfg.design_tokens = _opt_path(root, design.get("tokens"))
 
     render = data.get("render") or {}
     md_opts = (render.get("markdown") or {}) if isinstance(render, dict) else None
     if not isinstance(md_opts, dict):
-        raise ValueError(f"render.markdown은 표(dict)여야 함: {render!r}")
+        raise ConfigError(f"render.markdown은 표(dict)여야 함: {render!r}")
     attr = md_opts.get("attr_list", False)
     if not isinstance(attr, bool):
-        raise ValueError(f"render.markdown.attr_list는 참·거짓이어야 함: {attr!r}")
+        raise ConfigError(f"render.markdown.attr_list는 참·거짓이어야 함: {attr!r}")
     cfg.render_markdown_attr_list = attr
     citation = render.get("citation", "author_year") if isinstance(render, dict) else "author_year"
     if citation not in ("author_year", "ref_number"):
-        raise ValueError(f"render.citation은 author_year·ref_number 중 하나여야 함: {citation!r}")
+        raise ConfigError(f"render.citation은 author_year·ref_number 중 하나여야 함: {citation!r}")
     cfg.render_citation = citation
     rel = render.get("release_dirs") if isinstance(render, dict) else None
     if rel is not None:
         if not isinstance(rel, dict) or set(rel) - {"original", "distribution"}:
-            raise ValueError(f"render.release_dirs는 original·distribution 표여야 함: {rel!r}")
+            raise ConfigError(f"render.release_dirs는 original·distribution 표여야 함: {rel!r}")
         names = (str(rel.get("original") or cfg.render_release_dirs[0]),
                  str(rel.get("distribution") or cfg.render_release_dirs[1]))
         if names[0] == names[1] or any(n in (".", "..") or "/" in n or "\\" in n for n in names):
-            raise ValueError(f"render.release_dirs 폴더 이름이 같거나 경로 꼴임: {names!r}")
+            raise ConfigError(f"render.release_dirs 폴더 이름이 같거나 경로 꼴임: {names!r}")
         cfg.render_release_dirs = names
 
     numbering = {**cfg.numbering, **(data.get("numbering") or {})}
     if numbering["section"] not in SECTION_STYLES:
-        raise ValueError(f"numbering.section은 {SECTION_STYLES} 중 하나: {numbering['section']!r}")
+        raise ConfigError(f"numbering.section은 {SECTION_STYLES} 중 하나: {numbering['section']!r}")
     cfg.numbering = numbering
 
     paths = data.get("paths") or {}
@@ -275,12 +286,12 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
     bad_keys = [k for k in exempt if not isinstance(k, str)]
     if bad_keys:
         # YAML은 1.10·1.1을 숫자 1.1 하나로 접는다 — 카드 id는 따옴표로 감싸야 한다
-        raise ValueError(f"gates.exempt의 카드 id는 따옴표로 감싸야 함(\"1.10|sec2\"): {bad_keys}")
+        raise ConfigError(f"gates.exempt의 카드 id는 따옴표로 감싸야 함(\"1.10|sec2\"): {bad_keys}")
     cfg.exempt = {}
     for key, val in exempt.items():
         # 원본 형식: "<카드id>|<섹션키>" 또는 "<카드id>": {gates: [...], why: "사유"}
         if not isinstance(val, dict) or not str(val.get("why") or "").strip():
-            raise ValueError(f"gates.exempt[{key}]: 면제 사유(why) 필요 — 면제는 침묵이 아니라 기록")
+            raise ConfigError(f"gates.exempt[{key}]: 면제 사유(why) 필요 — 면제는 침묵이 아니라 기록")
         cfg.exempt[key] = {"gates": [str(g) for g in val.get("gates") or []],
                            "why": str(val["why"])}
     cfg.level_overrides = {**_levels(kind["level"], "문서 종류 묶음 gates.level"),

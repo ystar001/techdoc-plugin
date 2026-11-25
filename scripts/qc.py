@@ -7,7 +7,8 @@
     python -m scripts.qc <project_root> [--config <yaml>] [--json <out.json>]
                          [--gates V8,V13] [--selftest] [--all]
 
-종료 코드: 0 통과 · 1 막음 수준 실패 · 2 입력 없음(--gates로 남은 게이트 0 포함) · 3 자기검사 실패·게이트 오류.
+종료 코드: 0 통과 · 1 막음 수준 실패 · 2 입력 없음(--gates로 남은 게이트 0 포함) · 3 자기검사 실패·게이트 오류
+· 4 설정 오류(techdoc.project.yaml — 파일·키·이유 한 줄).
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from pathlib import Path
 import techdoc_core.qc.gates  # noqa: F401 — 게이트 등록
 from techdoc_core.bundles.loader import load_gate_specs
 from techdoc_core.qc.adapters import build_model
-from techdoc_core.qc.config import layer_dirs, load_config, validate_gate_ids
+from techdoc_core.qc.config import ConfigError, layer_dirs, load_config, validate_gate_ids
 from techdoc_core.qc.engine import exit_code, format_report, run_qc, run_selftests
 from techdoc_core.qc.registry import REGISTRY
 
@@ -47,8 +48,13 @@ def main(argv: list[str] | None = None) -> int:
         return 3 if errors else 0
 
     root = Path(args.root)
-    cfg = load_config(root, Path(args.config) if args.config else None)
-    specs = load_gate_specs(layer_dirs(cfg))
+    cfg_file = Path(args.config) if args.config else root / "techdoc.project.yaml"
+    try:
+        cfg = load_config(root, Path(args.config) if args.config else None)
+        specs = load_gate_specs(layer_dirs(cfg))
+    except ConfigError as exc:
+        print(f"[CONFIG ERROR] {cfg_file}: {' '.join(str(exc).split())} — 종료 코드 4")
+        return 4
     validate_gate_ids(cfg, specs)
     if args.gates:
         wanted = [g.strip() for g in args.gates.split(",") if g.strip()]

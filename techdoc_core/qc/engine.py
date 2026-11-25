@@ -158,7 +158,7 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
 
 
 def exit_code(report: dict) -> int:
-    """0 통과 · 1 막음 수준 fail · 2 입력 없음 · 3 자기검사 실패·게이트 오류."""
+    """0 통과 · 1 막음 수준 fail · 2 입력 없음 · 3 자기검사 실패·게이트 오류 (4 설정 오류는 CLI가 report 전에 낸다)."""
     if report.get("selftest_errors") or report.get("gate_errors"):
         return 3
     if report.get("input_empty"):
