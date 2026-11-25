@@ -126,3 +126,17 @@ def test_public_docs_no_private_structure_examples():
         pytest.skip("낱말 목록(.boundary_words.txt)이 없음 — 공개 미러")
     hits = scan(root, _read_lines(words_file), set())
     assert hits == [], "\n".join(f"{k} (줄 {n})" for k, n in hits[:20])
+
+
+def test_f5_words_file_has_no_common_words():
+    """낱말 목록 머리말 계약 — 보통 낱말(분야 일반 용어)은 넣지 않는다(고유 식별자만)."""
+    from pathlib import Path
+
+    import pytest
+
+    words_file = Path(__file__).resolve().parent.parent.parent / ".boundary_words.txt"
+    if not words_file.is_file():
+        pytest.skip("낱말 목록은 비공개 레포에만 있음")
+    words = {ln.strip() for ln in words_file.read_text(encoding="utf-8").splitlines()
+             if ln.strip() and not ln.startswith("#")}
+    assert not words & {"관수", "농업", "스마트팜", "스마트" + "농업"}

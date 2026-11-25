@@ -16,6 +16,8 @@ extra:
   # (기술 카드 low 800자 = constants.CARD_LENGTH_BY_IMPORTANCE["low"]["tech"][0], 테스트로 고정).
   # self-model 카드 하나는 분할 조각(L1~L3)·앞붙이(P0)라도 카드 하나 이상의 분량을 기대한다.
   # 상한은 두지 않는다(E18 — 넘치면 별첨으로 옮기는 안내만).
+  # 이 800은 「가장 낮은 하한」 — 카드 종류별 규칙(제품 카드 600·프로젝트 카드 1,200 등)과는
+  # 따로 쓰인다: 종류별 하한이 800보다 낮거나 높아도 qc 경고는 이 값 하나로 판정한다.
   # card_min_chars — standard 모드 카드 최소 분량(PLG-CQ-undersized_cards) 하나. 판정과 안내 문구가 같은 값을
   # 쓴다(constants.CARD_LENGTH_RULES의 종류별 1500·1800은 CLI 기본 — qc는 이 값).
   check_quality:
