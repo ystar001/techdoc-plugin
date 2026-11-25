@@ -365,6 +365,19 @@ def main() -> int:
     )
     args = ap.parse_args()
 
+    # 기획 게이트(v1.12-p4, 결정 E24) — 바깥으로 보내기 전에(심층 방어). 끄는 인자 없음
+    from techdoc_core.plan.gate import (
+        PLAN_REFUSED_EXIT,
+        PlanGateError,
+        plan_report_line,
+        require_plan,
+    )
+    try:
+        print(plan_report_line(require_plan(Path(args.doc), "export_notion")))
+    except PlanGateError as e:
+        print(f"오류: {e}", file=sys.stderr)
+        return PLAN_REFUSED_EXIT
+
     token = os.environ.get("NOTION_TOKEN", "").strip()
     if not token:
         print("오류: NOTION_TOKEN 환경 변수가 설정되지 않았습니다.", file=sys.stderr)

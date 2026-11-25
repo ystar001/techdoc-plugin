@@ -59,7 +59,7 @@ writer subagent가 받는 핵심 프롬프트. 섹션 하나를 **개요 + 카�
 - 약어 첫 등장 풀이 누락 없는지, 같은 약어 1표기로 고정됐는지.
 - 기관명·외래어 변형 혼용 없는지(금지 꼴은 `bundles/core/style.yaml` — 걸리면 그 규칙의 `replace_hint`대로).
 - 단위·표현부호(`94.3%`·`~`·`·`) 일관.
-- glossary가 비면 카드 내 풀이로 보완하고, `extract_glossary` 재실행을 권장.
+- glossary가 비면 카드 내 풀이로 보완하고, `extract_glossary` 재실행을 권장. (승인된 기획서 프로젝트에서는 `extract_glossary`가 파생 목차(`draft_outline.json`)를 고치지 않고 곁 용어집 `outline_glossary.json`에 더한다 — glossary는 `outline.glossary`와 `outline_glossary.json`을 함께 본다. 목차 용어집 자체를 바꾸려면 기획서 8절을 개정한다(목차를 손으로 고치면 낡음))
 
 ## 공통 규칙 (모든 카드)
 - 인용: `prompts/_shared/citation_rules.md`

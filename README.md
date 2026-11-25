@@ -969,7 +969,7 @@ techdoc_auto: true
 | | `/techdoc-demo` | 3분 smoke test | 3분 |
 | | `/techdoc-update` ⭐ | plugin 자체 자동 갱신 | 30초 |
 | **파이프라인** | `/techdoc-outline` | Step 1 구조 설계 — v1.12부터 S0 기획 안의 도구(장 구성 초안). 승인 뒤 목차는 `python -m scripts.plan_gate outline`이 기획서에서 만든다 | 30초~2분 |
-| | `/techdoc-research` | Step 2 조사 (researcher × 3). v1.12-p4부터 이 명령과 아래 막는 명령(write·review·deepdive·rewrite·enrich·resume·render·autopilot·autopilot-resume·export-wiki·export-notion·`/techdoc`)은 첫 단계 `plan_gate check --stage`가 승인된 최신 기획서를 확인하고, 실패면 이유와 다음 명령만 보고하고 멈춘다(끄는 옵션 없음, 결정 E24) | 5~8분 |
+| | `/techdoc-research` | Step 2 조사 (researcher × 3). v1.12-p4부터 이 명령과 아래 막는 명령(write·review·deepdive·rewrite·enrich·resume·render·autopilot·autopilot-resume·export-wiki·export-notion·`/techdoc`)은 첫 단계 `plan_gate check --stage`가 승인된 최신 기획서를 확인하고, 실패면 이유와 다음 명령만 보고하고 멈춘다(끄는 옵션 없음, 결정 E24). 기획서 없는 기존 원고는 렌더·내보내기만 `plan: legacy`로 통과 | 5~8분 |
 | | `/techdoc-write` | Step 5 작성 (writer × 3) | 10~15분 |
 | | `/techdoc-review` | Step 8 도메인 검토 + 보완 | 5~8분 |
 | | `/techdoc-render` | Step 12 4종 출력 | 2~3분 |

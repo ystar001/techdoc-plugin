@@ -135,6 +135,7 @@ def _build() -> argparse.ArgumentParser:
             sp.add_argument("--stage", required=True, help=" · ".join(STAGES))
             sp.add_argument("--formats", default="", help="렌더·덱 형식(쉼표 구분, render는 필수)")
             sp.add_argument("--level", default=None, help="판 수준(edition 단계)")
+            sp.add_argument("--outline", default=None, help="그 단계가 읽을 목차 파일(승인된 프로젝트는 파생 목차만)")
         elif name == "approve":
             sp.add_argument("--typed", required=True, help="사용자가 입력한 승인 토큰(8자)")
             sp.add_argument("--quote", required=True, help="사용자가 쓴 승인 문구 그대로")
@@ -224,7 +225,8 @@ def _run(args) -> int:
     if args.cmd in ("check", "status"):
         if args.cmd == "check":
             formats = tuple(x.strip() for x in args.formats.split(",") if x.strip())
-            r = check_gate(out, args.stage, formats=formats, level=args.level, project=args.project)
+            r = check_gate(out, args.stage, formats=formats, level=args.level, project=args.project,
+                           outline=args.outline)
             _emit(args, r.to_dict(), _check_lines(r))
         else:
             r = check_gate(out, "research", project=args.project)

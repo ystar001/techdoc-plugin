@@ -568,21 +568,36 @@ def _collect_body_text(node) -> str:
     return ""
 
 
+SIDECAR_GLOSSARY = "outline_glossary.json"  # `scripts.extract_glossary.SIDECAR_GLOSSARY`와 같은 이름
+
+
 def load_glossary(output_dir: Path) -> dict:
     """draft_outline.json 의 glossary(flat dict) 우선, 없으면 빈 dict.
 
     glossary 미존재 시 표기 일관성 지표는 0(기존 흐름 무변경).
     """
+    out: dict = {}
     outline_path = Path(output_dir) / "draft_outline.json"
     if outline_path.exists():
         try:
             data = json.loads(outline_path.read_text(encoding="utf-8"))
             g = data.get("glossary")
             if isinstance(g, dict):
-                return g
+                out = dict(g)
         except (OSError, json.JSONDecodeError):
             pass
-    return {}
+    # 곁 용어집(v1.12-p4) — 기획서 파생 목차는 extract_glossary가 고치지 않고 여기에 더한다. 목차 쪽이 앞선다
+    side = Path(output_dir) / SIDECAR_GLOSSARY
+    if side.exists():
+        try:
+            extra = json.loads(side.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            extra = None
+        if isinstance(extra, dict):
+            for k, v in extra.items():
+                if not str(out.get(k) or "").strip():
+                    out[k] = v
+    return out
 
 
 def self_model_size_issues(data: dict, stem: str,

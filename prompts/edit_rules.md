@@ -39,7 +39,7 @@
 - **약어 첫 등장 풀이 강제**: 카드 내 영문 약어 첫 등장에 `정식명(ABBR)` 풀이가 없으면 보강. 정착 약어 50선은 예외(`abbreviation_rules.md`).
 - **외래어 표준안 사전 적용**: 흔한 변형을 표준형으로 교체(국립국어원 표기법) — 변형 목록은 `style.yaml`의 `loanword` 묶음.
 - **기관명 표기 통일**: 같은 기관은 1형태로 고정(`미국 농무부(USDA)` → 이후 `USDA` 일관). 변형 표기 발견 시 표준형으로 정렬.
-- **빈 `outline.glossary`면 WARN**: glossary가 비어 있으면 용어 자동 통일이 동작하지 않으므로 `WARN: outline.glossary 비어 있음 — extract_glossary 실행 또는 수동 보강 권장`을 남기고, 카드 내 풀이만으로 보완한다(역호환 — 교정 자체는 진행).
+- **빈 `outline.glossary`면 WARN**: glossary가 비어 있으면 용어 자동 통일이 동작하지 않으므로 `WARN: outline.glossary 비어 있음 — extract_glossary 실행 또는 수동 보강 권장`을 남기고, 카드 내 풀이만으로 보완한다(역호환 — 교정 자체는 진행). 승인된 기획서 프로젝트에서는 `extract_glossary`가 파생 목차(`draft_outline.json`)를 고치지 않고 곁 용어집 `outline_glossary.json`에 더한다 — glossary는 `outline.glossary`와 `outline_glossary.json`을 함께 본다. 목차 용어집 자체를 바꾸려면 기획서 8절을 개정한다(목차를 손으로 고치면 낡음).
 
 ## 인용 형식 통일
 - [REF-xxx] 문장 끝 배치 (REQ-010)

@@ -614,7 +614,12 @@ def _plan_gate(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int | N
     `draft_outline.json`·기획 흔적이 있는 `plan/`이 없으면 외부 원고의 형식 변환이라 게이트 밖이고 보고에
     `plan: external`을 남긴다(노트 6.5, 결정 대기 D-4). 막히면 아무것도 만들지 않고 종료 5. 끄는 인자는 없다.
     """
-    from techdoc_core.plan.gate import PLAN_REFUSED_EXIT, PlanGateError, require_plan
+    from techdoc_core.plan.gate import (
+        PLAN_REFUSED_EXIT,
+        PlanGateError,
+        plan_report_line,
+        require_plan,
+    )
     from techdoc_core.qc.config import ConfigError
 
     folder_mode = args.ir or args.webbook or args.pdf or args.tree
@@ -642,10 +647,7 @@ def _plan_gate(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int | N
         return PLAN_REFUSED_EXIT
     except ConfigError as e:
         ap.error(f"설정을 읽지 못함 — {' '.join(str(e).split())}")
-    if r.plan == "external":
-        print("plan: external — 외부 원고 형식 변환(기획 게이트 밖, 결정 대기 D-4)")
-    else:
-        print(f"plan: approved rev{r.revision} ({r.doc})")
+    print(plan_report_line(r))
     return None
 
 

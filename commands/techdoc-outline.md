@@ -14,7 +14,7 @@ argument-hint: "<문서 제목> [--toc FILE] [--mode exact|enhance] [--domain te
 
 - **기획 중(승인 전)**: TOC 파싱·AI 장 구성으로 만든 구조는 **기획서 6절 「장 구성」 초안**의 재료다. 장마다 맡는 메시지·주장·필요한 근거·시각 계획을 붙여 `plan/기획서.md` 6절로 옮기고 `/techdoc-plan`으로 기획을 마친다. 여기서 만든 `draft_outline.json`은 초안일 뿐 하위 단계를 열지 않는다 — 승인된 최신 기획서가 없으면 `/techdoc-research` 등 막는 명령이 모두 거부한다.
 - **승인 뒤**: 목차는 이 명령이 아니라 `python -m scripts.plan_gate outline --doc "$OUTPUT_DIR"`가 승인된 기획서 6절에서 결정적으로 만든다(`draft_outline.json` + 해시 묶음 `plan/derived.json`, 장 id = 섹션 id). 기획서에서 만든 것이 아닌 옛 `draft_outline.json`은 덮어쓰기 전에 `plan/history/`에 보관된다.
-- 승인 뒤 이 명령으로 `draft_outline.json`을 다시 쓰거나 손으로 고치면 해시가 달라 **낡음**(`stale`) → 하위 단계 거부. 목차를 바꾸려면 기획서를 개정(`/techdoc-plan --revise`)하고 사용자가 다시 승인한다. 그래서 출력 폴더에 승인된 기획서가 있으면(`python -m scripts.plan_gate status --doc "$OUTPUT_DIR"` 종료 0) 이 명령은 `draft_outline.json`을 쓰지 않고 `plan_gate outline`만 안내한다.
+- 승인 뒤 이 명령으로 `draft_outline.json`을 다시 쓰거나 손으로 고치면 해시가 달라 **낡음**(`stale`) → 하위 단계 거부. 목차를 바꾸려면 기획서를 개정(`/techdoc-plan --revise`)하고 사용자가 다시 승인한다. 그래서 출력 폴더에 승인된 기획서가 있으면(`python -m scripts.plan_gate status --doc "$OUTPUT_DIR"` 종료 0) 이 명령은 `draft_outline.json`을 쓰지 않고 `plan_gate outline`만 안내한다. 스크립트도 같다 — `parse_toc -o <그 폴더>`는 파생 목차를 덮어쓰지 않고 종료 1, `extract_glossary`는 목차 대신 곁 용어집 `outline_glossary.json`에 더한다.
 
 ## 입력 분석
 

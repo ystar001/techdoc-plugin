@@ -237,6 +237,13 @@ def main() -> int:
         return 1
 
     out_dir = Path(args.output)
+    from techdoc_core.plan.gate import is_plan_derived
+
+    if is_plan_derived(out_dir):  # 승인된 기획서에서 파생한 목차는 덮어쓰지 않는다(v1.12-p4 리뷰 1차 I3)
+        print(f"거부 — {out_dir / 'draft_outline.json'}은 승인된 기획서에서 파생한 목차다. TOC 변경은 기획서 "
+              "6절에 넣고 개정(/techdoc-plan --revise) → 사용자 재승인 → python -m scripts.plan_gate outline",
+              file=sys.stderr)
+        return 1
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "draft_outline.json"
     outline.save(out_path)

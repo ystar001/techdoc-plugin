@@ -45,7 +45,7 @@ IPCC · W3C · DOI · PRD · REQ · MIT · BSD · 5G · IoT · DBMS
 
 ## 4. glossary / abbreviations.json 연동
 
-- `extract_glossary`는 KeyRef·카드 본문에서 약어 빈도(`find_abbreviations`)와 풀이 페어(`find_explanation_pairs`)를 추출해 `outline.glossary`를 채운다(`abbreviations.json` 동등 구조).
+- `extract_glossary`는 KeyRef·카드 본문에서 약어 빈도(`find_abbreviations`)와 풀이 페어(`find_explanation_pairs`)를 추출해 `outline.glossary`를 채운다(`abbreviations.json` 동등 구조). 승인된 기획서 프로젝트에서는 `extract_glossary`가 파생 목차(`draft_outline.json`)를 고치지 않고 곁 용어집 `outline_glossary.json`에 더한다 — glossary는 `outline.glossary`와 `outline_glossary.json`을 함께 본다. 목차 용어집 자체를 바꾸려면 기획서 8절을 개정한다(목차를 손으로 고치면 낡음).
 - glossary 구조: `{ABBR: {"korean": "...", "english": "...", "standard_form": "..."}}` 또는 단순 `{ABBR: "한글풀이"}`.
 - writer는 glossary에 표준형이 있으면 그것을 따른다. glossary가 비어 있으면 `extract_glossary`가 `WARN: glossary 비어 있음`을 출력하므로, 수동 보강 또는 카드 내 풀이로 보완한다.
 - 검토 시 `review_consistency.md`가 풀이 누락·표기 변형을 점검한다.

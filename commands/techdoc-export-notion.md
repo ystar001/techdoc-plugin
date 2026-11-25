@@ -21,6 +21,8 @@ python -m scripts.plan_gate check --doc "$DOC_DIR" --stage export_notion
 - **실패면 이 명령의 다른 단계를 실행하지 않고 이유와 next_command만 보고**한다 — 출력의 `plan_gate <단계>: <이유>` 줄과 `다음:` 줄을 그대로 사용자에게 전하고 멈춘다(종료 1 막음 · 2 기획서 없음 · 4 설정 오류). 막힌 채로 아래 단계를 「일단」 진행하지 않는다.
 - 게이트를 끄는 플래그·환경 변수는 없다. 승인 도장은 사용자가 `/techdoc-plan-approve`를 직접 입력할 때만 찍힌다 — 이 명령과 서브에이전트는 승인을 실행하지 않고, 승인 토큰을 셈하거나 옮겨 적지 않는다(P0-14).
 - 승인 뒤 목차(`draft_outline.json`)는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가 기획서 6절에서 만든다. 손으로 고친 목차는 낡음(`stale`)으로 거부되니 목차를 바꾸려면 기획서를 개정한다.
+- **기존 원고(legacy)**: 기획 흔적이 있는 `plan/`이 없고 원고(`writer_state.json`·`draft_outline.json`·`document_final.json`·`cards/*_card.json`)만 있는 폴더는 내용을 바꾸지 않는 이 변환이 통과한다 — 종료 0, `plan_gate …: legacy`, 보고 첫 줄 `plan: legacy — 기존 원고, 새 작업 전 migrate 권장 — <이전 안내>`. 기획 흔적(`plan/` 아래 기획서·검토·예비 조사 등)이 생기면 전체 게이트가 적용된다.
+- `scripts/export_notion.py`도 바깥으로 보내기 전에 같은 판정을 스스로 하고, 막히면 종료 5.
 
 ## 사전 준비 (최초 1회)
 

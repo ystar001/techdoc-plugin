@@ -15,12 +15,14 @@ argument-hint: "--outline FILE --refs FILE [--style 서술형|개조식] [-o OUT
 승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(없으면 `--outline` 파일이 있는 폴더).
 
 ```bash
-python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage write
+python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage write --outline "$OUTLINE_FILE"
 ```
 
 - **실패면 이 명령의 다른 단계를 실행하지 않고 이유와 next_command만 보고**한다 — 출력의 `plan_gate <단계>: <이유>` 줄과 `다음:` 줄을 그대로 사용자에게 전하고 멈춘다(종료 1 막음 · 2 기획서 없음 · 4 설정 오류). 막힌 채로 아래 단계를 「일단」 진행하지 않는다.
 - 게이트를 끄는 플래그·환경 변수는 없다. 승인 도장은 사용자가 `/techdoc-plan-approve`를 직접 입력할 때만 찍힌다 — 이 명령과 서브에이전트는 승인을 실행하지 않고, 승인 토큰을 셈하거나 옮겨 적지 않는다(P0-14).
 - 승인 뒤 목차(`draft_outline.json`)는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가 기획서 6절에서 만든다. 손으로 고친 목차는 낡음(`stale`)으로 거부되니 목차를 바꾸려면 기획서를 개정한다.
+- `$OUTLINE_FILE` = `--outline` 파일. 승인된 기획서 프로젝트에서는 기획서에서 파생한 `<출력 폴더>/draft_outline.json`만 읽는다 — 다른 목차(`final_outline.json`·손으로 만든 파일)를 주면 게이트가 `stage_requirement`로 막는다. `extract_glossary`는 파생 목차를 고치지 않고 곁 용어집 `outline_glossary.json`에 더한다(용어를 목차에 넣으려면 기획서 8절 개정).
+- **기존 원고(legacy)**: 기획서 없는 기존 원고 폴더는 이 명령이 막힌다(내용 단계) — 다음 명령은 이전 경로 `/techdoc-plan --from-existing`(골격 `python -m scripts.plan_gate migrate --doc <출력 폴더>`).
 
 ## 입력 분석
 `$ARGUMENTS`에서 추출:

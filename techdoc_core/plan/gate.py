@@ -67,7 +67,14 @@ STAGES = ("outline", "research", "write", "review", "deepdive", "rewrite", "enri
           "render", "deck", "edition", "autopilot", "export_wiki", "export_notion")
 # 형식 변환만 하는 단계 — 외부 원고(TechDoc 프로젝트 흔적 없음)면 `plan: external`(D-4)
 CONVERSION_STAGES = ("render", "deck")
+# 내용을 바꾸지 않는 단계 — 기획 흔적 없는 기존 원고(legacy)면 `plan: legacy`로 통과(이전 경로 안내를 붙임).
+# 내용 단계(조사·작성·검토·별첨·다시 쓰기·서식·재개·autopilot)는 legacy도 막는다(p4 리뷰 1차 I1·I2, 권장안 —
+# 사용자 확인 대기). 외부·legacy 통과를 끄려면 이 두 상수만 바꾼다.
+LEGACY_STAGES = ("render", "deck", "export_wiki", "export_notion")
 PROJECT_MARKERS = ("writer_state.json", "draft_outline.json", PLAN_DIR)
+# 원고 흔적(기존 TechDoc 원고) — 파일 또는 `cards/` 아래 카드
+MANUSCRIPT_MARKERS = ("writer_state.json", "draft_outline.json", "document_final.json")
+CARDS_DIR = "cards"
 # `plan/`은 기획 흔적(아래 이름 중 하나)이 있을 때만 TechDoc 기획 폴더 — 이름만 plan인 폴더(파이썬 패키지·
 # 시험 자료·사용자 폴더)는 프로젝트 흔적이 아니다(v1.12-p4)
 PLAN_DIR_SIGNS = (PLAN_FILE, PLAN_JSON, APPROVAL_FILE, DERIVED_FILE, HISTORY_DIR, "reviews", "prelim")
@@ -89,7 +96,8 @@ FORMAT_MEDIA: dict[str, tuple[str, ...]] = {
     "web-deck": ("web_deck",),
 }
 
-REASONS = ("ok", "external", "no_plan", "incomplete", "not_approved", "stale", "stage_requirement")
+REASONS = ("ok", "external", "legacy", "no_plan", "incomplete", "not_approved", "stale",
+           "stage_requirement")
 _ISO_AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})")
 _SHA = re.compile(r"[0-9a-f]{64}")
 
@@ -100,6 +108,8 @@ __all__ = [
     "DERIVED_TARGETS",
     "DIRECT_MODE",
     "FORMAT_MEDIA",
+    "LEGACY_STAGES",
+    "MANUSCRIPT_MARKERS",
     "PLAN_REFUSED_EXIT",
     "REASONS",
     "STAGES",
@@ -116,9 +126,11 @@ __all__ = [
     "find_doc_dir",
     "gate_exit_code",
     "is_external_source",
+    "is_plan_derived",
     "is_techdoc_project",
     "parse_to_json",
     "plan_media_for",
+    "plan_report_line",
     "record_derived",
     "require_plan",
     "revise",
@@ -289,15 +301,32 @@ def find_doc_dir(path, project=None) -> Path | None:
     return next((d for d in _chain(path, project) if (d / PLAN_DIR / PLAN_FILE).is_file()), None)
 
 
-def _has_marker(d: Path) -> bool:
-    if any((d / m).is_file() for m in PROJECT_MARKERS if m != PLAN_DIR):
-        return True
+def _has_plan_mark(d: Path) -> bool:
     plan = d / PLAN_DIR
     return plan.is_dir() and any((plan / s).exists() for s in PLAN_DIR_SIGNS)
 
 
+def _has_manuscript(d: Path) -> bool:
+    if any((d / m).is_file() for m in MANUSCRIPT_MARKERS):
+        return True
+    cards = d / CARDS_DIR
+    return cards.is_dir() and any(cards.glob("*_card.json"))
+
+
+def _has_marker(d: Path) -> bool:
+    return _has_manuscript(d) or _has_plan_mark(d)
+
+
 def _marker_dir(path, project=None) -> Path | None:
     return next((d for d in _chain(path, project) if _has_marker(d)), None)
+
+
+def _plan_mark_dir(path, project=None) -> Path | None:
+    return next((d for d in _chain(path, project) if _has_plan_mark(d)), None)
+
+
+def _migrate_hint(base: Path) -> str:
+    return (f"/techdoc-plan --from-existing  (골격: python -m scripts.plan_gate migrate --doc {base})")
 
 
 def is_external_source(path, project=None) -> bool:
@@ -538,9 +567,29 @@ def _norm_formats(formats) -> tuple[str, ...]:
 
 
 def check_gate(out_dir, stage: str, *, formats=(), level: str | None = None,
-               project=None) -> GateResult:
-    """하위 단계 진입 판정. 모르는 단계 이름은 ValueError. `project`는 위로 찾기를 멈출 루트(명시)."""
-    return _check(out_dir, stage, formats=formats, level=level, project=project, derived=True)
+               project=None, outline=None) -> GateResult:
+    """하위 단계 진입 판정. 모르는 단계 이름은 ValueError. `project`는 위로 찾기를 멈출 루트(명시).
+
+    `outline`(선택): 그 단계가 읽을 목차 파일. 승인된 기획서 프로젝트에서는 기획서에서 파생한
+    `<문서 폴더>/draft_outline.json`이어야 한다(다른 목차 = 기획을 비켜 가는 길, p4 리뷰 1차 I3)."""
+    r = _check(out_dir, stage, formats=formats, level=level, project=project, derived=True)
+    if r.ok and r.plan == "approved" and outline:
+        want = (Path(r.doc) / DERIVED_TARGETS[0]).resolve()
+        if Path(outline).resolve() != want:
+            return GateResult(False, "stage_requirement",
+                              f"목차 {outline}은 기획서에서 파생한 {want}가 아님 — 승인된 프로젝트는 "
+                              f"{DERIVED_TARGETS[0]}만 읽는다",
+                              f"--outline {want}  (목차를 바꾸려면 기획서 개정 → 다시 승인 → "
+                              "python -m scripts.plan_gate outline)",
+                              plan="", stage=r.stage, revision=r.revision, doc=r.doc)
+    return r
+
+
+def is_plan_derived(out_dir, rel: str = DERIVED_TARGETS[0]) -> bool:
+    """`<out_dir>/<rel>`이 기획서에서 파생한 파일인가(`plan/derived.json` 목록에 있음) — 그러면 다른 도구가
+    그 파일을 고쳐 쓰지 않는다(고치면 승인된 프로젝트가 스스로 낡는다, p4 리뷰 1차 I3)."""
+    data = _read_json(_paths(out_dir)["derived"]) if _paths(out_dir)["derived"].is_file() else None
+    return bool(data) and isinstance(data.get("files"), dict) and rel in data["files"]
 
 
 def check_for_derivation(out_dir) -> GateResult:
@@ -556,6 +605,15 @@ def require_plan(out_dir, stage: str, *, formats=(), level: str | None = None,
     if not r.ok:
         raise PlanGateError(r)
     return r
+
+
+def plan_report_line(r: GateResult) -> str:
+    """통과한 진입점이 보고 첫 줄에 남기는 기획 상태 — approved·legacy·external(승인 토큰은 싣지 않음)."""
+    if r.plan == "external":
+        return "plan: external — 외부 원고 형식 변환(기획 게이트 밖, 결정 대기 D-4)"
+    if r.plan == "legacy":
+        return f"plan: legacy — {r.detail}"
+    return f"plan: approved rev{r.revision} ({r.doc})"
 
 
 def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project=None,
@@ -578,11 +636,15 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
         if stage in CONVERSION_STAGES and marker is None:
             return res(True, "external", "외부 원고 형식 변환 — 기획 게이트 밖(결정 대기 D-4)",
                        plan="external")
-        existing = marker is not None and any((marker / m).is_file() for m in PROJECT_MARKERS[:2])
-        base = marker or given
-        nxt = ("/techdoc-plan --from-existing  (골격: python -m scripts.plan_gate migrate --doc "
-               f"{base})" if existing else "/techdoc-plan \"<제목>\"")
-        return res(False, "no_plan", f"기획서 없음 — {_paths(base)['md']}", nxt)
+        planned = _plan_mark_dir(given, project)  # 기획 중(기획 흔적 있음) — 전체 게이트
+        manuscript = next((d for d in _chain(given, project) if _has_manuscript(d)), None)
+        if planned is None and manuscript is not None:
+            hint = _migrate_hint(manuscript)
+            if stage in LEGACY_STAGES:
+                return res(True, "legacy", f"기존 원고, 새 작업 전 migrate 권장 — {hint}", plan="legacy")
+            return res(False, "no_plan", f"기획서 없음(기존 원고) — {_paths(manuscript)['md']}", hint)
+        base = planned or marker or given
+        return res(False, "no_plan", f"기획서 없음 — {_paths(base)['md']}", "/techdoc-plan \"<제목>\"")
 
     sha = plan_sha256(p["md"])
     plan, err = _load(out)

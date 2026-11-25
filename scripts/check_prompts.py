@@ -6,7 +6,7 @@
   - `prompts/_shared/principles.md`의 P0 블록이 `bundles/core/principles.yaml`과 같은가
   - 지시문 틀(`prompts/briefs/*.md`)에 목표·입력·산출·끝 기준·관련 규칙 id 자리가 있고, 적은 P0 id가 있는가
   - 기획 게이트(v1.12-p4, 결정 E24): 막는 명령 문서마다 첫 실행 블록이 `plan_gate check --stage <단계>`이고
-    멈춤 규칙이 바로 뒤에 있는가 · `plan_gate approve` 글자가 승인 명령 문서 밖에 없는가
+    멈춤 규칙이 바로 뒤에 있는가 · 승인 하위 명령(plan_gate의 approve) 글자가 승인 명령 문서 밖에 없는가
 
   python -m scripts.check_prompts                    # 검사
   python -m scripts.check_prompts --sync-p0          # yaml → principles.md P0 블록 다시 씀(id 정렬, 결정적)
@@ -102,7 +102,7 @@ def check_plan_gate(root: Path) -> list[str]:
 
 
 def check_approve_scope(root: Path) -> list[str]:
-    """`plan_gate approve` 글자가 승인 명령 문서 밖(다른 명령·에이전트·지시문·autopilot 코드)에 있으면 지적."""
+    """승인 하위 명령(plan_gate의 approve) 글자가 승인 명령 문서 밖(다른 명령·에이전트·지시문·autopilot 코드)에 있으면 지적."""
     root = Path(root)
     files = sorted({p for g in APPROVE_SCOPE_GLOBS for p in root.glob(g) if p.is_file()},
                    key=lambda p: p.relative_to(root).as_posix())
@@ -112,7 +112,7 @@ def check_approve_scope(root: Path) -> list[str]:
         if name in APPROVE_ALLOWED:
             continue
         if APPROVE_RE.search(p.read_text(encoding="utf-8", errors="replace")):
-            out.append(f"{name}: 승인 명령 글자(`plan_gate approve`)는 {APPROVE_ALLOWED[0]}에만 — "
+            out.append(f"{name}: 승인 하위 명령(plan_gate의 approve) 글자는 {APPROVE_ALLOWED[0]}에만 — "
                        "에이전트·autopilot·다른 명령은 승인을 부르지 않는다(P0-14)")
     return out
 

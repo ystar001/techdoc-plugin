@@ -132,6 +132,23 @@ def main(argv: list[str] | None = None) -> int:
     doc_dir = Path(args.doc)
     vault = Path(args.vault)
 
+    if not args.lint:  # 기획 게이트(v1.12-p4, 결정 E24) — vault를 만들거나 쓰기 전에. lint는 vault만 읽는다
+        if not (doc_dir / "document_final.json").exists():  # 입력 없음은 옛 계약 그대로 종료 1
+            print(f"오류: document_final.json을 찾을 수 없습니다: {doc_dir / 'document_final.json'}",
+                  file=sys.stderr)
+            return 1
+        from techdoc_core.plan.gate import (
+            PLAN_REFUSED_EXIT,
+            PlanGateError,
+            plan_report_line,
+            require_plan,
+        )
+        try:
+            print(plan_report_line(require_plan(doc_dir, "export_wiki")))
+        except PlanGateError as e:
+            print(f"오류: {e}", file=sys.stderr)
+            return PLAN_REFUSED_EXIT
+
     if not vault.exists():
         if not args.create_vault:
             print(
@@ -159,7 +176,13 @@ def main(argv: list[str] | None = None) -> int:
     document = _read_json(doc_path)
     refs = _read_json(refs_path) if refs_path.exists() else {"references": []}
     outline = _read_json(outline_path) if outline_path.exists() else {}
-    glossary = outline.get("glossary", {})
+    glossary = dict(outline.get("glossary", {}))
+    from techdoc_core.qc.legacy.doc_metrics import SIDECAR_GLOSSARY
+
+    side = doc_dir / SIDECAR_GLOSSARY  # 곁 용어집(v1.12-p4, 기획서 파생 목차 대신) — final_outline 쪽이 앞선다
+    extra = _read_json(side) if side.exists() else {}
+    for k, v in (extra if isinstance(extra, dict) else {}).items():
+        glossary.setdefault(k, v)
 
     title = document.get("title", "untitled")
     report_slug = sanitize_name(title)

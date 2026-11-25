@@ -153,6 +153,7 @@ def _techdoc_out(tmp_path: Path, *, unapproved_plan: bool = False) -> Path:
     (out / "cards" / "1.1_card.json").write_text(
         '{"card_id":"1.1","title":"제목","sections":{"sec1":{"body":"본문."}}}', encoding="utf-8")
     (out / "research_round_A.json").write_text('{"refs_found": ["REF-001"]}', encoding="utf-8")
+    (out / "document_final.json").write_text("{}", encoding="utf-8")
     if unapproved_plan:
         (out / "plan").mkdir()
         (out / "plan" / "기획서.md").write_bytes(
@@ -160,14 +161,20 @@ def _techdoc_out(tmp_path: Path, *, unapproved_plan: bool = False) -> Path:
     return out
 
 
-@pytest.mark.parametrize("unapproved", [False, True], ids=["no_plan", "not_approved"])
-@pytest.mark.parametrize("entry", ["autopilot_step", "merge_research", "render"])
+# 내용 단계(autopilot·merge)는 기획서 없음·승인 없음 모두 막힌다. 변환 단계(render·export)는 기획서가 있는데
+# 승인 안 됨일 때 막힌다(기획서 없는 기존 원고는 legacy로 통과 — 아래 legacy 시험).
+_REFUSE_CASES = ([(e, u) for e in ("autopilot_step", "merge_research") for u in (False, True)]
+                 + [(e, True) for e in ("render", "export_wiki", "export_notion")])
+
+
+@pytest.mark.parametrize("entry,unapproved", _REFUSE_CASES)
 def test_r_plan_entrypoints_refuse_without_approval(tmp_path, monkeypatch, capsys, entry, unapproved):
-    from scripts import autopilot_step, merge_research, render
+    from scripts import autopilot_step, export_notion, export_wiki, merge_research, render
     from scripts.autopilot.state import init_state, save_state
 
     out = _techdoc_out(tmp_path, unapproved_plan=unapproved)
     save_state(out, init_state(out, title="T", config={}, num_section_groups=2))
+    monkeypatch.setenv("NOTION_TOKEN", "secret-test-token")
     before = _snapshot(tmp_path)
     if entry == "autopilot_step":
         rc = autopilot_step.main(["--doc", str(out)])
@@ -178,6 +185,11 @@ def test_r_plan_entrypoints_refuse_without_approval(tmp_path, monkeypatch, capsy
     elif entry == "merge_research":
         rc = _run_main(monkeypatch, merge_research,
                        ["-i", str(out), "-o", str(out / "merged_research.json")])
+    elif entry == "export_wiki":
+        rc = export_wiki.main(["--doc", str(out), "--vault", str(tmp_path / "vault"),
+                               "--create-vault"])
+    elif entry == "export_notion":
+        rc = _run_main(monkeypatch, export_notion, ["--doc", str(out), "--parent-page", "p" * 32])
     else:
         rc = _run_main(monkeypatch, render,
                        ["--tree", "--cards-dir", str(out / "cards"), "-o", str(out / "tree")])
@@ -210,15 +222,152 @@ def test_r_plan_entrypoints_pass_with_approved_plan(tmp_path, monkeypatch, capsy
 def test_r_plan_external_render_not_gated_and_reported(tmp_path, monkeypatch, capsys):
     from scripts import render
 
-    cards = tmp_path / "series" / "cards"
-    cards.mkdir(parents=True)
-    (cards / "1.1_card.json").write_text(
+    src = tmp_path / "series_src"  # TechDoc 흔적이 전혀 없는 원고(cards/ 아래가 아님)
+    src.mkdir(parents=True)
+    (src / "1.1_card.json").write_text(
         '{"card_id":"1.1","title":"제목","sections":{"sec1":{"body":"본문."}}}', encoding="utf-8")
     rc = _run_main(monkeypatch, render,
-                   ["--tree", "--cards-dir", str(cards), "-o", str(tmp_path / "tree")])
+                   ["--tree", "--cards-dir", str(src), "-o", str(tmp_path / "tree")])
     assert rc == 0
     assert "plan: external" in capsys.readouterr().out
     assert (tmp_path / "tree" / "INDEX.md").is_file()
+
+
+# ── 기존 원고(legacy) — 기획 흔적 없는 TechDoc 원고 (리뷰 1차 I1·I2) ──
+
+def _legacy_out(tmp_path: Path, marker: str) -> Path:
+    out = tmp_path / "legacy"
+    (out / "cards").mkdir(parents=True)
+    (out / "cards" / "1.1_card.json").write_text(
+        '{"card_id":"1.1","title":"제목","sections":{"sec1":{"body":"본문."}}}', encoding="utf-8")
+    if marker != "cards":
+        (out / marker).write_text('{"schema_version": "0.2.0"}', encoding="utf-8")
+    return out
+
+
+@pytest.mark.parametrize("marker", ["writer_state.json", "draft_outline.json", "document_final.json",
+                                    "cards"])
+def test_r_plan_legacy_render_allowed_and_reported(tmp_path, monkeypatch, capsys, marker):
+    from scripts import render
+
+    out = _legacy_out(tmp_path, marker)
+    for stage in ("render", "deck", "export_wiki", "export_notion"):
+        r = check_gate(out / "cards", stage, formats="md")
+        assert (r.ok, r.reason, r.plan) == (True, "legacy", "legacy"), stage
+        assert "migrate" in r.detail
+    rc = _run_main(monkeypatch, render, ["--tree", "--cards-dir", str(out / "cards"),
+                                         "-o", str(tmp_path / "tree")])
+    assert rc == 0
+    line = next(ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("plan:"))
+    assert line.startswith("plan: legacy — 기존 원고, 새 작업 전 migrate 권장")
+    assert "plan_gate migrate" in line
+    assert (tmp_path / "tree" / "INDEX.md").is_file()
+
+
+@pytest.mark.parametrize("stage", ["research", "write", "rewrite", "enrich", "deepdive", "review",
+                                   "resume", "autopilot"])
+def test_r_plan_legacy_content_stages_blocked(tmp_path, stage):
+    out = _legacy_out(tmp_path, "writer_state.json")
+    r = check_gate(out, stage)
+    assert (r.ok, r.reason) == (False, "no_plan")
+    assert "migrate" in r.next_command
+
+
+def test_r_plan_legacy_with_plan_dir_gets_full_gate(tmp_path, monkeypatch, capsys):
+    """기획 흔적이 있는 plan/이 생기면(기획 중) 변환 단계도 전체 게이트 — 승인 전 렌더 거부."""
+    from scripts import render
+
+    out = _legacy_out(tmp_path, "writer_state.json")
+    (out / "plan" / "prelim").mkdir(parents=True)
+    assert check_gate(out / "cards", "render", formats="md").reason == "no_plan"
+    before = _snapshot(tmp_path)
+    rc = _run_main(monkeypatch, render, ["--tree", "--cards-dir", str(out / "cards"),
+                                         "-o", str(tmp_path / "tree")])
+    assert rc == PLAN_REFUSED_EXIT and _snapshot(tmp_path) == before
+    (out / "plan" / "기획서.md").write_bytes(
+        (PLUGIN / "tests" / "fixtures" / "plan" / "plan_full.md").read_bytes())
+    assert check_gate(out / "cards", "render", formats="md").reason == "not_approved"
+
+
+def test_r_plan_legacy_exports_pass_gate(tmp_path, monkeypatch, capsys):
+    """M1 — 내보내기 진입점은 기존 원고(legacy)를 막지 않는다(게이트 다음 단계로 간다)."""
+    from scripts import export_wiki
+
+    out = _legacy_out(tmp_path, "writer_state.json")
+    (out / "document_final.json").write_text("{}", encoding="utf-8")
+    rc = export_wiki.main(["--doc", str(out), "--vault", str(tmp_path / "vault"), "--create-vault"])
+    assert rc != PLAN_REFUSED_EXIT
+    assert "plan: legacy" in capsys.readouterr().out
+
+
+# ── 승인된 프로젝트가 스스로 낡지 않게 (리뷰 1차 I3) ──
+
+def test_r_plan_extract_glossary_does_not_touch_derived_outline(tmp_path, monkeypatch,
+                                                                 approved_plan):
+    from scripts import extract_glossary
+    from techdoc_core.qc.legacy.doc_metrics import load_glossary
+
+    out = approved_plan(tmp_path / "out", outline=True)
+    before = (out / "draft_outline.json").read_bytes()
+    monkeypatch.setattr(extract_glossary, "build_rich_glossary", lambda d: {})
+    monkeypatch.setattr(extract_glossary, "flatten_glossary", lambda rich: {"IoT": "사물인터넷"})
+    assert extract_glossary.main(["--output", str(out)]) == 0
+    assert (out / "draft_outline.json").read_bytes() == before
+    assert check_gate(out, "write").ok
+    side = json.loads((out / "outline_glossary.json").read_text(encoding="utf-8"))
+    assert side == {"IoT": "사물인터넷"}
+    g = load_glossary(out)  # 목차 용어집(기획서 8절) + 곁 파일
+    assert g["IoT"] == "사물인터넷" and "의미 검색" in g
+
+
+@pytest.mark.parametrize("rel", ["prompts/section_write.md", "prompts/review_consistency.md",
+                                 "prompts/edit_rules.md"])
+def test_r_plan_glossary_rerun_prompts_name_sidecar(rel):
+    """다시 돌리기를 권하는 지시문은 파생 목차를 고치지 않고 곁 용어집에 더한다는 것을 알린다."""
+    from scripts.extract_glossary import SIDECAR_GLOSSARY
+
+    text = (PLUGIN / rel).read_text(encoding="utf-8")
+    assert SIDECAR_GLOSSARY == "outline_glossary.json" and SIDECAR_GLOSSARY in text
+    assert "기획서 8절" in text
+
+
+def test_r_plan_extract_glossary_legacy_still_injects(tmp_path, monkeypatch):
+    from scripts import extract_glossary
+
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "draft_outline.json").write_text('{"title": "t", "sections": [], "glossary": {}}',
+                                            encoding="utf-8")
+    monkeypatch.setattr(extract_glossary, "build_rich_glossary", lambda d: {})
+    monkeypatch.setattr(extract_glossary, "flatten_glossary", lambda rich: {"IoT": "사물인터넷"})
+    assert extract_glossary.main(["--output", str(out)]) == 0
+    data = json.loads((out / "draft_outline.json").read_text(encoding="utf-8"))
+    assert data["glossary"] == {"IoT": "사물인터넷"}  # 기획서 없는 폴더는 옛 동작 그대로
+
+
+def test_r_plan_parse_toc_refuses_derived_outline(tmp_path, monkeypatch, capsys, approved_plan):
+    from scripts import parse_toc
+
+    out = approved_plan(tmp_path / "out", outline=True)
+    before = (out / "draft_outline.json").read_bytes()
+    toc = tmp_path / "toc.txt"
+    toc.write_text("1. 첫 장\n- 항목\n", encoding="utf-8")
+    rc = _run_main(monkeypatch, parse_toc, ["--toc", str(toc), "--title", "t", "-o", str(out)])
+    assert rc == 1
+    assert "기획서" in capsys.readouterr().err
+    assert (out / "draft_outline.json").read_bytes() == before
+    assert check_gate(out, "write").ok
+
+
+def test_r_plan_check_outline_must_be_derived(tmp_path, approved_plan):
+    out = approved_plan(tmp_path / "out", outline=True)
+    assert check_gate(out, "write", outline=out / "draft_outline.json").ok
+    other = out / "final_outline.json"
+    other.write_text('{"title": "t", "sections": []}', encoding="utf-8")
+    r = check_gate(out, "write", outline=other)
+    assert (r.ok, r.reason) == (False, "stage_requirement")
+    assert "draft_outline.json" in r.detail
+    assert cli.main(["check", "--doc", str(out), "--stage", "write", "--outline", str(other)]) == 1
 
 
 def test_r_plan_render_format_not_in_plan_refused(tmp_path, monkeypatch, capsys, approved_plan):

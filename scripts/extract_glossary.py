@@ -313,6 +313,28 @@ def render_review_markdown(glossary: dict) -> str:
 # outline 주입 (기존 비어있는 glossary 슬롯만 채움)
 # ---------------------------------------------------------------------------
 
+from techdoc_core.qc.legacy.doc_metrics import SIDECAR_GLOSSARY  # noqa: E402 — 곁 용어집 이름
+
+
+def inject_into_sidecar(path, glossary: dict[str, str]) -> int:
+    """곁 용어집(`outline_glossary.json`, `{용어: 뜻}`)에 없는 키만 더한다. 더한 수 반환(키 정렬로 결정적)."""
+    path = Path(path)
+    try:
+        existing = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, json.JSONDecodeError):
+        existing = {}
+    if not isinstance(existing, dict):
+        existing = {}
+    added = 0
+    for key, val in glossary.items():
+        if key not in existing or not str(existing.get(key) or "").strip():
+            existing[key] = val
+            added += 1
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(existing, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+    return added
+
+
 def inject_into_outline(outline_path, glossary: dict[str, str]) -> int:
     """draft_outline.json 의 glossary 필드에 추출 glossary 를 주입.
 
@@ -559,7 +581,14 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         outline_path = Path(args.outline) if args.outline else output_dir / "draft_outline.json"
-        if outline_path.exists():
+        from techdoc_core.plan.gate import is_plan_derived
+
+        if outline_path.exists() and is_plan_derived(outline_path.parent, outline_path.name):
+            # 기획서에서 파생한 목차는 고치지 않는다(고치면 승인된 프로젝트가 낡음, p4 리뷰 1차 I3) — 곁 파일로
+            added = inject_into_sidecar(output_dir / SIDECAR_GLOSSARY, flat)
+            print(f"[extract_glossary] 목차가 기획서 파생이라 그대로 둠 — 곁 파일 {SIDECAR_GLOSSARY}에 "
+                  f"{added}건 → {output_dir / SIDECAR_GLOSSARY} (용어를 목차에 넣으려면 기획서 8절 개정)")
+        elif outline_path.exists():
             added = inject_into_outline(outline_path, flat)
             if added >= 0:
                 print(f"[extract_glossary] outline.glossary 에 {added}건 주입 → {outline_path}")

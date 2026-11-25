@@ -152,8 +152,7 @@ def test_r_plan_approve_only_from_explicit_command():
     """도장은 사람이 부르는 승인 명령 경로만 찍는다 — 에이전트·autopilot·다른 명령·지시문에 승인 호출이 없다."""
     allowed = {PLUGIN / "scripts" / "plan_gate.py",
                PLUGIN / "techdoc_core" / "plan" / "gate.py",
-               PLUGIN / "commands" / "techdoc-plan-approve.md",
-               PLUGIN / "scripts" / "check_prompts.py"}  # p4 lint 자체 — 찾을 글자를 정규식으로 가짐
+               PLUGIN / "commands" / "techdoc-plan-approve.md"}
     pat = re.compile(r"plan_gate\s+approve|plan_gate\.py\s+approve|plan\.gate\s+import[^\n]*\bapprove\b"
                      r"|\bapprove\s*\(")
     hits = []
@@ -390,11 +389,14 @@ def test_r_plan_external_conversion_is_explicit_state(tmp_path):
     assert r.to_dict()["plan"] == "external"
     # 작업 단계는 외부 판정을 쓰지 않는다 — 기획 없음
     assert check_gate(ext, "research").reason == "no_plan"
-    # TechDoc 프로젝트 흔적(writer_state·draft_outline·plan/)이 있으면 게이트 적용
+    # 기획 흔적 없는 기존 원고(writer_state·draft_outline)는 외부가 아니라 legacy(변환만 통과 — p4 리뷰 1차),
+    # 기획 흔적이 있는 plan/이 생기면 게이트 적용
     for marker in ("writer_state.json", "draft_outline.json"):
         d = tmp_path / marker.replace(".", "_")
         d.mkdir()
         (d / marker).write_text("{}", encoding="utf-8")
+        assert check_gate(d, "render", formats=("webbook",)).reason == "legacy"
+        (d / "plan" / "reviews").mkdir(parents=True)
         assert check_gate(d, "render", formats=("webbook",)).reason == "no_plan"
 
 
@@ -543,12 +545,14 @@ def test_r_plan_project_walk_up(tmp_path):
     _approve(out)
     r = check_gate(out / "cards", "render", formats=("webbook",))
     assert r.ok and r.plan == "approved" and Path(r.doc) == out
-    # 기획서 없는 프로젝트(조상에 writer_state) 깊은 폴더 → 막음
+    # 기획서 없는 프로젝트(조상에 writer_state) 깊은 폴더 → legacy(변환)·막음(내용)
     legacy = tmp_path / "p2" / "out"
     deep = legacy / "cards" / "PartA"
     deep.mkdir(parents=True)
     (legacy / "writer_state.json").write_text("{}", encoding="utf-8")
-    assert check_gate(deep, "render", formats=("webbook",)).reason == "no_plan"
+    # 리뷰 1차(p4): 변환은 legacy로 통과, 내용 단계는 막음
+    assert check_gate(deep, "render", formats=("webbook",)).reason == "legacy"
+    assert check_gate(deep, "write").reason == "no_plan"
     # 경계 위의 흔적은 보지 않는다
     outer = tmp_path / "p3"
     proj = outer / "proj"
@@ -558,7 +562,7 @@ def test_r_plan_project_walk_up(tmp_path):
     assert check_gate(proj / "cards", "render", formats=("webbook",)).reason == "external"
     # 명시 루트 — 그 위로 올라가지 않음
     (outer / "x" / "c").mkdir(parents=True)
-    assert check_gate(outer / "x" / "c", "render", formats=("webbook",)).reason == "no_plan"
+    assert check_gate(outer / "x" / "c", "render", formats=("webbook",)).reason == "legacy"
     assert check_gate(outer / "x" / "c", "render", formats=("webbook",),
                       project=outer / "x").reason == "external"
     # 흔적이 어디에도 없는 복사본 카드 폴더는 외부
