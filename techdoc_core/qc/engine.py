@@ -126,7 +126,8 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
             if dups:
                 row["duplicates"] = dups
                 report["duplicates"][gid] = dups
-            row["items"] = [{"loc": f.loc, "msg": f.msg} for f in items]
+            row["items"] = [{"loc": f.loc, "msg": f.msg, **({"kind": f.kind} if f.kind else {})}
+                            for f in items]
             if out.targets_read == 0 and not items:
                 if _expected(spec, model.kind, cfg.expects):
                     row.update(verdict="fail", count=1,

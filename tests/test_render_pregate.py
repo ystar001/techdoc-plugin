@@ -154,3 +154,68 @@ def test_render_gate_without_reflist_skips_quietly(tmp_path, monkeypatch, capsys
 def test_render_gate_flag_choices(flag, tmp_path, monkeypatch):
     cards, ref = _setup(tmp_path, "근거 [REF-001].")
     assert _run(monkeypatch, cards, ref, tmp_path / "wb", "--gate", flag) == 0
+
+
+# ── 리뷰 1차 (F111 중복·kind·줄바꿈·설정 오류) ───────────────────
+def _qc_counts(model) -> dict:
+    from techdoc_core.bundles.loader import load_gate_specs
+    from techdoc_core.qc.config import default_config, layer_dirs
+    from techdoc_core.qc.engine import run_qc
+
+    cfg = default_config(Path("."))
+    specs = {g: s for g, s in load_gate_specs(layer_dirs(cfg)).items() if g in ("V45", "V92")}
+    rep = run_qc(model, specs, dict(REGISTRY), cfg)
+    return {r["gate"]: r["count"] for r in rep["results"]}
+
+
+def test_f111_v45_v92_report_one_defect_once():
+    """md 원고의 같은 `[REF-n](…)`는 V45만 센다 — 합계가 부풀지 않는다(V92는 V45가 제외하는 꼴만 더 봄)."""
+    both = sample_model(draft={"a.md": "참여 [REF-001](16.5절)."}, references=REFS)
+    assert _qc_counts(both) == {"V45": 1, "V92": 0}
+    url = sample_model(draft={"a.md": "참조 [REF-001](https://x.org/a)."}, references=REFS)
+    assert _qc_counts(url) == {"V45": 0, "V92": 1}
+    card = sample_model(cards={"1.1": _card("참여 [REF-001](16.5절).")}, references=REFS)
+    assert _qc_counts(card) == {"V45": 0, "V92": 1}  # 카드는 V45가 읽지 않는다
+
+
+def test_f89_v92_reads_escaped_newline_fence():
+    """JSON에서 두 번 이스케이프된 `\\n` 줄바꿈 속 코드 펜스 안의 `[REF](`는 지적하지 않는다."""
+    body = "앞 \\n```\\n예 [REF-001](x)\\n```\\n뒤 [REF-001]."
+    assert _v92({"1.1": _card(body)}) == []
+    assert len(_v92({"1.1": _card("앞 \\n실제 [REF-001](16.5절)\\n뒤.")})) == 1
+
+
+def test_f89_v8_orphan_has_kind_code():
+    from techdoc_core.render.pregate import _refine
+
+    f = REGISTRY["V8"](sample_model(cards={"1.1": _card("[REF-001]")}, references=REFS)).findings
+    assert {x.kind for x in f if "REF-900" in x.msg} == {"orphan"}
+    # 글머리가 달라져도 kind로 가른다 — 같은 글을 가진 다른 종류는 남는다
+    report = {"summary": {}, "results": [{"gate": "V8", "verdict": "fail", "level": "막음", "count": 2,
+                                          "items": [{"loc": "a", "msg": "고아 REF(말만 같음)"},
+                                                    {"loc": "b", "msg": "x", "kind": "orphan"}]}]}
+    _refine(report)
+    assert [i["loc"] for i in report["results"][0]["items"]] == ["a"]
+
+
+def test_f89_render_config_error_reports_cleanly(tmp_path, monkeypatch, capsys):
+    cards, ref = _setup(tmp_path, "근거 [REF-001].")
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "techdoc.project.yaml").write_text("gates: [unclosed\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        _run(monkeypatch, cards, ref, tmp_path / "wb", "--project", str(proj), "--gate", "on")
+    assert e.value.code == 2
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_f89_from_md_pregate_includes_v45(tmp_path, monkeypatch, capsys):
+    md = tmp_path / "md"
+    md.mkdir()
+    (md / "1.1.md").write_text("# 1.1\n\n참여 [REF-001](16.5절).\n", encoding="utf-8")
+    ref = tmp_path / "reference_list.json"
+    ref.write_text(json.dumps({"refs": REFS}), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["render", "--webbook", "--from-md", str(md), "--refs",
+                                      str(ref), "-o", str(tmp_path / "wb")])
+    assert main() == 1
+    assert "V45" in capsys.readouterr().out

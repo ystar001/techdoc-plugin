@@ -79,7 +79,7 @@ def v8_ref_integrity(model: DocModel) -> GateOutput:
     for tf in model.draft:
         used |= cited_refs(tf.text)
     out = [Finding(r, f"인용됐으나 목록에 없음: {r}") for r in sorted(used - have)]
-    out += [Finding(r, f"고아 REF(어디서도 인용 안 함): {r}") for r in sorted(have - used)]
+    out += [Finding(r, f"고아 REF(어디서도 인용 안 함): {r}", kind="orphan") for r in sorted(have - used)]
     return GateOutput(len(model.references), out)
 
 
@@ -279,6 +279,17 @@ _REF_PAREN = re.compile(r"\[(?:USER-)?REF-\d{3,4}\]\(")
 _FENCE_V92 = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[`~]*[ \t]*$", re.M | re.S)
 
 
+def _paren_hits(prose: str, *, skip_v45: bool) -> int:
+    """`[REF-n](` 개수. skip_v45면 V45 정규식이 같은 자리에서 잡는 것은 센 것으로 치지 않는다."""
+    if not skip_v45:
+        return len(_REF_PAREN.findall(prose))
+    n = 0
+    for line in prose.split("\n"):
+        covered = {m.start() for rx in (_REF_PAREN_LINK, _REF_PAREN_OPEN) for m in rx.finditer(line)}
+        n += sum(1 for m in _REF_PAREN.finditer(line) if m.start() not in covered)
+    return n
+
+
 def _manuscript_units(model: DocModel):
     """(위치, 글) — 카드 본문(self_check 제외)·md 원고(draft). 렌더 트리는 참고문헌이 붙어 뺀다."""
     for cid, key, _title, body in model.card_items():
@@ -312,10 +323,13 @@ def v92_render_citation(model: DocModel) -> GateOutput:
     have = {str(r.get("id")) for r in model.references if r.get("id")}
     out: list[Finding] = []
     units = list(_manuscript_units(model))
+    drafts = {tf.rel for tf in model.draft}
     for loc, body in units:
-        prose = _REF_TICK.sub(" ", _FENCE_V92.sub(" ", body.replace("\n", "\n")))
-        if _REF_PAREN.search(prose):
-            n = len(_REF_PAREN.findall(prose))
+        body = body.replace("\\n", "\n")  # JSON에서 두 번 이스케이프된 줄바꿈도 줄로 읽는다(V8과 같음)
+        prose = _REF_TICK.sub(" ", _FENCE_V92.sub(" ", body))
+        # V45(산문 md 층)가 같은 줄에서 이미 지적하는 꼴은 한 번만 세려고 뺀다 — 카드는 V45가 안 읽는다
+        n = _paren_hits(prose, skip_v45=loc in drafts)
+        if n:
             out.append(Finding(loc, f"인용 뒤 괄호가 링크로 읽힘 {n}곳 — `[REF-n] (…)`처럼 한 칸 띄우거나 "
                                     f"문장으로 풀 것 (F80)"))
         outside, inside = scan_text(body)

@@ -15,6 +15,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import yaml
+
 from techdoc_core.models import Document, ReferenceList
 from techdoc_core.renderers.card_renderer import (
     has_math_or_mermaid,
@@ -176,7 +178,7 @@ def _project_tokens(ap: argparse.ArgumentParser, args: argparse.Namespace):
     try:
         return load_tokens(load_config(Path(args.project)),
                            theme=resolve_theme(args.theme) if args.theme else None)
-    except (TokenLayerError, OSError, ValueError) as e:
+    except (TokenLayerError, OSError, ValueError, yaml.YAMLError) as e:
         ap.error(f"--project 디자인 토큰을 읽지 못함 — {e} "
                  f"(테마는 light·green·premium·slate, 옛 이름 classic)")
 
@@ -189,7 +191,7 @@ def _project_attr_list(ap: argparse.ArgumentParser, args: argparse.Namespace) ->
 
     try:
         return load_config(Path(args.project)).render_markdown_attr_list
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, yaml.YAMLError) as e:
         ap.error(f"--project 설정을 읽지 못함 — {e}")
 
 
@@ -212,7 +214,7 @@ def _webbook_citation(ap: argparse.ArgumentParser, args: argparse.Namespace,
         from techdoc_core.qc.config import load_config
         try:
             cfg = load_config(Path(args.project))
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, yaml.YAMLError) as e:
             ap.error(f"--project 설정을 읽지 못함 — {e}")
         citation = cfg.render_citation
         project_refs = cfg.paths.references
@@ -263,7 +265,7 @@ def _main_ir(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         from techdoc_core.qc.config import load_config
         try:
             project = load_config(Path(args.project))
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, yaml.YAMLError) as e:
             ap.error(f"--project 설정을 읽지 못함 — {e}")
     if args.from_md:
         try:
@@ -284,8 +286,8 @@ def _main_ir(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     return 0
 
 
-def _pregate(args: argparse.Namespace, *, cards: Path | None, refs: Path | None,
-             draft_dir: Path | None, anchor: Path) -> int | None:
+def _pregate(ap: argparse.ArgumentParser, args: argparse.Namespace, *, cards: Path | None,
+             refs: Path | None, draft_dir: Path | None, anchor: Path) -> int | None:
     """렌더 앞 서지 게이트 (v1.12-c2, F89) — 막음 수준 지적이 있으면 1(렌더 중단), 아니면 None.
 
     경고는 표만 내고 계속한다. `--gate off`면 아무것도 하지 않는다. 참고문헌 목록이 없으면 인용 검사가
@@ -293,21 +295,21 @@ def _pregate(args: argparse.Namespace, *, cards: Path | None, refs: Path | None,
     """
     if args.gate == "off" or refs is None:
         return None
-    from techdoc_core.render.pregate import run_pregate
+    from techdoc_core.render.pregate import PREGATE_IDS, run_pregate
 
+    label = f"서지 게이트({'·'.join(PREGATE_IDS)})"
     try:
         res = run_pregate(project=Path(args.project) if args.project else None, cards=cards,
                           references=refs, draft_dir=draft_dir, anchor=anchor)
-    except (OSError, ValueError) as e:
-        print(f"경고: 서지 게이트를 돌리지 못함 — {e}", file=sys.stderr)
-        return None
+    except (OSError, ValueError, yaml.YAMLError) as e:  # 설정·묶음 오류 — 다른 설정 오류와 같이 종료 2
+        ap.error(f"서지 게이트 설정을 읽지 못함 — {e} (`--gate off`로 건너뛸 수 있다)")
     if res.skipped:
         print(f"알림: {res.skipped}", file=sys.stderr)
         return None
     if not (res.blocking or res.warning):
-        print("서지 게이트(V68·V8·V13·V92): 통과")
+        print(f"{label}: 통과")
         return None
-    print(f"서지 게이트(V68·V8·V13·V92): 막음 {res.blocking} · 경고 {res.warning}")
+    print(f"{label}: 막음 {res.blocking} · 경고 {res.warning}")
     print(res.text)
     if res.blocking:
         print("오류: 서지 게이트 막음 수준 지적이 있어 렌더하지 않는다 — 원고·참고문헌을 고치거나 "
@@ -409,8 +411,8 @@ def main() -> int:
         institutions = [s.strip() for s in args.institutions.split(",") if s.strip()]
         cite_index, refs_path = _webbook_citation(
             ap, args, Path(args.from_md or args.cards_dir).resolve())
-        stop = _pregate(args, cards=None if args.from_md else Path(args.cards_dir), refs=refs_path,
-                        draft_dir=Path(args.from_md) if args.from_md else None,
+        stop = _pregate(ap, args, cards=None if args.from_md else Path(args.cards_dir),
+                        refs=refs_path, draft_dir=Path(args.from_md) if args.from_md else None,
                         anchor=Path(args.from_md or args.cards_dir).resolve().parent)
         if stop is not None:
             return stop
@@ -507,7 +509,7 @@ def main() -> int:
     formats = [f.strip() for f in args.formats.split(",") if f.strip()]
     if {"html", "pdf", "docx"} & set(formats):  # md 출력은 이 앞 게이트 대상 밖(웹북·HTML·PDF·DOCX)
         in_dir = Path(args.input).resolve().parent
-        stop = _pregate(args, cards=in_dir / "cards",
+        stop = _pregate(ap, args, cards=in_dir / "cards",
                         refs=Path(args.refs) if args.refs and Path(args.refs).is_file() else None,
                         draft_dir=None, anchor=in_dir)
         if stop is not None:

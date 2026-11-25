@@ -1,6 +1,6 @@
 """렌더 앞 서지 게이트 (v1.12-c2 — F89·F80①).
 
-웹북·단일파일 HTML·PDF·DOCX를 만들기 전에 서지 게이트 V68·V8·V13·V92를 돌린다. 막음 수준 지적이
+웹북·단일파일 HTML·PDF·DOCX를 만들기 전에 서지 게이트 V68·V8·V13·V45·V92를 돌린다. 막음 수준 지적이
 있으면 렌더하지 않고(종료 1) 지적 표를 낸다. 경고는 표만 내고 진행한다. 게이트 수준은 `/techdoc-qc`와
 같은 설정(`techdoc.project.yaml` — 문서 종류·시리즈 층이 올린 값 포함)을 따른다.
 
@@ -12,8 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-PREGATE_IDS = ("V68", "V8", "V13", "V92")
-_UNUSED_MARK = "고아 REF"  # V8 지적 문구 — 렌더 결과에 영향 없음
+PREGATE_IDS = ("V68", "V8", "V13", "V45", "V92")  # V45는 md 원고(--from-md)의 가짜 링크 — V92와 겹치지 않게 나뉨
+_UNUSED_KIND = "orphan"  # V8 「고아 REF」 지적 코드 — 렌더 결과에 영향 없음
 
 
 @dataclass
@@ -29,7 +29,7 @@ def _refine(report: dict) -> None:
     for row in report["results"]:
         if row["gate"] != "V8" or row["verdict"] != "fail":
             continue
-        row["items"] = [it for it in row["items"] if not it["msg"].startswith(_UNUSED_MARK)]
+        row["items"] = [it for it in row["items"] if it.get("kind") != _UNUSED_KIND]
         row["count"] = len(row["items"])
         if not row["items"]:
             row["verdict"] = "pass"

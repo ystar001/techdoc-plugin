@@ -16,6 +16,7 @@ from techdoc_core.qc.model import DocModel, TreeFile
 class Finding:
     loc: str
     msg: str
+    kind: str = ""  # 지적 종류 코드 — 소비자(렌더 앞 게이트)가 글 앞머리 대신 이것으로 가른다
 
 
 @dataclass(frozen=True)
