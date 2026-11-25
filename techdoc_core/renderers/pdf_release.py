@@ -21,6 +21,7 @@ import json
 import os
 import re
 import shutil
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -233,6 +234,8 @@ class ReleaseSet:
     """권마다 한 벌씩 — 분권이 아니면 한 개."""
     editions: list[ReleaseReport] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)  # 이번에 치운 옛 산출물(`<폴더>/<이름>`)
+    skipped: list[str] = field(default_factory=list)  # 안전하지 않아 건너뛴 매니페스트 항목
+    remove_failed: list[str] = field(default_factory=list)  # 지우려다 실패한 옛 산출물
 
     @property
     def problems(self) -> list[str]:
@@ -241,13 +244,32 @@ class ReleaseSet:
     def to_dict(self) -> dict:
         return {"editions": [e.to_dict() for e in self.editions],
                 "pages": sum(e.pages for e in self.editions), "problems": self.problems,
-                "removed": list(self.removed)}
+                "removed": list(self.removed), "skipped_manifest_entries": list(self.skipped),
+                "remove_failed": list(self.remove_failed)}
 
     def lines(self) -> list[str]:
         out = [ln for e in self.editions for ln in e.lines()]
         if self.removed:
             out.append(f"  이전 빌드의 옛 파일 {len(self.removed)}개 치움: {', '.join(self.removed)}")
+        if self.skipped:
+            out.append(f"  매니페스트 항목 {len(self.skipped)}개 건너뜀(안전하지 않은 이름): "
+                       f"{', '.join(self.skipped)}")
+        for f in self.remove_failed:
+            out.append(f"  옛 파일 삭제 실패: {f}")
         return out
+
+
+def _safe_entry(out_dir: Path, d: str, name) -> bool:
+    """매니페스트 항목이 폴더 안의 순수한 `.pdf` 파일 이름인가 — 경로 꼴·상위·절대·드라이브 거부."""
+    if not isinstance(name, str) or not name or name != Path(name).name:
+        return False
+    if any(c in name for c in r"/\:") or name in (".", "..") or not name.lower().endswith(".pdf"):
+        return False
+    try:
+        base = (out_dir / d).resolve()
+        return (base / name).resolve().parent == base
+    except OSError:
+        return False
 
 
 def _read_manifest(out_dir: Path) -> dict:
@@ -272,7 +294,9 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
     """이번 빌드의 PDF 목록으로만 `<out_dir>/<원본>/`·`<배포본>/`에 두 벌씩 만든다(분권이면 권마다).
 
     암호·암호 라이브러리·PyMuPDF·입력 파일을 먼저 확인하고, 작업 폴더에서 전부 만든 뒤에야 옮긴다 —
-    옮기다 실패하면 옮긴 것을 되돌려 이전 산출물을 그대로 둔다. 옛 권은 **출처 확인**으로만 치운다:
+    옮기다 실패하면 옮긴 것을 되돌려 이전 산출물을 그대로 둔다(복원이 실패하면 `.release_stage/bak`을
+    남기고 위치를 stderr로 알림). 이번 산출물과 이름이 정확히 같은 기존 파일은 덮어쓴다(실행 중 백업).
+    매니페스트 항목은 폴더 안 순수 `.pdf` 이름일 때만 따르고 아니면 건너뛰며 알린다. 옛 권은 **출처 확인**으로만 치운다:
     이 도구가 이전에 쓴 매니페스트(`.techdoc_release.json`, 책별 파일 목록)에 있고 이번 목록에 없는
     파일만이며, 비슷한 이름이라도 사용자 파일·매니페스트에 없는 파일은 건드리지 않는다(지우기는 전부
     옮긴 뒤). 치운 것은 `ReleaseSet.removed`. book: 매니페스트의 책 이름(기본은 첫 PDF 이름에서 `_<n>권`을 뗀 것).
@@ -294,6 +318,8 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
     stage = out_dir / ".release_stage"
     pre_existing = {d: (out_dir / d).exists() for d in dirs}
     placed: list[tuple[Path, Path | None]] = []  # (놓은 자리, 덮어쓰기 전 백업)
+    restore_failed: list[str] = []
+    keep_stage = False
     try:
         stage.mkdir(parents=True, exist_ok=True)
         staged: list[tuple[Path, Path, ReleaseReport]] = []
@@ -319,28 +345,52 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
                     placed.append((target, backup))
                     os.replace(st[idx], target)
         except BaseException:
-            for target, backup in reversed(placed):  # 옮긴 것을 되돌린다
-                if backup is not None:
-                    shutil.copyfile(backup, target)
-                else:
-                    target.unlink(missing_ok=True)
+            for target, backup in reversed(placed):  # 옮긴 것을 되돌린다 — 하나가 실패해도 나머지는 계속
+                try:
+                    if backup is not None:
+                        shutil.copyfile(backup, target)
+                    else:
+                        target.unlink(missing_ok=True)
+                except OSError as e:
+                    restore_failed.append(f"{target}: {e}")
+            if restore_failed:  # 백업을 지우지 않는다 — 사용자가 직접 복원할 수 있게
+                keep_stage = True
+                print(f"오류: 되돌리기 중 복원 실패 {len(restore_failed)}건 — 덮어쓰기 전 파일의 백업이 "
+                      f"{stage / 'bak'} 에 남아 있습니다(직접 복원 필요): {'; '.join(restore_failed)}",
+                      file=sys.stderr)
             raise
         books = _read_manifest(out_dir)
         old = books.get(book) if isinstance(books.get(book), dict) else {}
         new_names = {d: sorted(st[idx].name for st in staged) for idx, d in enumerate(dirs)}
-        removed: list[str] = []
+        todo: list[tuple[str, str]] = []
+        skipped: list[str] = []
         for d in dirs:
             prev = old.get(d)
             for name in prev if isinstance(prev, list) else []:
-                path = out_dir / d / name
-                if name not in new_names[d] and path.is_file():
+                if name in new_names[d]:
+                    continue
+                if _safe_entry(out_dir, d, name):
+                    todo.append((d, name))
+                else:  # 변조·손상된 항목 — 지우지 않고 알린다
+                    skipped.append(f"{d}/{name}")
+        books[book] = new_names
+        _write_manifest(out_dir, books)  # 지우기 전에 기록 — 지우다 끊겨도 같은 파일을 다시 노리지 않는다
+        removed: list[str] = []
+        failed: list[str] = []
+        for d, name in todo:
+            path = out_dir / d / name
+            try:
+                if path.is_file():
                     path.unlink()
                     removed.append(f"{d}/{name}")
-        books[book] = new_names
-        _write_manifest(out_dir, books)
-        return ReleaseSet([rep for _o, _d, rep in staged], removed)
+            except OSError as e:
+                failed.append(f"{d}/{name}: {e}")
+        for sk in skipped:
+            print(f"경고: 매니페스트 항목 건너뜀(안전하지 않은 이름) — {sk}", file=sys.stderr)
+        return ReleaseSet([rep for _o, _d, rep in staged], removed, skipped, failed)
     finally:
-        shutil.rmtree(stage, ignore_errors=True)
+        if not keep_stage:
+            shutil.rmtree(stage, ignore_errors=True)
         for d in dirs:  # 실패해 만들다 만 빈 폴더는 남기지 않는다
             path = out_dir / d
             if not pre_existing[d] and path.is_dir() and not any(path.iterdir()):

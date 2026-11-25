@@ -129,6 +129,95 @@ def test_release_stale_kept_when_replace_fails_midway(tmp_path, owner_env, monke
     assert manifest["books"]["t"]["원본"] == ["t_1권.pdf", "t_2권.pdf"]
 
 
+@pytest.mark.parametrize("bad", ["../victim.pdf", "ABS", "sub/x.pdf", "sub\\x.pdf", "C:x.pdf",
+                                 "notes.txt", "..", ".", ""])
+def test_manifest_entries_never_delete_outside(tmp_path, owner_env, bad, capsys):  # noqa: F811
+    """매니페스트가 변조돼도 폴더 밖·비PDF·경로꼴 이름은 지우지 않고 알린다."""
+    out = tmp_path / "out"
+    victim = tmp_path / "victim.pdf"
+    victim.write_bytes(b"keep")
+    inside_txt = out / "원본" / "notes.txt"
+    pr.make_releases([_sample_pdf(tmp_path / "t_1권.pdf")], out, book="t")
+    inside_txt.write_bytes(b"keep")
+    name = str(victim) if bad == "ABS" else bad
+    man = json.loads((out / pr.MANIFEST).read_text(encoding="utf-8"))
+    man["books"]["t"]["원본"].append(name)
+    man["books"]["t"]["배포본"].append(name)
+    (out / pr.MANIFEST).write_text(json.dumps(man, ensure_ascii=False), encoding="utf-8")
+    rs = pr.make_releases([_sample_pdf(tmp_path / "t.pdf")], out, book="t")
+    assert victim.read_bytes() == b"keep" and inside_txt.read_bytes() == b"keep"
+    assert len(rs.skipped) == 2 and all(name in s for s in rs.skipped)
+    data = json.loads(pr.write_report(rs, out).read_text(encoding="utf-8"))
+    assert len(data["skipped_manifest_entries"]) == 2
+    assert any("건너뜀" in ln for ln in rs.lines())
+    assert not (out / "원본" / "t_1권.pdf").exists()  # 정상 항목은 그대로 치운다
+
+
+def test_manifest_symlink_escape_not_followed(tmp_path, owner_env):  # noqa: F811
+    out = tmp_path / "out"
+    pr.make_releases([_sample_pdf(tmp_path / "t_1권.pdf")], out, book="t")
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "x.pdf").write_bytes(b"keep")
+    link = out / "원본" / "link"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("심볼릭 링크를 만들 수 없음")
+    man = json.loads((out / pr.MANIFEST).read_text(encoding="utf-8"))
+    man["books"]["t"]["원본"].append("link")
+    (out / pr.MANIFEST).write_text(json.dumps(man, ensure_ascii=False), encoding="utf-8")
+    pr.make_releases([_sample_pdf(tmp_path / "t.pdf")], out, book="t")
+    assert (outside / "x.pdf").read_bytes() == b"keep"
+
+
+def test_rollback_failure_keeps_backups_and_reports(tmp_path, owner_env, monkeypatch, capsys):  # noqa: F811
+    """되돌리기 복원이 실패해도 나머지를 계속하고, 백업(.release_stage)을 남기며 위치를 stderr로 알린다."""
+    out = tmp_path / "out"
+    pr.make_releases([_sample_pdf(tmp_path / "t.pdf")], out, book="t")
+    old = {d: (out / d / "t.pdf").read_bytes() for d in ("원본", "배포본")}
+    capsys.readouterr()
+    real_replace, real_copy = pr.os.replace, pr.shutil.copyfile
+    sep = __import__("os").sep
+
+    def flaky(a, b):
+        if str(b).endswith("배포본" + sep + "t.pdf"):
+            raise OSError("옮기기 실패")
+        return real_replace(a, b)
+
+    def bad_copy(a, b, *k, **kw):
+        if "bak" in str(a):  # 되돌리기(백업 → 자리) 복사만 실패
+            raise OSError("복원 실패")
+        return real_copy(a, b, *k, **kw)
+    monkeypatch.setattr(pr.os, "replace", flaky)
+    monkeypatch.setattr(pr.shutil, "copyfile", bad_copy)
+    with pytest.raises(OSError):
+        pr.make_releases([_sample_pdf(tmp_path / "t.pdf")], out, book="t")
+    err = capsys.readouterr().err
+    stage = out / ".release_stage"
+    assert stage.is_dir() and ".release_stage" in err and "복원" in err
+    backups = sorted(p.read_bytes() for p in (stage / "bak").rglob("*.pdf"))
+    assert backups == sorted(old.values())
+    assert SECRET not in err
+
+
+def test_manifest_written_before_removals(tmp_path, owner_env, monkeypatch):  # noqa: F811
+    """지우다 실패해도 매니페스트는 이미 새 목록 — 다음 빌드가 같은 파일을 다시 지우려 하지 않는다."""
+    out = tmp_path / "out"
+    pr.make_releases([_sample_pdf(tmp_path / "t_1권.pdf")], out, book="t")
+    real = Path.unlink
+
+    def boom(self, *a, **k):
+        if self.name == "t_1권.pdf":
+            raise OSError("삭제 실패")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "unlink", boom)
+    rs = pr.make_releases([_sample_pdf(tmp_path / "t.pdf")], out, book="t")
+    man = json.loads((out / pr.MANIFEST).read_text(encoding="utf-8"))
+    assert man["books"]["t"]["원본"] == ["t.pdf"]
+    assert rs.skipped == [] and rs.removed == [] and len(rs.remove_failed) == 2
+
+
 def test_cli_utf8_helper_is_shared():
     from scripts import _cli_utf8, render
     assert render.ensure_utf8_streams is _cli_utf8.ensure_utf8_streams
