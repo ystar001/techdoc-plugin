@@ -5,7 +5,9 @@
 
 사용법:
     python -m scripts.qc <project_root> [--config <yaml>] [--json <out.json>]
-                         [--gates V8,V13] [--selftest] [--all]
+                         [--gates V8,V13] [--selftest] [--all] [--doc 이름] [--edition 판]
+    python -m scripts.qc <root> --recurring [qc_report.json ...] [--json <out.json>]
+        반복 실수 후보 보고(v1.12-f2-3, 요구 R1-3) — 보고만, principles.yaml은 사람이 고친다
 
 종료 코드: 0 통과 · 1 막음 수준 실패 · 2 입력 없음(--gates로 남은 게이트 0 포함) · 3 자기검사 실패·게이트 오류
 · 4 설정 오류(techdoc.project.yaml — 파일·키·이유 한 줄).
@@ -38,7 +40,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gates", help="이 게이트만 (쉼표 구분)")
     ap.add_argument("--selftest", action="store_true", help="게이트 자기검사만")
     ap.add_argument("--all", action="store_true", help="지적을 게이트마다 전부 출력")
+    ap.add_argument("--doc", help="보고에 적을 문서 이름 — --recurring이 문서를 가른다(기본: 루트 끝 이름)")
+    ap.add_argument("--edition", help="보고에 적을 판 이름(expert·general·summary·회차) — "
+                                      "--recurring이 같은 문서의 판으로 묶는다")
+    ap.add_argument("--recurring", nargs="*", metavar="QC_REPORT",
+                    help="게이트를 돌리지 않고 qc_report.json 여럿에서 반복 실수 후보를 모은다"
+                         "(경로가 없으면 root 아래 qc_report*.json). 보고만 — principles.yaml은 사람이 고친다")
     args = ap.parse_args(argv)
+    if args.recurring is not None:
+        return _recurring(args)
 
     funcs = dict(REGISTRY)
     errors = run_selftests(funcs)
@@ -72,6 +82,10 @@ def main(argv: list[str] | None = None) -> int:
     report["selftest_errors"] = errors
     # fail 게이트에 맞는 본체 교정기 — 제안만 한다(실행은 사람이 `scripts.qc_fix`로, v1.12-f2-2 D18)
     report["fix_suggestions"] = suggest_fixers(report)
+    if args.doc:  # --recurring의 문서·판 가름(v1.12-f2-3) — 적었을 때만 더한다
+        report["doc"] = args.doc
+    if args.edition:
+        report["edition"] = args.edition
 
     out = Path(args.json) if args.json else cfg.paths.cards.parent / "qc_report.json"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -82,6 +96,55 @@ def main(argv: list[str] | None = None) -> int:
               f"python -m scripts.qc_fix {root} --fixers {','.join(sug['fixers'])} (기본 dry-run)")
     print(f"→ {out}")
     return exit_code(report)
+
+
+def _recurring(args) -> int:
+    """반복 실수 후보 보고(요구 R1-3) — 종료 코드 0 보고함 · 2 보고 입력 없음 · 4 설정 오류."""
+    from techdoc_core.principles import PrinciplesError, load_principles
+    from techdoc_core.qc.recurring import (
+        PROMOTION_STEPS,
+        aggregate,
+        find_reports,
+        thresholds_from_config,
+        write_report,
+    )
+
+    root = Path(args.root)
+    try:
+        cfg = load_config(root, Path(args.config) if args.config else None)
+        principles = load_principles(cfg)
+    except (ConfigError, BundleError, PrinciplesError) as exc:
+        print(f"[CONFIG ERROR] {' '.join(str(exc).split())} — 종료 코드 4")
+        return 4
+    paths = [Path(p) for p in args.recurring] or find_reports(root)
+    if not paths:
+        print(f"[WARN] qc_report.json을 찾지 못함: {root} — 종료 코드 2")
+        return 2
+    min_docs, min_editions, src = thresholds_from_config(cfg)
+    rep = aggregate(paths, min_docs=min_docs, min_editions=min_editions, principles=principles,
+                    threshold_from=src)
+    out_dir = Path(args.json).parent if args.json else root
+    name = Path(args.json).stem if args.json else "recurring_report"
+    js, md = write_report(rep, out_dir, name)
+    t = rep.thresholds
+    print(f"[qc --recurring] 보고 {len(rep.inputs)}개 · 문서 {t['min_docs']}개 이상 또는 "
+          f"판·회차 {t['min_editions']}개 이상 ({t['from']})")
+    for w in rep.warnings:
+        print(f"  [WARN] {w}")
+    for title, rows in (("반복 실수 후보", rep.candidates), ("이미 P0 — 그래도 되풀이됨", rep.already_p0)):
+        print(f"{title} {len(rows)}건")
+        for r in rows:
+            fx = f" · 교정기 {', '.join(r['fixers'])}" if r["fixers"] else ""
+            p0 = f" · {', '.join(r['p0_ids'])}" if r["p0_ids"] else ""
+            print(f"  {r['rule_id']:<10} 문서 {r['docs']} · 판 {r['editions']} · 건수 {r['hits']}"
+                  f"{p0}{fx}  {r['title']}")
+    print("승격은 사람이 한다 — principles.yaml을 이 명령은 쓰지 않는다:")
+    for s in PROMOTION_STEPS:
+        print(f"  {s}")
+    print(f"→ {js}\n→ {md}")
+    if rep.inputs and not (rep.candidates or rep.already_p0):
+        print("반복 실수 후보 없음")
+    return 2 if not rep.inputs else 0
 
 
 if __name__ == "__main__":

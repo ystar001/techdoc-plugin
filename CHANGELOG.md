@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-f2-3 — 반복 실수 후보 `qc --recurring`, 요구 R1-3)
+
+- **반복 실수 후보 집계** 새 `techdoc_core/qc/recurring.py`(`aggregate`·`write_report`·`find_reports`) + `python -m scripts.qc <root> --recurring [qc_report.json …]` — 게이트를 돌리지 않고 qc 보고 여럿(문서·판·회차)을 읽어, 같은 규칙 id(게이트 id·`PLG-*`)가 서로 다른 문서 `min_docs`(기본 3) 이상 또는 한 문서의 판·회차 `min_editions`(기본 2) 이상에서 지적되면 후보로 `recurring_report.json`(`techdoc-recurring/1`)·사람용 `recurring_report.md`에 싣는다. 항목: 문서·판·보고·건수·세부 규칙 건수(V94 `TR-01` 꼴)·보기 자리 ≤5(문서마다 돌아가며)·`already_p0`·`p0_ids`·`findings_refs`·맞는 교정기·P0 초안(principles.yaml 형식 검사를 통과하는 꼴). 이미 P0 출처인 규칙은 「이미 P0 — 그래도 되풀이됨」으로 따로(게이트 수준 올림 후보). **보고만** — principles.yaml은 쓰지 않고 승격 절차(확인 → 항목 추가 → `check_prompts --sync-p0` → findings 기록)를 찍는다. 입력 순서와 무관한 정렬 출력·같은 파일 한 번만. 종료 코드 0·2(보고 없음)·4(설정 오류).
+- P0 출처 꼴(`principles.SOURCE_RE`)이 모든 게이트 id를 받는다 — `V41W`·`VC-A~E`(시리즈 측정에서 VC-C 초안이 출처 꼴 검사에 걸림). P0 id는 여전히 출처가 아니다.
+- 설정 `extra.recurring.{min_docs, min_editions}`(1 이상 정수 형식 검사). qc 보통 실행에 `--doc`·`--edition` — 보고에 문서·판 이름을 적어(적었을 때만 키를 더함) `--recurring`이 판을 가른다. 판 이름이 없으면 보고 파일 하나를 한 회차로 센다.
+- 테스트 `tests/test_qc_recurring.py`(`test_r1_3_recurring_aggregates_across_docs`·`test_r1_3_recurring_across_editions`·`test_r1_3_threshold_from_config`·`test_r1_3_existing_p0_marked`·`test_r1_3_no_auto_promotion`·`test_r1_3_order_independent` 외). private 회귀 `regression/test_recurring_series.py`(시리즈 15편 측정 — 원본·principles.yaml 불변, 결정성).
+
 ### Added (v1.12-f2-2 — 본체 교정기·qc_fix, 도구 규칙 ↔ 교정기 대응표)
 
 - **본체 교정기** 새 `techdoc_core/qc/fixers/`(설계 D18) — 게이트가 찾고 교정기가 고친다. 공통 규약: 규칙 id 동반 · 기본 dry-run · 바꾼 자리를 D9 지적 꼴(`{id, source: fix, rules[], layer, severity, nature, loc, msg, suggestion, decision}`, `techdoc-fix/1`)로 · 멱등(두 번째 변경 0) · 렌더되는 카드 칸만(설정 `render.fields` 포함) · 코드 울타리 안은 두기(W-088) · 덧붙이는 교정기는 원문 글자 다중집합 보존 확인 · 직렬화 왕복이 안 되는 카드 파일은 쓰지 않고 보류.

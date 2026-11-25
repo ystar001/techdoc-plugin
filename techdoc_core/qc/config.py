@@ -86,6 +86,8 @@ EXTRA_SHAPES: dict[str, dict[str, str]] = {
                   "summary_limits": _INT_MAP},
     # 가독성(v1.12-c5, F71⑤) — 무시각 글 덩어리 상한·천 자당 시각 요소 하한(설정할 때만)
     "readability": {"max_text_run": _POS_INT, "min_visual_per_1000": _POS_NUM},
+    # 반복 실수 후보(`qc --recurring`, v1.12-f2-3 요구 R1-3) — 서로 다른 문서 수·한 문서의 판·회차 수
+    "recurring": {"min_docs": _POS_INT, "min_editions": _POS_INT},
 }
 
 

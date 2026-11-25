@@ -24,10 +24,11 @@ SCHEMA = "techdoc-principles/1"
 PRINCIPLES_FILE = "principles.yaml"
 PRACTITIONER_DEFAULT = "그 분야의 실무자"
 DEFAULT_WORDS = {"practitioner": PRACTITIONER_DEFAULT}
-# 출처 꼴: findings 번호 · 요구 Rn(-n) · 결정 En(-n) · qc 규칙 id(게이트 V94·PLG-*·문체 TR-01·규칙 Q1-006).
-# P0 id(P0-01)·임시 꼴(요구 R-data)은 출처가 아니다
+# 출처 꼴: findings 번호 · 요구 Rn(-n) · 결정 En(-n) · qc 규칙 id(게이트 V94·V41W·VC-C·PLG-*·문체 TR-01·
+# 규칙 Q1-006). P0 id(P0-01)·임시 꼴(요구 R-data)은 출처가 아니다. 모든 게이트 id가 맞아야 한다 —
+# `qc --recurring` 승격 초안이 게이트 id를 그대로 출처로 단다(v1.12-f2-3)
 SOURCE_RE = re.compile(
-    r"findings F\d+|요구 R\d+(?:-\d+)?|결정 E\d+(?:-\d+)?|V\d+|PLG-[A-Za-z0-9_-]+"
+    r"findings F\d+|요구 R\d+(?:-\d+)?|결정 E\d+(?:-\d+)?|V\d+[A-Z]?|VC-[A-Z]|PLG-[A-Za-z0-9_-]+"
     r"|[A-Z]{2,3}-\d{2,}|Q\d+-\d+")
 # 아래 층의 새 id는 층 머리글자를 단다(P0-D01) — 본체가 뒤에 P0-NN을 더해도 부딪히지 않게
 LAYER_PREFIX = {"kind": "K", "domain": "D", "series": "S", "project": "P"}

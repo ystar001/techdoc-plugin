@@ -240,7 +240,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── principles.py                                    # v1.12 P0 최우선 규칙 층 로더·P0 블록 렌더 (D16, F103·R1-1)
 │   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
 │   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
-│   ├── qc/       config · model · adapters · card_text · registry · engine · numbering · prose · dicts · math_hangul   # v1.11 게이트 엔진
+│   ├── qc/       config · model · adapters · card_text · registry · engine · numbering · prose · dicts · math_hangul · recurring   # v1.11 게이트 엔진 (recurring: v1.12 반복 실수 후보 집계 --recurring)
 │   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms   # 게이트 100종
 │   │   ├── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
 │   │   └── fixers/ ledger · terms · abbr_origin · figure_call   # v1.12 본체 교정기 4종(규칙 id·멱등·dry-run 기본, D18)
@@ -1044,6 +1044,7 @@ techdoc_auto: true
 | `/techdoc-qc --json` | 카드 폴더의 부모/`qc_report.json` | 파일 경로 | 결과 JSON 위치 |
 | `/techdoc-qc --selftest` · `--all` | — | — | 게이트 자기검사만 · 지적을 게이트마다 전부 출력 |
 | `/techdoc-qc` 교정기 제안 | — | — | fail 게이트마다 맞는 본체 교정기를 `[교정기 제안]` 줄·`qc_report.json` `fix_suggestions`로 — 실행하지 않음 (v1.12-f2-2) |
+| `/techdoc-qc <root> --recurring [qc_report.json …]` | (끔) | 보고 경로들(없으면 root 아래 `qc_report*.json`) | **반복 실수 후보**(요구 R1-3) — 게이트를 돌리지 않고 보고 여럿에서 같은 규칙이 서로 다른 문서 `extra.recurring.min_docs`(기본 3) 이상 또는 한 문서의 판·회차 `min_editions`(기본 2) 이상 지적되면 후보로 `recurring_report.json`·`.md`에. 이미 P0인 규칙은 「이미 P0 — 그래도 되풀이됨」으로 따로. P0 초안·보기 자리·교정기를 싣고 **보고만**(principles.yaml은 사람이 고친 뒤 `check_prompts --sync-p0`). `--doc`·`--edition`은 보통 실행 때 보고에 문서·판 이름을 적는다 (v1.12-f2-3) |
 | `python -m scripts.qc_fix <root>` | dry-run | `--apply` | 본체 교정기 실행 — 기본은 파일을 쓰지 않고 지적만. `--fixers FX-…`(쉼표) · `--ledger <json·yaml>`(FX-ledger 대장, 줄이는 행은 `delete: true`) · `--abbr-dict <json>`(층 사전 위에 덮음) · `--accept FIX-…`(근거 없는 제안 가운데 승인한 지적 id만 적용 — 문서 자체·확정 대장이 근거인 것만 `--apply`가 쓴다. id는 내용 주소, 지금 제안에 없는 id는 거부) · `--json <out>` · `--list`. 적용은 원자 쓰기·처음 원본 `<이름>.bak`·실패 시 되돌림 (v1.12-f2-2) |
 
 ### Wiki 옵션 (v1.1.0 신규)
