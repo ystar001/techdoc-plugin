@@ -108,9 +108,11 @@ def _restore_charts(html: str, codes: list[str], tokens, errors: list[str] | Non
     from techdoc_core.renderers.charts import render_chart_block
 
     tok = tokens if tokens is not None else load_tokens()
+    seen: dict[str, int] = {}  # 같은 명세의 쪽 안 등장 순번 — SVG id 중복 방지
     for i, code in enumerate(codes):
         token = _CHART_TOKEN.format(i)
-        block = render_chart_block(code, tok, errors)
+        seen[code] = seen.get(code, 0) + 1
+        block = render_chart_block(code, tok, errors, serial=seen[code])
         html = html.replace(f"<p>{token}</p>", block).replace(token, block)
     return html
 

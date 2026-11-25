@@ -121,3 +121,39 @@ tokens:
     unit: css
     class: identity
     why: 표지 바탕
+  - name: color.chart.s0
+    value: '#4DA3E0'
+    unit: hex
+    class: readability
+    override: true
+    why: 어두운 시트(#1f232b)에서 계열 1이 그래픽 대비 3:1 이상이 되도록 밝힌 값
+  - name: color.chart.s1
+    value: '#F28E3C'
+    unit: hex
+    class: readability
+    override: true
+    why: 어두운 시트(#1f232b)에서 계열 2이 그래픽 대비 3:1 이상이 되도록 밝힌 값
+  - name: color.chart.s2
+    value: '#2FC59A'
+    unit: hex
+    class: readability
+    override: true
+    why: 어두운 시트(#1f232b)에서 계열 3이 그래픽 대비 3:1 이상이 되도록 밝힌 값
+  - name: color.chart.s3
+    value: '#E58FBE'
+    unit: hex
+    class: readability
+    override: true
+    why: 어두운 시트(#1f232b)에서 계열 4이 그래픽 대비 3:1 이상이 되도록 밝힌 값
+  - name: color.chart.s4
+    value: '#F0B429'
+    unit: hex
+    class: readability
+    override: true
+    why: 어두운 시트(#1f232b)에서 계열 5이 그래픽 대비 3:1 이상이 되도록 밝힌 값
+  - name: color.chart.s5
+    value: '#B0B7C3'
+    unit: hex
+    class: readability
+    override: true
+    why: 어두운 시트(#1f232b)에서 계열 6이 그래픽 대비 3:1 이상이 되도록 밝힌 값

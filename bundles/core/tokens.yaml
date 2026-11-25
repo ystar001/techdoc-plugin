@@ -184,7 +184,7 @@ tokens:
     value: '#0072B2'
     unit: hex
     class: readability
-    why: 차트 계열 1 — 색각 이상에서도 서로 가려지는 8색 안전 팔레트(Okabe-Ito) 중 청색
+    why: 차트 계열 1 — 색각 이상 안전 팔레트(Okabe-Ito) 기반 — 모든 계열이 흰 시트 위에서 그래픽 대비 3:1 이상. 청색
   - name: color.chart.s1
     value: '#D55E00'
     unit: hex
@@ -196,20 +196,20 @@ tokens:
     class: readability
     why: 차트 계열 3 — 청록 녹색
   - name: color.chart.s3
-    value: '#CC79A7'
+    value: '#B04A86'
     unit: hex
     class: readability
-    why: 차트 계열 4 — 자주
+    why: 차트 계열 4 — 자주(흰 바탕 5:1)
   - name: color.chart.s4
-    value: '#E69F00'
+    value: '#946B00'
     unit: hex
     class: readability
-    why: 차트 계열 5 — 황색
+    why: 차트 계열 5 — 어두운 황갈색(흰 바탕 4.8:1 — 밝은 황색은 2.2:1이라 그래픽 3:1 미달)
   - name: color.chart.s5
-    value: '#56B4E9'
+    value: '#666666'
     unit: hex
     class: readability
-    why: 차트 계열 6 — 하늘색. 계열은 최대 6종
+    why: 차트 계열 6 — 회색(흰 바탕 5.7:1). 계열은 최대 6종 — 하늘색은 2.3:1이라 뺌
 
   # ── 의미색·먹색 ──
   - name: color.semantic.risk

@@ -1078,7 +1078,7 @@ def _extent(body: str) -> tuple[float, float]:
     return lo, hi
 
 
-def _finalize(svg: str, spec: dict, tokens: Tokens) -> str:
+def _finalize(svg: str, spec: dict, tokens: Tokens, serial: int = 1) -> str:
     m = re.match(r'<svg class="chart ([^"]*)" viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"[^>]*>', svg)
     if not m or not svg.endswith('</svg>'):
         raise _SpecError('내부 오류: SVG 루트를 읽지 못함')
@@ -1098,6 +1098,8 @@ def _finalize(svg: str, spec: dict, tokens: Tokens) -> str:
         body = f'<g transform="scale({_n(k)})">{body}</g>'
     vw, vh = _n(new_w * k), _n(H * k)
     ident = hashlib.sha1(json.dumps(spec, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()[:10]
+    if serial > 1:  # 한 쪽에 같은 명세가 또 나오면 id가 겹치지 않게 순번을 붙인다(쪽 안 등장 순서 — 결정적)
+        ident = f'{ident}-{serial}'
     family = tokens.css('font.body').replace('"', "'")
     label = _esc(spec.get('title') or '차트')
     head = (f'<svg class="chart {cls}" id="chart-{ident}" viewBox="0 0 {vw} {vh}" width="{vw}" height="{vh}" '
@@ -1107,7 +1109,7 @@ def _finalize(svg: str, spec: dict, tokens: Tokens) -> str:
     return head + body + '</svg>'
 
 
-def _build(spec, tokens: Tokens) -> str:
+def _build(spec, tokens: Tokens, serial: int = 1) -> str:
     if not isinstance(spec, dict):
         raise _SpecError('최상위는 객체여야 함')
     spec = _clean(spec)
@@ -1115,21 +1117,22 @@ def _build(spec, tokens: Tokens) -> str:
     fn = _DISPATCH.get(t)
     if not fn:
         raise _SpecError(f'알 수 없는 type: {t!r} (지원: {", ".join(sorted(_DISPATCH))})')
-    return _finalize(_grow_for_note(fn(spec)), spec, tokens)
+    return _finalize(_grow_for_note(fn(spec)), spec, tokens, serial)
 
 
-def render_chart(spec: dict, tokens: Tokens) -> str:
+def render_chart(spec: dict, tokens: Tokens, serial: int = 1) -> str:
     """차트 명세(dict) → 인라인 SVG. 명세 오류·렌더 예외는 `render_error` 상자(HTML)를 돌려준다."""
     raw = json.dumps(spec, ensure_ascii=False, sort_keys=True, default=str)
     try:
-        return _build(spec, tokens)
+        return _build(spec, tokens, serial)
     except _SpecError as e:
         return render_error(str(e), raw)
     except Exception as e:  # 방어 — 어떤 명세든 페이지를 깨지 않게
         return render_error(f'렌더 예외: {e}', raw)
 
 
-def render_chart_block(spec_json: str, tokens: Tokens, errors: list[str] | None = None) -> str:
+def render_chart_block(spec_json: str, tokens: Tokens, errors: list[str] | None = None,
+                       serial: int = 1) -> str:
     """```chart 펜스 본문(JSON 글) → `<figure class="chart-fig">SVG</figure>` 또는 오류 상자.
 
     errors: 주면 오류 메시지를 덧붙인다(호출자가 보고한다 — 조용히 사라지지 않게)."""
@@ -1140,7 +1143,7 @@ def render_chart_block(spec_json: str, tokens: Tokens, errors: list[str] | None 
         if errors is not None:
             errors.append(msg)
         return render_error(msg, spec_json)
-    out = render_chart(spec, tokens)
+    out = render_chart(spec, tokens, serial)
     if out.startswith('<div class="chart-error"'):
         if errors is not None:
             errors.append(re.sub(r'<[^>]+>', '', _html.unescape(out)).strip())

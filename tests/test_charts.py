@@ -188,3 +188,26 @@ def test_f71_webbook_export_inlines_chart_and_reports_failure(tmp_path):
     assert "그림 1. 기온" in page and "그림 2. 깨짐" in page
     assert stats["chart_errors"] and "JSON" in stats["chart_errors"][0]
     assert pages[0] == pages[1]
+
+
+def test_f71_duplicate_spec_unique_ids_deterministic():
+    """같은 명세가 한 쪽에 두 번 나와도 SVG id가 겹치지 않고, 두 번 빌드해도 바이트가 같다."""
+    code = json.dumps(SPECS["bar"], ensure_ascii=False)
+    md = f"```chart\n{code}\n```\n\n*a*\n\n```chart\n{code}\n```\n\n*b*\n\n```chart\n{code}\n```\n"
+    h1, _ = md_to_html(md, chart_tokens=TOK)
+    h2, _ = md_to_html(md, chart_tokens=load_tokens())
+    ids = re.findall(r'<svg[^>]*\sid="([^"]+)"', h1)
+    assert len(ids) == 3 and len(set(ids)) == 3
+    assert ids[1].endswith("-2") and ids[2].endswith("-3") and not ids[0].endswith("-2")
+    assert h1 == h2
+
+
+@pytest.mark.parametrize("theme", ["light", "green", "premium", "slate"])
+def test_chart_series_contrast_on_every_theme_sheet(theme):
+    """가독성 — 계열 색 6종이 그 테마 시트 바탕 위에서 그래픽 대비 3:1 이상(WCAG 1.4.11)."""
+    from techdoc_core.renderers.charts import _contrast, _rgb
+    t = load_tokens(theme=theme)
+    sheet = _rgb(t.get("color.theme.sheet"))
+    for i in range(6):
+        c = t.get(f"color.chart.s{i}")
+        assert _contrast(_rgb(c), sheet) >= 3.0, (theme, i, c)
