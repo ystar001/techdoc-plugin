@@ -40,7 +40,9 @@ def _load_cards(cards_dir: Path, errors: list[str]) -> dict[str, dict]:
 # 플러그인 기본 산출물: writer_state.json + document_draft.json(또는 document_final.json,
 # sections/section_*.json). 카드는 tech/project/product 목록, 본문은 blocks dict(7/7/6).
 _STD_CARD_LISTS = (("tech_cards", "tech"), ("project_cards", "project"),
-                   ("product_cards", "product"))
+                   ("product_cards", "product"),
+                   # 별첨(심층분석) — 렌더에 실리는 글이라 카드와 같이 읽는다. id는 "A.1" 꼴
+                   ("tech_appendices", "tech_appendix"), ("project_appendices", "project_appendix"))
 # blocks dict가 없고 블록이 카드 최상위에 펼쳐진 꼴(옛 산출물)에서 모을 키 — models.py의 7/7/6
 _STD_BLOCK_KEYS = {
     "tech": ("overview", "principle", "components", "performance", "pros_cons",
@@ -56,8 +58,11 @@ _STD_DROP = ("ref_ids",)
 
 def _std_card(raw: dict, kind: str) -> dict:
     card = {k: v for k, v in raw.items() if k not in _STD_DROP}
-    if not isinstance(card.get("blocks"), dict):
-        keys = _STD_BLOCK_KEYS[kind]
+    blocks = card.get("blocks")
+    if isinstance(blocks, str):  # 통짜 본문 — 블록 하나로 읽는다
+        card["blocks"] = {"body": blocks}
+    elif not isinstance(blocks, (dict, list)):  # 블록이 카드 최상위에 펼쳐진 옛 꼴
+        keys = _STD_BLOCK_KEYS.get(kind, ())
         card["blocks"] = {k: card.pop(k) for k in keys if k in card}
     return card
 
@@ -76,7 +81,10 @@ def _std_doc_cards(doc: dict, cards: dict[str, dict], label: str, errors: list[s
             if not isinstance(raw, dict):
                 errors.append(f"{label}: {list_key}[{i}]가 카드(dict)가 아님 — 건너뜀")
                 continue
-            cid = str(raw.get("id") or f"{kind}-{i}")
+            cid = str(raw.get("id") or "")
+            if not cid:
+                cid = f"{kind}-{i}"
+                errors.append(f"{label}: {list_key}[{i}]에 id가 없음 — 위치 기반 id {cid}로 읽음")
             if cid in cards:  # 다른 종류 카드와 번호가 겹치면 종류를 붙여 둘 다 남긴다
                 cid = f"{cid}~{kind}"
             cards[cid] = _std_card(raw, kind)
@@ -91,29 +99,48 @@ def _read_json(p: Path, errors: list[str]) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def _load_standard_cards(out_dir: Path, errors: list[str]) -> tuple[dict[str, dict], dict | None]:
-    """document_draft.json → document_final.json → sections/section_*.json 중 처음 있는 것.
+def _std_sources(out_dir: Path) -> list[Path]:
+    """draft·final 후보 — 수정 시각이 최신인 것 먼저(같으면 final 먼저).
 
-    draft가 앞서는 까닭: review·rewrite가 draft를 고쳐 쓰고 final은 렌더 직전 승격 사본이다.
+    승격(draft → final) 뒤 review·rewrite가 draft를 다시 쓰면 draft가 최신이고, 렌더 직전에
+    승격했으면 final이 최신이다. writer_state.json에는 단계 필드가 없어 시각으로 가른다.
+    """
+    found = [out_dir / n for n in ("document_final.json", "document_draft.json")
+             if (out_dir / n).is_file()]
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def _load_standard_cards(out_dir: Path, errors: list[str]) -> tuple[dict[str, dict], dict | None]:
+    """document_draft.json·document_final.json(최신 우선) → sections/section_*.json 중 카드가 나오는 첫 것.
+
+    파일이 깨졌거나 UTF-8이 아니면 그 파일만 건너뛰고 errors에 남긴다. 카드가 0장인 문서는
+    다음 후보로 넘어가고, 후보가 모두 비면 읽힌 첫 문서를 그대로 돌려준다.
     둘째 값은 읽은 Document 원본(섹션 파일이면 목록을 이어 붙인 것) — PLG-CQ 게이트가 쓴다.
     """
-    cards: dict[str, dict] = {}
-    for name in ("document_draft.json", "document_final.json"):
-        p = out_dir / name
-        if p.is_file():
-            doc = _read_json(p, errors)
-            if doc is not None:
-                _std_doc_cards(doc, cards, name, errors)
-                return cards, doc
+    first_empty: dict | None = None
+    # 둘 다 읽어 깨진 파일은 쓰이지 않더라도 보고한다
+    docs = [(p, _read_json(p, errors)) for p in _std_sources(out_dir)]
+    for p, doc in docs:
+        if doc is None:
+            continue
+        cards: dict[str, dict] = {}
+        _std_doc_cards(doc, cards, p.name, errors)
+        if cards:
+            return cards, doc
+        first_empty = first_empty or doc
+    cards = {}
     merged: dict | None = None
     for p in sorted((out_dir / "sections").glob("section_*.json")):
         doc = _read_json(p, errors)
         if doc is not None:
             _std_doc_cards(doc, cards, f"sections/{p.name}", errors)
             merged = merged or {"title": doc.get("title", "")}
-            for key in ("sections", "tech_cards", "project_cards", "product_cards"):
+            for key in ("sections", "tech_cards", "project_cards", "product_cards",
+                        "tech_appendices", "project_appendices"):
                 if isinstance(doc.get(key), list):
                     merged.setdefault(key, []).extend(doc[key])
+    if not cards and first_empty is not None:
+        return cards, first_empty
     return cards, merged
 
 
