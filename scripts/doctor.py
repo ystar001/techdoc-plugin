@@ -4,6 +4,7 @@
   - Python 버전 (>=3.10)
   - 필수 의존성 (pydantic, rapidfuzz, matplotlib, jinja2, rich)
   - 한글 폰트 가용성 (matplotlib)
+  - 본문·그림 글꼴(토큰 font.body 첫 글꼴) 설치 — 없으면 대체 글꼴 이름과 함께 경고 (F91)
   - 선택 의존성 (playwright, python-docx) — 없으면 PDF/DOCX 비활성
   - techdoc_core 디자인 템플릿 5종 존재
   - 공통 CSS (_shared) 존재
@@ -97,6 +98,38 @@ def check_korean_font(r: DoctorResult) -> None:
         r.add("Korean font", "WARN",
               detail="no Korean font",
               fix="Pretendard 또는 NanumGothic 설치 (matplotlib 한글 표시용)")
+
+
+def check_body_font(r: DoctorResult, available: set[str] | None = None) -> None:
+    """본문·그림 글꼴(토큰 `font.body` 첫 글꼴)이 설치돼 있는가 (v1.12-d3, F91).
+
+    그림 글자도 본문 글꼴 토큰으로 찍는다 — 첫 글꼴이 없으면 브라우저가 목록의 다음 글꼴로 바꿔 찍으므로
+    실제로 쓰일 글꼴 이름을 알리고 경고한다(실패 아님).
+    """
+    try:
+        from techdoc_core.design.tokens import load_tokens
+
+        families = [f for f in load_tokens().get("font.body")
+                    if f not in ("sans-serif", "serif", "monospace")]
+    except Exception as e:  # 토큰을 못 읽으면 다른 점검이 잡는다
+        r.add("body font (token)", "WARN", detail=f"토큰을 읽지 못함 — {str(e)[:40]}")
+        return
+    if available is None:
+        try:
+            import matplotlib
+            matplotlib.use("Agg")
+            from matplotlib import font_manager
+            available = {f.name for f in font_manager.fontManager.ttflist}
+        except ImportError:
+            r.add("body font (token)", "WARN", detail="matplotlib 없음 — 글꼴 설치 여부를 못 잼")
+            return
+    if not families or families[0] in available:
+        r.add("body font (token)", "OK", detail=families[0] if families else "-")
+        return
+    used = next((f for f in families[1:] if f in available), "시스템 기본 글꼴")
+    r.add("body font (token)", "WARN",
+          detail=f"{families[0]} 미설치 — 본문·그림이 {used}(으)로 대체되어 찍힘",
+          fix=f"{families[0]} 글꼴 설치(PDF·웹북 본문·그림 글꼴, 토큰 font.body 첫 글꼴)")
 
 
 def check_techdoc_core(r: DoctorResult) -> None:
@@ -216,6 +249,7 @@ def main() -> int:
     check_techdoc_core(r)
     check_design_templates(r)
     check_korean_font(r)
+    check_body_font(r)
     check_playwright_chromium(r)
     check_import(r, "docx", required=False,
                  fix_hint="pip install techdoc-plugin[docx] — DOCX 생성 시")

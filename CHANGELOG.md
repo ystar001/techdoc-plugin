@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-d3 — PDF 그림 실측 배치: 흐름·돌림·한 쪽, 하한 미달은 실패)
+
+- **그림마다 최소 글자 실측 배치** — `pdf_book`이 1회차 인쇄에서 그림(mermaid·차트)을 `div.td-fig`로 감싸 인쇄된 가장 작은 글자 pt(돌림·배율 포함)·내용 크기·캡션 높이를 재고, `techdoc_core/render/measure.py`의 새 `place_figures(measures, tokens) -> {그림 id: flow|rotate90|own_page}`·`predict_figure`·`below_min`이 흐름 → 90° 돌림(눕힌 한 쪽, 캡션도 함께) → 한 쪽(세로 판면 전체) 순으로 하한 `print.size.min`(7pt)을 처음 지키는 자리를 고른다. 옮긴 그림이 있으면 1회차를 다시 재고 마지막 인쇄에서 다시 실측한다. **쪼개기 없음** — 그림은 통째로(`break-inside:avoid`), 시작·끝 자리가 다른 쪽이면 `figures_split` 지적.
+- **하한 미달은 실패** — 어디에 두어도 7pt를 못 지키면 줄이지 않고 흐름 그대로 찍은 채 `PdfReport.figures_below_min`(자리·잰 값·하한·돌림/한 쪽으로 얻을 수 있던 최댓값)에 싣고 `render --pdf`는 stderr로 알리고 종료 1. 새 플래그 **`--allow-small-figures`**만 경고로 낮춘다. `pdf_report.json`에 `figures`(그림마다 자리·쪽·최소 pt·흐름 pt·글꼴)·`figures_below_min`·`figures_split`·`figure_fonts_off`·`allow_small_figures`.
+- **그림 글꼴 = 본문 글꼴 토큰** — PDF 인쇄에서 mermaid가 스스로 먼저(`startOnLoad`) 기본 글꼴·크기로 그리던 결함을 고쳐 토큰 글꼴·크기(`print.size.small`, 하한 위)로 그린다. 그림 글자의 글꼴이 `font.body`와 다르면 `figure_fonts_off` 지적. `/techdoc-doctor`에 「body font (token)」 항목(토큰 첫 글꼴 미설치면 실제로 쓰일 대체 글꼴 이름과 함께 경고) — 진단 16항목.
+- F91 — 웹(c3·c4·c5)과 PDF(d3)로 기대 전부 충족 (findings F91)
+
 ### Added (v1.12-d2 — 원본·배포본 두 벌)
 
 - **`render --pdf --release [--stamp-org NAME]`** — 새 `techdoc_core/renderers/pdf_release.py`: `protect`(pypdf AES-256, 열기 암호 없음, 허용 = 인쇄·고품질 인쇄·접근성 추출 / 막음 = 편집·글 복사·주석·양식·쪽 조립)·`owner_password`·`check_release`(쪽 수·책갈피·링크 같음 + 권한 표)·`make_release`. 출력 `<출력>/원본/<이름>.pdf`(d1 PDF 바이트 그대로)·`<출력>/배포본/<이름>.pdf`·`release_report.json`. 폴더 이름은 설정 `render.release_dirs`(`original`·`distribution`, 기본 원본·배포본). 점검 지적이 있으면 종료 1.

@@ -15,6 +15,9 @@
    제목 메타데이터 · 고정 시각(SOURCE_DATE_EPOCH 또는 IR 원천 해시). 차례 링크는 Chromium이 낸다.
 5. 조립 뒤 실측(`PdfReport`): 본문 글자 크기 최빈값·비율, Type3 글꼴, 제목 메타, 책갈피·링크 수,
    장 시작 면 위반, 빈 쪽, 합성 기울임(P21), 잘린 글자(P01 — 인쇄 전 넘침 상자 실측), 판면 채움 미만 쪽.
+6. 그림 실측 배치(v1.12-d3, F91): 1회차에서 그림(mermaid·차트)마다 인쇄된 최소 글자 pt를 재서
+   흐름 → 90° 돌림 → 한 쪽 순으로 하한(`print.size.min`)을 지키는 자리에 둔다(`measure.place_figures`).
+   그래도 미달이면 줄이지 않고 그대로 둔 채 `figures_below_min` 실패(렌더 종료 1). 쪼개기 없음.
 
 LLM 호출 0회·결정론적(같은 입력 → 같은 메타·같은 쪽 구성). 원본·배포본 두 벌은 d2(`pdf_release`).
 """
@@ -39,6 +42,7 @@ import yaml
 
 from techdoc_core.design.tokens import Tokens
 from techdoc_core.render.ir import IRBook
+from techdoc_core.render.measure import FIG_PAGE_FILL, below_min, place_figures
 from techdoc_core.renderers.markdown_tree import safe_dirname, series_key_of
 from techdoc_core.renderers.webbook import (
     _MATHJAX_CONFIG,
@@ -411,6 +415,9 @@ def _page_name(u: Unit) -> str:
 _BOOT = """\
 <script>
 window.__tdDone = false;
+// mermaid는 기본(startOnLoad)으로 load 때 스스로 자기 기본 글꼴·크기로 그린다 — 먼저 끄고 아래에서
+// 토큰 글꼴·크기로 그린다(F91: 그림 글자는 본문 글꼴 토큰)
+if (window.mermaid) { window.mermaid.initialize({startOnLoad: false}); }
 window.addEventListener('load', async function () {
   document.querySelectorAll('details').forEach(function (d) { d.open = true; });
   try {
@@ -466,6 +473,122 @@ _OVERFLOW_JS = """(tol) => {
 }"""
 
 
+# 그림 실측(F91) — 감싼 그림마다 인쇄된 최소 글자(pt, 돌림·배율 포함 CTM), 내용 크기(viewBox x 배율),
+# 캡션 등 나머지 높이, 글자에 실제로 걸린 글꼴 목록. 1회차(흐름)와 마지막 인쇄 모두 잰다.
+_FIG_JS = """() => {
+  const pt = (px) => Math.round(px * 75) / 100;
+  const out = [];
+  document.querySelectorAll('[data-td-fig]').forEach(w => {
+    const r = {fig: w.getAttribute('data-td-fig'), min_pt: null, w_pt: 0, h_pt: 0, cap_h_pt: 0,
+               fonts: []};
+    const pg = w.closest('[id^="pg-"]');
+    r.unit = pg ? pg.id : '';
+    const svg = w.querySelector('svg');
+    if (!svg || svg.getAttribute('aria-roledescription') === 'error') { out.push(r); return; }
+    let min = null;
+    const fonts = new Set();
+    const scaleOf = (m) => Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+    const take = (el, ctmEl) => {
+      const m = ctmEl.getScreenCTM();
+      if (!m) return;
+      const cs = getComputedStyle(el);
+      const px = parseFloat(cs.fontSize) * scaleOf(m);
+      fonts.add(cs.fontFamily);
+      if (isFinite(px) && px > 0 && (min === null || px < min)) min = px;
+    };
+    svg.querySelectorAll('text, tspan').forEach(el => {
+      const own = Array.from(el.childNodes).some(n => n.nodeType === 3 && n.nodeValue.trim());
+      if (own) take(el, el.closest('text') || el);
+    });
+    svg.querySelectorAll('foreignObject').forEach(fo => {
+      const tw = document.createTreeWalker(fo, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = tw.nextNode())) {
+        if ((n.nodeValue || '').trim() && n.parentElement) take(n.parentElement, fo);
+      }
+    });
+    const m = svg.getScreenCTM();
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    const sb = svg.getBoundingClientRect();
+    let cw = sb.width, ch = sb.height;
+    if (m && vb && vb.width > 0 && vb.height > 0) { cw = vb.width * scaleOf(m); ch = vb.height * scaleOf(m); }
+    // 캡션 자리 = 캡션 요소 높이 + 위아래 여백(한 쪽·돌림 상자에서 그림과 나눠 쓰는 높이)
+    let cap = 0;
+    w.querySelectorAll('.caption, figcaption').forEach(c => {
+      const cs = getComputedStyle(c);
+      cap += c.getBoundingClientRect().height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+    });
+    r.min_pt = min === null ? null : pt(min);
+    r.w_pt = pt(cw);
+    r.h_pt = pt(ch);
+    r.cap_h_pt = pt(cap);
+    r.fonts = Array.from(fonts).sort();
+    out.push(r);
+  });
+  return out;
+}"""
+
+# 그림 덩어리 — mermaid(뒤 캡션 단락 포함)·차트(figcaption 안에). 쪽 본문 순서대로 번호를 단다.
+_FIG_RE = re.compile(
+    r'<pre class="mermaid"[^>]*>.*?</pre>(?:\s*<p class="caption">(?:(?!</p>).)*</p>)?'
+    r'|<figure class="chart-fig(?:\s[^"]*)?"[^>]*>.*?</figure>', re.S)
+_FIG_CLASS = {"flow": "", "rotate90": " td-fig-rot", "own_page": " td-fig-own"}
+
+
+def fig_id(page_idx: int, n: int) -> str:
+    """그림 id — 쪽 본문 번호·쪽 안 순번(1부터). 쪽 접두(`p<n>-`) id와 겹치지 않는 이름."""
+    return f"tdfig-{page_idx}-{n}"
+
+
+def wrap_figures(body: str, page_idx: int, placements: dict[str, str] | None = None
+                 ) -> tuple[str, list[str]]:
+    """쪽 본문의 그림을 `div.td-fig`로 감싼다(쪼개지 않음·배치 클래스·끝 표지). → (본문, 그림 id 목록)."""
+    ids: list[str] = []
+
+    def sub(m: re.Match) -> str:
+        fid = fig_id(page_idx, len(ids) + 1)
+        ids.append(fid)
+        cls = _FIG_CLASS[(placements or {}).get(fid, "flow")]
+        return (f'<div class="td-fig{cls}" id="{fid}" data-td-fig="{fid}">'
+                f'<div class="td-fig-in">{m.group(0)}</div>'
+                f'<span class="td-fig-end" id="{fid}-end"></span></div>')
+
+    return _FIG_RE.sub(sub, body), ids
+
+
+def figure_css() -> str:
+    """그림 배치 CSS — 흐름은 통째로(쪼개지 않음), 한 쪽·돌림은 판면 상자에 맞춰 넣는다(값은 토큰 변수)."""
+    box = f"calc(var(--tok-print-page-text-height) * {FIG_PAGE_FILL})"
+    fill = ("flex:1 1 0;min-height:0;width:100%!important;max-width:none!important;"
+            "max-height:none!important")
+    return (
+        ".article .td-fig{break-inside:avoid;margin:0}\n"
+        ".article .td-fig-end{display:block;height:0}\n"
+        f".article .td-fig-own,.article .td-fig-rot{{break-before:page;break-after:page;"
+        f"position:relative;height:{box}}}\n"
+        ".article .td-fig-own>.td-fig-in{height:100%;display:flex;flex-direction:column;"
+        "justify-content:center}\n"
+        # 돌리기 전 상자도 판면 안에 둔다 — Chromium은 쪽 나눔을 변환 전 자리로 정해서, 상자가 쪽 아래로
+        # 나가 있으면(translate 가운데 맞춤) 그 부분(캡션)이 다음 쪽에 찍힌다
+        f".article .td-fig-rot>.td-fig-in{{position:absolute;width:{box};"
+        "height:var(--tok-print-page-text-width);"
+        f"left:calc((var(--tok-print-page-text-width) - {box}) / 2);"
+        f"top:calc(({box} - var(--tok-print-page-text-width)) / 2);transform:rotate(-90deg);"
+        "display:flex;flex-direction:column;justify-content:center}\n"
+        ".article .td-fig-own pre.mermaid,.article .td-fig-own figure.chart-fig,"
+        ".article .td-fig-rot pre.mermaid,.article .td-fig-rot figure.chart-fig"
+        "{flex:1 1 0;min-height:0;display:flex;flex-direction:column;justify-content:center;"
+        "align-items:center;margin:0;padding:0}\n"
+        f".article .td-fig-own svg,.article .td-fig-rot svg{{{fill}}}\n"
+        ".article .td-fig-own .caption,.article .td-fig-own figcaption,"
+        ".article .td-fig-rot .caption,.article .td-fig-rot figcaption{flex:none}\n")
+
+
+def norm_family(family: str) -> str:
+    """글꼴 목록 글을 비교용으로 — 따옴표·공백·대소문자를 걷는다."""
+    return ",".join(p.strip().strip("'\"").lower() for p in (family or "").split(","))
+
+
 def _esc(s: str) -> str:
     return _html.escape(s or "")
 
@@ -498,11 +621,16 @@ def _toc_row(cls: str, key: str, text: str, numbers: dict[str, str] | None) -> s
 
 def assemble_html(units: list[Unit], pages: dict[int, PageBody], *, tokens: Tokens, title: str,
                   ir_parts: list[tuple[str, str]], blanks: list[str],
-                  numbers: dict[str, str] | None, math: bool, subtitle: str = "") -> str:
-    """단위 목록 → 인쇄용 HTML 한 벌(CSS는 토큰으로 채워 안에 싣는다, 자원은 절대 URI)."""
+                  numbers: dict[str, str] | None, math: bool, subtitle: str = "",
+                  placements: dict[str, str] | None = None) -> str:
+    """단위 목록 → 인쇄용 HTML 한 벌(CSS는 토큰으로 채워 안에 싣는다, 자원은 절대 URI).
+
+    placements: 그림 id → flow | rotate90 | own_page (F91 실측 배치, 없으면 모두 흐름).
+    """
     t = tokens
     print_css = _asset_text(PRINT_CSS, t)
-    css = _css(t) + _asset_text("webbook-reader.css", t) + print_css + page_css(t, units, title)
+    css = (_css(t) + _asset_text("webbook-reader.css", t) + print_css + figure_css()
+           + page_css(t, units, title))
     first_body = next((u.key for u in units if not u.front), None)
     blank_set = set(blanks)
     parts_html = []
@@ -528,7 +656,10 @@ def assemble_html(units: list[Unit], pages: dict[int, PageBody], *, tokens: Toke
             pg = pages[u.page]
             mermaid = mermaid or 'class="mermaid"' in pg.body
             dest_keys += [hid for hid, _t in pg.sections]
-            parts_html.append(f'<section class="{cls} article" id="{u.key}">\n{pg.body}\n</section>')
+            body, figs = wrap_figures(pg.body, pg.idx, placements)
+            for fid in figs:  # 그림 시작·끝 쪽(쪼개짐 점검·보고 쪽 번호)
+                dest_keys += [fid, f"{fid}-end"]
+            parts_html.append(f'<section class="{cls} article" id="{u.key}">\n{body}\n</section>')
             continue
         parts_html.append(f'<div class="{cls}" id="{u.key}">{inner}</div>')
     # 책갈피·쪽 찾기용 목적지 — Chromium은 링크가 가리키는 id에만 PDF 이름 목적지를 만든다
@@ -550,8 +681,10 @@ def assemble_html(units: list[Unit], pages: dict[int, PageBody], *, tokens: Toke
 
 # ── 인쇄 (Playwright) ────────────────────────────────────────────
 def _print(html_path: Path, pdf_path: Path, *, channel: str, width_px: float, tol: float,
-           measure: bool) -> tuple[list[dict], str, list[dict]]:
-    """인쇄용 HTML → PDF. measure면 인쇄 매체 넘침(P01)을 잰다. → (넘침, 브라우저 판, 못 그린 도표)."""
+           measure: bool) -> tuple[list[dict], str, list[dict], list[dict]]:
+    """인쇄용 HTML → PDF. measure면 인쇄 매체 넘침(P01)을 잰다.
+
+    → (넘침, 브라우저 판, 못 그린 도표, 그림 실측 — F91 `_FIG_JS`)."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as e:
@@ -578,12 +711,13 @@ def _print(html_path: Path, pdf_path: Path, *, channel: str, width_px: float, to
             page.emulate_media(media="print")
             overflow = page.evaluate(_OVERFLOW_JS, tol) if measure else []
             figs = page.evaluate("() => window.__tdFigErrors || []")
+            fig_measures = page.evaluate(_FIG_JS)
             page.pdf(path=str(pdf_path), prefer_css_page_size=True, print_background=True)
         finally:
             browser.close()
     finally:
         pw.stop()
-    return overflow, version, figs
+    return overflow, version, figs, fig_measures
 
 
 def _dest_pages(pdf: Path) -> dict[str, tuple[int, float | None]]:
@@ -886,11 +1020,19 @@ class PdfReport:
     figure_errors: list[dict] = field(default_factory=list)  # 못 그린 도표(원문이 찍힘) — 자리·까닭
     browser: str = ""
     volumes: list[dict] = field(default_factory=list)  # 분권이면 권마다 점검 값
+    # 그림 실측 배치(F91) — 그림마다 {fig, unit, page, end_page, placement, min_pt, flow_min_pt, fonts}
+    figures: list[dict] = field(default_factory=list)
+    figures_below_min: list[dict] = field(default_factory=list)  # 어디에 두어도 하한 미달 — 실패
+    figures_split: list[str] = field(default_factory=list)  # 두 쪽에 걸친 그림(있으면 안 됨)
+    figure_fonts_off: list[dict] = field(default_factory=list)  # 본문 글꼴 토큰이 아닌 그림 글꼴
+    allow_small_figures: bool = False  # --allow-small-figures — 하한 미달을 경고로 강등
 
     def problems(self) -> bool:
         """점검 지적이 있는가 — render는 이때 종료 1."""
+        small = self.figures_below_min and not self.allow_small_figures
         return bool(self.type3_fonts or self.chapter_start_wrong or self.overflow
-                    or self.synthetic_italic or not self.title_meta or self.figure_errors)
+                    or self.synthetic_italic or not self.title_meta or self.figure_errors
+                    or small or self.figures_split or self.figure_fonts_off)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -911,6 +1053,23 @@ class PdfReport:
         for f in self.figure_errors:
             out.append(f"  못 그린 도표: {f.get('page') or '-'} {f.get('kind', '')} {f.get('index', '')}번째 "
                        f"— {f.get('message', '')} 「{f.get('source', '')}」(원문이 그대로 찍힘)")
+        moved = [f for f in self.figures if f.get("placement") != "flow"]
+        if moved:
+            names = {"rotate90": "90° 돌림", "own_page": "한 쪽"}
+            out.append(f"  그림 실측 배치: {len(self.figures)}개 중 {len(moved)}개 옮김 — "
+                       + ", ".join(f"{f['fig']}({names[f['placement']]}·{f['page']}쪽·"
+                                   f"{f['min_pt']:g}pt)" for f in moved))
+        level = "경고" if self.allow_small_figures else "실패"
+        for f in self.figures_below_min:
+            out.append(f"  그림 글자 하한 미달({level}): {f['fig']} {f.get('page') or '-'}쪽 — "
+                       f"가장 작은 글자 {f['min_pt']:g}pt < 하한 {f['floor_pt']:g}pt "
+                       f"(돌림·한 쪽에 두어도 최대 {f['best_pt']:g}pt — 줄여 맞추지 않고 그대로 둠, "
+                       f"그림 원문의 글자·폭을 고칠 것)")
+        if self.figures_split:
+            out.append(f"  두 쪽에 걸친 그림 {len(self.figures_split)}: "
+                       + ", ".join(self.figures_split))
+        for f in self.figure_fonts_off:
+            out.append(f"  그림 글꼴이 본문 글꼴 토큰과 다름: {f['fig']} {f['fonts']}")
         if self.chapter_start_wrong:
             out.append(f"  장 시작 면 위반 {len(self.chapter_start_wrong)}: "
                        + ", ".join(self.chapter_start_wrong))
@@ -925,7 +1084,8 @@ class PdfReport:
         for v in self.volumes:
             out.append(f"  분권: {v['path']} — {v['pages']}쪽 · 본문 {v['body_pt_mode']:g}pt · "
                        f"빈 쪽 {v['blank_pages']} · 장 시작 면 위반 {len(v['chapter_start_wrong'])} · "
-                       f"못 그린 도표 {len(v['figure_errors'])}")
+                       f"못 그린 도표 {len(v['figure_errors'])} · "
+                       f"그림 하한 미달 {len(v['figures_below_min'])}")
         return out
 
 
@@ -939,8 +1099,11 @@ class PdfBookExporter:
 
     def export(self, webbook_dir: Path | str, ir: IRBook, out: Path | str, *,
                channel: str = "chromium", page_urls: list[str] | None = None,
-               subtitle: str = "") -> PdfReport:
-        """웹북 → `out` PDF(분권이면 `<이름>_<n>권.pdf`)와 같은 폴더의 `pdf_report.json`."""
+               subtitle: str = "", allow_small_figures: bool = False) -> PdfReport:
+        """웹북 → `out` PDF(분권이면 `<이름>_<n>권.pdf`)와 같은 폴더의 `pdf_report.json`.
+
+        allow_small_figures: 그림 글자 하한 미달(`figures_below_min`)을 실패가 아닌 경고로(F91).
+        """
         webbook_dir = Path(webbook_dir)
         out = Path(out)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -957,13 +1120,18 @@ class PdfBookExporter:
         math_needed = any(has_math(c.md) for c in ir.chapters())
         ctx = {"pages": {p.idx: p for p in pages}, "math": math_needed, "subtitle": subtitle,
                "ir_parts": [(p.id, p.label or p.id) for p in ir.parts], "channel": channel,
-               "source_hash": ir.source_hash, "ir": ir}
+               "source_hash": ir.source_hash, "ir": ir, "placements": {}, "fig_pass1": {}}
         work = out.parent / f".{out.stem}.print"
         if work.exists():
             shutil.rmtree(work)
         work.mkdir(parents=True)
         try:
-            first, total, overflow, version = self._pass1(work, units, title, ctx)
+            first, total, overflow, version, figm = self._pass1(work, units, title, ctx)
+            # 그림 실측 배치(F91) — 흐름에서 잰 최소 글자로 자리를 정하고, 옮긴 그림이 있으면 다시 잰다
+            ctx["fig_pass1"] = {f["fig"]: f for f in figm}
+            ctx["placements"] = place_figures(figm, self.t)
+            if any(v != "flow" for v in ctx["placements"].values()):
+                first, total, overflow, version, _f = self._pass1(work, units, title, ctx)
             vol = self._volumes(units, first, total)
             if not vol:
                 rep = self._typeset(work, units, title, out, ctx, first)
@@ -974,7 +1142,7 @@ class PdfBookExporter:
                     vtitle = f"{title} {n}권"
                     vunits = self._front(sub, vtitle)
                     vout = out.with_name(f"{out.stem}_{n}권{out.suffix}")
-                    vfirst, _t, _o, _v = self._pass1(work, vunits, vtitle, ctx)
+                    vfirst, _t, _o, _v, _f = self._pass1(work, vunits, vtitle, ctx)
                     r = self._typeset(work, vunits, vtitle, vout, ctx, vfirst)
                     per = {k: v for k, v in r.to_dict().items() if k != "volumes"}
                     per["title"] = vtitle
@@ -993,6 +1161,10 @@ class PdfBookExporter:
                         rep.figure_errors += r.figure_errors
                         rep.even_pad += r.even_pad
                         rep.title_meta = rep.title_meta and r.title_meta
+                        rep.figures += r.figures
+                        rep.figures_below_min += r.figures_below_min
+                        rep.figures_split += r.figures_split
+                        rep.figure_fonts_off += r.figure_fonts_off
                     rep.volumes.append(per)
                 rep.path = out.name
                 rep.blank_ratio = round(rep.blank_pages / rep.pages, 4) if rep.pages else 0.0
@@ -1000,6 +1172,7 @@ class PdfBookExporter:
                 rep.overflow, rep.browser = overflow, version
         finally:
             shutil.rmtree(work, ignore_errors=True)
+        rep.allow_small_figures = allow_small_figures
         rep.write(out.parent)
         return rep
 
@@ -1032,17 +1205,18 @@ class PdfBookExporter:
     def _html(self, units, title, ctx, blanks, numbers) -> str:
         return assemble_html(units, ctx["pages"], tokens=self.t, title=title,
                              ir_parts=ctx["ir_parts"], blanks=blanks, numbers=numbers,
-                             math=ctx["math"], subtitle=ctx["subtitle"])
+                             math=ctx["math"], subtitle=ctx["subtitle"],
+                             placements=ctx.get("placements"))
 
     def _print_html(self, work: Path, name: str, text: str, *, channel: str, measure: bool
-                    ) -> tuple[Path, list[dict], str, list[dict]]:
+                    ) -> tuple[Path, list[dict], str, list[dict], list[dict]]:
         src = work / f"{name}.html"
         src.write_bytes(text.encode("utf-8"))
         pdf = work / f"{name}.pdf"
-        overflow, version, figs = _print(src, pdf, channel=channel,
-                                   width_px=self.t.px("print.page.text_width"),
-                                   tol=self.t.px("print.check.width_tolerance"), measure=measure)
-        return pdf, overflow, version, figs
+        overflow, version, figs, figm = _print(
+            src, pdf, channel=channel, width_px=self.t.px("print.page.text_width"),
+            tol=self.t.px("print.check.width_tolerance"), measure=measure)
+        return pdf, overflow, version, figs, figm
 
     def _unit_pages(self, pdf: Path, units: list[Unit]) -> tuple[dict[str, int], dict]:
         dests = _dest_pages(pdf)
@@ -1052,13 +1226,13 @@ class PdfBookExporter:
         return {u.key: dests[u.key][0] for u in units}, dests
 
     def _pass1(self, work, units, title, ctx):
-        pdf, overflow, version, _figs = self._print_html(
+        pdf, overflow, version, _figs, figm = self._print_html(
             work, "pass1", self._html(units, title, ctx, [], None),
             channel=ctx["channel"], measure=True)
         first, _d = self._unit_pages(pdf, units)
         from pypdf import PdfReader
 
-        return first, len(PdfReader(pdf).pages), overflow, version
+        return first, len(PdfReader(pdf).pages), overflow, version, figm
 
     def _typeset(self, work, units, title, out, ctx, first) -> PdfReport:
         order = [(u.key, u.recto) for u in units]
@@ -1068,9 +1242,9 @@ class PdfBookExporter:
             front = next((final[u.key] for u in units if not u.front), None)
             numbers = {u.key: (str(final[u.key] - front + 1) if not u.front and front is not None
                                else _roman(final[u.key] + 1)) for u in units}
-            pdf, _o, _v, figs = self._print_html(work, f"pass2_{attempt}",
-                                           self._html(units, title, ctx, blanks, numbers),
-                                           channel=ctx["channel"], measure=False)
+            pdf, _o, _v, figs, figm = self._print_html(
+                work, f"pass2_{attempt}", self._html(units, title, ctx, blanks, numbers),
+                channel=ctx["channel"], measure=False)
             got, dests = self._unit_pages(pdf, units)
             if got == final:
                 break
@@ -1090,8 +1264,10 @@ class PdfBookExporter:
                      no_head_pages=opening, head_min_y=box[1],
                      even_total_pages=self.profile.even_total_pages)
         firsts = {final[u.key] for u in units}
+        figures, split, fonts_off = self._figure_rows(figm, dests, ctx)
+        fig_pages = {f["page"] - 1 for f in figures if f["placement"] != "flow"}
         m = inspect_pdf(out, expected_title=title, text_box=box, fill_min=self.profile.fill_min,
-                        skip_fill=firsts | {final[k] - 1 for k in blanks})
+                        skip_fill=firsts | {final[k] - 1 for k in blanks} | fig_pages)
         wrong = [u.title for u in units if u.recto and got[u.key] % 2 == 1]
         return PdfReport(
             path=out.name, kind=self.profile.kind, pages=m["pages"],
@@ -1106,7 +1282,32 @@ class PdfBookExporter:
             recto_starts=[got[u.key] + 1 for u in units if u.recto],
             toc_page=got["u-toc"] + 1, front_pages=front_pages,
             blank_ratio=round(m["blank_pages"] / m["pages"], 4) if m["pages"] else 0.0,
-            figure_errors=list(figs), even_pad=int(padded))
+            figure_errors=list(figs), even_pad=int(padded), figures=figures,
+            figures_below_min=below_min(figures, ctx["fig_pass1"], ctx["placements"], self.t),
+            figures_split=split, figure_fonts_off=fonts_off)
+
+    def _figure_rows(self, figm: list[dict], dests: dict, ctx: dict
+                     ) -> tuple[list[dict], list[str], list[dict]]:
+        """마지막 인쇄 실측 → 그림 행(PDF 쪽 1부터)·두 쪽에 걸친 그림·본문 글꼴이 아닌 그림."""
+        body = norm_family(self.t.css("font.body"))
+        rows, split, off = [], [], []
+        for f in figm:
+            fid = f["fig"]
+            start = dests.get(fid, (None,))[0]
+            end = dests.get(f"{fid}-end", (start,))[0]
+            p1 = ctx["fig_pass1"].get(fid, {})
+            row = {"fig": fid, "unit": f.get("unit", ""),
+                   "page": start + 1 if start is not None else None,
+                   "end_page": end + 1 if end is not None else None,
+                   "placement": ctx["placements"].get(fid, "flow"), "min_pt": f["min_pt"],
+                   "flow_min_pt": p1.get("min_pt", f["min_pt"]), "fonts": list(f["fonts"])}
+            rows.append(row)
+            if start is not None and end is not None and end != start:
+                split.append(fid)
+            bad = [x for x in f["fonts"] if norm_family(x) != body]
+            if bad:
+                off.append({"fig": fid, "page": row["page"], "fonts": bad})
+        return rows, split, off
 
     def _outline(self, units: list[Unit], ctx: dict, dests: dict) -> list[OutlineItem]:
         """책갈피 3단 — 부(1) · 장(2) · 절(3), 앞붙이 차례·뒷붙이는 1단. 순서·이름은 IR에서."""

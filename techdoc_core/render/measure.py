@@ -1,4 +1,4 @@
-"""웹 그림 글자 실측 (v1.12-c4 — F91 웹 부분).
+"""그림 글자 실측 — 웹(v1.12-c4)·PDF 배치 판단(v1.12-d3 `place_figures`) (F91).
 
 만든 웹북의 도표(mermaid)·차트 SVG를 실제 브라우저(Playwright chromium)로 열어, 그림마다
 화면에 보이는 가장 작은 글자 크기(px)를 잰다. 하한(`web.size.diagram_min`) 아래면 fail로 보고한다 —
@@ -125,6 +125,69 @@ def write_report(report: dict, out_dir) -> Path:
     path = Path(out_dir) / REPORT_NAME
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return path
+
+
+# ── PDF 그림 배치 (v1.12-d3 — F91 PDF 부분) ─────────────────────────
+# 1회차 인쇄에서 그림마다 잰 값(인쇄된 최소 글자 pt·그림 내용 크기 pt·캡션 높이 pt)으로 놓을 자리를 정한다.
+# 흐름(판면 폭·그림 높이 상한 안) → 90° 돌림(판면을 눕혀 한 쪽) → 한 쪽(세로 판면 전체) 순서로,
+# 하한(`print.size.min`)을 처음 지키는 자리. 어디서도 못 지키면 흐름 그대로 두고 실패로 보고한다 —
+# 글자를 줄이거나 그림을 쪼개 맞추지 않는다. 한 쪽·돌림 상자는 판면 x FIG_PAGE_FILL(반올림 오차로
+# 쪽이 넘지 않게 남기는 몫 — 구조 비율이지 디자인 값이 아니다).
+PLACEMENTS = ("flow", "rotate90", "own_page")
+FIG_PAGE_FILL = 0.97
+_PT_EPS = 0.005
+
+
+def predict_figure(m: dict, tokens) -> dict:
+    """그림 한 개의 자리별 예상 최소 글자(pt) — {flow, rotate90, own_page}.
+
+    m: {min_pt, w_pt, h_pt, cap_h_pt} — 1회차(흐름) 실측. 내용 크기(w·h)를 새 상자에 맞춰 넣을 때의
+    배율 = min(상자 폭/w, 상자 높이/h). 글자가 없거나 크기를 못 쟀으면 흐름 값만.
+    """
+    flow = m.get("min_pt")
+    w, h = float(m.get("w_pt") or 0), float(m.get("h_pt") or 0)
+    if flow is None or w <= 0 or h <= 0:
+        return {"flow": flow}
+    tw = tokens.pt("print.page.text_width")
+    th = tokens.pt("print.page.text_height") * FIG_PAGE_FILL
+    cap = float(m.get("cap_h_pt") or 0)
+    rot = min(th / w, max(tw - cap, 0) / h)  # 돌린 상자: 폭 = 판면 높이, 높이 = 판면 폭 - 캡션
+    own = min(tw / w, max(th - cap, 0) / h)
+    return {"flow": flow, "rotate90": round(flow * rot, 2), "own_page": round(flow * own, 2)}
+
+
+def place_figures(measures: list[dict], tokens) -> dict[str, str]:
+    """1회차 실측 → {그림 id: flow | rotate90 | own_page}. 하한 미달이 어디서도 안 풀리면 flow(그대로)."""
+    floor = tokens.pt("print.size.min")
+    out: dict[str, str] = {}
+    for m in measures:
+        p = predict_figure(m, tokens)
+        choice = "flow"
+        if p["flow"] is not None and p["flow"] < floor - _PT_EPS:
+            for alt in ("rotate90", "own_page"):
+                if p.get(alt) is not None and p[alt] >= floor - _PT_EPS:
+                    choice = alt
+                    break
+        out[m["fig"]] = choice
+    return out
+
+
+def below_min(final: list[dict], pass1: dict[str, dict], placements: dict[str, str],
+              tokens) -> list[dict]:
+    """마지막 인쇄 실측에서 하한 미달 그림 → 실패 목록(자리·잰 값·하한·얻을 수 있던 최댓값)."""
+    floor = tokens.pt("print.size.min")
+    out = []
+    for f in final:
+        v = f.get("min_pt")
+        if v is None or v >= floor - _PT_EPS:
+            continue
+        pred = predict_figure(pass1.get(f["fig"], f), tokens)
+        best_at, best = max(((k, pred[k]) for k in PLACEMENTS if pred.get(k) is not None),
+                            key=lambda kv: kv[1], default=("flow", v))
+        out.append({"fig": f["fig"], "page": f.get("page"), "unit": f.get("unit", ""),
+                    "placement": placements.get(f["fig"], "flow"), "min_pt": v,
+                    "floor_pt": floor, "best_pt": best, "best_placement": best_at})
+    return out
 
 
 def summary_lines(report: dict) -> list[str]:

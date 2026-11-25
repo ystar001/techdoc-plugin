@@ -362,11 +362,13 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
     if not book.title:
         book.title = args.title
     out = out_dir / "pdf" / f"{safe_dirname(book.title) or 'book'}.pdf"
+    allow_small = bool(getattr(args, "allow_small_figures", False))
     try:
         rep = PdfBookExporter(tokens, profile).export(out_dir, book, out,
                                                       channel=args.pdf_channel,
                                                       page_urls=exporter.last_page_urls,
-                                                      subtitle=args.subtitle)
+                                                      subtitle=args.subtitle,
+                                                      allow_small_figures=allow_small)
     except PdfBookError as e:
         print(f"오류: 책 조판 PDF — {e}", file=sys.stderr)
         return 2
@@ -386,6 +388,15 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
         print(f"오류: 못 그린 도표 {len(rep.figure_errors)}건 — PDF에 도표 원문이 그대로 찍혔다 "
               f"({where}; 도표 원문을 고칠 것, 자세한 것은 {out.parent / 'pdf_report.json'})",
               file=sys.stderr)
+    small = getattr(rep, "figures_below_min", [])
+    if small:  # 줄여 맞추지 않았다 — 그림 원문을 고치게 알린다 (F91)
+        where = ", ".join(f"{f['fig']}({f.get('page') or '-'}쪽 {f['min_pt']:g}pt)" for f in small)
+        head = "경고" if allow_small else "오류"
+        print(f"{head}: 그림 글자 하한 미달 {len(small)}건 — 돌림·한 쪽 배치로도 "
+              f"하한 {small[0]['floor_pt']:g}pt를 못 지켜 줄이지 않고 그대로 찍었다 "
+              f"({where}; 그림 원문의 글자·폭을 고칠 것"
+              + ("" if allow_small else ", 경고로 낮추려면 --allow-small-figures")
+              + ")", file=sys.stderr)
     return 1 if rep.problems() or release_bad else 0
 
 
@@ -501,6 +512,9 @@ def main() -> int:
                          "암호는 환경 변수 TECHDOC_PDF_OWNER_PW(12자 이상)로만 받으며 없으면 빌드 전에 실패(종료 1) (F90)")
     ap.add_argument("--stamp-org", dest="stamp_org", default="", metavar="NAME",
                     help="--release 배포본에 기관 이름 워터마크(PyMuPDF 필요)")
+    ap.add_argument("--allow-small-figures", dest="allow_small_figures", action="store_true",
+                    help="--pdf 그림 글자 하한(print.size.min) 미달을 실패(종료 1)가 아닌 경고로 — "
+                         "그림은 줄이지 않고 그대로 찍히며 pdf_report.json figures_below_min에 남는다 (F91)")
     args = ap.parse_args()
 
     # ── IR 모드: 디자인 토큰을 쓰지 않으므로 토큰 로드보다 앞에 ──
@@ -513,6 +527,8 @@ def main() -> int:
         args.release = True
     if args.release and not args.pdf:
         ap.error("--release·--stamp-org는 --pdf와 함께 쓴다 (원본 PDF를 먼저 만든다)")
+    if args.allow_small_figures and not args.pdf:
+        ap.error("--allow-small-figures는 --pdf와 함께 쓴다")
     if args.release:  # 오래 걸리는 빌드 전에 조건부터 — 암호가 없으면 아무것도 만들지 않는다
         from techdoc_core.renderers.pdf_release import (
             CryptoUnavailableError,
