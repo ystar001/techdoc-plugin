@@ -460,24 +460,59 @@ def managed_install_path(path: Path | str, json_path: Path) -> Path | None:
     - 경로 자신이나 어느 조상이든 링크·접합점이면 거부(겉 경로의 부모와 실제 부모가 다름).
     - 실제 경로가 정확히 `<json 폴더>/cache/<마켓>/techdoc-plugin/<판>`(판은 `VERSION_RE`)일 때만.
     돌려준 정규 경로(대소문자·구분자 정리)를 기준으로만 부모·새 판 폴더를 만든다.
+    거부 이유는 `install_path_status`가 알려 준다.
+    """
+    return install_path_status(path, json_path)[0]
+
+
+def install_path_status(path: Path | str, json_path: Path) -> tuple[Path | None, str, str]:
+    """`managed_install_path`의 판단과 이유 → (정규 경로 또는 None, 이유 코드, 자세히).
+
+    이유 코드: ok · dotdot(`..`·`.` 조각) · link(자세히 = 링크·접합점인 폴더) · missing(폴더 없음)
+    · short(8.3 짧은 이름) · alias(겉 경로와 실제 경로가 다름) · outside(캐시 밖)
+    · shape(캐시 안이지만 `<마켓>/techdoc-plugin/<판>` 꼴이 아님).
     """
     raw = str(path)
     if any(part in ("..", ".") for part in re.split(r"[\\/]+", raw)):
-        return None
+        return None, "dotdot", raw
     absp = Path(os.path.abspath(raw))
-    if any(_is_link(p) for p in (absp, *absp.parents)):
-        return None
+    for p in (absp, *absp.parents):
+        if _is_link(p):
+            return None, "link", str(p)
     try:
         real = absp.resolve(strict=True)
-        cache = (json_path.parent / CACHE_DIR).resolve(strict=True)
-        rel = real.relative_to(cache)
-    except (OSError, RuntimeError, ValueError):
-        return None
+    except (OSError, RuntimeError):
+        return None, "missing", str(absp)
     if os.path.normcase(str(real)) != os.path.normcase(str(absp)):
-        return None
+        short = any("~" in part for part in absp.parts)
+        return None, ("short" if short else "alias"), str(real)
+    try:
+        rel = real.relative_to((json_path.parent / CACHE_DIR).resolve(strict=True))
+    except (OSError, RuntimeError, ValueError):
+        return None, "outside", str(json_path.parent / CACHE_DIR)
     if len(rel.parts) != 3 or rel.parts[1] != PLUGIN_NAME or not VERSION_RE.match(rel.parts[2]):
-        return None
-    return real
+        return None, "shape", str(real)
+    return real, "ok", ""
+
+
+def refusal_message(path: Path | str, code: str, detail: str) -> str:
+    """거부 이유 코드를 사람이 읽을 문장으로 — 이유마다 사실대로, 할 일을 함께."""
+    via_plugin = "— Claude Code의 /plugin 업데이트(또는 다시 설치)를 쓰세요"
+    return {
+        "dotdot": f"installPath에 `..`·`.` 조각이 있어 이 도구로는 갱신하지 않습니다: {path} "
+                  "— installed_plugins.json의 경로를 정리하거나 /plugin으로 다시 설치하세요",
+        "link": f"경로의 상위 폴더 {detail}가 링크·접합점이라 이 도구로는 갱신하지 않습니다"
+                f"(installPath: {path}) {via_plugin}",
+        "missing": f"installPath 폴더가 없습니다: {path} — /plugin으로 다시 설치하세요",
+        "short": f"짧은 이름(8.3) 경로라 이 도구로는 갱신하지 않습니다: {path} (실제 경로 {detail}) "
+                 f"{via_plugin}",
+        "alias": f"겉 경로와 실제 경로가 달라 이 도구로는 갱신하지 않습니다: {path} (실제 {detail}) "
+                 f"{via_plugin}",
+        "outside": f"캐시 밖 설치는 건드리지 않습니다(사용자 관리 폴더): {path} "
+                   "— git pull 등으로 직접 갱신하거나 /plugin으로 다시 설치하세요",
+        "shape": f"캐시 안이지만 techdoc-plugin 판 폴더 꼴(<마켓>/techdoc-plugin/<판>)이 아니라 이 도구로는 "
+                 f"갱신하지 않습니다: {path} {via_plugin}",
+    }.get(code, f"이 도구로는 갱신하지 않습니다: {path}")
 
 
 def in_managed_cache(path: Path, json_path: Path) -> bool:
@@ -595,10 +630,11 @@ def resolve_targets(
     if read_err:
         return run_dir, [], [], f"{read_err} — 고치거나 잠근 프로그램을 닫은 뒤 다시 실행하세요"
     if not all_entries:
-        if not in_managed_cache(run_dir, json_path):
+        _c, code, detail = install_path_status(run_dir, json_path)
+        if code != "ok":
             return run_dir, [], [], (
-                f"installed_plugins.json에서 techdoc 설치를 찾지 못했고({json_path}), 실행 폴더가 "
-                f"캐시 밖(또는 링크)이라 제자리 갱신하지 않습니다: {run_dir} — /plugin으로 설치하세요")
+                f"installed_plugins.json에서 techdoc 설치를 찾지 못해({json_path}) 실행 폴더를 제자리 "
+                f"갱신하려 했으나 거부합니다 — {refusal_message(run_dir, code, detail)}")
         print(
             f"경고: installed_plugins.json에서 techdoc 설치를 찾지 못함({json_path}) "
             f"— 실행 폴더를 갱신한다: {run_dir}",
@@ -664,14 +700,12 @@ def install_new_version(
     from datetime import datetime, timezone
 
     # 판단과 작업을 같은 정규 경로로(수정 2차) — 이후 모든 부모·새 판·옛 폴더는 canon 기준
-    canon = [(e, managed_install_path(e.install_path, json_path)) for e in todo]
-    outside = [e for e, c in canon if c is None]
-    if outside:
-        raise PluginError(
-            "캐시 밖이거나 정규 캐시 판 폴더가 아닌 installPath(링크·접합점·`..`·다른 플러그인)는 이 도구가 "
-            "옮기거나 지우지 않습니다(사용자 관리 폴더): "
-            + ", ".join(str(e.install_path) for e in outside)
-            + " — 그 폴더는 git pull 등으로 직접 갱신하거나 /plugin으로 다시 설치하세요")
+    statuses = [(e, install_path_status(e.install_path, json_path)) for e in todo]
+    refused = [refusal_message(e.install_path, code, detail)
+               for e, (c, code, detail) in statuses if c is None]
+    if refused:
+        raise PluginError(" / ".join(refused))
+    canon = [(e, c) for e, (c, _code, _d) in statuses]
     now = datetime.now(timezone.utc)
     stamp = _utc_stamp(now)
     backups = json_path.parent / UPDATE_BACKUPS_DIR
@@ -905,16 +939,18 @@ def main(
         return 1
     root = run_dir  # 항목이 없을 때(제자리 갱신) 대상 폴더
 
-    if entries:   # C2 — 캐시 밖 installPath(사용자 관리 폴더)는 옮기거나 지우지 않고 건너뛴다
+    if entries:   # 정규 캐시 판 폴더가 아닌 installPath는 옮기거나 지우지 않고 건너뛴다(이유를 사실대로)
         json_path = installed_json or installed_plugins_path()
-        outside = [e for e in entries if not in_managed_cache(e.install_path, json_path)]
-        for e in outside:
-            print(f"경고: [{e.scope or '?'}] 캐시 밖 설치는 건드리지 않습니다(사용자 관리 폴더): "
-                  f"{e.install_path} — git pull 등으로 직접 갱신하거나 /plugin으로 다시 설치하세요",
-                  file=sys.stderr)
-        entries = [e for e in entries if e not in outside]
+        refused = []
+        for e in entries:
+            _c, code, detail = install_path_status(e.install_path, json_path)
+            if code != "ok":
+                refused.append(e)
+                print(f"경고: [{e.scope or '?'}] {refusal_message(e.install_path, code, detail)}",
+                      file=sys.stderr)
+        entries = [e for e in entries if e not in refused]
         if not entries:
-            print("오류: 이 도구로 갱신할 수 있는 설치 항목이 없습니다(모두 캐시 밖).", file=sys.stderr)
+            print("오류: 이 도구로 갱신할 수 있는 설치 항목이 없습니다(위 경고의 이유).", file=sys.stderr)
             return 1
 
     try:

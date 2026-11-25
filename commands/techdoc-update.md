@@ -14,7 +14,7 @@ GitHub Releases(`ystar001/techdoc-plugin`, public)에서 최신 zip을 받아 pl
 
 **지우거나 옮기지 않는 것 (v1.12)**:
 - **옛 판 폴더를 쓰는 프로세스가 있을 때** (그 폴더를 작업 폴더로 연 터미널·열린 파일 — 예: `cd <installPath> && python -m scripts.update_plugin`): 새 판 설치와 json 갱신은 마치고, 옛 폴더는 복사·삭제하지 않고 **그대로 둔 채** 경고합니다. 다음 실행 때 다시 정리합니다.
-- **정규 캐시 판 폴더가 아닌 installPath**: 실제 경로가 정확히 `~/.claude/plugins/cache/<마켓>/techdoc-plugin/<판>`이 아니거나, 경로·조상에 링크·접합점(junction)이 있거나, `..`·`.` 조각이 든 installPath(직접 관리하는 개발 폴더 등 — `.git`·메모가 있을 수 있음)는 옮기거나 지우지 않고 그 항목을 건너뛰며 알립니다. 그 폴더는 `git pull` 등으로 직접 갱신하거나 `/plugin`으로 다시 설치하세요. 갱신할 항목이 하나도 없으면 exit 1.
+- **정규 캐시 판 폴더가 아닌 installPath**: 실제 경로가 정확히 `~/.claude/plugins/cache/<마켓>/techdoc-plugin/<판>`이 아니거나, 경로·조상에 링크·접합점(junction)이 있거나, `..`·`.` 조각이 든 installPath(직접 관리하는 개발 폴더 등 — `.git`·메모가 있을 수 있음)는 옮기거나 지우지 않고 그 항목을 건너뛰며 이유(캐시 밖·상위 폴더 링크·짧은 이름 등)를 알립니다. 캐시 밖 개발 폴더는 `git pull` 등으로 직접, 그 밖은 Claude Code의 `/plugin` 업데이트로 갱신하세요. 갱신할 항목이 하나도 없으면 exit 1.
 - **판이 맞지 않는 zip**: zip의 plugin.json 판이 릴리스 태그와 다르거나 지금 설치 판보다 낮으면 아무것도 바꾸지 않고 멈춥니다(exit 1). 의도한 것이면 `--force`. 판 문자열이 `X.Y.Z[-pre]` 꼴이 아니면 `--force`여도 거부합니다.
 - **읽지 못하는 json·캐시 밖 실행 폴더**: `installed_plugins.json`이 있는데 깨졌거나 잠겨 읽지 못하면 멈춥니다(exit 1). json에 techdoc 항목이 없으면 실행 폴더가 캐시 판 폴더일 때만 경고 후 제자리 갱신하고(이전 설치가 기록한 파일 중 새 판에 없는 것만 지움), 캐시 밖(개발 체크아웃 등)이면 멈춥니다(exit 1). installPath 폴더가 비어 있어도 멈춥니다(exit 1).
 - **설치를 마친 뒤의 정리 실패**: json을 새 판으로 고친 뒤 옛 판 정리·기록 저장이 실패하면 되돌리지 않고 경고만 합니다(exit 0 — Claude Code는 이미 새 판을 읽음).

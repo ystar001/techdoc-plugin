@@ -547,3 +547,57 @@ def test_r2_incomplete_rollback_backup_has_no_cleanup_marker(home, monkeypatch, 
     kept = [p for p in (home["plugins"] / "techdoc-update-backups").iterdir() if p.is_dir()]
     assert len(kept) == 1 and (kept[0] / "1.0.0").is_dir()
     assert not (kept[0] / update_plugin.BACKUP_MARKER).exists()
+
+
+# ── 수정 3차 — 거부 이유를 사실대로 알림 ──────────────────────────────────────────
+
+
+def _short_name(p: Path) -> str:
+    import ctypes
+
+    buf = ctypes.create_unicode_buffer(1024)
+    n = ctypes.windll.kernel32.GetShortPathNameW(str(p), buf, 1024)
+    return buf.value if n else str(p)
+
+
+@pytest.mark.skipif(not _WIN, reason="Windows 접합점(junction)")
+def test_r3_ancestor_junction_message_is_accurate(tmp_path, monkeypatch, capsys):
+    """홈(조상)이 접합점이면 거부하되 「캐시 밖」이 아니라 그 상위 폴더가 링크·접합점이라고 알린다."""
+    real = tmp_path / "realhome"
+    plug = _write_plugin(real / "plugins" / "cache" / "mk" / "techdoc-plugin" / "1.0.0", "1.0.0")
+    link = tmp_path / "homelink"
+    _junction(real, link)
+    jp = link / "plugins" / "installed_plugins.json"
+    _one_entry(jp, str(link / "plugins" / "cache" / "mk" / "techdoc-plugin" / "1.0.0"))
+    _serve_version(monkeypatch, tmp_path, "1.1.0")
+    before = _tree(real / "plugins" / "cache")
+    assert main(["--yes"], plugin_root=plug, installed_json=jp) == 1
+    err = capsys.readouterr().err
+    assert "링크·접합점" in err and str(link) in err
+    assert "캐시 밖" not in err and "git pull" not in err
+    assert _tree(real / "plugins" / "cache") == before
+
+
+@pytest.mark.skipif(not _WIN, reason="Windows 짧은 이름(8.3)")
+def test_r3_short_name_message_is_accurate(home, monkeypatch, capsys):
+    short = _short_name(home["old"])
+    if "~" not in short:
+        pytest.skip("이 볼륨은 8.3 짧은 이름을 만들지 않음")
+    _one_entry(home["json"], short)
+    _serve(monkeypatch, home["zip"])
+    assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 1
+    err = capsys.readouterr().err
+    assert "짧은 이름" in err and "캐시 밖" not in err
+
+
+def test_r3_outside_and_shape_reasons(home, tmp_path):
+    """이유 코드: 캐시 밖·`..`·캐시 안 다른 꼴(다른 플러그인)·없음을 가른다."""
+    st = update_plugin.install_path_status
+    dev = _write_plugin(tmp_path / "dev", "1.0.0")
+    assert st(home["old"], home["json"])[1] == "ok"
+    assert st(dev, home["json"])[1] == "outside"
+    assert st(str(home["old"] / "commands") + os.sep + "..", home["json"])[1] == "dotdot"
+    other = home["plugins"] / "cache" / "om" / "other-plugin" / "2.0.0"
+    other.mkdir(parents=True)
+    assert st(other, home["json"])[1] == "shape"
+    assert st(home["cache"] / "9.9.9", home["json"])[1] == "missing"
