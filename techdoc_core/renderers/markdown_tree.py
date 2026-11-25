@@ -237,6 +237,20 @@ def render_merged_md(parent_id: str, cards: list[dict | Path], heading_level: in
     return "\n".join(out).rstrip() + "\n"
 
 
+def render_group_md(parent_id: str, group: list[dict | Path]) -> tuple[str, str]:
+    """부모 한 그룹(단독 카드 또는 분할 카드들) → (부모 제목, md).
+
+    `--tree`의 부모당 1파일과 IR(`techdoc_core.render.ir`)의 장 md가 같은 함수를 쓴다.
+    """
+    if len(group) == 1:
+        card = load_card(group[0])
+        return _card_title(card, parent_id), render_card_md(card, heading_level=1,
+                                                            card_id=parent_id)
+    cards = [load_card(g) for g in group]
+    title = _clean_parent_title(_card_title(cards[0], parent_id))
+    return title, render_merged_md(parent_id, cards, heading_level=1)
+
+
 def _ref_ids(card: dict) -> list[str]:
     """카드의 references_used/refs_used → ref id 문자열 리스트."""
     refs = card.get("references_used") or card.get("refs_used") or []
@@ -385,14 +399,7 @@ class MarkdownTreeExporter:
         """시리즈 폴더에 부모당 1파일 생성 → entries [(pid, title, fname)]."""
         entries: list[tuple] = []
         for pid, group in group_by_parent(sfiles).items():
-            if len(group) == 1:
-                card = load_card(group[0])
-                title = _card_title(card, pid)
-                md = render_card_md(card, heading_level=1, card_id=pid)
-            else:
-                cards = [load_card(g) for g in group]
-                title = _clean_parent_title(_card_title(cards[0], pid))
-                md = render_merged_md(pid, cards, heading_level=1)
+            title, md = render_group_md(pid, group)
             fname = make_filename(pid, title) + ".md"
             (s_dir / fname).write_text(md, encoding="utf-8")
             entries.append((pid, title, fname))

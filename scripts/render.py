@@ -181,6 +181,37 @@ def _project_tokens(ap: argparse.ArgumentParser, args: argparse.Namespace):
                  f"(테마는 light·green·premium·slate, 옛 이름 classic)")
 
 
+def _main_ir(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """--ir: 카드 또는 md → `<출력>/render/ir/`. 제목은 설정 개요(final_outline) → --title 순."""
+    if bool(args.cards_dir) == bool(args.from_md):
+        ap.error("--ir 사용 시 --cards-dir 또는 --from-md 중 하나만 필수")
+    from techdoc_core.render import build_ir_from_cards, build_ir_from_md
+    from techdoc_core.routing_config import load_routing_config
+
+    routing = load_routing_config(args.routing_config) if args.routing_config else None
+    refs = Path(args.refs) if args.refs else None
+    out_dir = Path(args.output)
+    if args.from_md:
+        book = build_ir_from_md(Path(args.from_md), out_dir, routing_config=routing, refs=refs)
+    else:
+        project = None
+        if args.project:
+            from techdoc_core.qc.config import load_config
+            try:
+                project = load_config(Path(args.project))
+            except (OSError, ValueError) as e:
+                ap.error(f"--project 설정을 읽지 못함 — {e}")
+        book = build_ir_from_cards(Path(args.cards_dir), out_dir, routing_config=routing,
+                                   refs=refs, project=project)
+    if not book.title and args.title:
+        book.title = args.title
+        book.write(out_dir)
+    ir_dir = out_dir / "render" / "ir"
+    print(f"OK: {ir_dir / 'book.json'} ({len(book.chapters())} 장, {len(book.parts)} Part, "
+          f"그림 {len(book.figures)}, REF {len(book.refs_used)}, {book.source_hash[:19]})")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Render Document to HTML/PDF/DOCX/MD")
     ap.add_argument("-i", "--input", help="document_final.json")
@@ -222,7 +253,16 @@ def main() -> int:
     ap.add_argument("--cover", default="",
                     help="--webbook 책 표지 설계 파일(JSON·YAML: motif·layout·palette·eyebrow·tagline·"
                          "authors·date·image). 없으면 제목·목차 낱말로 표지를 제안 (v1.12)")
+    # ── D5.1: 중간 표현 IR 단독 생성 (opt-in) ──
+    ap.add_argument("--ir", action="store_true",
+                    help="카드(--cards-dir) 또는 편집된 md(--from-md)에서 중간 표현 IR만 만든다 — "
+                         "<출력>/render/ir/(book.json·md/·figs/manifest.json), 결정론적 (D5.1)")
     args = ap.parse_args()
+
+    # ── IR 모드: 디자인 토큰을 쓰지 않으므로 토큰 로드보다 앞에 ──
+    if args.ir:
+        return _main_ir(ap, args)
+
     tokens = _project_tokens(ap, args)
 
     # ── 웹북 모드: 단일파일 render 경로와 독립 (non-breaking) ──
