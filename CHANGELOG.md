@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-d2 — 원본·배포본 두 벌)
+
+- **`render --pdf --release [--stamp-org NAME]`** — 새 `techdoc_core/renderers/pdf_release.py`: `protect`(pypdf AES-256, 열기 암호 없음, 허용 = 인쇄·고품질 인쇄·접근성 추출 / 막음 = 편집·글 복사·주석·양식·쪽 조립)·`owner_password`·`check_release`(쪽 수·책갈피·링크 같음 + 권한 표)·`make_release`. 출력 `<출력>/원본/<이름>.pdf`(d1 PDF 바이트 그대로)·`<출력>/배포본/<이름>.pdf`·`release_report.json`. 폴더 이름은 설정 `render.release_dirs`(`original`·`distribution`, 기본 원본·배포본). 점검 지적이 있으면 종료 1.
+- **권한 암호는 환경 변수 `TECHDOC_PDF_OWNER_PW`(12자 이상)로만** — 없거나 짧으면 빌드 전에 종료 1과 한국어 안내, 값은 stdout·stderr·보고 JSON·로그 어디에도 쓰지 않는다(`test_owner_password_never_printed`). 배포본 바이트는 AES 난수(IV·salt) 때문에 실행마다 다르다 — 암호 안전을 위해 시드를 고정하지 않으며, 점검 보고는 결정적.
+- `--stamp-org NAME` — 배포본에만 기관 이름 워터마크(PyMuPDF). 없으면 설치 안내(`pip install techdoc-plugin[pdf-pymupdf]`)와 함께 종료 1. 새 선택 extra `[pdf-pymupdf]`.
+- F90 — 조판(d1)과 원본·배포본(d2)으로 기대 전부 충족 (findings F90)
+
 ### Added (v1.12-d1 — 책 조판 PDF: 토큰·문서 종류 프로필·책갈피 3단·TwoPageRight·조립 뒤 실측)
 
 - **책 조판 PDF** — 새 `techdoc_core/renderers/pdf_book.py`(`PdfBookExporter(tokens, profile).export(webbook_dir, ir, out, *, channel="chromium") -> PdfReport`)·`renderers/assets/print.css`(토큰 변수만). 웹북 쪽의 `<main>`을 IR 순서로 이어(쪽 접두 id·쪽 앵커 링크·절대 URI 자원) Playwright로 두 번 찍는다 — 1회차에 단위가 떨어진 쪽을 재고 장 시작 면 맞춤·차례 쪽번호·분권 지점을 정해 2회차. 판면·글자는 토큰(본문 10.5pt·표·캡션 9.5pt·주 8.5pt·최소 7pt·A4 거울 여백·글 폭 178mm·양끝 맞춤·어절 줄바꿈), 머리글·쪽번호는 CSS `@page` 여백 상자(Chromium 131 미만이면 대체 경로 없이 실패, doctor가 판을 알림).
@@ -14,7 +21,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **조립 뒤 실측** `pdf_report.json`(`PdfReport`): 쪽 수·본문 pt 최빈값·비율·Type3 글꼴·제목 메타·책갈피·링크 수·장 시작 면 위반·홀수 시작 단위 쪽·빈 쪽과 비율·간지·못 그린 도표(자리·까닭 — render는 stderr로 알리고 종료 1)·합성 기울임(P21, 합친 글자·그래픽 행렬로 판별)·잘린 글자(P01 — 인쇄 매체에서 넘침을 숨기는 상자의 scrollWidth 초과를 인쇄 전 실측)·판면 채움 미만 쪽.
 - **`render --pdf [--pdf-channel NAME]`** — 웹북을 만든 뒤 `<출력>/pdf/<제목>.pdf`. 프로필은 `--project` 설정 `kind`(기본 tech_report), 색은 중립 `light` 토큰. 점검 지적이 있으면 종료 1, 인쇄 불가 2. 옛 단일파일 `--formats pdf` 경로는 그대로.
 - 토큰 `print.size.folio`(9pt)·`print.size.running_head`(7.5pt)·`quote.style`(normal — 한글 합성 기울임 금지, P21)·`quote.weight`(600). `WebbookExporter`가 마지막 렌더의 IR·쪽 주소를 `last_book`·`last_page_urls`로 남긴다(출력 무변경). 새 선택 의존성 `pypdf>=4`(`[pdf]` extra).
-- F90 부분 대응 — 기대 중 조판 값(토큰)·양면 홀수 시작(프로필)·차례 링크·책갈피 3단·TwoPageRight·양끝 맞춤·조립 뒤 재측정·판면은 본체/절 시작·간지·분권은 프로필·Type3·제목 메타·P01·P21; 남은 것: 원본·배포본 두 벌(d2). F84 부분 대응 — ② PDF 후처리 책갈피(태그 없이); 남은 것: ① DOCX 구조 변환(d4).
+- F90 d1 몫 — 기대 중 조판 값(토큰)·양면 홀수 시작(프로필)·차례 링크·책갈피 3단·TwoPageRight·양끝 맞춤·조립 뒤 재측정·판면은 본체/절 시작·간지·분권은 프로필·Type3·제목 메타·P01·P21; 남은 것: 원본·배포본 두 벌(d2). F84 부분 대응 — ② PDF 후처리 책갈피(태그 없이); 남은 것: ① DOCX 구조 변환(d4).
 
 ### Fixed (v1.12-c7 — 웹북 대조 회귀가 찾은 렌더 결함 10종)
 

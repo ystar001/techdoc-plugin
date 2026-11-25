@@ -372,12 +372,34 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
     print(f"OK: {out} ({profile.kind} 프로필)")
     for line in rep.lines():
         print(line)
+    release_bad = False
+    if args.release and not rep.problems():
+        release_bad = _release_editions(args, out, out_dir, cfg)
     if rep.figure_errors:  # 원문 코드가 PDF에 그대로 찍혔다 — 조용히 넘기지 않는다
         where = ", ".join(f"{f.get('page') or '-'}#{f.get('index', '')}" for f in rep.figure_errors)
         print(f"오류: 못 그린 도표 {len(rep.figure_errors)}건 — PDF에 도표 원문이 그대로 찍혔다 "
               f"({where}; 도표 원문을 고칠 것, 자세한 것은 {out.parent / 'pdf_report.json'})",
               file=sys.stderr)
-    return 1 if rep.problems() else 0
+    return 1 if rep.problems() or release_bad else 0
+
+
+def _release_editions(args: argparse.Namespace, pdf: Path, out_dir: Path, cfg) -> bool:
+    """원본·배포본 두 벌(d2). 점검 지적이 있으면 True. 암호 값은 어디에도 찍지 않는다."""
+    from techdoc_core.renderers import pdf_release as pr
+
+    dirs = cfg.render_release_dirs if cfg is not None else pr.DEFAULT_DIRS
+    try:
+        rep = pr.make_release(pdf, out_dir, dirs=dirs, stamp_org=args.stamp_org)
+    except (pr.OwnerPasswordError, pr.StampUnavailableError) as e:
+        print(f"오류: {e}", file=sys.stderr)
+        return True
+    pr.write_report(rep, out_dir)
+    print(f"OK: 원본·배포본 두 벌 ({out_dir / 'release_report.json'})")
+    for line in rep.lines():
+        print(line)
+    for p in rep.problems:
+        print(f"오류: 배포본 점검 — {p}", file=sys.stderr)
+    return bool(rep.problems)
 
 
 def _measure_figures(out_dir: Path) -> int:
@@ -464,6 +486,12 @@ def main() -> int:
     ap.add_argument("--pdf-channel", default="chromium",
                     help="--pdf 인쇄 브라우저 (기본 chromium, 예: msedge). @page 여백 상자 지원 판"
                          "(Chromium 131+)이 아니면 실패")
+    ap.add_argument("--release", action="store_true",
+                    help="--pdf 결과를 원본·배포본 두 벌로 낸다 — <출력>/원본/·배포본/(폴더 이름은 설정 "
+                         "render.release_dirs). 배포본은 AES-256 권한 암호(편집·복사·주석·조립 막음, 인쇄 허용). "
+                         "암호는 환경 변수 TECHDOC_PDF_OWNER_PW(12자 이상)로만 받으며 없으면 빌드 전에 실패(종료 1) (F90)")
+    ap.add_argument("--stamp-org", dest="stamp_org", default="", metavar="NAME",
+                    help="--release 배포본에 기관 이름 워터마크(PyMuPDF 필요: pip install techdoc-plugin[pdf-pymupdf])")
     args = ap.parse_args()
 
     # ── IR 모드: 디자인 토큰을 쓰지 않으므로 토큰 로드보다 앞에 ──
@@ -472,6 +500,24 @@ def main() -> int:
         ap.error("--exclude-config는 --webbook --cards-dir(--from-md 아님)에서만 쓸 수 있다")
     if args.ir:
         return _main_ir(ap, args)
+    if args.stamp_org:
+        args.release = True
+    if args.release and not args.pdf:
+        ap.error("--release·--stamp-org는 --pdf와 함께 쓴다 (원본 PDF를 먼저 만든다)")
+    if args.release:  # 오래 걸리는 빌드 전에 조건부터 — 암호가 없으면 아무것도 만들지 않는다
+        from techdoc_core.renderers.pdf_release import (
+            OwnerPasswordError,
+            StampUnavailableError,
+            owner_password,
+            require_pymupdf,
+        )
+        try:
+            owner_password()
+            if args.stamp_org:
+                require_pymupdf()
+        except (OwnerPasswordError, StampUnavailableError) as e:
+            print(f"오류: {e}", file=sys.stderr)
+            return 1
     if args.pdf:
         args.webbook = True  # 책 조판 PDF는 웹북 HTML을 인쇄한다(v1.12-d1) — 웹북을 먼저 만든다
 

@@ -57,7 +57,12 @@ dependencies = [
 pdf = [
     "playwright>=1.40",
     # 책 조판 PDF 후처리(책갈피·쪽 표지·메타) — v1.12-d1
+    # 원본·배포본: pypdf AES-256 권한 암호 — v1.12-d2
     "pypdf>=4",
+]
+# 배포본 기관 워터마크(--stamp-org) — v1.12-d2
+pdf-pymupdf = [
+    "pymupdf>=1.23",
 ]
 # DOCX 출력
 docx = [

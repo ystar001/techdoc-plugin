@@ -98,6 +98,8 @@ class ProjectConfig:
     render_markdown_attr_list: bool = False  # `render.markdown.attr_list` — 웹북 md2html opt-in(F68)
     # `render.citation` — 독자 인용 표기: author_year(기본, APA 저자-연도) | ref_number(옛 번호 꼴, F89)
     render_citation: str = "author_year"
+    # `render.release_dirs` — 원본·배포본 폴더 이름(원본, 배포본). 기본 한국어(v1.12-d2, F90)
+    render_release_dirs: tuple[str, str] = ("원본", "배포본")
     warnings: list[str] = field(default_factory=list)
 
 
@@ -227,6 +229,15 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
     if citation not in ("author_year", "ref_number"):
         raise ValueError(f"render.citation은 author_year·ref_number 중 하나여야 함: {citation!r}")
     cfg.render_citation = citation
+    rel = render.get("release_dirs") if isinstance(render, dict) else None
+    if rel is not None:
+        if not isinstance(rel, dict) or set(rel) - {"original", "distribution"}:
+            raise ValueError(f"render.release_dirs는 original·distribution 표여야 함: {rel!r}")
+        names = (str(rel.get("original") or cfg.render_release_dirs[0]),
+                 str(rel.get("distribution") or cfg.render_release_dirs[1]))
+        if names[0] == names[1] or any(n in (".", "..") or "/" in n or "\\" in n for n in names):
+            raise ValueError(f"render.release_dirs 폴더 이름이 같거나 경로 꼴임: {names!r}")
+        cfg.render_release_dirs = names
 
     numbering = {**cfg.numbering, **(data.get("numbering") or {})}
     if numbering["section"] not in SECTION_STYLES:
