@@ -333,7 +333,7 @@ def v92_render_citation(model: DocModel) -> GateOutput:
         if n:
             out.append(Finding(loc, f"인용 뒤 괄호가 링크로 읽힘 {n}곳 — `[REF-n] (…)`처럼 한 칸 띄우거나 "
                                     f"문장으로 풀 것 (F80)"))
-        outside, inside = scan_text(body)
+        outside, inside = scan_text(body, have)
         if inside:
             out.append(Finding(loc, f"수식 속 인용 번호 — 렌더가 바꾸지 않아 독자에게 보임, 수식 밖으로: "
                                     f"{', '.join(inside)}"))
@@ -348,7 +348,7 @@ def v92_render_citation(model: DocModel) -> GateOutput:
             ex = str(r.get("excerpt") or "")
             if not ex:
                 continue
-            outside, inside = scan_text(ex)
+            outside, inside = scan_text(ex, have)
             missing = [i for i in [*outside, *inside] if i not in have]
             if missing:
                 out.append(Finding(rid, f"발췌 속 목록에 없는 인용: {', '.join(missing)}"))

@@ -58,7 +58,7 @@ class MarkdownExporter:
 
         # 참고문헌
         if cite is not None:
-            used = cited_ids("\n\n".join(parts))
+            used = cited_ids("\n\n".join(parts), cite)
             parts.append(cite.references_md(used, with_ids=True))
         else:
             parts.append(self._build_references(ref_list))

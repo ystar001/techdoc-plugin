@@ -151,3 +151,23 @@ def test_f68_attr_list_wired_from_project_config(tmp_path):
     assert on and off
     assert 'class="zz"' in (tmp_path / "on" / "a.html").read_text(encoding="utf-8")
     assert 'class="zz"' not in (tmp_path / "off" / "a.html").read_text(encoding="utf-8")
+
+
+def test_f74_c7_p6_currency_dollars_not_paired_as_math():
+    """c7 P6 (F74① 후속) — 한 문단의 통화 `$`가 여럿이면 `$12.75~15.25/ac … ($278.67)`이 수식 짝으로
+    묶이지 않는다. 닫는 `$` 바로 뒤가 숫자면 그 `$`는 다음 금액의 여는 `$`다(pandoc 규칙). 그 사이 인용도
+    독자 표기로 바뀐다."""
+    import re
+
+    from techdoc_core.renderers.cite import CiteIndex
+    from techdoc_core.renderers.webbook_md2html import has_math, protect_math
+
+    md = "비용 $278.67, 약 $9.58로. 수탁료 $12.75~15.25/ac와 비교 [REF-001]. 총비용($278.67)의 일부."
+    assert protect_math(md)[1] == []
+    assert not has_math(md)
+    cite = CiteIndex([{"id": "REF-001", "authors": ["Kim, C."], "year": 2020, "title": "T"}])
+    html, _ = md_to_html(md, refs_href="r.html", cite=cite)
+    assert "REF-001" not in re.sub(r"<[^>]+>", "", html)
+    assert "Kim, 2020" in html
+    # 수식은 그대로 — 닫는 `$` 뒤가 숫자가 아니면 수식 짝
+    assert protect_math("식 $x_1$와 $y$ 끝")[1] == ["$x_1$", "$y$"]

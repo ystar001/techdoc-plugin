@@ -40,6 +40,7 @@ import html as _html
 import json
 import re
 from dataclasses import dataclass, field, replace
+from itertools import pairwise
 from pathlib import Path
 
 from markdown.extensions.toc import slugify
@@ -184,13 +185,64 @@ def _format_authors(authors: list[str]) -> str:
     return ", ".join(authors[:19]) + f", … {authors[-1]}"
 
 
+_ELLIPSIS = ("…", "...")
+
+
+def _entry_authors(ref: dict) -> str:
+    """참고문헌 항목의 지은이 줄 — 원자료 목록에 줄임표가 있으면 그 꼴(`19명, … 마지막`)을 지킨다
+    (APA 9.8, v1.12-c7 P3). 줄임표를 버리고 `& 마지막`으로 이으면 지은이가 다 적힌 것처럼 보인다."""
+    raw = [str(a).strip() for a in (ref.get("authors") or []) if str(a).strip()]
+    idx = next((i for i, a in enumerate(raw) if a in _ELLIPSIS), None)
+    if idx is None:
+        return _format_authors(_persons(ref))
+    before = _persons({"authors": raw[:idx]})
+    after = _persons({"authors": raw[idx + 1:]})
+    if not before:
+        return _format_authors(_persons(ref))
+    line = ", ".join(before) + f", {raw[idx]}"
+    return line + (" " + ", ".join(after) if after else "")
+
+
+def _group_like(name: str, ref: dict) -> bool:
+    """지은이 칸의 이름이 단체인가 — 단체 낱말(`_ORG`)이 있거나, 같은 자료의 기관·출처 칸이 이 이름으로
+    시작한다(「Rain Bird」 ↔ institution 「Rain Bird Corporation」). 쉼표 꼴·한글 이름은 사람으로 둔다."""
+    if "," in name or _is_ko(name):
+        return False
+    if _ORG.search(name):
+        return True
+    n = name.casefold()
+    for f in ("institution", "source"):
+        v = re.sub(r"\s+", " ", str(ref.get(f) or "")).strip().casefold()
+        if v.startswith(n) and (len(v) == len(n) or not v[len(n)].isalnum()):
+            return True
+    return False
+
+
 def _end(s: str) -> str:
     s = s.strip()
     return s if s.endswith((".", "?", "!")) else s + "."
 
 
-def _expand_item(text: str) -> list[str]:
-    """`REF-205~208`·`REF-136·144`·`REF-001` → id 목록 (범위는 펼치고 자릿수는 머리 번호에 맞춘다)."""
+def _short_candidates(head: str, n: str) -> list[str]:
+    """줄여 쓴 목록의 뒤 번호 하나 → 읽을 수 있는 id 후보 (먼저 맞는 것을 쓴다, v1.12-c7 P9).
+
+    ① 앞 자리 공유(`REF-2160·70` → 2170) ② 적힌 그대로(`REF-2160·605` → 605, 3자리 미만은 0 채움)
+    ③ 머리 번호 자릿수로 0 채움(옛 규칙). 자릿수가 머리와 같으면 후보는 하나다.
+    """
+    width = len(head)
+    if len(n) >= width:
+        return [f"REF-{n}"]
+    cands = [f"REF-{head[:width - len(n)]}{n}", f"REF-{int(n):03d}", f"REF-{int(n):0{width}d}"]
+    return list(dict.fromkeys(cands))
+
+
+def _expand_item(text: str, known=None) -> list[str]:
+    """`REF-205~208`·`REF-136·144`·`REF-001` → id 목록 (범위는 펼치고 자릿수는 머리 번호에 맞춘다).
+
+    known: 참고문헌 id 모음(`in`을 받는 것). 주면 줄여 쓴 목록의 뒤 번호를 후보(`_short_candidates`) 중
+    목록에 있는 첫 것으로 읽는다. 없거나 아무 후보도 목록에 없으면 첫 후보(앞 자리 공유) — 그 번호가
+    `missing`으로 보고된다.
+    """
     m = _ITEM_RE.fullmatch(text.strip())
     if not m:
         return []
@@ -204,15 +256,40 @@ def _expand_item(text: str) -> list[str]:
         else:
             ids.append(f"REF-{m.group(2)}")
     elif m.group(3):
-        ids += [f"REF-{int(n):0{width}d}" for n in m.group(3).split("·")[1:]]
+        for n in m.group(3).split("·")[1:]:
+            cands = _short_candidates(head, n)
+            hit = next((c for c in cands if known is not None and c in known), None)
+            ids.append(hit or cands[0])
     return ids
 
 
-def _ids_in(run: str) -> list[str]:
+def _ids_in(run: str, known=None) -> list[str]:
     out: list[str] = []
     for m in re.finditer(_ITEM, run):
-        out += _expand_item(m.group(0))
+        out += _expand_item(m.group(0), known)
     return list(dict.fromkeys(out))
+
+
+def _seps_in(run: str) -> list[str]:
+    """여러 건 맨 번호 사이의 원고 구분자 그대로(`REF-1 · REF-2` → [" · "], v1.12-c7 P7)."""
+    items = list(re.finditer(_ITEM, run))
+    return [run[a.end():b.start()] for a, b in pairwise(items)]
+
+
+def _paren_open_before(s: str, a: int) -> bool:
+    """`a` 앞이 같은 줄의 열린 괄호 안이고 바로 앞이 `;`인가 — `(…; REF-317, …)` (v1.12-c7 P8)."""
+    head = s[s.rfind("\n", 0, a) + 1:a]
+    if not re.search(r";[ \t]*$", head):
+        return False
+    depth = 0
+    for ch in reversed(head):
+        if ch == ")":
+            depth += 1
+        elif ch == "(":
+            if depth == 0:
+                return True
+            depth -= 1
+    return False
 
 
 # ── 자리표시 ─────────────────────────────────────────────────────
@@ -228,24 +305,25 @@ class CiteToken:
     particle: str = ""
 
 
-def _scan(s: str, tokens: list[CiteToken]) -> str:
+def _scan(s: str, tokens: list[CiteToken], known=None) -> str:
     out: list[str] = []
     last = 0
     for m in _CITE_RE.finditer(s):
         out.append(s[last:m.start()])
         if m.group("br"):
-            tok = CiteToken("paren", _ids_in(m.group("br")), m.group(0))
+            tok = CiteToken("paren", _ids_in(m.group("br"), known), m.group(0))
         else:
             run, par = m.group("bare"), m.group("par") or ""
-            ids = _ids_in(run)
+            ids = _ids_in(run, known)
             a, b = m.start(), m.start() + len(run)
-            if (not par and a > 0 and s[a - 1] == "("
+            # 괄호 안 맨 번호 — 괄호 첫머리 `(REF-1, …)` 또는 다른 글 뒤 `(…; REF-1, …)`(P8)
+            if (not par and a > 0 and (s[a - 1] == "(" or _paren_open_before(s, a))
                     and (s[b:b + 1] == ")" or _LOCATOR.match(s, b))):
                 tok = CiteToken("inner", ids, run)
             elif par and len(ids) == 1 and "~" not in run and "∼" not in run:  # noqa: RUF001
                 tok = CiteToken("label", ids, run + par, par=par)
             else:
-                seps = re.findall(r"[ \t]*[,·][ \t]*", re.sub(_ITEM, "", run)) if len(ids) > 1 else []
+                seps = _seps_in(run) if len(ids) > 1 else []
                 tok = CiteToken("narr", ids, run + par, par=par, seps=seps)  # raw = 원고 글자 전부
         last = m.end()
         if tok.kind in ("narr", "label") and not (tok.kind == "narr" and tok.par):
@@ -260,10 +338,11 @@ def _scan(s: str, tokens: list[CiteToken]) -> str:
     return "".join(out)
 
 
-def protect_refs(md: str) -> tuple[str, list[CiteToken]]:
+def protect_refs(md: str, known=None) -> tuple[str, list[CiteToken]]:
     """markdown 변환 **전에** 인용을 자리표시(`CITETOK<n>CITEEND`)로 바꾼다 (F80②).
 
     코드 펜스·인라인 코드 안은 그대로 둔다. 돌려준 토큰을 `restore_refs`에 넘긴다.
+    known: 참고문헌 id 모음 — 줄여 쓴 목록(`REF-2160·605`)의 뒤 번호를 목록에 맞춰 읽는다(P9).
     """
     tokens: list[CiteToken] = []
     md = md or ""
@@ -271,10 +350,10 @@ def protect_refs(md: str) -> tuple[str, list[CiteToken]]:
     def inline(seg: str) -> str:
         out, last = [], 0
         for c in _INLINE_CODE.finditer(seg):
-            out.append(_scan(seg[last:c.start()], tokens))
+            out.append(_scan(seg[last:c.start()], tokens, known))
             out.append(c.group(0))
             last = c.end()
-        out.append(_scan(seg[last:], tokens))
+        out.append(_scan(seg[last:], tokens, known))
         return "".join(out)
 
     out, last = [], 0
@@ -286,13 +365,15 @@ def protect_refs(md: str) -> tuple[str, list[CiteToken]]:
     return "".join(out), tokens
 
 
-def cited_ids(md: str) -> list[str]:
-    """원고 md에 인용된 REF id (등장 순, 중복 없음 — 범위·줄여 쓴 목록은 펼친다)."""
-    _, tokens = protect_refs(md)
+def cited_ids(md: str, known=None) -> list[str]:
+    """원고 md에 인용된 REF id (등장 순, 중복 없음 — 범위·줄여 쓴 목록은 펼친다).
+
+    known: 참고문헌 id 모음 — 줄여 쓴 목록의 뒤 번호를 렌더와 같은 규칙으로 읽는다(P9)."""
+    _, tokens = protect_refs(md, known)
     return list(dict.fromkeys(i for t in tokens for i in t.ids))
 
 
-def scan_text(md: str) -> tuple[list[str], list[str]]:
+def scan_text(md: str, known=None) -> tuple[list[str], list[str]]:
     """원고 md의 인용 번호 → (수식 밖, 수식 속) 각각 등장 순·중복 없음 (v1.12-c2, 렌더 앞 게이트).
 
     렌더가 읽는 규칙 그대로 — 코드 펜스·인라인 코드는 빼고, 수식은 웹북 변환과 같은 규칙
@@ -302,8 +383,8 @@ def scan_text(md: str) -> tuple[list[str], list[str]]:
 
     md = _FENCE.sub(" ", md or "")
     masked, store = protect_math(md)
-    outside = cited_ids(masked)
-    inside = cited_ids("\n".join(store))
+    outside = cited_ids(masked, known)
+    inside = cited_ids("\n".join(store), known)
     return outside, inside
 
 
@@ -527,7 +608,11 @@ class CiteIndex:
         lead = self._lead[rid]
         title = str(self.by_id[rid].get("title") or "")
         ps = _persons(self.by_id[rid])
-        first = _surname(ps[0], len(ps) > 1) if ps else lead  # 본문 표기와 같은 성 — 이름 꼴 차이 무시
+        # 본문 표기와 같은 성 — 이름 꼴 차이 무시. 단체 이름은 이름 전체 첫 글자로(APA 9.44, c7 P2)
+        if ps and _group_like(ps[0], self.by_id[rid]):
+            first = ps[0]
+        else:
+            first = _surname(ps[0], len(ps) > 1) if ps else lead
         return (first.casefold(), self._author[rid].casefold(),
                 self._base_year(rid), title.casefold(), rid)
 
@@ -684,8 +769,7 @@ class CiteIndex:
     def entry_text(self, rid: str) -> str:
         """참고문헌 한 항목(평문, URL 제외) — `Kim, C. (2020a). 제목. 학술지.` 꼬리표 없음."""
         r = self.by_id[rid]
-        persons = _persons(r)
-        author = _format_authors(persons) or self._group_author(r)
+        author = _entry_authors(r) or self._group_author(r)
         title = re.sub(r"\s+", " ", str(r.get("title") or "")).strip()
         venue = str(r.get("venue") or "").strip() or str(r.get("source") or "").strip()
         parts: list[str] = []
@@ -742,8 +826,8 @@ class CiteIndex:
         """발췌 글(평문) — 속의 다른 문헌 번호도 독자 표기로. 이 쪽에 실린 문헌은 쪽 안 링크
         (`#ref-<번호>`), 전체 목록에만 있는 문헌은 링크 없이 표기, 어디에도 없으면 「[출처 미확인]」
         표지(`missing`에 기록)."""
-        protected, tokens = protect_refs(text)
         full = self.parent or self
+        protected, tokens = protect_refs(text, full)
 
         def one(m: re.Match) -> str:
             t = tokens[int(m.group(1))]

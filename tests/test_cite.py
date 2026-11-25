@@ -548,3 +548,75 @@ def test_md_export_references_apa(tmp_path):
     assert md.startswith("## 참고문헌")
     assert md.count("REF-001") == 1 and md.count("REF-003") == 1
     assert md.index("Kim, C.") < md.index("김철수")
+
+
+# ── v1.12-c7 — 비공개 웹북 대조 회귀(c6)가 찾은 인용 결함 P2·P3·P7·P8·P9 (합성 자료) ──
+C7_REFS = [
+    {"id": "REF-101", "authors": ["Alpha Flow", "Encyclopedia.com"], "year": 2024,
+     "title": "Alpha Flow company history", "institution": "Alpha Flow Corporation (USA)",
+     "source": "Alpha Flow"},
+    {"id": "REF-102", "authors": ["Baker, R.", "Cole, S."], "year": 2020, "title": "B", "source": "S"},
+    {"id": "REF-103", "authors": ["Bianco, T."], "year": 2019, "title": "C", "source": "S"},
+    {"id": "REF-104", "authors": ["Zeta Instruments", "WEATHERNET"], "year": 2024,
+     "title": "Zeta stations", "institution": "Zeta Instruments GmbH", "source": "Zeta"},
+    {"id": "REF-105", "authors": [f"Author{i:02d}, A." for i in range(1, 20)] + ["…", "Omega, Z."],
+     "year": 2024, "title": "Many authors", "source": "J"},
+    {"id": "REF-106", "authors": ["Gault, A."], "year": 2025, "title": "G", "source": "S"},
+    {"id": "REF-107", "authors": ["Kras, B."], "year": 2026, "title": "K", "source": "S"},
+    {"id": "REF-108", "authors": ["Dero, C."], "year": 2026, "title": "D", "source": "S"},
+    {"id": "REF-109", "authors": ["Lim, D.", "Moon, E.", "Noh, F."], "year": 2025, "title": "L",
+     "source": "S"},
+    {"id": "REF-605", "authors": ["Six, F."], "year": 2021, "title": "605", "source": "S"},
+    {"id": "REF-691", "authors": ["Nine, N."], "year": 2022, "title": "691", "source": "S"},
+    {"id": "REF-2160", "authors": ["Two, T."], "year": 2020, "title": "2160", "source": "S"},
+    {"id": "REF-2170", "authors": ["Seven, S."], "year": 2023, "title": "2170", "source": "S"},
+]
+
+
+def _c7_text(md: str) -> str:
+    html, _ = md_to_html(md, refs_href="r.html", cite=CiteIndex(C7_REFS))
+    return re.sub(r"\s+", " ", _visible_text(html)).strip()
+
+
+def test_f89_c7_p2_group_author_sorted_by_full_name():
+    """P2 — 지은이 칸의 단체 이름(「Alpha Flow」)은 끝 낱말(Flow)이 아니라 이름 전체 첫 글자로 정렬(APA 9.44)."""
+    c = CiteIndex(C7_REFS)
+    order = c.ordered(["REF-101", "REF-102", "REF-103", "REF-104"])
+    assert order.index("REF-101") < order.index("REF-102")  # A(lpha) < B(aker)
+    assert order[-1] == "REF-104"  # Zeta Instruments → Z (I 자리가 아님)
+
+
+def test_f89_c7_p3_ellipsis_author_kept():
+    """P3 — 원자료 지은이 목록의 줄임표(21명 이상 APA 꼴)는 버리지 않고 `… 마지막` 꼴을 지킨다(APA 9.8)."""
+    entry = CiteIndex(C7_REFS).entry_text("REF-105")
+    assert "Author19, A., … Omega, Z." in entry
+    assert "& Omega" not in entry
+
+
+def test_f89_c7_p7_middle_dot_list_spacing():
+    """P7 — `REF-a · REF-b · REF-c` 서술형 목록은 원고 구분자 그대로(공백 겹침·유실 없음)."""
+    assert "Gault(2025) · Kras(2026) · Dero(2026) 끝" in _c7_text("본문 REF-106 · REF-107 · REF-108 끝")
+    assert "Gault(2025)·Kras(2026)" in _c7_text("본문 REF-106·REF-107 끝")
+
+
+def test_f89_c7_p8_paren_after_text_semicolon():
+    """P8 — 괄호 안 다른 글 뒤 `; REF-n, 설명)`은 괄호형(지은이, 연도)으로 — 서술형이 아니다."""
+    out = _c7_text("감소(질소 328→166; REF-109, 근거는 13.1)가 그 예다.")
+    assert "(질소 328→166; Lim et al., 2025, 근거는 13.1)" in out
+    assert "Lim et al.(2025)" not in out
+    assert "(Lim et al., 2025, 근거는 6.2)" in _c7_text("줄인다(REF-109, 근거는 6.2).")
+
+
+def test_f89_c7_p9_shortened_list_prefix_or_as_written():
+    """P9 — `REF-2160·605·691`: 앞 자리 공유(2605)로 읽어 없으면 적힌 그대로(605)로 읽는다.
+    `REF-2160·170`처럼 앞 자리 공유 번호가 목록에 있으면 그것(2170). 둘 다 없으면 출처 미확인으로 보고."""
+    from techdoc_core.renderers.cite import cited_ids
+
+    c = CiteIndex(C7_REFS)
+    assert cited_ids("근거 REF-2160·605·691 참조", known=c) == ["REF-2160", "REF-605", "REF-691"]
+    assert cited_ids("근거 [REF-2160·170] 참조", known=c) == ["REF-2160", "REF-2170"]
+    out = _c7_text("근거 [REF-2160·605·691] 참조")
+    assert "Six, 2021" in out and "Nine, 2022" in out and "출처 미확인" not in out
+    c2 = CiteIndex(C7_REFS)
+    html, _ = md_to_html("근거 [REF-2160·999] 참조", refs_href="r.html", cite=c2)
+    assert "출처 미확인" in _visible_text(html) and c2.missing == ["REF-2999"]

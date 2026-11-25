@@ -426,3 +426,21 @@ def test_ir_paths_agree_with_formal_blocks_f32_f83(tmp_path: Path):
     assert da == db
     assert a.chapter_md("1.1") == b.chapter_md("1.1")
     assert a.chapter_md("1.1").count(block.strip()) == 1
+
+
+def test_f83_c7_p1_md_heading_without_id_falls_back_to_filename(tmp_path: Path):
+    """c7 P1 (F83③ 후속) — `# 머리말`처럼 `<id> — <제목>` 꼴이 아닌 헤딩이면 장 id를 파일 이름
+    `<id>. <제목>`에서 읽어 자연 순서(0.1 → 0.2 → 0.3 → 0.5)를 지킨다. 제목 글자순이 아니다."""
+    from techdoc_core.render.ir import assemble_ir_from_md
+
+    part = tmp_path / "md" / "개요"
+    part.mkdir(parents=True)
+    for name, head in (("0.1. 머리말", "머리말"), ("0.2. 목적", "목적과 범위"),
+                       ("0.3. 구조", "구조와 읽는 법"), ("0.5. 일러두기", "일러두기")):
+        (part / f"{name}.md").write_text(f"# {head}\n\n본문.\n", encoding="utf-8")
+    (part / "0.4. 표준.md").write_text("# 0.4 — 표준 헤딩\n\n본문.\n", encoding="utf-8")
+    book = assemble_ir_from_md(tmp_path / "md")
+    chapters = [c for p in book.parts for c in p.chapters]
+    assert [c.id for c in chapters] == ["0.1", "0.2", "0.3", "0.4", "0.5"]
+    assert [c.label for c in chapters] == ["머리말", "목적과 범위", "구조와 읽는 법", "표준 헤딩",
+                                           "일러두기"]

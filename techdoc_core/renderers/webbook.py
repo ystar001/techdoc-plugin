@@ -641,7 +641,7 @@ class WebbookExporter:
             full = (refs if isinstance(refs, CiteIndex)
                     else CiteIndex.from_reference_list(refs, style=citation))
             citation = full.style
-            used = list(dict.fromkeys(i for md in mds.values() for i in cited_ids(md)))
+            used = list(dict.fromkeys(i for md in mds.values() for i in cited_ids(md, full)))
             cite = full.subset(i for i in used if i in full)  # a·b 꼬리는 실린 문헌끼리
             cite_stats = {"style": citation, "cited": sum(1 for i in used if i in full),
                           "missing": sorted({i for i in used if i not in full})}

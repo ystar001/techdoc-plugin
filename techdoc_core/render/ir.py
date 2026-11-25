@@ -323,7 +323,9 @@ def _assemble(parts_in: dict[str, dict[str, str]], config: dict, *, title: str,
     figures: list[IRFigure] = []
     for n, (pk, cid) in enumerate(sequence, start=1):
         md = _normalize_newlines(parts_in[pk][cid])
-        _, label = chapter_heading(md)
+        hid, label = chapter_heading(md)
+        if not label and hid and hid != cid:  # `# 머리말` 꼴 헤딩 — 장 id는 파일 이름, 헤딩 글은 제목
+            label = hid
         ch = IRChapter(cid, label, f"md/{n:0{width}d}_{safe_dirname(cid)}.md",
                        _sections(cid, md), md, (sources or {}).get((pk, cid), ""))
         parts.setdefault(pk, IRPart(pk, tree._part_label(pk))).chapters.append(ch)
@@ -424,6 +426,18 @@ def build_ir_from_md(md_dir: Path, out_dir: Path, *, routing_config=None,
     return book
 
 
+def _md_chapter_id(md: str, stem: str) -> str:
+    """md 장 id — 헤딩이 `# <id> — <제목>` 꼴이면 그 id, 아니면(`# 머리말`) 파일 이름 `<id>. <제목>`의 id.
+
+    둘 다 없으면 헤딩 글자 → 파일 이름. 제목 글자를 id로 삼으면 부 안 순서가 제목 글자순이 된다(c7 P1).
+    """
+    hid, htitle = chapter_heading(md)
+    stem_id = stem.split(". ", 1)[0] if ". " in stem else ""
+    if hid and htitle:
+        return hid
+    return stem_id or hid or stem
+
+
 def assemble_ir_from_md(md_dir: Path, *, routing_config=None, refs=None,
                         project: ProjectConfig | None = None) -> IRBook:
     """편집된 md 폴더 → IRBook (디스크에 쓰지 않음). 규칙은 `build_ir_from_md`와 같고, 장마다
@@ -440,7 +454,7 @@ def assemble_ir_from_md(md_dir: Path, *, routing_config=None, refs=None,
         raw = f.read_bytes()
         entries.append((f"md/{rel.as_posix()}", raw))
         md = _normalize_newlines(raw.decode("utf-8"))
-        cid = chapter_heading(md)[0] or f.stem.split(". ", 1)[0]
+        cid = _md_chapter_id(md, f.stem)
         pk = _part_key_for_dir(rel.parts[0], config) if len(rel.parts) > 1 else "body"
         if (pk, cid) in origin:
             raise ValueError(

@@ -1177,11 +1177,44 @@ def render_chart(spec: dict, tokens: Tokens, serial: int = 1) -> str:
         return render_error(f'렌더 예외: {e}', raw)
 
 
-def render_chart_block(spec_json: str, tokens: Tokens, errors: list[str] | None = None,
-                       serial: int = 1) -> str:
-    """```chart 펜스 본문(JSON 글) → `<figure class="chart-fig">SVG</figure>` 또는 오류 상자.
+def _cite_plain(s: str, cite) -> str:
+    """글 속 원고 인용 `[REF-n]` → 링크 없는 저자-연도 글 (SVG 안 — c7 P5, F89). 목록에 없으면 「[출처 미확인]」."""
+    if cite is None or 'REF-' not in s:
+        return s
+    from techdoc_core.renderers.cite import protect_refs, restore_plain
+    protected, toks = protect_refs(s, cite)
+    return restore_plain(protected, toks, cite) if toks else s
 
-    errors: 주면 오류 메시지를 덧붙인다(호출자가 보고한다 — 조용히 사라지지 않게)."""
+
+def _cite_spec(v, cite):
+    """명세 속 모든 글(값·계열 이름 키)의 인용을 독자 표기로 — 제목·범례·축·각주·항목 이름."""
+    if isinstance(v, str):
+        return _cite_plain(v, cite)
+    if isinstance(v, list):
+        return [_cite_spec(x, cite) for x in v]
+    if isinstance(v, dict):
+        return {(_cite_plain(k, cite) if isinstance(k, str) else k): _cite_spec(x, cite)
+                for k, x in v.items()}
+    return v
+
+
+def _caption_html(caption, cite, refs_href: str) -> str:
+    """차트 명세 `caption` → `<figcaption>` (c7 P4 — 캡션 글을 버리지 않는다). 인용은 본문과 같은 링크."""
+    from techdoc_core.renderers.cite import protect_refs, restore_refs
+    text = str(caption).strip()
+    protected, toks = protect_refs(text, cite)
+    body = restore_refs(_html.escape(protected, quote=False), toks, cite, refs_href or None)
+    return f'<figcaption class="chart-caption">{body}</figcaption>'
+
+
+def render_chart_block(spec_json: str, tokens: Tokens, errors: list[str] | None = None,
+                       serial: int = 1, *, cite=None, refs_href: str = '') -> str:
+    """```chart 펜스 본문(JSON 글) → `<figure class="chart-fig">SVG<figcaption>…</figure>` 또는 오류 상자.
+
+    errors: 주면 오류 메시지를 덧붙인다(호출자가 보고한다 — 조용히 사라지지 않게).
+    cite: 인용 색인(`renderers.cite.CiteIndex`). 주면 SVG 글 속 `[REF-n]`을 링크 없는 저자-연도 글로
+        (목록에 없으면 「[출처 미확인]」), 캡션 속 인용은 `refs_href` 링크로 바꾼다(c7 P5·P4).
+    명세의 `caption`은 SVG 아래 `<figcaption>`으로 싣는다 — 그리지 못한 차트도 캡션은 남는다(c7 P4)."""
     try:
         spec = json.loads(spec_json)
     except json.JSONDecodeError as e:
@@ -1189,9 +1222,15 @@ def render_chart_block(spec_json: str, tokens: Tokens, errors: list[str] | None 
         if errors is not None:
             errors.append(msg)
         return render_error(msg, spec_json)
+    cap = ''
+    if isinstance(spec, dict):
+        caption = spec.pop('caption', None)
+        if isinstance(caption, str) and caption.strip():
+            cap = _caption_html(caption, cite, refs_href)
+        spec = _cite_spec(spec, cite)
     out = render_chart(spec, tokens, serial)
     if out.startswith('<div class="chart-error"'):
         if errors is not None:
             errors.append(re.sub(r'<[^>]+>', '', _html.unescape(out)).strip())
-        return out
-    return f'<figure class="chart-fig">{out}</figure>'
+        return f'<figure class="chart-fig chart-fig-error">{out}{cap}</figure>' if cap else out
+    return f'<figure class="chart-fig">{out}{cap}</figure>'

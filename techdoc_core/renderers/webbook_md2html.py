@@ -104,8 +104,11 @@ def _protect_charts(md: str) -> tuple[str, list[str]]:
     return _CHART_FENCE.sub(repl, md), codes
 
 
-def _restore_charts(html: str, codes: list[str], tokens, errors: list[str] | None) -> str:
-    """placeholder → `<figure class="chart-fig">SVG</figure>` (실패는 오류 상자 + errors 보고)."""
+def _restore_charts(html: str, codes: list[str], tokens, errors: list[str] | None,
+                    cite=None, refs_href: str = "") -> str:
+    """placeholder → `<figure class="chart-fig">SVG</figure>` (실패는 오류 상자 + errors 보고).
+
+    cite·refs_href: SVG 글 속 인용은 링크 없는 저자-연도 글, 캡션 속 인용은 링크(c7 P4·P5)."""
     if not codes:
         return html
     from techdoc_core.design.tokens import load_tokens
@@ -116,7 +119,8 @@ def _restore_charts(html: str, codes: list[str], tokens, errors: list[str] | Non
     for i, code in enumerate(codes):
         token = _CHART_TOKEN.format(i)
         seen[code] = seen.get(code, 0) + 1
-        block = render_chart_block(code, tok, errors, serial=seen[code])
+        block = render_chart_block(code, tok, errors, serial=seen[code], cite=cite,
+                                   refs_href=refs_href)
         html = html.replace(f"<p>{token}</p>", block).replace(token, block)
     return html
 
@@ -141,6 +145,11 @@ def _inline_math_spans(md: str) -> list[tuple[int, int]]:
         segment = inner[: seg_end if seg_end >= 0 else len(inner)]
         if segment[:1].isdigit() and is_currency(segment):
             pos = m.start() + 1  # 이 `$`는 통화 — 다음 `$`부터 다시 본다
+            continue
+        # 닫는 `$` 바로 뒤가 숫자면 짝이 아니라 다음 금액의 여는 `$`다(pandoc tex_math_dollars 규칙) —
+        # `$12.75~15.25/ac … 총비용($278.67)`이 수식으로 묶이지 않게(c7 P6). 여는 `$`가 금액 꼴일 때만 본다.
+        if segment[:1].isdigit() and md[m.end():m.end() + 1].isdigit():
+            pos = m.start() + 1
             continue
         spans.append((m.start(), m.end()))
         pos = m.end()
@@ -326,8 +335,8 @@ def md_to_html(
     protected, mm_codes = _protect_mermaid(protected)
     protected, math_store = _protect_math(protected)
     if cite is not None:  # 수식 속 번호는 수식 보호가 먼저라 바꾸지 않는다 — 보고만(리뷰 1차)
-        cite.note_in_math(i for raw in math_store for i in cited_ids(raw))
-    protected, cite_tokens = protect_refs(protected)
+        cite.note_in_math(i for raw in math_store for i in cited_ids(raw, cite))
+    protected, cite_tokens = protect_refs(protected, cite)
     protected = _normalize_tables(protected)
     exts = ["tables", "sane_lists", "admonition", "toc", "fenced_code"]
     if attr_list:
@@ -337,7 +346,7 @@ def md_to_html(
     html = restore_refs(html, cite_tokens, cite, refs_href or None)
     html = _restore_math(html, math_store)
     html = _restore_mermaid(html, mm_codes)
-    html = _restore_charts(html, chart_codes, chart_tokens, chart_errors)
+    html = _restore_charts(html, chart_codes, chart_tokens, chart_errors, cite, refs_href)
     html = _wrap_tables(html)
     html = _map_admonitions(html)
     html = _tag_captions(html)

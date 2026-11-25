@@ -231,3 +231,54 @@ def test_line_series_not_color_only():
     assert len(set(dashes)) == 6, dashes
     marks = [m for m in re.findall(r'data-marker="(\w+)"', svg)]
     assert len(set(marks)) >= 4, marks
+
+
+# ── v1.12-c7 — 비공개 웹북 대조 회귀(c6)가 찾은 차트 결함 P4·P5 (합성 자료) ──
+C7_CITE = [{"id": "REF-301", "authors": ["Kim, C."], "year": 2020, "title": "T1"},
+           {"id": "REF-302", "authors": ["Lee, Y."], "year": 2021, "title": "T2"}]
+
+
+def test_f71_c7_p4_chart_caption_kept():
+    """c7 P4 (F71① 후속) — 차트 JSON의 `caption`을 버리지 않고 `<figcaption>`으로 싣는다(내용 보존).
+    캡션 속 인용은 저자-연도 링크로 바뀐다."""
+    from techdoc_core.renderers.cite import CiteIndex
+
+    spec = dict(SPECS["bar"], caption="품종별 수확량 — 3년 평균 [REF-301].")
+    html, _ = md_to_html("```chart\n" + json.dumps(spec, ensure_ascii=False) + "\n```\n",
+                         refs_href="r.html", cite=CiteIndex(C7_CITE))
+    cap = re.search(r"<figcaption[^>]*>(.*?)</figcaption>", html, re.S)
+    assert cap, html[-300:]
+    assert "품종별 수확량 — 3년 평균" in cap.group(1)
+    assert 'href="r.html#ref-301"' in cap.group(1) and "Kim, 2020" in cap.group(1)
+    assert "REF-301" not in re.sub(r"<[^>]+>", "", html)
+    # 인용 색인이 없어도 캡션 글은 남는다
+    plain, _ = md_to_html("```chart\n" + json.dumps(spec, ensure_ascii=False) + "\n```\n")
+    assert "품종별 수확량 — 3년 평균" in plain and "<figcaption" in plain
+    # 그리지 못한 차트도 캡션은 남는다
+    bad = {"type": "nope", "caption": "못 그린 차트의 캡션"}
+    errs: list[str] = []
+    out = render_chart_block(json.dumps(bad, ensure_ascii=False), TOK, errs)
+    assert errs and "못 그린 차트의 캡션" in out
+
+
+def test_f89_c7_p5_chart_svg_text_has_no_ref_numbers():
+    """c7 P5 (F89 후속) — 차트 제목·범례·축·각주 속 `[REF-n]`은 SVG 안에서 링크 없는 저자-연도 글로.
+    목록에 없는 번호는 「[출처 미확인]」. 렌더 HTML에 `REF-\\d` 글자 0."""
+    from techdoc_core.renderers.cite import CiteIndex
+
+    spec = {"type": "paired_bar", "title": "수량 비교 [REF-301]", "categories": ["봄", "여름"],
+            "series": {"실측 [REF-302]": [1, 2], "추정": [1.5, 2.5]},
+            "xlabel": "계절 (REF-301)", "ylabel": "값", "note": "자료: [REF-301][REF-302], [REF-999]"}
+    cite = CiteIndex(C7_CITE)
+    html, _ = md_to_html("```chart\n" + json.dumps(spec, ensure_ascii=False) + "\n```\n",
+                         refs_href="r.html", cite=cite)
+    svg = re.search(r"<svg.*?</svg>", html, re.S).group(0)
+    assert not re.search(r"REF-\d", svg), svg
+    text = _text_of(svg)
+    assert "(Kim, 2020)" in text and "Lee, 2021" in text and "[출처 미확인]" in text
+    assert "<a " not in svg  # SVG 안은 링크 없이 글자만
+    assert "REF-999" in cite.missing
+    # 결정적 — 같은 입력 같은 바이트
+    again, _ = md_to_html("```chart\n" + json.dumps(spec, ensure_ascii=False) + "\n```\n",
+                          refs_href="r.html", cite=CiteIndex(C7_CITE))
+    assert again == html
