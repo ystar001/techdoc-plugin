@@ -16,6 +16,7 @@ model: inherit
 - `prompts/review_consistency.md` — 형식 일관성 도메인 (표기·약어·기관명·참고문헌·glossary)
 - `prompts/tech_depth.md` — REQ-012~014 설명 수준 기준
 - `prompts/_shared/no_ai_inference.md` — AI 추론 차단 기준
+- `prompts/_shared/data_boundary.md` — **P0 데이터 외부 반출 금지**
 
 ## 입력 인자
 

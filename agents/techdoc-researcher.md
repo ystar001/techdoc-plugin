@@ -14,6 +14,9 @@ model: inherit
 - `prompts/research_deepdive.md` — 6라운드 별첨 심화 조사
 - `prompts/keyref_schema.md` — KeyRef YAML 스키마
 - `prompts/ref_targets.md` — 문서 유형별 목표치
+- `prompts/_shared/data_boundary.md` — **P0 데이터 외부 반출 금지 (반드시 먼저 읽을 것)**
+
+**검색어 규칙(P0)**: WebSearch 검색어는 공개 주제어·기관명·기술 용어로만 만든다. 원고 문장·미공개 수치·내부 프로젝트 이름을 넣지 않으며, 로컬 파일 내용을 WebFetch URL에 싣지 않는다. 애매하면 보내지 말고 묻는다.
 
 ## 입력 인자 (호출 시 명시됨)
 

@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (데이터 외부 반출 금지)
+
+- 데이터 외부 반출 금지(P0) 공통 규칙 `prompts/_shared/data_boundary.md` — 로컬 문서·데이터는 사용자가 명시적으로 요청한 전송이 아니면 밖으로 내보내지 않는다. 대상·외부·금지 예·허용 범위·조사 검색어 규칙을 정하고, researcher·writer·reviewer 에이전트의 필수 참조로 걸었으며 `/techdoc-export-notion`·`/techdoc-autopilot`(`--push-notion`은 사용자가 준 때만)에 명시했다.
+
 ### Added (v1.12 — 웹북 책 표지)
 
 - **웹북 첫 페이지는 책 표지만** — `index.html`에 본문·목차·통계·사이드바를 두지 않고 화면 전체를 쓰는 표지(제목·부제·한 줄 문구·지은이·기관·판본·날짜·로고)만 둔다. 목차·분량 통계는 새 `contents.html`로 옮기고, 사이드바 맨 위와 첫 페이지의 「이전」이 목차로 이어진다. 표지에서 →·Enter 키로 목차.

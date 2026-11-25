@@ -36,6 +36,8 @@ chunk 파이프라인은 `outline → research_{A,B,C} → merge_research → wr
    - `tail -f $OUTPUT_DIR/autopilot.log` — 실시간 로그
    - `/techdoc-autopilot-stop` — graceful halt 요청
 
+> **데이터 외부 반출 금지(P0)** — `--push-notion`은 사용자가 명시적으로 준 경우에만 쓴다. autopilot이 스스로 `--push-notion`을 추가하지 않는다. 규칙: `prompts/_shared/data_boundary.md`.
+
 ## 인자
 
 | 인자 | 기본값 | 효과 |

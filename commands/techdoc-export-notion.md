@@ -24,6 +24,8 @@ export NOTION_TOKEN=secret_xxx
 
 내부적으로 `python -m scripts.export_notion --doc ./output --parent-page <id>` 호출.
 
+> **데이터 외부 반출 금지(P0)** — Notion은 외부 서비스다. 사용자가 이 명령을 직접 실행하라고 명시한 경우에만 보낸다. Claude가 스스로 실행하지 않는다. 규칙: `prompts/_shared/data_boundary.md`.
+
 ## 인자
 
 | 인자 | 기본값 | 효과 |

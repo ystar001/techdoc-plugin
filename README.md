@@ -67,7 +67,7 @@ TechDoc은 **AI 기술보고서 자동 생성 + LLM Wiki 누적을 지원하는 
 - ⭐ **LLM Wiki 누적** (D 하이브리드: 옵시디언·MkDocs·표준 마크다운 호환)
 - ⭐ **자체 업데이트** (`/techdoc-update`로 새 버전 자동 갱신)
 
-하도록 설계된 **20종 슬래시 명령 + 3종 Subagent + 27종 프롬프트(+공통 6종) + 60+ Python 모듈**의 종합 도구입니다.
+하도록 설계된 **20종 슬래시 명령 + 3종 Subagent + 27종 프롬프트(+공통 7종) + 60+ Python 모듈**의 종합 도구입니다.
 
 ## 2. 대상 사용자
 
@@ -189,7 +189,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   └── techdoc-reviewer.md                      # 도메인 검토
 │
 ├── prompts/                                     # 27종 프롬프트(+공통 6종)
-│   ├── _shared/                                 # 공통 (5종)
+│   ├── _shared/                                 # 공통 (7종, data_boundary.md 포함)
 │   ├── tech_card.md  project_card.md  product_card.md
 │   ├── appendix_tech.md  appendix_project.md
 │   ├── research_sites.md  research_queries.md
