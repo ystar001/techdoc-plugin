@@ -28,7 +28,8 @@
 규칙 id·이름·묶음(`translationese`·`noun_chain`·`loanword`·`notation`)·`replace_hint`를 단다. 규칙별 수준은
 규칙 `level`을 `extra.style.levels`(문서 종류·설정)가 덮는다 — 시범·기록만 규칙의 지적은 확인 목록(엔진
 `records`, 합계 `pilot_items`·`record_items`)으로, 경고·막음 규칙은 게이트 수준으로 센다. NC-02(명사 5연속)는
-본체 시범, `tech_report`·`methodology`가 경고로 올린다(e3 리뷰 — 표본 정밀도 ≈53%).
+어디서나 시범(e3 리뷰 2차 — 보류 표본 정밀도 67%). 보류 표본 정밀도 85% 이상이 확인된 뒤에만 올린다.
+웹북 층은 상자 제목(`p.admonition-title`)을 표제로, 「**표 N.** …」 문단을 원고와 같은 캡션 판정으로 본다.
 
 겹침 지도(F111 — 같은 결함을 두 게이트가 세지 않는다):
   · V94 LW-01·LW-02(데이타·알고리듬) ↔ PLG-CQ-terminology_inconsistencies(standard 모드 외래어 변형 사전) —
@@ -43,7 +44,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 
-from techdoc_core.qc.adapters_output import html_to_text
+from techdoc_core.qc.adapters_output import drop_nonbody, html_to_text
 from techdoc_core.qc.gates.codes import _same, definitions
 from techdoc_core.qc.gates.codes import norm as code_norm
 from techdoc_core.qc.model import DocModel
@@ -93,9 +94,16 @@ _LINK = re.compile(r"\[([^\]\n]+)\]\([^)\n]*\)")
 _TAGS = re.compile(r"<[A-Za-z/!][^>]*>")
 _EMPH = re.compile(r"\*\*|__")
 _BOLD = re.compile(r"\*\*(?!\s)(.+?)(?<!\s)\*\*|__(?!\s)(.+?)(?<!\s)__")
-# 렌더된 저자·연도 인용 「(Kim, 2020)」「(Lee & Park, 2021a; …)」 — 원고 [REF-…]와 같은 자리로 가린다
-_AUTHOR_YEAR = re.compile(r"\([^()\n]{0,120}?[A-Za-z가-힣.][^()\n]{0,40}?,\s*(?:\d{4}[a-z]?|n\.d\.)"
-                          r"(?:[;,][^()\n]{0,120})?\)")
+# 렌더된 저자·연도 인용 「(Kim, 2020)」「(Lee & Park, 2021a; 김철수 외, 2021)」 — 원고 [REF-…]와 같은 자리로
+# 가린다. 지은이 꼴만: 대문자로 시작하는 영문 이름(et al.·&·and 이음)이나 띄어쓰기 없는 한글 이름·기관(외·등
+# 이음) 바로 뒤 「, 연도」. 「(데이타 수집 단계, 2020)」「(2부 A4, 2021)」 같은 보통 괄호는 가리지 않는다(e3 리뷰 2차)
+_NAME = r"[A-Z][A-Za-z'\u2019\-]+"  # 아포스트로피 두 꼴(곧은 것·둥근 것 U+2019)
+_AUTH_LAT = (rf"{_NAME}(?:\s+(?:et\s+al\.?|&|and|van|von|de|der|{_NAME}))*"
+             rf"(?:,\s+(?:&\s+|and\s+)?{_NAME}(?:\s+et\s+al\.?)?)*")
+_AUTH_KO = r"[가-힣]{2,12}(?:\s?(?:외|등))?(?:\s?[·,]\s?[가-힣]{2,12})*"
+_CITE_ONE = (rf"(?:{_AUTH_LAT}|{_AUTH_KO}),\s*(?:\d{{4}}[a-z]?|n\.d\.)"
+             r"(?:,\s*pp?\.\s*[\d\-–]+)?")  # noqa: RUF001 — 쪽 범위 en 줄표
+_AUTHOR_YEAR = re.compile(rf"\((?:e\.g\.,\s*|cf\.\s*|see\s+)?{_CITE_ONE}(?:\s*;\s*{_CITE_ONE})*\)")
 
 
 def _clean(s: str, terms_rx: re.Pattern | None, names_rx: re.Pattern | None = None
@@ -174,14 +182,9 @@ def md_lines(text: str) -> list[tuple[int, str, str]]:
 
 
 _HTML_BLOCK_DROP = re.compile(r"<(pre|blockquote|svg|math|script|style)\b.*?</\1\s*>", re.S | re.I)
-# 본문이 아닌 블록 — 탐색(nav·aside·footer·경로·쪽 넘김)·쪽 안 목차(toc-rail)·남의 글(절 끝 인용 목록
-# cite-list·참고문헌 목록 ref-list/references·발췌 ref-excerpt). 중첩 div가 있어 깊이를 세며 들어낸다
-_NONBODY_CLASSES = ("toc-rail", "toc-sticky", "breadcrumb", "pager", "page-foot", "cite-list",
-                    "ref-list", "references", "ref-excerpt")
-_NONBODY_OPEN = re.compile(
-    r"<(nav|aside|footer)\b[^>]*>"
-    r"|<(div|details|ol|ul|section)\b[^>]*\bclass\s*=\s*[\"'][^\"']*(?<![\w-])(?:"
-    + "|".join(_NONBODY_CLASSES) + r")(?![\w])[^\"']*[\"'][^>]*>", re.I)
+# 본문이 아닌 블록(탐색·쪽 안 목차·남의 글)은 출력 어댑터의 drop_nonbody가 들어낸다(깨진 HTML 경고도 거기서)
+_HTML_ADMON = re.compile(r"<p\b[^>]*\bclass\s*=\s*[\"'][^\"']*(?<![\w-])admonition-title(?![\w-])[^\"']*[\"']"
+                         r"[^>]*>(.*?)</p\s*>", re.S | re.I)
 _CITE_ANCHOR = re.compile(r"<a\b[^>]*\bclass\s*=\s*[\"'][^\"']*(?<![\w-])(?:ref|cite|cite-entry)"
                           r"(?![\w-])[^\"']*[\"'][^>]*>.*?</a\s*>", re.S | re.I)
 _HTML_BOLD = re.compile(r"<(strong|b)\b[^>]*>(.*?)</\1\s*>", re.S | re.I)
@@ -191,36 +194,14 @@ _HTML_CELL = re.compile(r"<t[hd]\b[^>]*>(.*?)</t[hd]\s*>", re.S | re.I)
 _HTML_INLINE_DROP = re.compile(r"<(code|kbd|samp)\b.*?</\1\s*>", re.S | re.I)
 
 
-def _drop_nonbody(html: str) -> str:
-    """_NONBODY_OPEN으로 여는 요소를 짝 닫는 태그까지(같은 태그 깊이를 세어) 들어낸다."""
-    out: list[str] = []
-    i = 0
-    while True:
-        m = _NONBODY_OPEN.search(html, i)
-        if m is None:
-            out.append(html[i:])
-            return "".join(out)
-        out.append(html[i:m.start()])
-        tag = (m.group(1) or m.group(2)).lower()
-        rx = re.compile(rf"<(/?){tag}\b[^>]*>", re.I)
-        depth, j = 1, m.end()
-        while depth:
-            t = rx.search(html, j)
-            if t is None:
-                j = len(html)
-                break
-            depth += -1 if t.group(1) else 1
-            j = t.end()
-        out.append("\n")
-        i = j
-
-
 def _table_rows(m: re.Match) -> str:
     rows = []
     for tr in _HTML_TR.finditer(m.group(0)):
         cells = [_flat(c) for c in _HTML_CELL.findall(tr.group(1))]
         rows.append(f"\n{_T_MARK}| " + " | ".join(cells) + " |\n")
     return "".join(rows) or "\n"
+
+
 _HTML_HEAD = re.compile(r"<h[1-6]\b[^>]*>(.*?)</h[1-6]\s*>", re.S | re.I)
 _HTML_CAP = re.compile(r"<figcaption\b[^>]*>(.*?)</figcaption\s*>"
                        r"|<p\b[^>]*\bclass\s*=\s*[\"'][^\"']*\bcaption\b[^\"']*[\"'][^>]*>(.*?)</p\s*>",
@@ -241,13 +222,14 @@ def html_lines(main_html: str) -> list[tuple[int, str, str]]:
     본문 밖 블록(탐색·쪽 안 목차·인용 목록·참고문헌 목록·발췌)은 뺀다. 표는 행마다 table 줄(V93만 본다).
     인용 링크는 가리고, 굵게는 `**`로 남겨 이름 가리기에 쓴다. 목록 항목은 「- 」를 앞에 붙여 md와 같은
     판정(명사형 종결의 개조식 허용)을 받게 한다."""
-    s = _drop_nonbody(main_html)
+    s = drop_nonbody(main_html)
     s = _HTML_BLOCK_DROP.sub("\n", s)
     s = _HTML_INLINE_DROP.sub(MASK, s)
     s = _CITE_ANCHOR.sub(MASK, s)
     s = _HTML_BOLD.sub(lambda m: f"**{m.group(2)}**", s)
     s = _HTML_TABLE.sub(_table_rows, s)
     s = _HTML_HEAD.sub(lambda m: f"\n{_H_MARK}{_flat(m.group(1))}\n", s)
+    s = _HTML_ADMON.sub(lambda m: f"\n{_H_MARK}{_flat(m.group(1))}\n", s)  # 상자 제목 = 표제
     s = _HTML_CAP.sub(lambda m: f"\n{_C_MARK}{_flat(m.group(1) or m.group(2) or '')}\n", s)
     s = _HTML_LI.sub("\n- ", s)
     out: list[tuple[int, str, str]] = []
@@ -261,6 +243,8 @@ def html_lines(main_html: str) -> list[tuple[int, str, str]]:
             out.append((n, "caption", ln[len(_C_MARK):]))
         elif ln.startswith(_T_MARK):
             out.append((n, "table", ln[len(_T_MARK):]))
+        elif is_caption_line(ln):  # 「**표 N.** …」 문단 — 원고 층과 같은 캡션 판정
+            out.append((n, "caption", ln))
         else:
             out.append((n, "prose", ln))
     return out

@@ -40,6 +40,56 @@ def html_to_text(fragment: str) -> str:
     return _html.unescape(_TAG.sub("", s)).strip()
 
 
+# ── 본문 밖 블록 (v1.12-e3, V93·V94) ──
+# 탐색(nav·aside·footer·경로·쪽 넘김)·쪽 안 목차(toc-rail)·남의 글(절 끝 인용 목록 cite-list·참고문헌 목록
+# ref-list/references·발췌 ref-excerpt). 중첩 div가 있어 같은 태그 깊이를 세며 들어낸다. 클래스 낱말은
+# 앞뒤가 글자·붙임표가 아닐 것(references-intro는 아님), 속성 이름은 정확히 class(data-class는 아님).
+NONBODY_CLASSES = ("toc-rail", "toc-sticky", "breadcrumb", "pager", "page-foot", "cite-list",
+                   "cite-list-items", "ref-list", "references", "ref-excerpt")
+_COMMENT = re.compile(r"<!--.*?-->", re.S)
+_NONBODY_OPEN = re.compile(
+    r"<(nav|aside|footer)\b[^>]*?(/?)>"
+    r"|<(div|details|ol|ul|section)\b[^>]*?(?<![\w-])class\s*=\s*[\"'][^\"']*?(?<![\w-])(?:"
+    + "|".join(NONBODY_CLASSES) + r")(?![\w-])[^\"']*[\"'][^>]*?(/?)>", re.I)
+
+
+def drop_nonbody(html: str, warnings: list[str] | None = None, where: str = "") -> str:
+    """본문 밖 블록을 짝 닫는 태그까지 들어낸다. 주석은 먼저 걷는다. 스스로 닫는 태그(`<div …/>`)는 그 태그만.
+    짝 닫는 태그가 없으면(깨진 HTML) 글을 쪽 끝까지 지우지 않고 **여는 태그만** 빼고 `warnings`에 한 줄."""
+    html = _COMMENT.sub("", html)
+    out: list[str] = []
+    i = 0
+    while True:
+        m = _NONBODY_OPEN.search(html, i)
+        if m is None:
+            out.append(html[i:])
+            return "".join(out)
+        out.append(html[i:m.start()])
+        tag = (m.group(1) or m.group(3)).lower()
+        if m.group(2) or m.group(4):  # <div class="toc-rail"/> — 내용 없음
+            out.append("\n")
+            i = m.end()
+            continue
+        rx = re.compile(rf"<(/?){tag}\b[^>]*?(/?)>", re.I)
+        depth, j = 1, m.end()
+        while depth:
+            t = rx.search(html, j)
+            if t is None:
+                break
+            if not t.group(2):  # 스스로 닫는 같은 태그는 깊이를 바꾸지 않는다
+                depth += -1 if t.group(1) else 1
+            j = t.end()
+        if depth:
+            if warnings is not None:
+                warnings.append(f"웹북 {where}: 본문 밖 블록 {m.group(0)[:60]}의 닫는 태그 없음 — "
+                                "여는 태그만 빼고 뒤 글은 본문으로 읽음(V93·V94)")
+            out.append("\n")
+            i = m.end()
+            continue
+        out.append("\n")
+        i = j
+
+
 _HREF = re.compile(r"""\bhref\s*=\s*["']([^"']*)["']""", re.I)
 _ROOTS = ("index.html", "contents.html")
 
@@ -151,6 +201,8 @@ def build_output_model(webbook_dir: Path | None, reachable: bool = False, *,
             continue
         m = _MAIN.search(raw) or _BODY.search(raw)
         main = _DROP.sub("", m.group(1) if m else raw)  # script·style은 본문이 아니다
+        if errors is not None:  # 깨진 본문 밖 블록 경고만(들어내기는 게이트가 다시 한다)
+            drop_nonbody(main, errors, rel)
         t = _TITLE.search(raw)
         pages.append(OutputPage(
             url=rel,

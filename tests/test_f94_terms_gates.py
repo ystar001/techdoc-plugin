@@ -379,7 +379,8 @@ def test_f94_cover_spec_errors_reported(tmp_path):
 
 
 def test_r5_nc02_core_pilot_kind_raises_to_warning(tmp_path):
-    """e3 리뷰 2: NC-02는 본체 수준 시범(확인 목록·합계 밖) — tech_report·methodology 종류가 경고로 올린다."""
+    """e3 리뷰 2·3: NC-02는 어디서나 시범(확인 목록·합계 밖) — 보류 표본 정밀도 67%(컨트롤러 판정)라
+    tech_report·methodology도 올리지 않는다. 올리는 장치(extra.style.levels)는 남긴다(정밀도 85% 이상일 때)."""
     rule = {r.id: r for r in read_style_file(STYLE, "core")}["NC-02"]
     assert rule.level == "시범"
     body = "공공 데이터 품질 관리 체계 구축 방안을 제시한다."
@@ -392,7 +393,80 @@ def test_r5_nc02_core_pilot_kind_raises_to_warning(tmp_path):
     for kind in ("tech_report", "methodology"):
         root = _project(tmp_path / kind, f"kind: {kind}\n", terms=None)
         _card_file(root, "1.1", body)
-        assert _run(root, "V94")["count"] == 1, kind
+        row = _run(root, "V94")
+        assert row["count"] == 0 and row["records"][0]["level"] == "시범", kind
+    # 장치는 남는다 — 프로젝트가 명시하면 경고로
+    root = _project(tmp_path / "raise", "extra:\n  style:\n    levels: {NC-02: 경고}\n", terms=None)
+    _card_file(root, "1.1", body)
+    assert _run(root, "V94")["count"] == 1
+
+
+def test_r5_nc02_cheap_breakers_round2():
+    """e3 리뷰 3: 보류 표본의 싼 오탐 꼴 — 부사 「오히려」, 수사 「여덟」, 「-워」 어미."""
+    rule = {r.id: r for r in read_style_file(STYLE, "core")}["NC-02"]
+    for s in ("남는 것은 오히려 작업 가능 시간 확대 같은 편익이다.",
+              "사업 층위 확장 필드 여덟 개를 둔다.",
+              "값을 직접 재기 어려워 물순환 모델 잔차로 추정한다."):
+        assert not rule.find(s), (s, rule.find(s))
+
+
+def test_f94_webbook_admonition_title_and_caption_paragraphs_skipped(tmp_path):
+    """e3 리뷰 3-1: 웹북 상자 제목(p.admonition-title)은 표제, 「**표 N.** …」 문단은 캡션 — NC-02는 원고처럼 건너뜀."""
+    root = _project(tmp_path, "extra:\n  style:\n    levels: {NC-02: 경고}\n", terms=None)
+    _card_file(root, "1.1", "측정 방법을 다룬다.")
+    _webbook(root, {"index.html": "<h1>표지</h1>",
+                    "p/a.html": '<div class="admonition note"><p class="admonition-title">'
+                                "공공 데이터 품질 관리 체계 구축 방안</p><p>측정 방법을 다룬다.</p></div>"
+                                "<p><strong>표 3-1.</strong> 공공 데이터 품질 관리 체계 구축 방안</p>"
+                                "<p><strong>그림 2.</strong> 공공 자료 품질 관리 체계 구축 흐름</p>"})
+    row = _run(root, "V94")
+    assert row["count"] == 0 and not row.get("records"), row
+
+
+def _nonbody_project(tmp_path, page_html: str):
+    root = _project(tmp_path, terms=None)
+    _card_file(root, "1.1", "측정 방법을 다룬다.")
+    _webbook(root, {"index.html": "<h1>표지</h1>", "p/a.html": page_html})
+    return root
+
+
+def test_f94_nonbody_malformed_html_keeps_body_text(tmp_path):
+    """e3 리뷰 3-2(내용 보존): 깨진 HTML에서 본문 밖 블록 걷기가 쪽 끝까지 글을 지우지 않는다."""
+    tail = "<p>결과가 정리되어진다.</p>"   # 본문 글 — V94 TR-05 1건이어야 함
+    cases = {
+        "unclosed": '<div class="pager"><a>앞</a>' + tail,
+        "self_closing": '<div class="toc-rail"/>' + tail,
+        "comment": "<!-- <div class=\"toc-rail\"> -->" + tail,
+        "class_boundary": '<div class="references-intro">' + tail + "</div>",
+        "data_class": '<div data-class="pager">' + tail + "</div>",
+    }
+    for name, html in cases.items():
+        root = _nonbody_project(tmp_path / name, html)
+        row = _run(root, "V94")
+        assert row["count"] == 1 and "TR-05" in row["items"][0]["msg"], (name, row["items"])
+    # 짝 없는 본문 밖 블록은 여는 태그만 빼고 실행 경고
+    model = build_model(tmp_path / "unclosed", load_config(tmp_path / "unclosed"))
+    assert any("p/a.html" in e and "닫는 태그" in e for e in model.load_errors), model.load_errors
+
+
+def test_f94_author_year_mask_only_real_citations(tmp_path):
+    """e3 리뷰 3-3: 저자-연도 꼴만 가린다 — 「(데이타 수집 단계, 2020)」「(2부 A4, 2021)」 안의 버린 말은 V93이 잡는다."""
+    root = _project(tmp_path, terms=("schema: techdoc-terms/1\nterms:\n"
+                                     "  - {term: 데이터, meaning: 자료, rejected: [데이타, 섹션]}\n"))
+    _card_file(root, "1.1", "\n\n".join([
+        "자료를 모은다 (데이타 수집 단계, 2020).",
+        "부록을 본다 (2부 섹션 A4, 2021).",
+        "선행 연구가 있다 (Kim et al., 2020; 김철수 외, 2021).",
+        "선행 연구가 있다 (Lee & Park, 2019a).",
+    ]))
+    locs = _locs(_run(root, "V93"))
+    assert len(locs) == 2 and locs[0].startswith("1.1|s1:1") and locs[1].startswith("1.1|s1:3"), locs
+    from techdoc_core.qc.gates.terms import _AUTHOR_YEAR
+    for cite in ("(Kim et al., 2020; 김철수 외, 2021)", "(Lee & Park, 2019a)", "(FAO, 2020)",
+                 "(농촌진흥청, 2021)", "(Smith, n.d.)"):
+        assert _AUTHOR_YEAR.fullmatch(cite), cite
+    for plain in ("(데이타 수집 단계, 2020)", "(2부 A4, 2021)", "(표 3, 2020)"):
+        assert not _AUTHOR_YEAR.search(plain), plain
 
 
 def test_r5_nc02_part_of_speech_false_positives_gone():
