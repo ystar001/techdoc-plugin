@@ -189,20 +189,31 @@ def test_update_force_same_version_replaces_clean(home, monkeypatch, tmp_path):
     assert not (home["old"] / "commands" / "stale_old.md").exists()
 
 
-def test_update_prunes_only_own_old_backups(home, monkeypatch):
-    """다음 갱신 때 정리 — 플러그인이 만든 백업 폴더만 오래된 것부터, 그 밖(사용자 폴더)은 건드리지 않는다."""
+def test_update_prunes_only_own_old_backups(home, monkeypatch, capsys):
+    """다음 갱신 때 정리 — 이 도구가 만들었다고 **기록한**(표지 파일) 백업만 오래된 것부터 지우고 보고한다.
+
+    수정 1차: 표지 없는 폴더는 이름이 백업처럼 보여도 출처를 증명할 수 없으므로 남긴다(C2 출처 원칙).
+    이전 시험은 표지 없는 폴더를 지우길 기대했다 — 출처 원칙에 맞게 바꿈.
+    """
     root = home["plugins"] / "techdoc-update-backups"
-    for stamp in ("20260101-000000", "20260102-000000", "20260103-000000"):
+    for stamp in ("20260101-000000Z", "20260102-000000Z", "20260103-000000Z"):
         (root / stamp).mkdir(parents=True)
         (root / stamp / "x.txt").write_text("old", encoding="utf-8")
+        (root / stamp / update_plugin.BACKUP_MARKER).write_text("{}", encoding="utf-8")
+    stranger = root / "20250101-000000Z"                 # 표지 없음 — 누가 만들었는지 모름
+    stranger.mkdir()
+    (stranger / "mine.txt").write_text("keep", encoding="utf-8")
     user_data = home["plugins"] / "my-notes"
     user_data.mkdir()
     (user_data / "n.txt").write_text("mine", encoding="utf-8")
     _serve(monkeypatch, home["zip"])
     assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 0
-    left = sorted(p.name for p in root.iterdir())
-    assert len(left) == 2 and "20260101-000000" not in left
+    marked = sorted(p.name for p in root.iterdir() if (p / update_plugin.BACKUP_MARKER).exists())
+    assert len(marked) == 2 and "20260101-000000Z" not in marked and "20260102-000000Z" not in marked
+    assert (stranger / "mine.txt").read_text(encoding="utf-8") == "keep"
     assert (user_data / "n.txt").read_text(encoding="utf-8") == "mine"
+    out = capsys.readouterr().out
+    assert "20260101-000000Z" in out and "20260102-000000Z" in out   # 정리 내역 보고
 
 
 def test_apply_zip_in_place_removes_only_manifest_files(tmp_path):
@@ -218,3 +229,160 @@ def test_apply_zip_in_place_removes_only_manifest_files(tmp_path):
     assert (root / "a.md").read_text(encoding="utf-8") == "a2"
     assert not (root / "b.md").exists()
     assert (root / "notes.txt").exists()
+
+
+# ── 수정 1차 (f7 리뷰 C1·C2·I1·I2·Minor) ─────────────────────────────────────────
+
+
+def _serve_version(monkeypatch, tmp_path: Path, version: str, tag: str | None = None) -> None:
+    zb = _make_zip(tmp_path / f"rel-{version}.zip", version, {"commands/existing.md": f"# v{version}"})
+    _serve(monkeypatch, zb, tag=tag or f"v{version}")
+
+
+def _installed_ok(json_path: Path) -> None:
+    """json의 모든 techdoc 항목이 읽을 수 있는 플러그인 폴더를 가리킨다(설치가 깨지지 않음)."""
+    for ent in _entries(json_path):
+        pj = Path(ent["installPath"]) / ".claude-plugin" / "plugin.json"
+        assert json.loads(pj.read_text(encoding="utf-8"))["version"] == ent["version"]
+
+
+@pytest.mark.skipif(__import__("sys").platform != "win32",
+                    reason="열린 파일이 폴더 이름 바꾸기를 막는 것은 Windows 동작")
+def test_c1_locked_old_folder_left_intact(home, monkeypatch, tmp_path, capsys):
+    """C1 — 옛 폴더 안 파일이 열려 있으면(문서 안내 실행법이 바로 이 경우) 옛 폴더를 복사·삭제하지 않고
+    그대로 두며 경고한다. 3번 갱신해도 옛 폴더가 온전하고 설치는 매번 새 판을 가리킨다."""
+    before = _tree(home["old"])
+    fh = open(home["old"] / "commands" / "existing.md", encoding="utf-8")  # noqa: SIM115 — 잠금 유지
+    try:
+        for ver in ("1.1.0", "1.2.0", "1.3.0"):
+            _serve_version(monkeypatch, tmp_path, ver)
+            assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 0
+            _installed_ok(home["json"])
+            assert _entries(home["json"])[0]["version"] == ver
+            cap = capsys.readouterr()
+            assert "옮기지 못" in cap.err and "롤백 완료" not in cap.err
+            if ver == "1.1.0":   # 아무것도 못 옮긴 첫 실행 — 빈 백업 위치를 안내하지 않는다
+                assert "백업 위치" not in cap.out
+            assert _tree(home["old"]) == before
+    finally:
+        fh.close()
+    assert _tree(home["old"]) == before
+    # 잠금이 풀린 뒤 다음 갱신이 남겨 둔 옛 폴더를 정리한다 — 지우지 않고 백업으로 옮김(내용 그대로)
+    _serve_version(monkeypatch, tmp_path, "1.4.0")
+    assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 0
+    assert not home["old"].exists()
+    moved = [p for p in (home["plugins"] / "techdoc-update-backups").glob("*/1.0.0")]
+    assert len(moved) == 1 and _tree(moved[0]) == before
+    assert "옮기지 못" not in capsys.readouterr().err
+
+
+def test_c2_installpath_outside_cache_never_moved(home, monkeypatch, tmp_path, capsys):
+    """C2 — 캐시 밖 installPath(사용자가 관리하는 개발 폴더: .git·메모)는 3번 갱신해도 옮기거나 지우지
+    않는다. 그 항목은 건너뛰고 알린다. 갱신할 항목이 하나도 없으면 실패 코드."""
+    dev = _write_plugin(tmp_path / "dev" / "techdoc-plugin", "1.0.0",
+                        {".git/HEAD": "ref: refs/heads/main", "mynotes.md": "user note"})
+    home["json"].write_text(json.dumps({"version": 2, "plugins": {
+        KEY: [{"scope": "user", "installPath": str(dev), "version": "1.0.0"}]}}), encoding="utf-8")
+    before, jb = _tree(dev), home["json"].read_bytes()
+    for ver in ("1.1.0", "1.2.0", "1.3.0"):
+        _serve_version(monkeypatch, tmp_path, ver)
+        assert main(["--yes"], plugin_root=dev, installed_json=home["json"]) == 1
+        assert "캐시 밖" in capsys.readouterr().err
+    assert _tree(dev) == before
+    assert home["json"].read_bytes() == jb
+    assert not (home["plugins"] / "techdoc-update-backups").exists()
+
+
+def test_c2_install_new_version_refuses_outside_cache(home, tmp_path):
+    """C2 — 함수를 직접 불러도 캐시 밖 폴더는 거부(아무것도 옮기지 않음)."""
+    dev = _write_plugin(tmp_path / "dev" / "techdoc-plugin", "1.0.0", {"mynotes.md": "x"})
+    home["json"].write_text(json.dumps({"version": 2, "plugins": {
+        KEY: [{"scope": "user", "installPath": str(dev), "version": "1.0.0"}]}}), encoding="utf-8")
+    ents = update_plugin._load_entries(home["json"])
+    zp = tmp_path / "r.zip"
+    _make_zip(zp, "1.1.0", {})
+    before = _tree(tmp_path / "dev")
+    with pytest.raises(update_plugin.PluginError, match="캐시 밖"):
+        update_plugin.install_new_version(zp, ents, ents, home["json"])
+    assert _tree(tmp_path / "dev") == before
+
+
+def test_c2_mixed_entries_cache_one_updated_outside_one_kept(home, monkeypatch, tmp_path, capsys):
+    dev = _write_plugin(tmp_path / "dev" / "techdoc-plugin", "1.0.0", {"mynotes.md": "x"})
+    data = json.loads(home["json"].read_text(encoding="utf-8"))
+    data["plugins"][KEY][1]["installPath"] = str(dev)
+    home["json"].write_text(json.dumps(data), encoding="utf-8")
+    before = _tree(dev)
+    _serve(monkeypatch, home["zip"])
+    assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 0
+    user, proj = _entries(home["json"])
+    assert user["version"] == "1.1.0" and proj["installPath"] == str(dev)
+    assert _tree(dev) == before
+    assert "캐시 밖" in capsys.readouterr().err
+
+
+def test_i1_json_restored_even_after_write(home, monkeypatch, capsys):
+    """I1 — json을 다 쓴 뒤에 예외가 나도 시작 때 바이트로 되돌리고, 이번에 만든 .bak도 남기지 않는다."""
+    real = update_plugin.record_installs
+
+    def write_then_fail(*a, **k):
+        real(*a, **k)
+        raise OSError("disk full after write")
+
+    monkeypatch.setattr("scripts.update_plugin.record_installs", write_then_fail)
+    before = _tree(home["plugins"])
+    _serve(monkeypatch, home["zip"])
+    assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 1
+    assert _tree(home["plugins"]) == before
+    assert "롤백 완료" in capsys.readouterr().err
+
+
+def test_i2_zip_version_differs_from_tag_refused(home, monkeypatch, tmp_path, capsys):
+    """I2 — zip plugin.json 판이 릴리스 태그와 다르면 --force 없이 거부(아무것도 안 바꿈), --force면 설치."""
+    before = _tree(home["plugins"])
+    _serve_version(monkeypatch, tmp_path, "1.1.0", tag="v1.2.0")
+    assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 1
+    assert "--force" in capsys.readouterr().err
+    assert _tree(home["plugins"]) == before
+    assert main(["--yes", "--force"], plugin_root=home["old"], installed_json=home["json"]) == 0
+    assert _entries(home["json"])[0]["version"] == "1.1.0"
+
+
+def test_i2_zip_older_than_installed_refused(home, monkeypatch, tmp_path, capsys):
+    """I2 — zip 판이 설치 판보다 낮으면(태그는 더 높아도) --force 없이 거부."""
+    zb = _make_zip(tmp_path / "old.zip", "0.9.0", {})
+    _serve(monkeypatch, zb, tag="v2.0.0")
+    before = _tree(home["plugins"])
+    assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 1
+    err = capsys.readouterr().err
+    assert "낮" in err and "--force" in err
+    assert _tree(home["plugins"]) == before
+
+
+def test_minor_rollback_never_nests_into_leftover(home, monkeypatch, tmp_path, capsys):
+    """롤백 중 새 폴더 지우기가 실패하면 옛 폴더를 그 안으로 옮겨 넣지 않고, 「롤백 완료」라고 하지 않는다."""
+    new_zip = _make_zip(tmp_path / "same.zip", "1.0.0", {"commands/existing.md": "# fresh"})
+    _serve(monkeypatch, new_zip, tag="v1.0.0")
+
+    def boom(*a, **k):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("scripts.update_plugin.record_installs", boom)
+    monkeypatch.setattr("scripts.update_plugin._remove_tree",
+                        lambda p: (_ for _ in ()).throw(PermissionError("in use")))
+    assert main(["--yes", "--force"], plugin_root=home["old"],
+                installed_json=home["json"]) == 1
+    err = capsys.readouterr().err
+    assert "롤백 완료" not in err and "수동" in err
+    assert not (home["old"] / "1.0.0").exists()          # 중첩 이동 없음
+    saved = list((home["plugins"] / "techdoc-update-backups").rglob("stale_old.md"))
+    assert len(saved) == 1                               # 원본은 백업에 온전
+
+
+def test_minor_backup_and_json_bak_share_utc_stamp(home, monkeypatch):
+    """백업 폴더 이름과 json .bak 접미가 같은 UTC 시각 기준."""
+    _serve(monkeypatch, home["zip"])
+    assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 0
+    bak = next(home["plugins"].glob("installed_plugins.json.bak-*")).name.split(".bak-", 1)[1]
+    dirs = [p.name for p in (home["plugins"] / "techdoc-update-backups").iterdir()]
+    assert dirs == [bak] and bak.endswith("Z")

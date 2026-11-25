@@ -9,18 +9,18 @@ import httpx
 import pytest
 
 from scripts.update_plugin import (
-    fetch_latest_release,
-    is_newer,
-    read_current_version,
-    download_zip,
-    apply_zip,
     PluginError,
     Release,
-    print_release_summary,
-    print_up_to_date,
-    print_reload_hint,
+    apply_zip,
     confirm_with_user,
+    download_zip,
+    fetch_latest_release,
+    is_newer,
     main,
+    print_release_summary,
+    print_reload_hint,
+    print_up_to_date,
+    read_current_version,
 )
 
 
@@ -66,14 +66,14 @@ def test_read_current_version_ok(fake_plugin_dir: Path):
 
 def test_read_current_version_missing_plugin_json(tmp_path: Path):
     """plugin.json이 없으면 PluginError."""
-    with pytest.raises(PluginError, match="plugin.json"):
+    with pytest.raises(PluginError, match=r"plugin.json"):
         read_current_version(tmp_path)
 
 
 def test_read_current_version_malformed_json(fake_plugin_dir: Path):
     """plugin.json이 깨진 JSON이면 PluginError."""
     (fake_plugin_dir / ".claude-plugin" / "plugin.json").write_text("not json", encoding="utf-8")
-    with pytest.raises(PluginError, match="plugin.json"):
+    with pytest.raises(PluginError, match=r"plugin.json"):
         read_current_version(fake_plugin_dir)
 
 
@@ -349,8 +349,9 @@ def test_main_force_same_version_message(fake_plugin_dir: Path, capsys, monkeypa
 
 def test_compute_sha256_matches_known_value(tmp_path):
     """compute_sha256은 표준 hashlib.sha256과 동일한 결과를 낸다."""
-    from scripts.update_plugin import compute_sha256
     import hashlib as _hashlib
+
+    from scripts.update_plugin import compute_sha256
 
     f = tmp_path / "sample.bin"
     f.write_bytes(b"hello techdoc")
@@ -388,7 +389,7 @@ def test_verify_sha256_accepts_checksum_file_format(tmp_path):
 
 def test_fetch_sha256_for_release_returns_content():
     """release에 .sha256 자산이 있으면 그 내용을 반환한다."""
-    from scripts.update_plugin import fetch_sha256_for_release, Release
+    from scripts.update_plugin import Release, fetch_sha256_for_release
 
     sha_content = (
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -415,7 +416,7 @@ def test_fetch_sha256_for_release_returns_content():
 
 def test_fetch_sha256_returns_none_when_url_missing():
     """release에 .sha256 자산이 없으면 None 반환 (역호환)."""
-    from scripts.update_plugin import fetch_sha256_for_release, Release
+    from scripts.update_plugin import Release, fetch_sha256_for_release
 
     rel = Release(
         version="1.1.0", tag_name="v1.1.0", name="", body="", published_at="",
@@ -506,7 +507,11 @@ def test_rollback_preserves_backups_directory(fake_plugin_dir):
 
 
 def test_main_verify_backup_apply_success(monkeypatch, fake_plugin_dir, fake_release_zip):
-    """정상 흐름: SHA256 검증 통과 → 백업 → 적용."""
+    """정상 흐름: SHA256 검증 통과 → 백업 → 적용.
+
+    v1.12 f7 수정 1차(I2): 태그를 zip 판(1.1.0)과 맞춤 — 전에는 v1.1.1 태그에 1.1.0 zip을 줬는데, 이제
+    판 불일치는 --force 없이 거부한다. 이 시험의 의도는 정상 흐름이라 불일치를 없앴다.
+    """
     from scripts.update_plugin import compute_sha256, main
 
     correct_hash = compute_sha256(fake_release_zip)
@@ -515,8 +520,8 @@ def test_main_verify_backup_apply_success(monkeypatch, fake_plugin_dir, fake_rel
         url = str(request.url)
         if "/releases/latest" in url:
             return httpx.Response(200, json={
-                "tag_name": "v1.1.1",
-                "name": "v1.1.1",
+                "tag_name": "v1.1.0",
+                "name": "v1.1.0",
                 "body": "",
                 "published_at": "2026-05-13",
                 "assets": [
@@ -588,10 +593,11 @@ def _snapshot(root: Path) -> dict[str, bytes]:
 
 
 def _serve_zip(monkeypatch, zip_bytes: bytes) -> None:
+    # 태그 v1.1.0 = zip 판 — 판 불일치는 v1.12부터 --force 없이 거부(I2)라 롤백 흐름 시험에서 뺐다
     def handler(request: httpx.Request) -> httpx.Response:
         if "/releases/latest" in str(request.url):
             return httpx.Response(200, json={
-                "tag_name": "v1.1.1", "name": "v1.1.1", "body": "",
+                "tag_name": "v1.1.0", "name": "v1.1.0", "body": "",
                 "published_at": "2026-05-13",
                 "assets": [{"name": "x.zip",
                             "browser_download_url": "https://example.invalid/x.zip"}],

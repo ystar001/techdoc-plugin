@@ -6,16 +6,20 @@ GitHub Releases (ystar001/techdoc-plugin)에서 최신 zip을 받아 plugin 디�
 techdoc 항목 `installPath`다(findings F108). v1.12부터 **새 판 폴더**
 `<캐시>/<이름>/<판>/`에 임시 폴더로 풀어 검증한 뒤 옮겨 깨끗이 설치하고(옛 파일이 남지 않고 폴더 이름
 = 판), json의 techdoc 항목 **전부**(모든 scope)의 installPath·version·lastUpdated를 새 폴더로
-고친다(`--scope`로 좁힘, 고치기 전 json 백업 `installed_plugins.json.bak-<시각>`). 옛 판 폴더는 지우지
-않고 `~/.claude/plugins/techdoc-update-backups/<시각>/`으로 옮기며(롤백용), 오래된 백업은 다음 갱신 때
-플러그인이 만든 것만 최근 둘을 남기고 정리한다. 어떤 예외에서도 폴더·json을 시작 때로 되돌린다.
+고친다(`--scope`로 좁힘, 고치기 전 json 백업 `installed_plugins.json.bak-<UTC 시각>`). 옛 판 폴더는
+지우지 않고 `~/.claude/plugins/techdoc-update-backups/<UTC 시각>/`으로 **이름 바꾸기로만** 옮기며
+(롤백용), 쓰는 프로세스가 있어 옮기지 못하면 그대로 두고 경고한 뒤 다음 실행 때 다시 시도한다. 오래된
+백업은 이 도구가 표지(`.techdoc-update-backup.json`)를 남긴 것만 최근 둘을 남기고 정리하고 알린다.
+캐시(`~/.claude/plugins/cache/`) 밖 installPath(사용자가 관리하는 개발 폴더 등)는 옮기거나 지우지 않고
+건너뛴다. zip의 plugin.json 판이 릴리스 태그와 다르거나 설치 판보다 낮으면 `--force` 없이는 거부한다.
+설치 중 어떤 예외에서도 폴더·json을 시작 때로 되돌리고, 되돌리기가 일부 실패하면 그렇다고 알린다.
 설치 항목이 없으면(옛 방식) 실행 폴더를 제자리 갱신하되 이전 설치가 기록한 파일 중 새 판에 없는
 것만 지운다(출처 기록 `.techdoc-installed-files.json`).
 
 사용법:
     python -m scripts.update_plugin            # 적용 (사용자 [y/N] 확인 후)
     python -m scripts.update_plugin --check    # 체크만
-    python -m scripts.update_plugin --force    # 동일 버전이어도 강제 재설치
+    python -m scripts.update_plugin --force    # 동일 판 재설치·판 불일치/내림 허용
     python -m scripts.update_plugin --yes      # 확인 없이 적용 (비대화식)
     python -m scripts.update_plugin --installed-json <path>   # json 위치 지정
     python -m scripts.update_plugin --scope user               # 그 scope 항목만 (user|project|local)
@@ -234,6 +238,33 @@ def _check_zip(zf: zipfile.ZipFile) -> list[str]:
     return names
 
 
+def check_zip_version(zip_path: Path, release_version: str, currents: list[str]) -> list[str]:
+    """zip의 plugin.json 판이 릴리스 태그와 같고 지금 설치 판들보다 낮지 않은지 본다(수정 1차 I2).
+
+    문제를 문장 목록으로 돌려준다(빈 목록 = 문제 없음). zip·plugin.json을 읽지 못하면 여기서는 판단하지
+    않는다 — 적용 단계가 같은 이유로 실패하고 되돌린다.
+    """
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            name = next(n for n in zf.namelist() if n == ".claude-plugin/plugin.json"
+                        or n.endswith("/.claude-plugin/plugin.json"))
+            ver = str(json.loads(zf.read(name).decode("utf-8"))["version"])
+    except (OSError, ValueError, KeyError, StopIteration, zipfile.BadZipFile, TypeError):
+        return []
+    problems: list[str] = []
+    tag = release_version.lstrip("v")
+    if ver != tag:
+        problems.append(f"zip의 판(v{ver})이 릴리스 태그(v{tag})와 다릅니다")
+    try:
+        higher = sorted({c for c in currents if _parse_version(ver) < _parse_version(c)},
+                        key=_parse_version)
+    except ValueError:
+        higher = []
+    if higher:
+        problems.append(f"zip의 판(v{ver})이 지금 설치 판(v{', v'.join(higher)})보다 낮습니다(판 내림)")
+    return problems
+
+
 def _remove_stale(plugin_root: Path, new_names: set[str]) -> None:
     """이전 설치가 기록한 파일 중 새 판에 없는 것만 지운다(출처 기록 — 사용자 파일은 건드리지 않음)."""
     rec = plugin_root / INSTALLED_FILES
@@ -394,6 +425,37 @@ class InstallEntry:
 SCOPES = ("user", "project", "local")
 UPDATE_BACKUPS_DIR = "techdoc-update-backups"  # json 옆(`~/.claude/plugins/`) — 캐시 폴더 목록을 어지럽히지 않음
 KEEP_UPDATE_BACKUPS = 2                         # 이번 것 + 직전 것(롤백용), 더 오래된 것은 다음 갱신 때 정리
+BACKUP_MARKER = ".techdoc-update-backup.json"   # 이 도구가 만든 백업 폴더의 표지 — 표지 없는 폴더는 지우지 않음
+CACHE_DIR = "cache"                             # Claude Code가 관리하는 설치 캐시(json 옆)
+
+
+def _utc_stamp(now=None) -> str:
+    """백업 폴더 이름·json .bak 접미에 함께 쓰는 UTC 시각 `YYYYmmdd-HHMMSSZ`."""
+    from datetime import datetime, timezone
+
+    return (now or datetime.now(timezone.utc)).strftime("%Y%m%d-%H%M%SZ")
+
+
+def in_managed_cache(path: Path, json_path: Path) -> bool:
+    """installPath가 Claude Code 캐시 `<json 폴더>/cache/<마켓>/<이름>/…` 안인가.
+
+    캐시 밖(사용자가 직접 관리하는 개발 폴더 등)은 이 도구가 만들었다고 증명할 수 없으므로 옮기거나
+    지우지 않는다(수정 1차 C2).
+    """
+    try:
+        rel = path.resolve().relative_to((json_path.parent / CACHE_DIR).resolve())
+    except (OSError, ValueError):
+        return False
+    return len(rel.parts) >= 2 and ".." not in rel.parts
+
+
+def _remove_tree(path: Path) -> None:
+    """이 도구가 만든 폴더만 지운다(호출하는 쪽이 출처를 보장). 실패는 그대로 올린다."""
+    shutil.rmtree(path)
+
+
+class RollbackIncompleteError(PluginError):
+    """갱신이 실패했고 되돌리기도 일부 실패 — 「롤백 완료」라고 말하면 안 되는 경우."""
 
 
 def find_install_entries(data, name: str = PLUGIN_NAME, json_path: Path | None = None
@@ -431,17 +493,21 @@ def _load_entries(json_path: Path) -> list[InstallEntry]:
     return find_install_entries(data, PLUGIN_NAME, json_path)
 
 
+def json_backup_path(json_path: Path, now) -> Path:
+    return json_path.with_name(f"{json_path.name}.bak-{_utc_stamp(now)}")
+
+
 def record_installs(json_path: Path,
-                    updates: list[tuple[InstallEntry, str, Path]]) -> Path:
+                    updates: list[tuple[InstallEntry, str, Path]], now=None) -> Path:
     """json을 백업한 뒤 여러 항목의 version·installPath·lastUpdated를 한 번에 갱신. 백업 경로 반환.
 
     updates = [(항목, 새 판, 새 installPath)]. 다른 플러그인 항목은 건드리지 않는다. 임시 파일에 쓴 뒤
-    교체(반쯤 쓴 json 방지).
+    교체(반쯤 쓴 json 방지). `now`(UTC)를 주면 백업 폴더와 같은 시각 접미를 쓴다.
     """
     from datetime import datetime, timezone
 
-    now = datetime.now(timezone.utc)
-    backup = json_path.with_name(f"{json_path.name}.bak-{now.strftime('%Y%m%d-%H%M%S')}")
+    now = now or datetime.now(timezone.utc)
+    backup = json_backup_path(json_path, now)
     shutil.copy2(json_path, backup)
     data = json.loads(json_path.read_text(encoding="utf-8"))
     stamp = now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
@@ -503,48 +569,89 @@ def _same(a: Path, b: Path) -> bool:
         return a == b
 
 
+@dataclass
+class InstallOutcome:
+    """`install_new_version` 결과. 앞 셋은 (판, [(항목, 새 installPath)], 백업 폴더)로 풀어 쓸 수 있다."""
+
+    version: str
+    results: list[tuple[InstallEntry, Path]]
+    backup_dir: Path | None                       # 이번에 무엇도 옮기지 않았으면 None
+    left_in_place: list[tuple[Path, str]]         # 옮기지 못하고 그대로 둔 폴더와 이유
+    pruned: list[Path]                            # 정리한 오래된 백업
+    prune_failed: list[tuple[Path, str]]          # 정리하려다 실패한 백업과 이유(일부 남았을 수 있음)
+
+    def __iter__(self):
+        return iter((self.version, self.results, self.backup_dir))
+
+
 def install_new_version(
     zip_path: Path,
     todo: list[InstallEntry],
     all_entries: list[InstallEntry],
     json_path: Path,
-) -> tuple[str, list[tuple[InstallEntry, Path]], Path]:
+) -> InstallOutcome:
     """새 판을 **새 폴더** `<캐시>/<이름>/<판>/`에 깨끗이 설치하고 항목의 installPath를 그리로 옮긴다.
 
-    순서: ① 임시 폴더에 풀고 plugin.json 검증 ② 같은 이름 폴더가 있으면 백업으로 옮김 ③ 임시 폴더를 새
-    판 폴더로 이동 ④ 더는 아무 항목도 안 쓰는 옛 폴더를 백업으로 옮김(지우지 않음) ⑤ json 기록(한 번).
-    어떤 예외에서도 되돌린다(만든 폴더 제거·옮긴 폴더 복귀·json 복구) — 실패하면 PluginError.
-    반환: (새 판, [(항목, 새 installPath)], 백업 폴더). 옛 백업은 성공한 뒤 최근 둘만 남기고 정리한다.
-    """
-    from datetime import datetime
+    출처 원칙(수정 1차): 이 도구는 자기가 만들었거나 Claude Code 캐시 안에 있다고 증명할 수 있는 것만
+    옮기고, 지우는 것은 이 실행이 만든 것과 표지(`BACKUP_MARKER`)가 있는 자기 백업뿐이다.
+    - 캐시 밖 installPath(사용자가 관리하는 개발 폴더 등)는 거부한다(PluginError, 아무것도 안 바꿈).
+    - 폴더 이동은 같은 볼륨의 이름 바꾸기(`os.rename`)만 — 복사 뒤 삭제로 대신하지 않는다.
 
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    순서: ① 임시 폴더에 풀고 plugin.json 검증 ② 같은 이름 폴더가 있으면 백업으로 옮김 ③ 임시 폴더를 새
+    판 폴더로 이동 ④ json 기록(한 번) ⑤ 더는 아무 항목도 안 쓰는 옛 폴더를 백업으로 옮김 — 쓰는
+    프로세스가 있어 옮기지 못하면 **그대로 두고** 경고하며 다음 실행 때 다시 시도한다(설치는 이미 새 판).
+    ①~④의 어떤 예외에서도 되돌린다(만든 폴더 제거·옮긴 폴더 복귀·json을 시작 때 바이트로) — 실패하면
+    PluginError, 되돌리기도 일부 실패하면 `RollbackIncompleteError`(남은 것을 메시지에 적음).
+    성공한 뒤 표지 있는 오래된 백업만 최근 KEEP_UPDATE_BACKUPS개를 남기고 정리해 `pruned`로 알린다.
+    """
+    from datetime import datetime, timezone
+
+    outside = [e for e in todo if not in_managed_cache(e.install_path, json_path)]
+    if outside:
+        raise PluginError(
+            "캐시 밖 installPath는 이 도구가 옮기거나 지우지 않습니다(사용자 관리 폴더): "
+            + ", ".join(str(e.install_path) for e in outside)
+            + " — 그 폴더는 git pull 등으로 직접 갱신하거나 /plugin으로 다시 설치하세요")
+    now = datetime.now(timezone.utc)
+    stamp = _utc_stamp(now)
     backups = json_path.parent / UPDATE_BACKUPS_DIR
-    backup_dir = backups / stamp
-    journal: list[tuple] = []        # ("created", path) · ("moved", 원래 경로, 백업 경로)
-    json_backup: Path | None = None
+    journal: list[tuple] = []        # ("created", 폴더) · ("backupdir", 폴더) · ("moved", 원래, 백업)
+    holder: dict[str, Path] = {}
+    json_before = json_path.read_bytes() if json_path.is_file() else None
+    bak_path = json_backup_path(json_path, now)
+    json_tmp = json_path.with_name(json_path.name + ".tmp")
+    ours_absent = {p: not p.exists() for p in (bak_path, json_tmp)}
+
+    def _backup_dir() -> Path:
+        if "dir" not in holder:
+            backups.mkdir(parents=True, exist_ok=True)
+            d, n = backups / stamp, 1
+            while d.exists():
+                d, n = backups / f"{stamp}-{n}", n + 1
+            d.mkdir()
+            journal.append(("backupdir", d))
+            (d / BACKUP_MARKER).write_text(json.dumps(
+                {"tool": "techdoc-plugin update_plugin", "created_utc": stamp}), encoding="utf-8")
+            holder["dir"] = d
+        return holder["dir"]
 
     def _move_to_backup(src: Path) -> None:
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        dst = backup_dir / src.name
-        n = 1
+        d = _backup_dir()
+        dst, n = d / src.name, 1
         while dst.exists():          # 같은 이름이 이미 백업에 있으면 번호를 붙여 덮어쓰지 않는다
-            dst = backup_dir / f"{src.name}-{n}"
-            n += 1
-        shutil.move(str(src), str(dst))
+            dst, n = d / f"{src.name}-{n}", n + 1
+        os.rename(src, dst)          # 이름 바꾸기만 — 잠겨 있으면 실패하고 아무것도 지우지 않는다(C1)
         journal.append(("moved", src, dst))
 
+    keep = [e.install_path for e in all_entries if e not in todo]
     try:
         if not zipfile.is_zipfile(zip_path):
             raise PluginError(f"zip 파일이 아닙니다: {zip_path}")
-        # ① 부모(캐시 폴더)마다 임시 폴더에 풀고 검증
+        # ① 부모(캐시 폴더)마다 임시 폴더에 풀고 검증 — 이름은 새로 만든 것만(기존 폴더를 지우지 않음)
         staged: dict[Path, tuple[Path, str]] = {}   # 부모 → (임시 폴더, 판)
         version = ""
         for parent in dict.fromkeys(e.install_path.parent for e in todo):
-            tmp = parent / f".techdoc-update-{stamp}"
-            if tmp.exists():
-                shutil.rmtree(tmp)       # 이 이름은 플러그인이 만드는 임시 폴더뿐
-            tmp.mkdir(parents=True)
+            tmp = Path(tempfile.mkdtemp(prefix=f".techdoc-update-{stamp}-", dir=parent))
             journal.append(("created", tmp))
             with zipfile.ZipFile(zip_path) as zf:
                 _check_zip(zf)
@@ -559,44 +666,126 @@ def install_new_version(
         for parent, (tmp, ver) in staged.items():
             dest = parent / ver
             if dest.exists():
-                _move_to_backup(dest)
-            tmp.rename(dest)
+                if any(_same(dest, k) for k in keep):
+                    raise PluginError(
+                        f"새 판 폴더가 이미 있고 갱신하지 않는 다른 설치 항목이 쓰고 있습니다: {dest} "
+                        "— --scope 없이 모든 항목을 함께 갱신하세요")
+                try:
+                    _move_to_backup(dest)
+                except OSError as e:
+                    raise PluginError(
+                        f"같은 이름의 판 폴더를 쓰는 프로세스가 있어 바꾸지 못했습니다: {dest} ({e}) "
+                        "— 그 폴더를 쓰는 프로그램(작업 폴더로 연 터미널 등)을 닫고 다시 실행하세요") from e
+            os.rename(tmp, dest)
             journal[:] = [j for j in journal if j[:2] != ("created", tmp)]
             journal.append(("created", dest))
             new_paths[parent] = dest
-        # ④ 옛 폴더 — 남는(선택되지 않은) 항목이 쓰지 않을 때만
-        keep = [e.install_path for e in all_entries if e not in todo]
-        for old in dict.fromkeys(e.install_path for e in todo):
-            if old.exists() and not any(_same(old, d) for d in new_paths.values()) \
-                    and not any(_same(old, k) for k in keep):
-                _move_to_backup(old)
-        # ⑤ json
+        # ④ json
         results = [(e, new_paths[e.install_path.parent]) for e in todo]
-        json_backup = record_installs(json_path, [(e, version, p) for e, p in results])
+        record_installs(json_path, [(e, version, p) for e, p in results], now=now)
     except BaseException as exc:
-        for op in reversed(journal):
-            try:
-                if op[0] == "created":
-                    shutil.rmtree(op[1], ignore_errors=True)
-                else:
-                    shutil.move(str(op[2]), str(op[1]))
-            except OSError as undo_err:
-                print(f"치명적: 되돌리기 실패 {op}: {undo_err} — 백업: {backup_dir}", file=sys.stderr)
-        if json_backup is not None:
-            shutil.copy2(json_backup, json_path)
-        if backup_dir.exists() and not any(backup_dir.iterdir()):
-            backup_dir.rmdir()
-        if isinstance(exc, PluginError):
+        failures = _undo(journal)
+        try:   # I1 — json은 시작 때 바이트로(어디서 실패했든), 이번에 만든 .bak·.tmp는 지운다
+            if json_before is not None and (
+                    not json_path.is_file() or json_path.read_bytes() != json_before):
+                restore = json_path.with_name(json_path.name + ".restore")
+                restore.write_bytes(json_before)
+                os.replace(restore, json_path)
+            for p, absent in ours_absent.items():
+                if absent and p.exists():
+                    p.unlink()
+        except OSError as e:
+            failures.append(f"installed_plugins.json 복원 실패: {e} — 백업: {bak_path}")
+        detail = str(exc) if isinstance(exc, PluginError) else f"{type(exc).__name__}: {exc}"
+        if failures:
+            raise RollbackIncompleteError(
+                f"{detail}\n되돌리기 일부 실패 — 수동 복원이 필요합니다:\n  "
+                + "\n  ".join(failures)) from exc
+        if isinstance(exc, PluginError | KeyboardInterrupt | SystemExit):
             raise
-        if isinstance(exc, KeyboardInterrupt | SystemExit):
-            raise
-        raise PluginError(f"{type(exc).__name__}: {exc}") from exc
-    # 성공 — 플러그인이 만든 오래된 백업만 정리(최근 KEEP_UPDATE_BACKUPS개 유지)
+        raise PluginError(detail) from exc
+    # ⑤ 옛 폴더 — 설치는 이미 새 판. 옮기지 못한 것은 그대로 두고 다음 실행 때 다시 시도
+    still_used = keep + list(new_paths.values())
+    pending = _load_pending(backups) + list(dict.fromkeys(e.install_path for e in todo))
+    left: list[tuple[Path, str]] = []
+    for old in dict.fromkeys(pending):
+        if not old.exists() or any(_same(old, u) for u in still_used) \
+                or not in_managed_cache(old, json_path):
+            continue
+        try:
+            _move_to_backup(old)
+        except OSError as e:
+            left.append((old, str(e)))
+    _save_pending(backups, [p for p, _ in left])
+    d = holder.get("dir")   # 이번에 만든 백업 폴더가 표지만 남았으면(아무것도 못 옮김) 지우고 알리지 않는다
+    if d is not None and not [p for p in d.iterdir() if p.name != BACKUP_MARKER]:
+        _remove_tree(d)
+        holder.pop("dir")
+    # 성공 — 표지 있는(이 도구가 만든) 오래된 백업만 정리, 최근 KEEP_UPDATE_BACKUPS개 유지
+    pruned: list[Path] = []
+    prune_failed: list[tuple[Path, str]] = []
     if backups.is_dir():
-        olds = sorted(p for p in backups.iterdir() if p.is_dir())
-        for p in olds[: max(0, len(olds) - KEEP_UPDATE_BACKUPS)]:
-            shutil.rmtree(p, ignore_errors=True)
-    return version, results, backup_dir
+        marked = sorted(p for p in backups.iterdir()
+                        if p.is_dir() and (p / BACKUP_MARKER).is_file())
+        for p in marked[: max(0, len(marked) - KEEP_UPDATE_BACKUPS)]:
+            if holder.get("dir") is not None and _same(p, holder["dir"]):
+                continue
+            try:
+                _remove_tree(p)
+                pruned.append(p)
+            except OSError as e:
+                prune_failed.append((p, str(e)))
+    return InstallOutcome(version, results, holder.get("dir"), left, pruned, prune_failed)
+
+
+PENDING_FILE = "pending-cleanup.json"   # 옮기지 못한 옛 판 폴더 — 다음 실행 때 다시 시도
+
+
+def _load_pending(backups: Path) -> list[Path]:
+    try:
+        data = json.loads((backups / PENDING_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [Path(p) for p in data.get("paths", [])] if isinstance(data, dict) else []
+
+
+def _save_pending(backups: Path, paths: list[Path]) -> None:
+    f = backups / PENDING_FILE
+    if paths:
+        backups.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"paths": [str(p) for p in paths]}, ensure_ascii=False, indent=2),
+                     encoding="utf-8")
+    elif f.is_file():
+        f.unlink()
+
+
+def _undo(journal: list[tuple]) -> list[str]:
+    """기록을 거꾸로 되돌린다. 되돌리지 못한 것을 사람이 읽을 문장으로 돌려준다(빈 목록 = 완전 복원).
+
+    옮긴 폴더를 돌려놓을 자리에 무언가 남아 있으면(지우기 실패) 그 안으로 옮겨 넣지 않고 알린다.
+    백업 폴더는 되돌리지 못한 것이 남아 있으면 지우지 않는다(원본이 거기 있다).
+    """
+    failures: list[str] = []
+    for op in reversed(journal):
+        try:
+            if op[0] == "created":
+                if op[1].exists():
+                    _remove_tree(op[1])
+            elif op[0] == "backupdir":
+                rest = [p for p in op[1].iterdir() if p.name != BACKUP_MARKER] \
+                    if op[1].exists() else []
+                if not rest:
+                    _remove_tree(op[1])
+            else:
+                src, dst = op[1], op[2]
+                if src.exists():
+                    failures.append(f"{src} 자리에 지우지 못한 폴더가 남아 원본을 되돌리지 못함 "
+                                    f"— 원본은 {dst}")
+                    continue
+                os.rename(dst, src)
+        except OSError as e:
+            failures.append(f"{op[1]} 되돌리기 실패: {e}")
+    return failures
 
 
 # ── 진입점 ────────────────────────────────────────────────────────────────────
@@ -623,7 +812,8 @@ def main(
     """
     parser = argparse.ArgumentParser(prog="update_plugin")
     parser.add_argument("--check", action="store_true", help="체크만, 적용 안 함")
-    parser.add_argument("--force", action="store_true", help="동일 버전이어도 강제 재설치")
+    parser.add_argument("--force", action="store_true",
+                        help="동일 버전이어도 강제 재설치 (zip 판이 태그와 다르거나 설치 판보다 낮아도 진행)")
     parser.add_argument("-y", "--yes", action="store_true", help="확인 없이 적용 (비대화식)")
     parser.add_argument("--installed-json",
                         help="installed_plugins.json 경로 (기본: ~/.claude/plugins/…)")
@@ -639,6 +829,18 @@ def main(
         print(f"오류: {err}", file=sys.stderr)
         return 1
     root = run_dir  # 항목이 없을 때(제자리 갱신) 대상 폴더
+
+    if entries:   # C2 — 캐시 밖 installPath(사용자 관리 폴더)는 옮기거나 지우지 않고 건너뛴다
+        json_path = installed_json or installed_plugins_path()
+        outside = [e for e in entries if not in_managed_cache(e.install_path, json_path)]
+        for e in outside:
+            print(f"경고: [{e.scope or '?'}] 캐시 밖 설치는 건드리지 않습니다(사용자 관리 폴더): "
+                  f"{e.install_path} — git pull 등으로 직접 갱신하거나 /plugin으로 다시 설치하세요",
+                  file=sys.stderr)
+        entries = [e for e in entries if e not in outside]
+        if not entries:
+            print("오류: 이 도구로 갱신할 수 있는 설치 항목이 없습니다(모두 캐시 밖).", file=sys.stderr)
+            return 1
 
     try:
         cur_by_path = {e.install_path: read_current_version(e.install_path) for e in entries}
@@ -709,27 +911,48 @@ def main(
                 )
                 return 2
 
+        # I2 — zip 판이 릴리스 태그와 다르거나 지금 설치 판보다 낮으면 --force 없이 거부
+        currents = [cur_by_path[e.install_path] for e in todo] if entries else [current]
+        problems = check_zip_version(zip_path, latest.version, currents)
+        if problems:
+            if not args.force:
+                for p in problems:
+                    print(f"오류: {p}", file=sys.stderr)
+                print("아무것도 바꾸지 않았습니다. 의도한 것이면 --force로 다시 실행하세요.",
+                      file=sys.stderr)
+                return 1
+            for p in problems:
+                print(f"경고 (--force로 진행): {p}", file=sys.stderr)
+
         if entries:
             # v1.12: 새 판 폴더에 깨끗이 설치하고 모든 항목의 installPath를 옮긴다(롤백은 함수 안)
-            json_path = installed_json or installed_plugins_path()
             try:
-                installed, results, backup_dir = install_new_version(
-                    zip_path, todo, all_entries, json_path)
+                out = install_new_version(zip_path, todo, all_entries, json_path)
+            except RollbackIncompleteError as e:
+                print(f"치명적 (apply): {e}", file=sys.stderr)
+                return 1
             except Exception as e:  # PluginError 밖의 예외도 되돌린 뒤 여기로 온다
                 print(f"오류 (apply): {e}", file=sys.stderr)
                 print("롤백 완료. 이전 상태로 복원됨.", file=sys.stderr)
                 return 1
-            if installed != latest.version.lstrip("v"):
-                print(f"경고: zip의 판(v{installed})이 릴리스 판(v{latest.version})과 다릅니다 "
-                      "— 폴더 이름은 plugin.json 판을 따른다", file=sys.stderr)
-            for e, new_path in results:
+            installed = out.version
+            for e, new_path in out.results:
                 print(f"  [{e.scope or '?'}] v{cur_by_path[e.install_path]} -> v{installed}: "
                       f"{e.install_path} -> {new_path}")
-            print(f"installed_plugins.json 갱신 ({len(results)}개 항목, 백업: "
+            print(f"installed_plugins.json 갱신 ({len(out.results)}개 항목, 백업: "
                   f"{json_path.name}.bak-*)")
             print(f"설치 판(installPath 기준): v{installed}")
             print_reload_hint()
-            print(f"이전 판 폴더 백업 위치: {backup_dir} (필요 시 수동 롤백 가능)")
+            for path, why in out.left_in_place:
+                print(f"경고: 옛 판 폴더를 쓰는 프로세스가 있어 옮기지 못했습니다 — 그대로 둠: {path} "
+                      f"({why}). Claude Code는 이제 새 판을 읽으며, 다음 실행 때 다시 정리합니다.",
+                      file=sys.stderr)
+            for p in out.pruned:
+                print(f"오래된 갱신 백업 정리: {p}")
+            for p, why in out.prune_failed:
+                print(f"경고: 오래된 갱신 백업을 다 지우지 못했습니다: {p} ({why})", file=sys.stderr)
+            if out.backup_dir is not None:
+                print(f"이전 판 폴더 백업 위치: {out.backup_dir} (필요 시 수동 롤백 가능)")
             return 0
 
         # F7: 적용 전 백업

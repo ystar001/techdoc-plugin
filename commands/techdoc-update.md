@@ -10,12 +10,17 @@ GitHub Releases(`ystar001/techdoc-plugin`, public)에서 최신 zip을 받아 pl
 
 **갱신 대상 = installPath (F108)**: Claude Code가 실제로 읽는 폴더는 `~/.claude/plugins/installed_plugins.json`의 techdoc 항목 `installPath`입니다. 설치 캐시의 다른 판 폴더에서 실행해도 그 installPath 폴더를 갱신하고, 갱신 뒤 판을 installPath 기준으로 보고합니다. json 항목의 `version`·`lastUpdated`도 맞추며, 고치기 전 `installed_plugins.json.bak-<시각>` 백업을 남깁니다. 
 
-**새 판 폴더에 깨끗이 설치 (v1.12)**: 새 판을 임시 폴더에 풀어 plugin.json 판을 검증한 뒤 `<캐시>/<이름>/<판>/` 폴더로 옮기고, json의 techdoc 항목 **전부**(user·project·local 모든 scope)의 `installPath`·`version`·`lastUpdated`를 새 폴더로 고칩니다 — 옛 파일이 남지 않고 폴더 이름이 판과 같습니다. 옛 판 폴더는 지우지 않고 `~/.claude/plugins/techdoc-update-backups/<시각>/`으로 옮기며(롤백용), 오래된 백업은 다음 갱신 때 플러그인이 만든 것만 최근 둘을 남기고 정리합니다. 다른 scope 항목이 아직 쓰는 폴더는 옮기지 않습니다. 어떤 예외에서도 폴더·json을 시작 때로 되돌립니다. json에 techdoc 항목이 없으면(제자리 갱신: 이전 설치가 기록한 파일 중 새 판에 없는 것만 지움)  경고 후 실행 폴더를 갱신하고, installPath 폴더가 비어 있으면 엉뚱한 폴더를 고치지 않고 멈춥니다(exit 1).
+**새 판 폴더에 깨끗이 설치 (v1.12)**: 새 판을 임시 폴더에 풀어 plugin.json 판을 검증한 뒤 `<캐시>/<이름>/<판>/` 폴더로 옮기고, json의 techdoc 항목 **전부**(user·project·local 모든 scope)의 `installPath`·`version`·`lastUpdated`를 새 폴더로 고칩니다 — 옛 파일이 남지 않고 폴더 이름이 판과 같습니다. 옛 판 폴더는 지우지 않고 `~/.claude/plugins/techdoc-update-backups/<UTC 시각>/`으로 이름 바꾸기로만 옮기며(롤백용), 오래된 백업은 다음 갱신 때 이 도구가 표지(`.techdoc-update-backup.json`)를 남긴 것만 최근 둘을 남기고 정리하고 정리한 폴더를 알립니다. 다른 scope 항목이 아직 쓰는 폴더는 옮기지 않습니다. 어떤 예외에서도 폴더·json을 시작 때로 되돌리고, 되돌리기가 일부 실패하면 「롤백 완료」 대신 남은 것과 수동 복원 방법을 알립니다.
+
+**지우거나 옮기지 않는 것 (v1.12)**:
+- **옛 판 폴더를 쓰는 프로세스가 있을 때** (그 폴더를 작업 폴더로 연 터미널·열린 파일 — 예: `cd <installPath> && python -m scripts.update_plugin`): 새 판 설치와 json 갱신은 마치고, 옛 폴더는 복사·삭제하지 않고 **그대로 둔 채** 경고합니다. 다음 실행 때 다시 정리합니다.
+- **캐시(`~/.claude/plugins/cache/`) 밖 installPath** (직접 관리하는 개발 폴더 등 — `.git`·메모가 있을 수 있음): 옮기거나 지우지 않고 그 항목을 건너뛰며 알립니다. 그 폴더는 `git pull` 등으로 직접 갱신하거나 `/plugin`으로 다시 설치하세요. 갱신할 항목이 하나도 없으면 exit 1.
+- **판이 맞지 않는 zip**: zip의 plugin.json 판이 릴리스 태그와 다르거나 지금 설치 판보다 낮으면 아무것도 바꾸지 않고 멈춥니다(exit 1). 의도한 것이면 `--force`. json에 techdoc 항목이 없으면(제자리 갱신: 이전 설치가 기록한 파일 중 새 판에 없는 것만 지움)  경고 후 실행 폴더를 갱신하고, installPath 폴더가 비어 있으면 엉뚱한 폴더를 고치지 않고 멈춥니다(exit 1).
 
 ## 옵션
 
 - `--check`: 체크만, 실제 적용 안 함. 새 버전 발견 시 CHANGELOG 미리보기 표시.
-- `--force`: 동일 버전이어도 강제 재설치 (디버깅·복구용).
+- `--force`: 동일 버전이어도 강제 재설치 (디버깅·복구용). zip 판이 릴리스 태그와 다르거나 설치 판보다 낮아도(판 내림) 경고만 하고 진행.
 - `--yes`(`-y`): 확인 없이 적용 (비대화식 — 스크립트·자동화용).
 - `--scope user|project|local`: 그 scope 항목만 갱신 (기본: techdoc의 모든 scope·항목). 결과는 항목마다 보고.
 - `--installed-json <path>`: `installed_plugins.json` 위치 지정 (기본: `~/.claude/plugins/installed_plugins.json`, 환경 변수 `TECHDOC_INSTALLED_PLUGINS`로도 지정).
