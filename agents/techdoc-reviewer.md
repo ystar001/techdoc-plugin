@@ -61,7 +61,7 @@ ReferenceList: reference_list.json 경로
 형식·표기 일관성만 검토(내용 정확성은 다른 도메인 소관). 기준은 `terminology_rules.md`·`abbreviation_rules.md`·`reference_format.md`.
 - **약어 풀이 누락**: 첫 등장 `정식명(ABBR)` 풀이 + `standard_form` 1표기 고정
 - **기관명 비일관**: 같은 기관 프로젝트 내 1형태
-- **외래어 변형**: `데이타`·`알고리듬` 등 표준안 위반
+- **외래어 변형·번역투**: `bundles/core/style.yaml`(문체 금지 목록 한 벌)에 걸린 꼴 — 지적에 규칙 `replace_hint`를 단다
 - **참고문헌 양식 위반**: APA 7th·영문/국문 분리·`[REF-NNN]` ID
 - **glossary 미준수**: glossary 표준형 vs 본문 표기 (빈 glossary는 WARN)
 

@@ -163,6 +163,11 @@ def test_prompts_reference_style_yaml():
         assert dup not in edit, dup
     for dup in ("`데이타`(✗)", "`알고리듬`(✗)", "`94.3 %`(✗)"):
         assert dup not in term, dup
+    # 검토·작성 지시문도 목록을 다시 적지 않고 style.yaml을 가리킨다(리뷰 2차)
+    for rel in ("prompts/review_consistency.md", "prompts/section_write.md",
+                "agents/techdoc-reviewer.md"):
+        text = (PLUGIN / rel).read_text(encoding="utf-8")
+        assert "style.yaml" in text and "데이타" not in text, rel
     # 옛 목록의 꼴은 style.yaml이 모두 잡는다
     rules = load_style(load_config(PLUGIN / "tests"))
     for sample in ("설계에 있어서 중요한 점", "측정함에 있어 오차를", "특징을 가지고 있다",
@@ -207,6 +212,20 @@ def test_r5_style_rule_samples(rule):
         assert rule.find(s), f"{rule.id} 못 잡음: {s}"
     for s in rule.examples.ok:
         assert not rule.find(s), f"{rule.id} 오탐: {s} → {rule.find(s)}"
+
+
+def test_r5_style_rules_linear_time_on_long_runs():
+    """요구 R5·F94(리뷰 2차): 띄어쓰기 없는 긴 글에서 규칙이 제곱 시간으로 늘지 않는다(게이트 멈춤 방지)."""
+    import time
+
+    rules = _core_rules()
+    texts = ["가" * 20_000, "성능" * 10_000, "있어" * 10_000,
+             ("시스템의 구조의 변화의 원인을 찾는다. " * 600)]
+    t = time.perf_counter()
+    for text in texts:
+        for r in rules:
+            r.find(text)
+    assert time.perf_counter() - t < 1.0
 
 
 def test_r5_possession_sense_of_gajida_passes():
