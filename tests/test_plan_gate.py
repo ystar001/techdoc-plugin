@@ -1,0 +1,433 @@
+"""기획 승인 도장·낡음·개정 — `plan_gate` (v1.12-p3, 결정 E24).
+
+설계 노트 `docs/superpowers/notes/2026-11-25-planning-first-design.md` 4절 ⑤⑥⑦·5절·6.2·6.3·6.5.
+- 승인: V101~V103 막음 0 · 필수 관점 검토 기록·「반드시」 미해결 0 · 입력 8자 = 해시 앞 8자 · 문구 있음 ·
+  방식 「직접」만(위임·일괄 없음). 도장은 명시적 승인 명령 경로만 찍는다(에이전트·autopilot 경로 없음).
+- 낡음: 지금 해시 ≠ 승인 해시 · parse(기획서.md) ≠ plan.json · derived.json 파일 해시 불일치.
+- 개정: 승인판을 history/rev<N>/에 보관, 판 +1, 영향 보고(정렬·결정적), writer_state 무변경.
+- 외부 원고 변환(D-4): 게이트 밖이지만 「기획 없음」이 아니라 `plan: external`로 명시.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from scripts import plan_gate as cli
+from techdoc_core.plan import parse_plan_md, plan_sha256
+from techdoc_core.plan.gate import (
+    APPROVAL_SCHEMA,
+    PlanApprovalError,
+    approve,
+    check_gate,
+    compute_impact,
+    revise,
+)
+
+PLUGIN = Path(__file__).resolve().parents[1]
+FIXTURE = PLUGIN / "tests" / "fixtures" / "plan" / "plan_full.md"
+
+
+@pytest.fixture(autouse=True)
+def _fixed_time(monkeypatch):
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1764000000")
+
+
+def _out(tmp_path: Path, text: str | None = None) -> Path:
+    out = tmp_path / "out"
+    (out / "plan").mkdir(parents=True)
+    text = text if text is not None else FIXTURE.read_bytes().decode("utf-8")
+    (out / "plan" / "기획서.md").write_bytes(text.encode("utf-8"))  # 줄끝 그대로(LF)
+    return out
+
+
+def _md(out: Path) -> Path:
+    return out / "plan" / "기획서.md"
+
+
+def _edit(out: Path, old: str, new: str) -> None:
+    p = _md(out)
+    text = p.read_bytes().decode("utf-8")
+    assert old in text, old
+    p.write_bytes(text.replace(old, new, 1).encode("utf-8"))
+
+
+def _typed(out: Path) -> str:
+    return plan_sha256(_md(out))[:8]
+
+
+def _approve(out: Path, **kw):
+    kw.setdefault("typed", _typed(out))
+    kw.setdefault("quote", "이 기획대로 진행해 주세요")
+    return approve(out, **kw)
+
+
+def _reason(excinfo) -> str:
+    return excinfo.value.reason
+
+
+# ── 승인 조건 ──
+
+def test_r_plan_approve_requires_complete(tmp_path):
+    out = _out(tmp_path)
+    _edit(out, "- 목적: 사내 문서 검색 시스템을 새로 들일지 판단할 근거를 한 권으로 모은다.", "- 목적:")
+    with pytest.raises(PlanApprovalError) as e:
+        _approve(out)
+    assert _reason(e) == "incomplete"
+    assert "V101" in str(e.value)
+    assert not (out / "plan" / "approval.json").exists()
+
+
+def test_r_plan_approve_complete_writes_stamp(tmp_path):
+    out = _out(tmp_path)
+    ap = _approve(out)
+    data = json.loads((out / "plan" / "approval.json").read_text(encoding="utf-8"))
+    sha = plan_sha256(_md(out))
+    assert data["schema"] == APPROVAL_SCHEMA == "techdoc-plan-approval/1"
+    assert data["plan_sha256"] == sha and data["typed"] == sha[:8]
+    assert data["by"] == "user" and data["mode"] == "직접"
+    assert data["revision"] == 1 and data["quote"] == "이 기획대로 진행해 주세요"
+    assert data["at"].startswith("2025-")  # SOURCE_DATE_EPOCH
+    assert ap.plan_sha256 == sha
+    # 승인판 사본과 plan.json(파생)
+    assert (out / "plan" / "history" / "rev1" / "기획서.md").read_bytes() == _md(out).read_bytes()
+    assert (out / "plan" / "plan.json").is_file()
+    assert check_gate(out, "research").ok
+
+
+def test_r_plan_unanswered_question_blocks_approval(tmp_path):
+    out = _out(tmp_path)
+    _edit(out, "| 발표 시간은 몇 분인가 | 20분 |", "| 발표 시간은 몇 분인가 |  |")
+    with pytest.raises(PlanApprovalError) as e:
+        _approve(out)
+    assert _reason(e) == "incomplete"
+    assert not (out / "plan" / "approval.json").exists()
+
+
+@pytest.mark.parametrize("old,new", [
+    ("| 편집자 | 통과 | 0 |", "| 편집자 | 통과 | 2 |"),       # 「반드시」 미해결
+    ("| 편집자 | 통과 | 0 |", "| 편집자 | 통과 | ? |"),       # 읽지 못한 수(None) ≠ 0
+    ("| 청중 | 통과 | 0 |\n", ""),                           # 덱 형식인데 청중 관점 없음
+    ("| 독자 | 통과 | 0 |\n", ""),                           # 필수 관점 없음
+])
+def test_r_plan_approve_requires_reviews_no_must_open(tmp_path, old, new):
+    out = _out(tmp_path)
+    _edit(out, old, new)
+    with pytest.raises(PlanApprovalError) as e:
+        _approve(out)
+    assert _reason(e) == "reviews"
+    assert not (out / "plan" / "approval.json").exists()
+
+
+@pytest.mark.parametrize("typed", ["", "0000000", "deadbeef", "x" * 8])
+def test_r_plan_approve_wrong_typed_hash_refused(tmp_path, typed):
+    out = _out(tmp_path)
+    if typed == "deadbeef" and _typed(out) == "deadbeef":  # pragma: no cover — 우연 일치 방지
+        typed = "deadbee0"
+    with pytest.raises(PlanApprovalError) as e:
+        _approve(out, typed=typed)
+    assert _reason(e) == "typed"
+    assert not (out / "plan" / "approval.json").exists()
+
+
+def test_r_plan_approve_empty_quote_refused(tmp_path):
+    out = _out(tmp_path)
+    with pytest.raises(PlanApprovalError) as e:
+        _approve(out, quote="   ")
+    assert _reason(e) == "quote"
+
+
+@pytest.mark.parametrize("mode", ["위임", "일괄", "auto", ""])
+def test_r_plan_approve_mode_only_direct(tmp_path, mode):
+    out = _out(tmp_path)
+    with pytest.raises(PlanApprovalError) as e:
+        _approve(out, mode=mode)
+    assert _reason(e) == "mode"
+    assert not (out / "plan" / "approval.json").exists()
+
+
+def test_r_plan_approve_only_from_explicit_command():
+    """도장은 사람이 부르는 승인 명령 경로만 찍는다 — 에이전트·autopilot·다른 명령·지시문에 승인 호출이 없다."""
+    allowed = {PLUGIN / "scripts" / "plan_gate.py",
+               PLUGIN / "techdoc_core" / "plan" / "gate.py",
+               PLUGIN / "commands" / "techdoc-plan-approve.md"}
+    pat = re.compile(r"plan_gate\s+approve|plan_gate\.py\s+approve|plan\.gate\s+import[^\n]*\bapprove\b"
+                     r"|\bapprove\s*\(")
+    hits = []
+    for sub in ("commands", "agents", "prompts", "scripts", "techdoc_core", "bundles"):
+        for p in sorted((PLUGIN / sub).rglob("*")):
+            if p.suffix not in (".py", ".md", ".yaml", ".yml", ".json") or p in allowed:
+                continue
+            if pat.search(p.read_text(encoding="utf-8", errors="replace")):
+                hits.append(str(p.relative_to(PLUGIN)))
+    assert hits == []
+
+
+def test_r_plan_approve_cli_needs_typed_and_quote(tmp_path, capsys):
+    out = _out(tmp_path)
+    assert cli.main(["approve", "--doc", str(out), "--quote", "좋다"]) == 4  # --typed 없음
+    assert cli.main(["approve", "--doc", str(out), "--typed", _typed(out)]) == 4  # --quote 없음
+    assert not (out / "plan" / "approval.json").exists()
+    assert cli.main(["approve", "--doc", str(out), "--typed", _typed(out), "--quote", "좋다"]) == 0
+
+
+def test_r_plan_reapprove_without_revise_refused(tmp_path):
+    out = _out(tmp_path)
+    _approve(out)
+    with pytest.raises(PlanApprovalError) as e:
+        _approve(out)
+    assert _reason(e) == "already_approved"
+    _edit(out, "- 톤: 차분하고 믿음직한", "- 톤: 차분하고 든든한")
+    with pytest.raises(PlanApprovalError) as e:
+        _approve(out)
+    assert _reason(e) == "stale"  # 승인 뒤 고친 판은 개정(revise)을 거쳐야 다시 승인
+
+
+# ── 낡음 ──
+
+def test_r_plan_edit_after_approval_is_stale(tmp_path):
+    out = _out(tmp_path)
+    _approve(out)
+    assert check_gate(out, "write").ok
+    _edit(out, "M4: 도입은", "M4: 도입은 ")  # 한 글자(줄 가운데 공백)
+    r = check_gate(out, "write")
+    assert (r.ok, r.reason) == (False, "stale")
+    assert "/techdoc-plan --revise" in r.next_command
+
+
+def test_r_plan_trailing_space_and_crlf_not_stale(tmp_path):
+    out = _out(tmp_path)
+    _approve(out)
+    p = _md(out)
+    p.write_bytes(p.read_bytes().replace(b"\n", b"  \r\n"))
+    assert check_gate(out, "write").ok
+
+
+def test_r_plan_json_tamper_is_stale(tmp_path):
+    out = _out(tmp_path)
+    _approve(out)
+    pj = out / "plan" / "plan.json"
+    data = json.loads(pj.read_text(encoding="utf-8"))
+    data["messages"][0]["text"] = "바꿔 친 메시지"
+    pj.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    r = check_gate(out, "research")
+    assert (r.ok, r.reason) == (False, "stale")
+    assert "plan.json" in r.detail
+    # plan.json이 없어도 낡음(파생이 사라짐)
+    pj.unlink()
+    assert check_gate(out, "research").reason == "stale"
+    # parse로 다시 만들면 승인된 기획서와 같아 통과
+    assert cli.main(["parse", "--doc", str(out)]) == 0
+    assert check_gate(out, "research").ok
+
+
+def test_r_plan_derived_hash_mismatch_is_stale(tmp_path):
+    out = _out(tmp_path)
+    _approve(out)
+    outline = out / "draft_outline.json"
+    outline.write_text('{"sections": []}', encoding="utf-8")
+    import hashlib
+    sha = hashlib.sha256(outline.read_bytes()).hexdigest()
+    (out / "plan" / "derived.json").write_text(json.dumps(
+        {"schema": "techdoc-plan-derived/1", "plan_sha256": plan_sha256(_md(out)),
+         "files": {"draft_outline.json": sha}}), encoding="utf-8")
+    assert check_gate(out, "research").ok
+    outline.write_text('{"sections": [1]}', encoding="utf-8")  # 손으로 고친 목차
+    r = check_gate(out, "research")
+    assert (r.ok, r.reason) == (False, "stale")
+    assert "draft_outline.json" in r.detail
+
+
+# ── 개정 ──
+
+def _change_m2_and_c2(out: Path) -> None:
+    _edit(out, "M2: 의미 검색은 질문을 바꿔 말해도 같은 문서를 찾는다.",
+          "M2: 의미 검색은 질문을 바꿔 말해도 대부분 같은 문서를 찾는다.")
+    _edit(out, "| C3-V1 | table | 도입 단계별 할 일과 기간 |", "| C3-V1 | table | 도입 단계별 할 일과 인력 |")
+
+
+def test_r_plan_revise_keeps_history_and_reports_impact(tmp_path):
+    out = _out(tmp_path)
+    ws = out / "writer_state.json"
+    ws.write_text('{"cards": {"C1": {"status": "done"}}}', encoding="utf-8")
+    approved = _md(out).read_bytes()
+    _approve(out)
+    _change_m2_and_c2(out)
+    imp = revise(out, why="비용 자료 범위 조정")
+    rev1 = out / "plan" / "history" / "rev1"
+    assert (rev1 / "기획서.md").read_bytes() == approved
+    assert json.loads((rev1 / "approval.json").read_text(encoding="utf-8"))["revision"] == 1
+    data = json.loads((rev1 / "impact.json").read_text(encoding="utf-8"))
+    assert data["changed_messages"] == ["M2"]
+    assert data["changed_chapters"] == ["C3"]
+    assert data["changed_visuals"] == ["C3-V1"]
+    assert data["chapters_to_rewrite"] == ["C2", "C3"]  # M2를 맡은 C2 + 바뀐 C3
+    assert data["deck_changed"] is False and data["editions_changed"] == []
+    assert data["why"] == "비용 자료 범위 조정"
+    assert imp.chapters_to_rewrite == ["C2", "C3"]
+    # 승인 도장은 history로 옮겨지고, 기획서 판은 2가 된다
+    assert not (out / "plan" / "approval.json").exists()
+    assert "| 2 |" in _md(out).read_text(encoding="utf-8")
+    assert ws.read_text(encoding="utf-8") == '{"cards": {"C1": {"status": "done"}}}'
+    r = check_gate(out, "write")
+    assert (r.ok, r.reason) == (False, "not_approved")
+
+
+def test_r_plan_revise_requires_approval_and_why(tmp_path):
+    out = _out(tmp_path)
+    with pytest.raises(PlanApprovalError) as e:
+        revise(out, why="x")
+    assert _reason(e) == "not_approved"
+    _approve(out)
+    with pytest.raises(PlanApprovalError) as e:
+        revise(out, why=" ")
+    assert _reason(e) == "why"
+
+
+def test_r_plan_revise_then_reapprove_passes(tmp_path):
+    out = _out(tmp_path)
+    _approve(out)
+    _change_m2_and_c2(out)
+    revise(out, why="비용 자료 범위 조정")
+    ap = _approve(out)
+    assert ap.revision == 2
+    r = check_gate(out, "write")
+    assert r.ok and r.reason == "ok" and r.plan == "approved"
+    assert (out / "plan" / "history" / "rev2" / "기획서.md").is_file()
+    assert (out / "plan" / "history" / "rev1" / "impact.json").is_file()
+
+
+def test_r_plan_impact_deterministic(tmp_path):
+    a = _out(tmp_path / "a")
+    b = _out(tmp_path / "b")
+    for out in (a, b):
+        _approve(out)
+        _change_m2_and_c2(out)
+        _edit(out, "- 깊이: 빼지 않고 쉬운 말로 풀어 쓴다", "- 깊이: 빼지 않고 풀어 쓴다")
+        _edit(out, "| 문서 정리부터 시작해야 한다 | M4 | C3 |", "| 정리부터 해야 한다 | M4 | C3 |")
+        revise(out, why="같은 개정")
+    ia = (a / "plan" / "history" / "rev1" / "impact.json").read_bytes()
+    ib = (b / "plan" / "history" / "rev1" / "impact.json").read_bytes()
+    assert ia == ib
+    data = json.loads(ia)
+    assert data["deck_changed"] is True and data["editions_changed"] == ["general"]
+    assert list(data) == sorted(data)
+    # 같은 두 판 → 같은 보고, 목록은 정렬
+    old = parse_plan_md(FIXTURE.read_text(encoding="utf-8"))
+    new = parse_plan_md(_md(a).read_text(encoding="utf-8"))
+    assert compute_impact(old, new) == compute_impact(old, new)
+    for key in ("changed_messages", "changed_chapters", "changed_visuals", "chapters_to_rewrite"):
+        assert data[key] == sorted(data[key])
+
+
+# ── 단계 요건 ──
+
+def _book_only(out: Path) -> None:
+    text = _md(out).read_text(encoding="utf-8")
+    text = text.replace("- 종류: book+deck", "- 종류: book")
+    text = text.replace("| pptx | general | 배포본 |\n", "")
+    text = text.replace("| 청중 | 통과 | 0 |\n", "")
+    text = text[:text.index("## 14. 덱 기획")] + text[text.index("## 15. 판 기획"):]
+    text = text.replace("## 15. 판 기획", "## 14. 판 기획")
+    _md(out).write_text(text, encoding="utf-8")
+
+
+def test_r_plan_stage_requirements(tmp_path):
+    out = _out(tmp_path)
+    _approve(out)
+    assert check_gate(out, "deck").ok
+    assert check_gate(out, "edition", level="general").ok
+    r = check_gate(out, "edition", level="summary")
+    assert (r.ok, r.reason) == (False, "stage_requirement") and "summary" in r.detail
+    assert check_gate(out, "edition").reason == "stage_requirement"  # 수준 없음
+    assert check_gate(out, "render", formats=("webbook", "pdf")).ok
+    r = check_gate(out, "render", formats=("webbook", "web_deck"))
+    assert (r.ok, r.reason) == (False, "stage_requirement") and "web_deck" in r.detail
+    # 덱 절 없는 책 기획 → 덱 단계 거부
+    book = _out(tmp_path / "book")
+    _book_only(book)
+    _approve(book)
+    assert check_gate(book, "research").ok
+    r = check_gate(book, "deck")
+    assert (r.ok, r.reason) == (False, "stage_requirement")
+    assert "/techdoc-plan --revise" in r.next_command
+
+
+def test_r_plan_unknown_stage_is_error(tmp_path):
+    out = _out(tmp_path)
+    with pytest.raises(ValueError):
+        check_gate(out, "publish")
+
+
+def test_r_plan_gate_reasons_before_approval(tmp_path):
+    empty = tmp_path / "empty"
+    (empty / "plan").mkdir(parents=True)
+    (empty / "writer_state.json").write_text("{}", encoding="utf-8")
+    r = check_gate(empty, "write")
+    assert (r.ok, r.reason) == (False, "no_plan")
+    assert "--from-existing" in r.next_command
+    out = _out(tmp_path)
+    r = check_gate(out, "write")
+    assert (r.ok, r.reason) == (False, "not_approved")
+    assert f"/techdoc-plan-approve {_typed(out)}" in r.next_command
+    _edit(out, "- 톤: 차분하고 믿음직한", "- 톤: 미정")
+    r = check_gate(out, "write")
+    assert (r.ok, r.reason) == (False, "incomplete")
+
+
+# ── 외부 원고 변환(D-4) ──
+
+def test_r_plan_external_conversion_is_explicit_state(tmp_path):
+    ext = tmp_path / "series_cards"
+    ext.mkdir()
+    (ext / "A01.json").write_text("{}", encoding="utf-8")
+    r = check_gate(ext, "render", formats=("webbook",))
+    assert r.ok and r.reason == "external" and r.plan == "external"
+    assert r.to_dict()["plan"] == "external"
+    # 작업 단계는 외부 판정을 쓰지 않는다 — 기획 없음
+    assert check_gate(ext, "research").reason == "no_plan"
+    # TechDoc 프로젝트 흔적(writer_state·draft_outline·plan/)이 있으면 게이트 적용
+    for marker in ("writer_state.json", "draft_outline.json"):
+        d = tmp_path / marker.replace(".", "_")
+        d.mkdir()
+        (d / marker).write_text("{}", encoding="utf-8")
+        assert check_gate(d, "render", formats=("webbook",)).reason == "no_plan"
+
+
+# ── CLI ──
+
+def test_r_plan_check_exit_codes(tmp_path, capsys):
+    missing = tmp_path / "proj"
+    (missing / "plan").mkdir(parents=True)
+    assert cli.main(["check", "--doc", str(missing), "--stage", "write"]) == 2
+    out = _out(tmp_path)
+    assert cli.main(["check", "--doc", str(out), "--stage", "write"]) == 1
+    capsys.readouterr()
+    assert cli.main(["check", "--doc", str(out), "--stage", "write", "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["reason"] == "not_approved"
+    assert cli.main(["approve", "--doc", str(out), "--typed", _typed(out), "--quote", "진행"]) == 0
+    capsys.readouterr()
+    assert cli.main(["check", "--doc", str(out), "--stage", "write"]) == 0
+    assert cli.main(["check", "--doc", str(out), "--stage", "render", "--formats", "web_deck"]) == 1
+    _edit(out, "M4: 도입은", "M4: 도입은 ")
+    capsys.readouterr()
+    assert cli.main(["check", "--doc", str(out), "--stage", "write"]) == 1
+    lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
+    assert len(lines) == 2 and "stale" in lines[0] and lines[1].startswith("다음:")
+    assert cli.main(["status", "--doc", str(out)]) == 1
+    assert cli.main(["check", "--doc", str(out), "--stage", "nope"]) == 4
+    (out / "techdoc.project.yaml").write_text("kind: [", encoding="utf-8")
+    assert cli.main(["check", "--doc", str(out), "--stage", "write"]) == 4
+    assert cli.main(["parse", "--doc", str(missing)]) == 2
+
+
+def test_r_plan_revise_keeps_crlf_line_endings(tmp_path):
+    out = _out(tmp_path)
+    p = _md(out)
+    p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n"))
+    _approve(out)
+    revise(out, why="줄끝 확인")
+    raw = p.read_bytes()
+    assert b"| 2 |" in raw and raw.count(b"\n") == raw.count(b"\r\n")
