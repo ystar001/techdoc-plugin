@@ -46,6 +46,7 @@ def test_v21_v57_only_for_methodology():
         assert r["count"] == 0
     assert rep["summary"]["blocking_total"] == 0 and exit_code(rep) == 0
     meth = sample_model(kind="methodology", cards=cards)
+    meth.render_fields = ("quick_summary",)  # 핵심요약을 싣는 렌더러 — 안 실리면 V21은 기록만(F117)
     rep = run_qc(meth, sub, dict(REGISTRY), default_config(Path(".")))
     assert all(_res(rep, g)["verdict"] == "fail" for g in ("V21", "V57"))
     assert exit_code(rep) == 1

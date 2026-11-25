@@ -34,6 +34,13 @@ extra:
   # PLG-FG-visual_density가 이 기준으로 판정하고 수준은 경고 그대로(하한 경고는 E18이 허용, 자르지 않음).
   readability:
     min_visual_per_1000: 1.0
+  # 핵심요약 규약(F117) — 칸 이름과 한계. writer 지시문(tech·project·product_card.md의 `quick_summary`)과
+  # 같아야 한다(테스트로 고정). 기본 렌더러는 핵심요약을 싣지 않아 V21 지적은 기록만 — 싣는 렌더러는
+  # 프로젝트 설정 `render.fields: [quick_summary]`.
+  structure:
+    summary_fields: [summary]
+    summary_limits: {min_chars: 20, max_chars: 160, min_sentences: 1, max_sentences: 2,
+                     sentence_max: 110}
   # V94 명사 5연속(NC-02)은 시범(확인 목록) 그대로 둔다 — 보류 표본 정밀도 67%(e3 리뷰 2차).
   # 보류 표본 정밀도 85% 이상이 확인되면 `style: {levels: {NC-02: 경고}}`로 올린다
 expects: {}

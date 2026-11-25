@@ -333,4 +333,5 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         termbook=termbook,
         style_rules=style_rules,
         terms_errors=terms_errors,
+        render_fields=tuple(cfg.render_fields),
     )

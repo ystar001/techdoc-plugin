@@ -79,6 +79,7 @@ EXTRA_SHAPES: dict[str, dict[str, str]] = {
                   "intro_exempt_titles": _STR_LIST, "folder_names": _STR_LIST,
                   "appendix_letters": _STR, "conclusion_titles": _STR_LIST,
                   "conclusion_split_groups": _BOOL, "summary_retired_fields": _STR_LIST,
+                  "summary_fields": _STR_LIST,
                   "summary_limits": _INT_MAP},
     # 가독성(v1.12-c5, F71⑤) — 무시각 글 덩어리 상한·천 자당 시각 요소 하한(설정할 때만)
     "readability": {"max_text_run": _POS_INT, "min_visual_per_1000": _POS_NUM},
@@ -117,6 +118,9 @@ class ProjectConfig:
     render_citation: str = "author_year"
     # `render.release_dirs` — 원본·배포본 폴더 이름(원본, 배포본). 기본 한국어(v1.12-d2, F90)
     render_release_dirs: tuple[str, str] = ("원본", "배포본")
+    # `render.fields` — 프로젝트 렌더러가 기본 렌더러(`RENDERED_CARD_FIELDS`)보다 더 싣는 카드 칸(F117).
+    # 실리지 않는 칸의 V21·V87 지적은 기록만. 하위 칸은 `quick_summary.summary` 꼴
+    render_fields: list[str] = field(default_factory=list)
     # `terms:`·`style:` — 프로젝트 층 용어 대장·문체 목록 파일(설계 D6, v1.12-e1). 층 겹침은 techdoc_core.terms
     terms: Path | None = None
     style: Path | None = None
@@ -271,6 +275,11 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
         if names[0] == names[1] or any(n in (".", "..") or "/" in n or "\\" in n for n in names):
             raise ConfigError(f"render.release_dirs 폴더 이름이 같거나 경로 꼴임: {names!r}")
         cfg.render_release_dirs = names
+    fields = render.get("fields") if isinstance(render, dict) else None
+    if fields is not None:
+        if not isinstance(fields, list) or not all(isinstance(f, str) and f.strip() for f in fields):
+            raise ConfigError(f"render.fields는 카드 칸 이름 목록이어야 함: {fields!r}")
+        cfg.render_fields = [f.strip() for f in fields]
 
     numbering = {**cfg.numbering, **(data.get("numbering") or {})}
     if numbering["section"] not in SECTION_STYLES:

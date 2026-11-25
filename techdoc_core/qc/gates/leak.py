@@ -21,7 +21,9 @@
 원천(v1.11-c, F109) — **독자 글이 있으면 독자 글 하나만** 본다(`model.prose()`: draft 또는 렌더 트리).
 카드 수준 필드는 렌더러가 싣지 않으면 독자에게 보이지 않고, 싣는다면 이미 렌더 트리에 있어 다시 읽으면
 두 번 센다. 독자 글이 없을 때(카드만 있는 산출물)만 카드 필드 `extra.leak.card_fields`(기본
-`scope_note`·`split_continuation_note` — 작성기가 분할 사이에 남기는 메모 칸)를 읽는다.
+`scope_note`·`split_continuation_note` — 작성기가 분할 사이에 남기는 메모 칸)를 읽는다. 그 칸이
+렌더러가 싣는 칸(`markdown_tree.RENDERED_CARD_FIELDS` + 설정 `render.fields`, V21과 같은 판정 — F117)이
+아니면 흔적은 기록만(확인 목록)이다.
 
 - `plan_doc` — 프로젝트 계획 문서 인용(F115): 설정 `extra.leak.plan_docs`(이름 목록, 기본 없음 —
   플러그인 파이프라인은 계획 문서를 만들지 않는다)의 이름마다 그 문서의 절·요구 번호 인용
@@ -36,7 +38,7 @@ from fnmatch import fnmatchcase
 
 from techdoc_core.card_id import parse_card_id_parts
 from techdoc_core.qc.model import DocModel
-from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.qc.registry import RECORD_KIND, Finding, GateOutput, Sample, gate, sample_model
 
 FENCE = re.compile(r"^\s*(?:```|~~~)")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -211,5 +213,10 @@ def v87_writing_trace(model: DocModel) -> GateOutput:
                 continue
             n_fields += 1
             msgs = [msg for _i, line in visible_lines(val) for msg in scan(line, model)]
-            out += [Finding(f"{cid}|{key}: 카드 필드", msg) for msg in number_repeats(msgs)]
+            # 렌더러가 싣지 않는 칸(기본 메모 칸 둘 다)의 흔적은 독자에게 안 보인다 — 기록만(F117·F109)
+            if model.field_rendered(key):
+                out += [Finding(f"{cid}|{key}: 카드 필드", msg) for msg in number_repeats(msgs)]
+            else:
+                out += [Finding(f"{cid}|{key}: 카드 필드", f"{msg} — 렌더되지 않는 칸(기록만)",
+                                RECORD_KIND) for msg in number_repeats(msgs)]
     return GateOutput(n_fields, out)

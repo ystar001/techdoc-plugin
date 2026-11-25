@@ -47,6 +47,15 @@ _PARENT_TITLE_CLEANERS = (
     re.compile(r"\s*[—–-]\s*XL\d+\s*$"),  # noqa: RUF001
 )
 _FORBIDDEN_CHARS_RE = re.compile(r'[<>:"/\\|?*]')
+# 렌더러가 실제로 독자 글에 싣는 카드 칸(F117) — 제목·본문(sections/blocks)·시각 필드·정형 블록·참고문헌.
+# 여기 없는 칸(quick_summary·scope_note 등 작성기 메모)은 렌더 산출물에 나오지 않는다. qc가 같은 상수로
+# 「독자가 보는 칸인가」를 가른다(V21·V87 — 실리지 않는 칸의 지적은 기록만). 렌더러가 칸을 더 싣게 되면
+# 여기에 더한다. 프로젝트 렌더러가 더 싣는 칸은 설정 `render.fields`.
+RENDERED_CARD_FIELDS: tuple[str, ...] = (
+    "title", "name", "sections", "blocks", "figures", "diagrams", "formal_blocks",
+    "references_used", "refs_used",
+)
+
 _BLOCKS_META_KEYS = {
     "document_guide", "doc_guide", "guide", "document_anchor",
     "meta", "meta_info", "header", "preface", "overview_anchor",

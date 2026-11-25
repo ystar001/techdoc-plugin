@@ -36,7 +36,7 @@ from techdoc_core.qc.numbering import (
     section_ref_re,
 )
 from techdoc_core.qc.prose import MARKUP, sections
-from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.qc.registry import RECORD_KIND, Finding, GateOutput, Sample, gate, sample_model
 
 
 def _style(model: DocModel) -> str:
@@ -409,8 +409,20 @@ def v21_quick_summary(model: DocModel) -> GateOutput:
     """
     jargon = _jargon_re(model)
     limits = summary_limits(model)
-    retired = [str(k) for k in _cfg(model).get("summary_retired_fields") or [] if str(k)]
+    cfg = _cfg(model)
+    retired = [str(k) for k in cfg.get("summary_retired_fields") or [] if str(k)]
+    # 옛 꼴 요약 칸 이름 — 문서 종류 규약 `extra.structure.summary_fields`(기본 summary, F117)
+    summ_keys = [str(k) for k in cfg.get("summary_fields") or ["summary"]
+                 if str(k) not in ("goal", "questions")] or ["summary"]
     out: list[Finding] = []
+
+    def emit(loc: str, msg: str, fld: str) -> None:
+        # 렌더 산출물에 실리지 않는 칸의 지적은 독자가 보지 못한다 — 기록만(확인 목록, F117)
+        if model.field_rendered(fld):
+            out.append(Finding(loc, msg))
+        else:
+            out.append(Finding(loc, f"{msg} — 렌더되지 않는 칸 {fld}(기록만)", RECORD_KIND))
+
     for cid, card in model.cards.items():
         loc = f"{cid}|-: 핵심요약"
         q = card.get("quick_summary")
@@ -418,23 +430,25 @@ def v21_quick_summary(model: DocModel) -> GateOutput:
         if goal:
             gd = goal_defects(q, jargon)
             if gd:
-                out.append(Finding(loc, f"{cid} 이 절의 목표 — {' / '.join(gd)}"))
-        if goal:
-            summ = ""
-        elif isinstance(q, dict):
-            summ = (q.get("summary") or "").strip()
-        else:
+                emit(loc, f"{cid} 이 절의 목표 — {' / '.join(gd)}", "quick_summary.goal")
+        summ, skey = "", summ_keys[0]
+        if isinstance(q, dict) and not goal:
+            for k in summ_keys:
+                if str(q.get(k) or "").strip():
+                    summ, skey = str(q[k]).strip(), k
+                    break
+        elif not goal:
             summ = str(q or "").strip()
         left = [k for k in retired if isinstance(q, dict) and str(q.get(k) or "").strip()]
         # 개요(0.x)와 별첨 앞머리는 규약상 요약을 두지 않는다
         if not goal and not summ and _is_body_section(cid, model):
-            out.append(Finding(loc, f"{cid} 핵심요약이 없다"))
+            emit(loc, f"{cid} 핵심요약이 없다", "quick_summary")
         if summ:
             bad = summary_defects(summ, jargon, limits)
             if bad:
-                out.append(Finding(loc, f"{cid} 핵심요약 — {' / '.join(bad)}"))
+                emit(loc, f"{cid} 핵심요약 — {' / '.join(bad)}", f"quick_summary.{skey}")
         for k in left:  # 폐지한 칸(시리즈: 「→ 한 줄 정리」 — 결론은 절 끝 목록이 맡는다)
-            out.append(Finding(loc, f"{cid} 한 줄 정리가 남아 있다({k})"))
+            emit(loc, f"{cid} 한 줄 정리가 남아 있다({k})", f"quick_summary.{k}")
     return GateOutput(len(model.cards), out)
 
 

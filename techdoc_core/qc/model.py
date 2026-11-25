@@ -62,6 +62,19 @@ class DocModel:
     termbook: object | None = None
     style_rules: list | None = None
     terms_errors: list[str] = field(default_factory=list)  # 대장·문체 목록을 읽지 못한 까닭
+    # 설정 `render.fields` — 프로젝트 렌더러가 기본(`RENDERED_CARD_FIELDS`) 밖에 더 싣는 카드 칸(F117)
+    render_fields: tuple[str, ...] = ()
+
+    def field_rendered(self, name: str) -> bool:
+        """카드 칸 `name`(하위 칸은 `quick_summary.summary` 꼴)이 렌더 산출물에 실리는가 (F117).
+
+        렌더러 상수 `RENDERED_CARD_FIELDS`와 설정 `render.fields`를 합쳐 본다. 칸 자체나 그 윗 칸이
+        실리면 실린다(`quick_summary`가 실리면 `quick_summary.one_sentence`도)."""
+        from techdoc_core.renderers.markdown_tree import RENDERED_CARD_FIELDS
+
+        fields = {*RENDERED_CARD_FIELDS, *self.render_fields}
+        parts = str(name).split(".")
+        return any(".".join(parts[:i]) in fields for i in range(1, len(parts) + 1))
 
     def is_empty(self) -> bool:
         return not self.cards and not self.tree and not self.draft

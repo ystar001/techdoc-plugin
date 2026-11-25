@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (v1.12-f9 — 렌더되지 않는 칸은 막음에서 뺌·핵심요약 칸을 작성기와 맞춤)
+
+- **렌더되지 않는 칸의 지적은 기록만** — 새 상수 `techdoc_core/renderers/markdown_tree.RENDERED_CARD_FIELDS`(렌더러가 실제로 싣는 카드 칸: 제목·`sections`/`blocks`·`figures`·`diagrams`·`formal_blocks`·참고문헌, 웹북도 같은 값을 `webbook.RENDERED_CARD_FIELDS`로 내보냄)와 새 설정 `render.fields`(프로젝트 렌더러가 더 싣는 칸, 하위 칸은 `quick_summary.summary` 꼴)를 `DocModel.field_rendered`가 합쳐 본다. V21은 지적마다 칸(`quick_summary`·`.goal`·`.summary`·폐지 칸)이 실리지 않으면 지적을 「기록만」(엔진 확인 목록 `records`, 건수·판정 밖, 글 끝 「렌더되지 않는 칸 …(기록만)」)으로 낸다 — 지적은 사라지지 않는다. 기본 렌더러는 `quick_summary`를 싣지 않으므로 플러그인 methodology 문서의 V21은 막지 않는다. V87 카드 칸 판정(독자 글이 없을 때 메모 칸 `scope_note` 등)도 같은 판정을 써서 실리지 않는 칸의 흔적은 기록만(F109 원칙과 일관). `render.fields`는 qc 설정 지문에 들어간다(없으면 이전 지문 그대로). 형식 오류는 설정 오류(종료 코드 4).
+- **핵심요약 규약을 문서 종류 묶음에** — `bundles/kinds/{tech_report,methodology}/kind.yaml`에 `extra.structure.summary_fields`(옛 꼴 요약 칸 이름, tech_report `[summary]`, methodology는 목표 상자 `goal`·`questions` 포함)와 `summary_limits`(20~160자·1~2문장·한 문장 110자). V21은 `summary_fields`의 칸에서 요약을 읽는다(기본 `summary` — 동작 그대로). writer 지시문(`tech_card`·`project_card`·`product_card`)의 `quick_summary` 칸 이름·한계와 같음을 시험으로 고정. 시리즈 폐지 칸(`one_sentence`)은 시리즈 층 설정 그대로.
+- 시리즈 회귀 설정(비공개 `regression/configs`·`make_configs.py`)에 `render.fields: [quick_summary]`(시리즈 웹북은 「이 절의 목표」 상자를 싣는다) — V21 원본 판정 유지. 핵심요약을 싣지 않는 렌더러를 쓰는 문서는 V21 지적이 기록만이 된다.
+- 기존 시험 셋을 의도적으로 고침: `test_defaults_without_config`(tech_report 묶음 extra 키에 `structure`), `test_f117_v21_retired_fields_from_config`·`test_v21_v57_only_for_methodology`(핵심요약을 싣는 렌더러 설정으로 막음 판정 확인).
+- V21이 플러그인 writer의 `quick_summary.one_sentence`를 결함으로 잡던 문제 — 규약을 문서 종류 설정에(시리즈 값은 시리즈 묶음), writer 칸과 맞춤, 렌더되지 않는 칸은 막음에서 뺌 (findings F117)
+- 테스트 `tests/test_f117_rendered_fields.py`(`test_f117_unrendered_field_not_blocking`·`test_f117_rendered_field_checked`·`test_f117_writer_prompt_fields_match_kind_convention`·`test_f117_v87_card_fields_follow_rendered_constant`·`test_f117_render_fields_config` 등).
+
 ### Added (v1.12-f8 — 사람 검토 규칙을 관점별로 reviewer 호출에 · 디자인 관점 지시문)
 
 - **관점별 사람 검토 규칙** — 새 `scripts/review_rules.py`(`--perspective <p> [--project <root>]`·`--unassigned`)가 규칙의 `enforce: review` 항목을 설계 D9 관점(분야·현장·정책·문장·디자인·일관성)으로 묶어 한 관점의 규칙 id·한 줄 제목을 낸다. 층 겹침은 qc와 같다(본체 → 문서 종류 → 분야 → 시리즈 → 프로젝트 `.techdoc/rules.yaml`). 관점 대응: tech·market → 분야, policy → 정책, consistency → 일관성, design → 디자인. 문장·현장은 아직 reviewer가 없어 「검토 관점 없음」으로 보고한다(관점 여섯 완성은 v2.0 D9). 종료 코드 0 · 2 모르는 관점 · 4 설정·묶음 오류. 새 `techdoc_core/bundles/review.py`(`review_perspective`·`group_review_rules`·`unassigned_perspectives`, 검토자 이름 → 관점 — 괄호 속 방법 메모보다 이름 머리 우선, 사용자 확인·수락은 관점 없음).

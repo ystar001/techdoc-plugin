@@ -26,6 +26,13 @@ extra:
   verify_cards:
     thresholds: {S: 800, L1: 800, L2: 800, L3: 800, P0: 800,
                  XL1: 800, XL2: 800, XL3: 800, XL4: 800, XL5: 800}
+  # 핵심요약 규약(F117) — 「이 절의 목표」 상자(goal·questions) 또는 옛 꼴 요약(summary, writer 지시문과
+  # 같은 칸·한계). 폐지 칸(`summary_retired_fields`)은 시리즈 관례라 시리즈 층 설정에 둔다.
+  # 기본 렌더러는 핵심요약을 싣지 않는다 — 싣는 렌더러는 설정 `render.fields: [quick_summary]`(V21 막음 판정)
+  structure:
+    summary_fields: [summary, goal, questions]
+    summary_limits: {min_chars: 20, max_chars: 160, min_sentences: 1, max_sentences: 2,
+                     sentence_max: 110}
   # V94 명사 5연속(NC-02)은 시범(확인 목록) 그대로 둔다 — 보류 표본 정밀도 67%(e3 리뷰 2차).
   # 보류 표본 정밀도 85% 이상이 확인되면 `style: {levels: {NC-02: 경고}}`로 올린다
 expects: {}

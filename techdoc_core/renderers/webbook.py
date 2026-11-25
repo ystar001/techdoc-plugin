@@ -40,6 +40,7 @@ from techdoc_core.render.ir import IRBook, assemble_ir_from_cards, assemble_ir_f
 from techdoc_core.render.variant import ExcludeConfig, apply_variant
 from techdoc_core.renderers.cite import DEFAULT_CITATION, REFERENCES_PAGE, CiteIndex, cited_ids
 from techdoc_core.renderers.markdown_tree import (
+    RENDERED_CARD_FIELDS,  # noqa: F401 — 웹북 장 md는 트리 렌더러가 만든다: 실리는 카드 칸이 같다(F117)
     MarkdownTreeExporter,
     card_id_of,
     load_card,

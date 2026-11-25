@@ -302,6 +302,7 @@ def test_f117_v21_retired_fields_from_config():
     qs = {"one_sentence": "한 줄.", "summary": "기록은 판단의 바탕이며 값 하나를 적을 때 근거를 함께 둔다."}
     m = sample_model(kind="methodology", cards={"1.1": _card("x", quick_summary=qs)},
                      extra={"structure": {"summary_retired_fields": ["one_sentence"]}})
+    m.render_fields = ("quick_summary",)  # 핵심요약을 싣는 렌더러(시리즈) — 실리지 않으면 기록만(f9)
     msgs = [f.msg for f in _run("V21", m).findings]
     assert msgs == ["1.1 한 줄 정리가 남아 있다(one_sentence)"]
 

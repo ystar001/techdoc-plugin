@@ -41,9 +41,12 @@ def run_selftests(funcs: dict[str, Callable]) -> list[str]:
 
 
 def _config_hash(cfg: ProjectConfig) -> str:
-    payload = json.dumps({"kind": cfg.kind, "numbering": cfg.numbering, "off": cfg.gates_off,
-                          "exempt": cfg.exempt, "level": cfg.level_overrides, "extra": cfg.extra,
-                          "expects": cfg.expects},
+    payload_d = {"kind": cfg.kind, "numbering": cfg.numbering, "off": cfg.gates_off,
+                 "exempt": cfg.exempt, "level": cfg.level_overrides, "extra": cfg.extra,
+                 "expects": cfg.expects}
+    if getattr(cfg, "render_fields", None):  # 판정을 바꾸는 설정(F117) — 없으면 이전 지문 그대로
+        payload_d["render_fields"] = list(cfg.render_fields)
+    payload = json.dumps(payload_d,
                          ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
 
