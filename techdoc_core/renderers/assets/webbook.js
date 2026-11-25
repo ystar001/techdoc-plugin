@@ -61,9 +61,27 @@
   }
   if (window.mermaid && doc.querySelector('pre.mermaid')) {
     var cs = window.getComputedStyle(doc.documentElement);
+    // 그림 글꼴·크기는 토큰에서만 — 크기는 그림 글자 하한(web.size.diagram_min) 아래로 내리지 않는다
     var small = cs.getPropertyValue('--tok-web-size-small').trim();
-    var vars = { fontFamily: window.getComputedStyle(doc.body).fontFamily };
-    if (small) vars.fontSize = small;
+    var dmin = cs.getPropertyValue('--tok-web-size-diagram-min').trim();
+    var fam = cs.getPropertyValue('--tok-font-body').trim();
+    var vars = {};
+    if (fam) vars.fontFamily = fam;
+    if (small) {
+      var sp = parseFloat(small), dp = parseFloat(dmin);
+      vars.fontSize = (isFinite(sp) && isFinite(dp) && sp < dp) ? dmin : small;
+    }
+    // mermaid는 svg를 폭 100%·max-width로 줄여 싣는다 — 줄이지 않고 고유 크기 그대로 두어 가로로 이동하게 한다
+    var keepSize = function () {
+      doc.querySelectorAll('pre.mermaid svg').forEach(function (svg) {
+        var vb = (svg.getAttribute('viewBox') || '').split(/[\s,]+/).map(parseFloat);
+        svg.style.maxWidth = 'none';
+        if (vb.length === 4 && isFinite(vb[2]) && vb[2] > 0) {
+          svg.setAttribute('width', String(vb[2]));
+          if (isFinite(vb[3]) && vb[3] > 0) svg.setAttribute('height', String(vb[3]));
+        }
+      });
+    };
     // 도표를 못 그리면 조용히 넘기지 않고 그 자리 아래에 오류 상자를 단다(원문은 그대로 남는다)
     var markFailed = function (err) {
       doc.querySelectorAll('pre.mermaid').forEach(function (pre) {
@@ -88,7 +106,7 @@
       });
       var ran = window.mermaid.run({ querySelector: 'pre.mermaid' });
       if (ran && typeof ran.then === 'function') {
-        ran.then(function () { markFailed(null); }, markFailed);
+        ran.then(function () { keepSize(); markFailed(null); }, markFailed);
       }
     } catch (e) { markFailed(e); }
   }

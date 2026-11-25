@@ -236,7 +236,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── design/   tokens                                   # v1.12 디자인 토큰 층 로더 — 렌더러는 값을 여기서만 읽음(F92)
 │   ├── render/   ir                                       # v1.12 중간 표현 IR(book.json·장 md·그림 manifest) — 카드·md 두 경로, 결정론적(D5.1)
 │   ├── render/   variant                                  # v1.12 판본 제외 규칙 `techdoc-exclude/1`(카드·절·별첨 글자·문장 패치·배지, F62)
-│   ├── render/   pregate                                  # v1.12 렌더 앞 서지 게이트 V68·V8·V13·V45·V92(`render --gate`, F89·F80①)
+│   ├── render/   pregate · measure                                  # v1.12 렌더 앞 서지 게이트 V68·V8·V13·V45·V92(`render --gate`, F89·F80①)
 │   ├── renderers/                               # 출력 렌더러
 │   │   ├── html_renderer.py  card_renderer.py
 │   │   ├── pdf_export.py     docx_export.py     md_export.py
@@ -1008,6 +1008,7 @@ techdoc_auto: true
 | `/techdoc-render --webbook --exclude-config` | (없음 — `--variant general`은 `formal_section` 카드만 제외) | JSON 경로(`techdoc-exclude/1`) | 판본 제외 규칙: `cards`(카드 통째)·`sections`(`{카드: [절 키]}`)·`appendix_letters_excluded`(별첨 글자)·`text_patches`(`{find, replace, regex?, scope?}` 문장 패치)·`badge`(`{label, color_token}` 표지 판본 배지와 토큰 색). `--variant general`에서만 적용(full은 무시하고 경고), 뺀 카드·절·패치 건수를 표준출력에 보고하고 아무것도 안 빠지면 경고한다. routing config의 `chapters`(`{장 id: 라벨}`)는 트리 폴더·웹북 사이드바·목차·IR `front_matter.chapter_labels`에 장 층 라벨로 쓰인다 (v1.12 — F62) |
 | `/techdoc-render --webbook --refs` | 설정 `paths.references` → 입력 폴더·그 위 두 단계의 `reference_list.json` | JSON 경로 | 참고문헌 목록. 있으면 본문 인용 `[REF-xxx]`를 저자-연도 `(지은이, 연도)` 링크로 바꾸고(2명 `&`·`·`, 3명 이상 `et al.`·`외`, 단체 지은이 `institution`, 연도 없음 `n.d.`·`연도 미상`, 같은 지은이·해 `a`·`b`, 범위 `REF-205~208`·목록 `REF-136·144` 펼침) 쓰인 문헌만 참고문헌 쪽 `references.html`(APA 7, 앵커 `#ref-<번호>`, 발췌는 접기)에 싣는다. 독자에게 REF 번호는 보이지 않는다. 원고·IR은 그대로. 설정 `render.citation: ref_number`면 옛 번호 꼴. `--from-md`도 같다 (v1.12 — F89·F80·F83) |
 | `/techdoc-render --gate` | `on` | `on`·`off` | 렌더 앞 서지 게이트(V68·V8·V13·V45·V92, v1.12-c2) — 웹북·HTML·PDF·DOCX를 만들기 전에 돈다. 막음 수준 지적이 있으면 렌더하지 않고 종료 1 + 지적 표, 경고는 표만 내고 진행. 수준은 `/techdoc-qc`와 같은 설정을 따르고, 안 쓰인 문헌(V8 고아 REF)은 렌더에 영향이 없어 뺀다. 참고문헌 목록이 없으면 건너뛴다 |
+| `/techdoc-render --measure` | 꺼짐 | 플래그 | `--webbook` 뒤 실제 브라우저(Playwright chromium)로 도표·차트 그림의 가장 작은 글자 크기를 화면 400·1280px에서 재어 `<출력>/figure_report.json`(게이트 `PLG-FIG-web_min_text`)에 쓴다. 하한(`web.size.diagram_min`, 11px) 미달은 실패(종료 1)로 보고하고 글자를 줄이거나 지우지 않는다. 브라우저가 없으면 종료 2. 웹북 HTML은 이 옵션과 무관하게 같다 (v1.12-c4, F91 부분 대응) |
 | `/techdoc-render --webbook` 본문 쪽 (v1.12) | 켜짐 | (옵션 없음) | IR(`render/ir`)에서 렌더. **전문 검색**: 쪽마다 `{u, t, h: [소제목], x: 쪽 전문}`(글자 상한 없음), `assets/search/manifest.js` + 쪽 경계 조각 `NN.js`를 검색창을 처음 쓸 때 불러옴, 결과는 제목·소제목·문맥 한 줄, 누르면 그 쪽의 첫 자리 표시(`/`·Ctrl+K) · **경로** 부 › 장 › 절(장은 routing `chapters` 라벨이 있을 때) · 오른쪽 **「이 페이지」** 레일(h2·h3, 현재 절 표시·인쇄 단추) · **상자 5종** `!!! 정의|주의|수식|핵심|예시 "제목"` → class `definition`·`caution`·`formula`·`key`·`example`(영문 이름도 받음, 모르는 종류는 기본 상자) · **글자 단계** 본문(`web.size.body`) > 표 = 캡션 = 그림(`web.size.small`), 그림·표 옆 `*캡션*` 줄은 `p.caption` · mermaid·MathJax는 **동봉본**을 그 쪽에 필요할 때만 실음(CDN 없음, 오프라인·인쇄). 같은 입력 → 같은 바이트 (F93 부분 대응) |
 | `/techdoc-qc <root> --config` | `<root>/techdoc.project.yaml` | 파일 경로 | 층·번호 꼴·문서 종류(`kind`)·끄기·면제·수준·`extra` 설정 |
 | `/techdoc-qc --gates` | (전부) | `V8,V68,…` | 지정한 게이트만 실행 |

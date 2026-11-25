@@ -1,7 +1,7 @@
 ---
 description: Step 12 - document_final.json → HTML + PDF + DOCX + MD 렌더링 (카드·별첨 포함)
 allowed-tools: Bash, Read, Write, Glob
-argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,docx,md] [--project ROOT] [--gate on|off] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE] [--refs FILE] [--project ROOT]"
+argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,docx,md] [--project ROOT] [--gate on|off] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE] [--refs FILE] [--project ROOT] [--measure]"
 ---
 
 # /techdoc-render — 4종 출력 생성
@@ -15,6 +15,7 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 - `--formats LIST` (기본: `html,pdf,docx,md`)
 - `-o DIR` (기본: `./output`)
 - `--gate on|off` (기본 on, v1.12-c2 F89·F80①) — 웹북·HTML·PDF·DOCX를 만들기 전에 **서지 게이트 V68·V8·V13·V45·V92**를 돈다. **v1.12부터 기본으로 켜져 있다 — 막히면 원고를 고치거나 `--gate off`**(이전 판에서 렌더되던 원고도 수식 속 인용 번호·범위/발췌 속 목록 밖 번호·`[REF-n](…)`가 있으면 막힐 수 있다). 막음 수준 지적이 있으면 렌더하지 않고 종료 1 + 지적 표, 경고는 표만 내고 진행한다. 수준은 `/techdoc-qc`와 같은 설정(`--project`의 `techdoc.project.yaml` — 문서 종류·시리즈가 V68을 막음으로 올릴 수 있다)을 따른다. 목록에만 있고 안 쓰인 문헌(V8 고아 REF)은 참고문헌 쪽이 쓰인 문헌만 싣기에 렌더에 영향이 없어 뺀다. V92는 `[REF-n](…)` 뒤 괄호·수식 속 번호·범위/발췌 속 목록 밖 번호를 잡는다. 참고문헌 목록이 없으면 건너뛰고, `md`만 낼 때와 `--tree`·`--ir`에는 돌지 않는다. `off`는 이 점검만 끈다
+- `--measure` (`--webbook` 전용, v1.12-c4 F91) — 웹북을 만든 뒤 실제 브라우저(Playwright)로 도표(mermaid)·차트 SVG의 가장 작은 글자 크기를 화면 400·1280px에서 재어 `<출력>/figure_report.json`에 쓴다(게이트 `PLG-FIG-web_min_text`). `web.size.diagram_min`(11px) 미달은 글자를 줄이거나 숨기지 않고 실패(종료 1)로 보고하며, 브라우저가 없으면 종료 2. 좁은 화면의 그림은 줄이지 않고 좌우로 밀어 본다.
 - `--project ROOT` (옵션, v1.12 F92) — 디자인 토큰 층을 읽을 프로젝트 루트(`techdoc.project.yaml`). 본체 토큰(`bundles/core/tokens*.yaml`) 위에 문서 종류·분야·시리즈·프로젝트(`design.tokens`) 토큰을 겹쳐 **단일파일 HTML 인라인 색·PDF 여백·DOCX 색·글자 크기**와 웹북에 쓴다. 설정의 `design.theme`이 모르는 이름이거나 토큰 파일이 잘못되면 오류로 멈춘다(종료 2). `--tree`나 md만 낼 때는 쓰이지 않는다는 경고 한 줄. 단일파일 경로의 `design_templates/` CSS는 아직 토큰을 읽지 않는다(v1.12-d에서 IR 경로로 옮김)
 
 ### 트리 디렉토리 출력 (--tree, F15·F17)

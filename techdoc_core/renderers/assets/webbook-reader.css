@@ -19,8 +19,8 @@
 .article img{display:block;max-width:100%;height:auto;margin:1.6rem auto .4rem;
   border-radius:var(--tok-web-radius-box)}
 .article figure{margin:1.6rem 0}
-.article pre.mermaid{line-height:1.4}
-.article pre.mermaid svg{max-width:100%;height:auto}
+.article pre.mermaid{line-height:1.4;overflow-x:auto}
+.article pre.mermaid svg{max-width:none;height:auto}
 .article .diagram-error{margin:-1rem 0 1.4rem;padding:.6rem .9rem;
   border:var(--tok-web-line-hair) solid var(--tok-color-semantic-caution);
   border-left:var(--tok-web-line-quote) solid var(--tok-color-semantic-caution);
@@ -35,6 +35,13 @@
 .article figure.chart-fig{margin:1.6rem 0 .4rem;overflow-x:auto;text-align:center}
 .article figure.chart-fig svg{max-width:none;height:auto}
 .article .chart-fig+.caption{margin-top:.6rem}
+
+/* 좁은 화면에서 그림이 폭을 넘으면 줄이지 않고 좌우로 민다 — 그 사실을 그림 아래에 알린다(F91) */
+@media (max-width:$tok(web.layout.breakpoint)){
+  .article pre.mermaid::after,.article figure.chart-fig::after{display:block;content:"좌우로 밀어 전체를 봅니다";
+    margin-top:.4rem;font-size:var(--tok-web-size-small);color:var(--mut);text-align:center;
+    position:sticky;left:0}
+}
 
 /* ── 캡션 (그림·표 옆 기울임 한 줄) ── */
 .article .caption{margin:.6rem auto 1.7rem;max-width:44rem;text-align:center;color:var(--mut);

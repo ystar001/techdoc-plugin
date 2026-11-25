@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-c4 — 그림 글꼴 토큰 주입·가로 이동·웹 그림 글자 실측)
+
+- **mermaid 초기화가 토큰에서** — `webbook.js`가 글꼴은 `--tok-font-body`, 크기는 `--tok-web-size-small`(`--tok-web-size-diagram-min` 아래로는 내리지 않음)에서 읽는다(리터럴 글꼴 이름 없음).
+- **좁은 화면은 줄이지 않고 가로 이동** — `pre.mermaid`는 `overflow-x:auto`, 도표 svg는 고유 크기 그대로(mermaid의 폭 100%·max-width 축소를 되돌림). 좁은 화면에서 그림 아래에 「좌우로 밀어 전체를 봅니다」 안내.
+- **웹 그림 글자 실측** — 새 `techdoc_core/render/measure.py`: `measure_web_figures(webbook_dir, viewport_widths=(400, 1280))`가 Playwright로 그림마다 가장 작은 글자 px를 재고, `build_report`·`write_report`가 `figure_report.json`(게이트 `PLG-FIG-web_min_text`)을 쓴다. 하한 미달은 fail 보고(글자를 줄이거나 지우지 않음). `render --webbook --measure`(미달 종료 1, 브라우저 없음 종료 2). 웹북 HTML은 측정 유무와 무관하게 같다.
+- F91 부분 대응 — 기대 중 mermaid·차트 초기화의 토큰 글꼴·크기, 좁은 화면 가로 이동, 웹 쪽 그림별 최소 글자 실측(c3·c4); 남은 것: PDF 그림별 최소 글자 실측·배율·돌림(d3), qc 어댑터의 `figure_report.json` 읽기
+
 ### Added (v1.12-c3 — 차트 블록 → 인라인 SVG)
 
 - **```` ```chart ```` 펜스 → 인라인 SVG** — 새 `techdoc_core/renderers/charts.py`(`render_chart(spec, tokens)`·`render_chart_block`·`render_error`). 종류 `bar`·`paired_bar`(`grouped_bar`)·`line`·`radar`·`heatmap`·`scatter`·`box`·`timeline`·`stacked_bar`(시리즈 수정 반영판 이식 — `width`/`height` 명시, `<br/>` 글자 노출 0). 글꼴·글자 크기·색은 모두 토큰(`font.body`·`fig.text_px`·`color.chart.s0~s5`·테마색)에서 읽어 SVG 속성으로 싣는다 — `<style>`·스크립트·외부 요청 없음(CSP 안전). 같은 명세·같은 토큰이면 같은 바이트(id = 내용 해시)

@@ -332,6 +332,27 @@ def print_webbook_scan(out_dir: Path, top: int = 10) -> int:
     return len(hits)
 
 
+def _measure_figures(out_dir: Path) -> int:
+    """웹북 그림 글자 실측 → figure_report.json. 하한 미달 1, 브라우저 없음 2, 통과 0 (F91)."""
+    from techdoc_core.render.measure import (
+        MeasureUnavailableError,
+        build_report,
+        measure_web_figures,
+        summary_lines,
+        write_report,
+    )
+    try:
+        report = build_report(measure_web_figures(out_dir))
+    except MeasureUnavailableError as e:
+        print(f"오류: 그림 글자 실측을 못 함 — {e}", file=sys.stderr)
+        return 2
+    path = write_report(report, out_dir)
+    for line in summary_lines(report):
+        print(line, file=sys.stderr if report["verdict"] == "fail" else sys.stdout)
+    print(f"보고서: {path}")
+    return 1 if report["verdict"] == "fail" else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Render Document to HTML/PDF/DOCX/MD")
     ap.add_argument("-i", "--input", help="document_final.json")
@@ -380,6 +401,10 @@ def main() -> int:
                     help="렌더 앞 서지 게이트(V68·V8·V13·V92) — 막음 수준 지적이 있으면 렌더하지 않고 "
                          "종료 1, 경고는 표만 내고 진행 (기본 on, v1.12)")
     # ── D5.1: 중간 표현 IR 단독 생성 (opt-in) ──
+    ap.add_argument("--measure", action="store_true",
+                    help="--webbook 뒤 실제 브라우저(Playwright)로 그림 글자 크기를 재어 "
+                         "<출력>/figure_report.json 에 보고 — 하한(web.size.diagram_min) 미달은 "
+                         "실패(종료 1), 브라우저 없으면 종료 2 (F91, HTML 출력은 그대로)")
     ap.add_argument("--ir", action="store_true",
                     help="카드(--cards-dir) 또는 편집된 md(--from-md)에서 중간 표현 IR만 만든다 — "
                          "<출력>/render/ir/(book.json·md/·figs/manifest.json), 결정론적 (D5.1)")
@@ -464,6 +489,8 @@ def main() -> int:
                 print(f"경고: 수식 속 인용 번호 {len(cit['in_math'])}건 — 수식은 바꾸지 않아 번호가 "
                       f"보인다(수식 밖으로 옮길 것): {', '.join(cit['in_math'])}", file=sys.stderr)
         print_webbook_scan(out_dir)
+        if args.measure:
+            return _measure_figures(out_dir)
         return 0
 
     # ── 트리 모드: 단일파일 render 경로와 독립 (non-breaking) ──
