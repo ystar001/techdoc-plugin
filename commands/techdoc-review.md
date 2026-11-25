@@ -1,7 +1,7 @@
 ---
 description: Step 8 - reviewer subagent가 도메인별(tech/market/policy) 카드·별첨 검토 후 보완 재작성 오케스트레이션
 allowed-tools: Bash, Read, Write, Agent
-argument-hint: "--input FILE --refs FILE [--domain tech|market|policy] [-o OUTPUT]"
+argument-hint: "--input FILE --refs FILE [--domain tech|market|policy|consistency|design] [-o OUTPUT]"
 ---
 
 # /techdoc-review — 도메인 전문가 검토 + 보완
@@ -11,7 +11,7 @@ reviewer subagent가 판단하고 writer subagent가 외과적으로 수정합�
 ## 입력 분석
 - `--input FILE` (필수, document_draft.json 또는 document_final.json)
 - `--refs FILE` (필수, reference_list.json)
-- `--domain tech|market|policy` (기본: tech)
+- `--domain tech|market|policy|consistency|design` (기본: tech — design은 디자인 검토 캡처·qc 실측을 입력으로, `prompts/design_review.md`)
 - `-o DIR` (기본: `./output`)
 
 ## 실행 흐름
@@ -27,6 +27,17 @@ python -m scripts.check_quality -i "$OUTPUT_DIR" -o "$OUTPUT_DIR/quality_report.
 산출: `$OUTPUT_DIR/quality_report.json` (mode·overall·total_fail·issues 포함).
 exit 2면 FAIL 우선 해소(Phase B 진입 전 `/techdoc-rewrite`로 카드 보강).
 
+### 0-1. 관점별 사람 검토 규칙 (F104)
+
+규칙 묶음에서 사람이 집행하는(`enforce: review`) 규칙을 이 도메인의 관점으로 골라 reviewer 지시문의 `<!-- techdoc:review-rules -->` 자리에 넣는다. 층 겹침은 qc와 같다(본체 → 문서 종류 → 분야 → 시리즈 → 프로젝트).
+
+```bash
+python -m scripts.review_rules --perspective "$DOMAIN" --project "$PROJECT_ROOT" > "$OUTPUT_DIR/review_rules_$DOMAIN.md"
+python -m scripts.review_rules --unassigned --project "$PROJECT_ROOT"   # 문장·현장 — 아직 reviewer 없음
+```
+
+관점 대응: tech·market → 분야 · policy → 정책 · consistency → 일관성 · design → 디자인(`prompts/design_review.md`, 요구 R4). 문장·현장 관점 규칙은 「검토 관점 없음」 목록으로 사용자에게 보고한다(관점 여섯 완성은 v2.0). `techdoc.project.yaml`이 없으면 `--project`를 빼고 본체 규칙만 쓴다.
+
 ### 1. Reviewer 호출 (단일 subagent, 도메인별)
 
 ```
@@ -37,7 +48,8 @@ ReferenceList: ./output/reference_list.json
 검토 범위: all (섹션·카드·별첨)
 출력: ./output/domain_review.json
 
-참조 프롬프트: prompts/review_tech.md, tech_depth.md, _shared/no_ai_inference.md
+참조 프롬프트: prompts/review_tech.md, tech_depth.md, _shared/no_ai_inference.md, _shared/data_boundary.md
+검토 규칙: ./output/review_rules_tech.md 내용을 지시문의 <!-- techdoc:review-rules --> 자리에 넣음
 
 작업:
   각 섹션·카드·별첨을 도메인 관점에서 평가 (overall_depth_score 0~10).

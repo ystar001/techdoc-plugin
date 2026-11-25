@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-f8 — 사람 검토 규칙을 관점별로 reviewer 호출에 · 디자인 관점 지시문)
+
+- **관점별 사람 검토 규칙** — 새 `scripts/review_rules.py`(`--perspective <p> [--project <root>]`·`--unassigned`)가 규칙의 `enforce: review` 항목을 설계 D9 관점(분야·현장·정책·문장·디자인·일관성)으로 묶어 한 관점의 규칙 id·한 줄 제목을 낸다. 층 겹침은 qc와 같다(본체 → 문서 종류 → 분야 → 시리즈 → 프로젝트 `.techdoc/rules.yaml`). 관점 대응: tech·market → 분야, policy → 정책, consistency → 일관성, design → 디자인. 문장·현장은 아직 reviewer가 없어 「검토 관점 없음」으로 보고한다(관점 여섯 완성은 v2.0 D9). 종료 코드 0 · 2 모르는 관점 · 4 설정·묶음 오류. 새 `techdoc_core/bundles/review.py`(`review_perspective`·`group_review_rules`·`unassigned_perspectives`, 검토자 이름 → 관점 — 괄호 속 방법 메모보다 이름 머리 우선, 사용자 확인·수락은 관점 없음).
+- **공개 본체 규칙에 검토 연결** — `bundle_split` 공개판이 게이트 연결과 함께 사람 검토 연결 `{review, level, perspective}`(관점마다 하나, 검토자 이름은 관점의 일반 이름 — 세부 이름은 비공개 대장에)을 싣는다. `bundles/core/rules.yaml` 재생성(차이는 enforce의 검토 연결뿐, 공개 본체 297건 그대로), 관점을 가르지 못한 연결 수를 보고(`review_unclassified`, 지금 0). reword 매핑의 enforce 덮어쓰기는 게이트 연결만 바꾸고 검토 연결은 둔다. 공개판 계약 시험(`test_public_core_rules_have_no_private_fields`)은 검토 연결을 허용하도록 의도적으로 고침.
+- **reviewer 지시문 자리** — `prompts/review_{tech,market,policy,consistency}.md`에 `<!-- techdoc:review-rules -->` 절, `commands/techdoc-review.md`에 0-1단계(규칙 목록을 만들어 그 자리에 넣고 「검토 관점 없음」을 보고), `--domain`에 `consistency`·`design`, reviewer 에이전트가 지적에 규칙 id를 단다.
+- **디자인 전문가 관점 지시문(요구 R4)** — 새 `prompts/design_review.md`: 표지(제목이 내용을 말하는가·위계·대비·판 배지) · 쪽(제목 단계·여백·줄 길이·글자 하한 토큰·표 규선과 정렬·그림 글자 하한·캡션이 결론을 말하는가) · 슬라이드(한 장 한 메시지·헤드라인 결론형·빈 공간·겹침·도판 글자 12pt 이상) · 판별(일반용·요약본 쪽이 전문가용보다 빽빽하지 않은가) 네 절, 입력은 디자인 검토 캡처와 qc 실측 결과, 지적은 D9 `finding` 꼴(`nature: 디자인`), 데이터 경계(`_shared/data_boundary.md`)를 따름. 축소·삭제로 맞추라는 지시는 하지 않는다(보존형만).
+- F104 부분 대응 — 기대 ③(review 규칙을 관점별로 묶어 reviewer 호출 때 규칙 id·한 줄을 넣음); 남은 것: ④ tool 규칙과 교정기 연결(F105, v1.12-f2-2).
+- 테스트 `tests/test_review_rules.py`(`test_f104_review_rules_grouped_by_perspective`·`test_f104_reviewer_prompts_have_include`·`test_f104_unassigned_perspective_reported`·`test_f104_layers_overlap_project_rules`·`test_f104_public_rule_keeps_review_with_perspective`·`test_r4_design_perspective_maps_to_design_review_prompt`·`test_r4_design_review_checklist_sections` 등).
+
 ### Fixed (v1.12-f7 — update_plugin 옛 파일·폴더 이름·여러 scope)
 
 - **새 판 폴더에 깨끗이 설치** — `/techdoc-update`가 새 판을 임시 폴더에 풀어 plugin.json 판을 검증한 뒤 `<캐시>/<이름>/<판>/`으로 옮기고 `installPath`를 새 폴더로 바꾼다. 옛 파일이 남지 않고(이전엔 zip에 없는 옛 파일이 덮어쓰기 설치에 남았음) 폴더 이름 = 판. 옛 판 폴더는 지우지 않고 `~/.claude/plugins/techdoc-update-backups/<시각>/`으로 옮기며(롤백 가능), 플러그인이 만든 오래된 백업만 다음 갱신 때 최근 둘을 남기고 정리한다. 폴더 위치를 못 바꾸는 경우(설치 항목 없음)의 제자리 갱신은 이전 설치가 기록한 파일(`.techdoc-installed-files.json`) 중 새 판에 없는 것만 지운다(기록에 없는 사용자 파일은 보존).

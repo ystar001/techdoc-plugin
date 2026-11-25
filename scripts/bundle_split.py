@@ -27,6 +27,8 @@ from pathlib import Path
 
 import yaml
 
+from techdoc_core.bundles.review import public_review_entries, review_entries
+
 LAYER_KEY = {"본체": "core", "문서종류": "kind", "분야": "domain", "시리즈": "series"}
 SUPERSEDED = "대체됨"
 _RANGE = re.compile(r"^([A-Z]+)(\d+)~[A-Z]*(\d+)$")
@@ -174,11 +176,13 @@ def wording_hash(rule: dict) -> str:
 
 
 def public_rule(rule: dict) -> dict:
-    """대장 행 → 공개 행. status 괄호 메모를 떼고, enforce는 게이트 연결({gate, level})만 남긴다."""
+    """대장 행 → 공개 행. status 괄호 메모를 떼고, enforce는 게이트 연결({gate, level})과
+    사람 검토 연결({review, level, perspective} — 관점마다 하나, v1.12-f8 F104 ③)만 남긴다."""
     out = {k: rule[k] for k in PUBLIC_FIELDS if k in rule}
     out["status"] = str(rule.get("status", "")).split("(")[0].strip()
     out["enforce"] = [{"gate": e["gate"], "level": e.get("level", "")}
                       for e in rule.get("enforce") or [] if isinstance(e, dict) and e.get("gate")]
+    out["enforce"] += public_review_entries(rule)
     return out
 
 
@@ -246,7 +250,9 @@ def apply_public_map(core: list[dict], mapping: dict, must_judge: set[str]) -> d
             row["title"] = e.get("title") or row["title"]
             row["rule"] = e["rule"]
             if "enforce" in e:  # 플러그인 동작이 시리즈 게이트·수준과 다를 때(대장 원문은 그대로)
-                row["enforce"] = [{"gate": x["gate"], "level": x.get("level", "")} for x in e["enforce"]]
+                row["enforce"] = ([{"gate": x["gate"], "level": x.get("level", "")}
+                                   for x in e["enforce"]]
+                                  + [x for x in row["enforce"] if "review" in x])  # 검토 연결은 유지
             row["edition"] = "플러그인 판 문구"  # 시리즈 대장 원문과 다름 — 차이는 매핑 파일에
             out["reworded"].append(r["id"])
         elif r["id"] in entries:
@@ -429,7 +435,11 @@ def main() -> int:
             "kept_after_review": pub["kept"],
             "moved": {k: [r["id"] for r in v] for k, v in pub["moved"].items()},
             "gate_rules_not_public": gate_rules_not_public(
-                core_gates, {r["id"] for r in pub["public"]})}
+                core_gates, {r["id"] for r in pub["public"]}),
+            # 공개판에 관점 없이 빠진 사람 검토 연결(검토자 이름으로 가르지 못함 — 사용자 확인 등)
+            "review_unclassified": sorted(
+                f"{r['id']}: {e['review']}" for r in parts["core"]
+                for e in review_entries(r) if not e["perspective"])}
         if args.public_out and not args.design_map:
             print("--public-out에는 --design-map(공개 Q8·Q9 규칙 판정)이 필요", file=sys.stderr)
             return 1
@@ -465,7 +475,8 @@ def main() -> int:
         p = report["public"]
         print(f"  공개 본체 {p['public']} · 문구 바꿈 {len(p['reworded'])} · 옮김 "
               + " · ".join(f"{k} {len(v)}" for k, v in p["moved"].items())
-              + f" · 게이트 rules 중 공개판 밖 {sum(map(len, p['gate_rules_not_public'].values()))}")
+              + f" · 게이트 rules 중 공개판 밖 {sum(map(len, p['gate_rules_not_public'].values()))}"
+              + f" · 관점 미분류 검토 연결 {len(p['review_unclassified'])}")
     return 0
 
 

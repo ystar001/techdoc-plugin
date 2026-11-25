@@ -2,6 +2,12 @@
 
 정책 분석가 관점에서 **법령·제도·거버넌스·이해관계자** 검토.
 
+## 이 관점의 사람 검토 규칙 (정책 관점, F104)
+
+메인 세션이 `python -m scripts.review_rules --perspective policy --project <root>` 출력을 아래 자리에 넣는다. 이 관점에서 사람이 집행하는 규칙이다 — 어긋난 자리를 지적할 때 해당 규칙 id를 단다.
+
+<!-- techdoc:review-rules -->
+
 ## 검토 항목
 
 ### 1. 법령·규제 정확성

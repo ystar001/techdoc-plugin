@@ -345,7 +345,7 @@ matplotlib가 차트 생성 시 한글 폰트를 못 찾음. 운영체제별:
 /techdoc-outline "제목" [--toc FILE] [--mode exact|enhance]
 /techdoc-research --outline FILE [--depth ...] [--ref ...]
 /techdoc-write --outline FILE --refs FILE [--style ...]
-/techdoc-review --input FILE --refs FILE [--domain tech|market|policy]
+/techdoc-review --input FILE --refs FILE [--domain tech|market|policy|consistency|design]
 /techdoc-render --input FILE [--formats html,pdf,docx,md]
 
 /techdoc-resume --from research|write|review|render
