@@ -309,6 +309,34 @@ def design_report(rules: list[dict], overrides: dict | None = None) -> list[dict
     return out
 
 
+def annotate_design(public: list[dict], judgments: dict) -> list[dict]:
+    """공개 Q8·Q9 규칙마다 사람 판정(`design_class`)과 근거 한 줄(`basis`)을 붙인다.
+
+    판정이 없거나 근거가 비었거나 class가 readability·function이 아니면(정체성·책 조판은 공개 본체에
+    남을 수 없다) PublicMapError. 표식이 없다는 이유로 조용히 본체에 남는 규칙을 막는다.
+    """
+    errors: list[str] = []
+    out: list[dict] = []
+    for r in public:
+        area = str(r.get("area") or str(r.get("id", ""))[:2])
+        if area not in DESIGN_AREAS:
+            out.append(r)
+            continue
+        j = judgments.get(r["id"])
+        if not j:
+            errors.append(f"{r['id']}: 판정 없음(design_map)")
+        elif j.get("class") not in ("readability", "function"):
+            errors.append(f"{r['id']}: 공개 본체에는 readability·function만 — {j.get('class')!r}"
+                          " (identity는 시리즈, kind_layout은 문서 종류로 옮길 것)")
+        elif not str(j.get("why", "")).strip():
+            errors.append(f"{r['id']}: 근거 한 줄(why) 없음")
+        else:
+            out.append({**r, "design_class": j["class"], "basis": str(j["why"]).strip()})
+    if errors:
+        raise PublicMapError("출력·디자인 규칙 판정 오류:\n  " + "\n  ".join(errors))
+    return out
+
+
 def _read_words(path: Path | None) -> list[str]:
     if not path or not path.is_file():
         return []
@@ -331,7 +359,8 @@ def main() -> int:
     ap.add_argument("--core-gates", help="플러그인 본체 gates.yaml — rules: id가 공개판에 있는지 대조")
     ap.add_argument("--design-report", action="store_true",
                     help="Q8·Q9 출력·디자인 규칙 층 점검 → <out>/design_rules_report.json")
-    ap.add_argument("--design-map", help="--design-report 사람 판정 yaml: rules: {id: {class, why}}")
+    ap.add_argument("--design-map", help="Q8·Q9 사람 판정 yaml: rules: {id: {class, why}} — "
+                    "--design-report의 덮어쓰기이자 --public-out의 공개 Q8·Q9 규칙 판정(필수)")
     ap.add_argument("--fill-hashes", action="store_true",
                     help="매핑에서 hash가 빈 항목을 지금 원문 지문으로 채워 저장하고 끝냄")
     args = ap.parse_args()
@@ -393,6 +422,17 @@ def main() -> int:
             "moved": {k: [r["id"] for r in v] for k, v in pub["moved"].items()},
             "gate_rules_not_public": gate_rules_not_public(
                 core_gates, {r["id"] for r in pub["public"]})}
+        if args.public_out and not args.design_map:
+            print("--public-out에는 --design-map(공개 Q8·Q9 규칙 판정)이 필요", file=sys.stderr)
+            return 1
+        if args.public_out:
+            judgments = (yaml.safe_load(Path(args.design_map).read_text(encoding="utf-8"))
+                         or {}).get("rules") or {}
+            try:
+                pub["public"] = annotate_design(pub["public"], judgments)
+            except PublicMapError as e:
+                print(e, file=sys.stderr)
+                return 1
         if args.public_out:
             po = Path(args.public_out)
             po.parent.mkdir(parents=True, exist_ok=True)

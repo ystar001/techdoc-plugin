@@ -14,7 +14,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed (v1.12-a1 — 출력·디자인 규칙 층 재점검)
 
-- `scripts.bundle_split --design-report [--design-map FILE]` — 출력(Q8)·디자인(Q9) 규칙을 가독성·정체성·책 조판·기능으로 가르고 제안 층을 `design_rules_report.json`에 낸다. 공개 본체의 Q8·Q9 규칙은 가독성·기능뿐이며, 책 조판 관례(`Q8-061` 절 끝 묶음)는 문서 종류 `methodology`로, 덱 전용 대비 토큰 이름(`text_deck`)은 `text_body`로 바꿨다.
+- `scripts.bundle_split --design-report [--design-map FILE]` — 출력(Q8)·디자인(Q9) 규칙을 가독성·정체성·책 조판·기능으로 가르고 제안 층을 `design_rules_report.json`에 낸다. 공개 본체의 Q8·Q9 규칙은 가독성·기능뿐이며, 책 조판 관례(`Q8-061` 절 끝 묶음)는 문서 종류 `methodology`로, 덱 전용 대비 토큰 이름(`text_deck`)은 `text_body`로 바꿨다. 공개 Q8·Q9 규칙은 하나하나 사람 판정(`design_class`)과 근거 한 줄(`basis`)을 갖는다(`--public-out`은 `--design-map` 필수).
 
 ## [1.11.0] — 2026-11-24
 

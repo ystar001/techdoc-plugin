@@ -191,3 +191,18 @@ def test_design_report_override_wins():
     rules = [{**_r("Q8-910", "본체", rule="본문 글자 크기"), "area": "Q8"}]
     out = design_report(rules, overrides={"Q8-910": {"class": "kind_layout", "why": "절 끝 묶음"}})
     assert out[0]["class"] == "kind_layout" and out[0]["why"] == "절 끝 묶음"
+
+
+def test_annotate_design_requires_judgment_for_every_public_q8_q9_rule():
+    """a1 수정 1: 표식 없음 기본값으로 통과 금지 — 공개 Q8·Q9 규칙은 모두 사람 판정이 있어야 한다."""
+    from scripts.bundle_split import annotate_design
+    rows = [{"id": "Q8-901", "area": "Q8"}, {"id": "Q1-901", "area": "Q1"}]
+    out = annotate_design(rows, {"Q8-901": {"class": "readability", "why": "글자 크기 근거"}})
+    assert out[0]["design_class"] == "readability" and out[0]["basis"] == "글자 크기 근거"
+    assert "design_class" not in out[1]
+    with pytest.raises(PublicMapError, match=r"Q8-901.*판정 없음"):
+        annotate_design(rows, {})
+    with pytest.raises(PublicMapError, match=r"Q8-901.*근거"):
+        annotate_design(rows, {"Q8-901": {"class": "readability"}})
+    with pytest.raises(PublicMapError, match=r"Q8-901.*identity"):
+        annotate_design(rows, {"Q8-901": {"class": "identity", "why": "편 색"}})

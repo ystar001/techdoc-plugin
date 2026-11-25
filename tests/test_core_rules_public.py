@@ -106,12 +106,14 @@ def test_rule_specs_lower_layer_adds_and_missing_dir_skipped(tmp_path):
     assert specs["Q6-999"].layer == "문서종류" and "P-002" in specs
 
 
-def test_public_q8_q9_rules_have_no_identity_or_book_layout(rules):
-    """v1.12-a1(E18 7·8): 공개 본체의 출력·디자인 규칙은 가독성·기능뿐 — 정체성은 시리즈 층,
-    책 조판 관례는 문서 종류(methodology)로 옮겼다."""
-    from scripts.bundle_split import design_report
-    rows = design_report([{"id": r.id, "title": r.title, "rule": r.rule, "area": r.area,
-                           "layer": r.layer} for r in rules.values()])
-    assert len(rows) > 30
-    assert [r["rule_id"] for r in rows if r["class"] in ("identity", "kind_layout")] == []
+def test_public_q8_q9_rules_are_each_judged_readability_or_function(rules):
+    """v1.12-a1(E18 7·8): 공개 본체의 출력·디자인(Q8·Q9) 규칙은 하나하나 사람 판정(design_class)과
+    근거 한 줄(basis)을 갖고, 판정은 가독성·기능뿐이다 — 정체성은 시리즈 층, 책 조판 관례는 문서 종류로 옮겼다.
+    (표식 없음 기본값으로 통과하지 않는다.)"""
+    q89 = [r for r in rules.values() if r.area in ("Q8", "Q9")]
+    assert len(q89) > 30
+    bad = [r.id for r in q89
+           if getattr(r, "design_class", None) not in ("readability", "function")
+           or not str(getattr(r, "basis", "")).strip()]
+    assert bad == []
     assert "Q8-061" not in rules

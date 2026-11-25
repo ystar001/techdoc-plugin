@@ -2219,6 +2219,8 @@
   enforce:
   - gate: V45
     level: 막음
+  design_class: function
+  basis: 인용 뒤 괄호 덧말 사이 공백이 없으면 마크다운이 죽은 링크를 만든다 — 렌더 결함 방지
 - id: Q8-002
   title: 표 마지막 행 뒤 빈 줄
   rule: 표 마지막 행 뒤에 빈 줄을 둔다. 없으면 설명 문단이 표의 마지막 행으로 삼켜진다.
@@ -2230,6 +2232,8 @@
   enforce:
   - gate: V15
     level: 막음
+  design_class: function
+  basis: 표 끝 빈 줄이 없으면 뒤 문단이 표 행으로 삼켜진다 — 마크다운 파싱 결함 방지
 - id: Q8-003
   title: 그림 글자도 본문 글꼴로 지정
   rule: mermaid 초기화와 차트 SVG 글자(ch-*)에 본문 글꼴(값 tok.font.body)을 직접 준다. 지정이 없으면 mermaid 는 trebuchet·verdana 로 그려지고, 떼어 낸 SVG·PDF 에서 글꼴이 갈린다.
@@ -2243,6 +2247,8 @@
   - gate: REV-qc_capture
     level: 기록만
   edition: 플러그인 판 문구
+  design_class: readability
+  basis: 그림 글꼴이 본문과 갈리면 한 쪽 안에서 글자 모양이 어긋나 읽기 불편하다
 - id: Q8-005
   title: 인라인 코드는 영문 식별자에만
   rule: 인라인 코드는 필드 이름·코드값·파일 이름·명령 같은 영문 식별자에만 쓰고 한글이 든 인라인 코드는 쓰지 않는다. 짧은 한글 값 이름은 「」, 꼬리표·상태 표시는 보통 글자로 쓴다.
@@ -2254,6 +2260,8 @@
   enforce:
   - gate: V46
     level: 막음
+  design_class: readability
+  basis: 한글이 든 인라인 코드는 고정폭 글꼴과 섞여 글줄이 고르지 않아 읽기 불리하다
 - id: Q8-006
   title: 한글은 기울이지 않음
   rule: 한글 글꼴에는 기울임꼴이 없어 브라우저가 가짜 기울임을 만들므로 원고·웹북·PDF 어디서도 한글을 기울이지 않는다. 기울임은 학명·외국어 제목에만 쓴다.
@@ -2268,6 +2276,8 @@
   - gate: DECK-style-ussa
     level: 막음
   edition: 플러그인 판 문구
+  design_class: readability
+  basis: 한글에는 기울임꼴이 없어 합성 기울임이 글자 모양을 일그러뜨려 읽기 어렵다
 - id: Q8-007
   title: 수식 안 한글은 text 로, 첨자에 두지 않음
   rule: 수식 안 한글은 text 명령으로 감싸고 첨자·underbrace 설명에 두지 않는다. 기호는 영문으로 두고 뜻은 수식 아래 「여기서 …」 문장으로 푼다.
@@ -2279,6 +2289,8 @@
   enforce:
   - gate: V48
     level: 막음
+  design_class: function
+  basis: 수식 안 한글이 text 명령 밖이면 수식 조판이 깨진다 — 수식 렌더 결함 방지
 - id: Q8-008
   title: 숫자가 뒤따르지 않는 통화 기호는 이스케이프
   rule: 「US$는」·「21.50 $/m³」처럼 숫자가 뒤따르지 않는 통화 $ 는 역슬래시로 이스케이프한다. 코드 펜스 안은 이스케이프하지 않는다.
@@ -2290,6 +2302,8 @@
   enforce:
   - gate: V49
     level: 막음
+  design_class: function
+  basis: 이스케이프 없는 통화 $가 수식 구분자로 읽혀 본문이 깨진다 — 수식 렌더 결함 방지
 - id: Q8-009
   title: 도형·차트 글자는 한 크기, 본문보다 작게
   rule: '도형·차트 글자는 표 글자와 같은 층위로 본문보다 작게 한 크기(웹북 값: tok.web.size.small · PDF 값: tok.print.size.small)로 쓰고 제목·눈금·각주를 크기로 가르지 않는다(굵기·색으로 가름). 불가피할 때만 줄이되 하한은 웹북 tok.web.size.diagram_min · PDF tok.print.size.min 이다.'
@@ -2307,6 +2321,8 @@
     level: 경고
   - gate: AT-check_charts
     level: 기록만
+  design_class: readability
+  basis: 도형·차트 글자를 본문보다 작되 한 크기로 두면 위계가 분명하고 하한 아래로 줄지 않는다
 - id: Q8-010
   title: 웹북 글자 단계 — 본문 > 표 = 그림 글 = 캡션
   rule: '웹북은 모든 화면 폭에서 본문(값: tok.web.size.body) > 표 = 그림 안 글 = 캡션(값: tok.web.size.small)의 단계를 한 값으로 지킨다. 좁은 화면에서 그림은 줄이지 않고 그림 상자 안 가로 이동으로 보이며, 표는 최소 폭(값: tok.web.table.min_width)을 두어 쪽이 넓어지지 않게 한다.'
@@ -2319,6 +2335,8 @@
   enforce:
   - gate: REV-qc_capture
     level: 기록만
+  design_class: readability
+  basis: 본문 > 표 = 그림 글 = 캡션 단계가 모든 화면 폭에서 지켜져야 좁은 화면에서도 위계가 읽힌다
 - id: Q8-014
   title: 참고문헌은 APA 7판 순서 유지
   rule: 참고문헌은 APA 7판 순서를 지키고 번호 순 배열로 바꾸지 않는다(번호가 뛰는 것은 그대로).
@@ -2330,6 +2348,8 @@
   enforce:
   - gate: V68
     level: 막음
+  design_class: function
+  basis: 참고문헌 순서(APA 7판)는 서지 양식 규약 — 배열 변경은 정보 손실
 - id: Q8-015
   title: 참고문헌 묶음·정렬 기준
   rule: 참고문헌의 영문·국문 묶음은 항목이 실제로 시작하는 말(첫 지은이, 없으면 제목)로 가르고, 정렬은 대소문자를 가리지 않으며 지은이가 없으면 제목으로 한다.
@@ -2341,6 +2361,8 @@
   enforce:
   - gate: V68
     level: 막음
+  design_class: function
+  basis: 참고문헌 묶음·정렬 기준은 서지 양식 동작 규약
 - id: Q8-017
   title: 본문 인용은 APA 저자-연도로 렌더
   rule: 본문 인용은 원고를 고치지 않고 렌더러가 [REF-n] 을 reference_list.json 의 지은이·연도로 바꿔 찍는다(같은 해 같은 지은이 2022a·2022b, 영문 둘 「A & B」·셋 이상 「A et al.」, 국문 「홍길동 외」). REF 번호는 문서별로 독립 유지하며 독자에게 보이지 않는다. 2차 서지 대조 뒤에 한다.
@@ -2352,6 +2374,8 @@
   status: 일부
   enforce: []
   edition: 플러그인 판 문구
+  design_class: function
+  basis: 본문 인용을 렌더러가 저자-연도로 바꾸는 기능 — 원고를 고치지 않고 독자 표기를 맞춤
 - id: Q8-018
   title: mermaid 마디 글의 물결표
   rule: mermaid 마디 글 안에 「~」가 둘 있으면 지움줄로 읽히므로 홑 물결표를 그대로 두지 않는다.
@@ -2363,6 +2387,8 @@
   enforce:
   - gate: V73
     level: 막음
+  design_class: function
+  basis: 마디 글 안 물결표 둘이 지움줄로 읽혀 그림이 깨진다 — mermaid 렌더 결함 방지
 - id: Q8-019
   title: 그림 글자는 웹북·PDF 둘 다 실측
   rule: 그래프·흐름도 글자의 글꼴·크기는 원고 명세가 아니라 그려진 결과물에서 웹북과 인쇄 PDF 둘 다 실측해 확인한다.
@@ -2379,6 +2405,8 @@
   - gate: AT-pdf-mermaid
     level: 경고
   edition: 플러그인 판 문구
+  design_class: function
+  basis: 그림 글자의 글꼴·크기는 그려진 결과물을 실측해야 확인된다 — 실측 기능
 - id: Q8-022
   title: 표 행 사이에 빈 줄 금지
   rule: 표 행 사이에 빈 줄을 두지 않는다(파싱 실패).
@@ -2388,6 +2416,8 @@
   layer: 본체
   status: 알 수 없음
   enforce: []
+  design_class: function
+  basis: 표 행 사이 빈 줄은 파싱 실패 — 마크다운 렌더 결함 방지
 - id: Q8-023
   title: 렌더 순서 — 코드 펜스·mermaid·수식 보호
   rule: md2html 에 fenced_code 확장을 넣고 mermaid 보호 → 수식 보호 → 변환 → 수식 복원 → mermaid 복원 순서로 처리한다.
@@ -2397,6 +2427,8 @@
   layer: 본체
   status: 알 수 없음
   enforce: []
+  design_class: function
+  basis: 코드 펜스·mermaid·수식 보호 순서가 어긋나면 변환 결과가 깨진다 — 렌더 순서 기능
 - id: Q8-024
   title: 수식 무결성 — 제어문자 복원·부등호
   rule: 카드 LaTeX 의 제어문자 오염을 스캔·복원하고 $$ 안 리터럴 부등호는 lt·gt 명령으로 바꾸며 mjx-merror 0 을 확인한다.
@@ -2408,6 +2440,8 @@
   enforce:
   - gate: V37
     level: 막음
+  design_class: function
+  basis: 수식 제어문자 오염·부등호가 수식 렌더 오류를 만든다 — 수식 무결성 기능
 - id: Q8-025
   title: mermaid 전 블록 parse 검증과 라벨 인용
   rule: 웹북 번들 mermaid 로 모든 블록을 parse 하고, subgraph 제목·엣지 라벨의 공백·괄호·특수문자는 따옴표로 감싸며 줄바꿈은 br 태그로 쓴다.
@@ -2421,6 +2455,8 @@
     level: 막음
   - gate: PLG-FG-mermaid_label_risk
     level: 경고
+  design_class: function
+  basis: mermaid 전 블록 parse와 라벨 인용이 없으면 그림이 빈 칸으로 나온다 — 렌더 검증 기능
 - id: Q8-026
   title: 콜아웃 본문은 4칸 들여쓰기
   rule: '!!! 다음 첫 줄은 4칸 들여쓰기여야 하며 1~3칸이면 본문이 상자 밖으로 떨어진다.'
@@ -2432,6 +2468,8 @@
   enforce:
   - gate: V22
     level: 막음
+  design_class: function
+  basis: 콜아웃 본문 들여쓰기가 틀리면 본문이 상자 밖으로 떨어진다 — 마크다운 확장 결함 방지
 - id: Q8-029
   title: 표 칸 굵게는 원고에 쓰지 않음
   rule: 표 칸 굵게는 첫 열을 포함해 원고에 쓰지 않는다. 행 머리를 돋보이게 해야 하면 웹북·PDF 표 꼴(CSS) 한 규칙으로 문서 전체를 같게 한다.
@@ -2445,6 +2483,8 @@
   - gate: V81
     level: 기록만
   edition: 플러그인 판 문구
+  design_class: readability
+  basis: 표 칸 굵게가 문서마다 달라지면 위계가 흐려진다 — 표 꼴 한 규칙으로 통일
 - id: Q8-030
   title: 결과물 실측 결함은 문서마다 0, 캡처는 커밋하지 않음
   rule: 한 글자만 다음 줄·그림 글 겹침·표 넘침 같은 결과물 실측 결함은 문서마다 0 으로 만든다. 캡처 폴더는 저장소에 넣지 않고 결함 목록 파일만 커밋한다.
@@ -2459,6 +2499,8 @@
   - gate: REV-qc_ledger
     level: 막음
   edition: 플러그인 판 문구
+  design_class: function
+  basis: 한 글자 다음 줄·그림 글 겹침·표 넘침 같은 실측 결함 0 — 결과물 실측 기능
 - id: Q8-037
   title: 인쇄 글자 크기 — 본문과 작은 글 한 단
   rule: 인쇄 본문은 tok.print.size.body, 표·도형·차트·캡션·상자는 한 단 아래 tok.print.size.small 로 찍고 상자 글자는 본문보다 크지 않게 한다.
@@ -2473,6 +2515,8 @@
     level: 경고
   - gate: AT-pdf-mermaid
     level: 경고
+  design_class: readability
+  basis: 인쇄 본문과 표·도형 글자를 한 단 차이로 두면 위계가 분명하고 상자 글자가 본문을 넘지 않는다
 - id: Q8-038
   title: 쪽 폭 넘침 0 — 한 요소가 문서 전체를 축소
   rule: 쪽 폭을 넘는 요소가 하나라도 있으면 Chromium 이 문서 전체를 줄여 찍으므로 「쪽 폭 초과」「축소 의심」이 0 이어야 한다. 넘침 허용값은 tok.print.check.width_tolerance.
@@ -2487,6 +2531,8 @@
   - gate: AT-pdf-bodypt
     level: 경고
   edition: 플러그인 판 문구
+  design_class: function
+  basis: 쪽 폭을 넘는 요소가 문서 전체를 축소해 글자가 작아지는 것을 막는 실측 점검
 - id: Q8-058
   title: 인쇄 본문 — 양끝 맞춤 + 글자 단위 줄바꿈
   rule: 인쇄 본문은 tok.print.size.body·행간 tok.print.leading.body·먹(tok.color.ink.print)으로, 양끝 맞춤에 글자(음절) 단위 줄바꿈 + 금칙 strict 로 짠다. 표 칸·캡션·제목·이름표 같은 짧은 글은 어절 단위로 꺾는다. 단락은 들여쓰기 대신 아래 간격을 둔다.
@@ -2498,6 +2544,8 @@
   enforce:
   - gate: AT-pdf-bodypt
     level: 경고
+  design_class: readability
+  basis: 양끝 맞춤·글자 단위 줄바꿈·금칙으로 한글 본문의 줄 끝이 고르고 어절이 보존된다
 - id: Q8-060
   title: 표 쪽 나눔 — 짧은 표는 통째, 나뉘면 앞뒤 최소 행
   rule: tok.print.break.table_whole_rows 이하 표는 통째로 넘기고, 나뉘면 앞 쪽·뒤 쪽에 각각 tok.print.break.table_split_min 행 이상 남기며 머리행을 반복한다. 「머리행 + 1행」만 쪽 끝에 남기지 않는다.
@@ -2508,6 +2556,8 @@
   status: 적용됨
   enforce: []
   edition: 플러그인 판 문구
+  design_class: readability
+  basis: 짧은 표는 통째로
 - id: Q8-063
   title: 인용 번호·용어 풀이는 배경으로
   rule: 인용 번호와 절 끝 용어 풀이는 tok.print.size.note 회색으로 낮추고, 본문 용어의 웹 점선 밑줄은 없애며, 용어 풀이 위에 짧은 각주선을 둔다. 인용 번호는 줄 끝에서 쪼개지지 않게 한 덩어리로 둔다.
@@ -2517,6 +2567,8 @@
   layer: 본체
   status: 적용됨
   enforce: []
+  design_class: readability
+  basis: 인용 번호·용어 풀이를 본문 배경으로 낮추고 번호 덩어리가 줄 끝에서 쪼개지지 않게 한다
 - id: Q8-064
   title: 도형 글자 하한 미달은 경고로 보고
   rule: 인쇄 PDF 의 도형·차트 글자가 tok.print.size.small 미만이면 목록을, tok.print.size.min 미만이면 「하한 미만」을 경고로 보고한다. 빌드는 막지 않고 경고 목록을 배포 보고서에 싣는다.
@@ -2529,6 +2581,8 @@
   - gate: AT-pdf-mermaid
     level: 경고
   edition: 플러그인 판 문구
+  design_class: function
+  basis: 도형 글자 하한 미달을 경고로 보고 — 실측 보고 기능(빌드는 막지 않음)
 - id: Q8-068
   title: 참고문헌 — 번호를 왼쪽에 매달고 원고 순서 유지
   rule: 인쇄 참고문헌은 [029] 번호를 왼쪽 매단 칸으로 옮기고 목록 순번은 지우며, 글은 tok.print.size.small 왼끝 맞춤, 순서는 원고(APA 7) 그대로 둔다.
@@ -2538,6 +2592,8 @@
   layer: 본체
   status: 적용됨
   enforce: []
+  design_class: readability
+  basis: 참고문헌 번호를 왼쪽에 매달아 목록 읽기를 돕고 원고 순서를 지킨다
 - id: Q8-075
   title: PDF 서체는 로컬 글꼴
   rule: 인쇄 시 인터넷이 필요한 CDN 글꼴 대신 로컬 글꼴(웹북 assets 또는 설치 글꼴)을 쓴다.
@@ -2548,6 +2604,8 @@
   status: 적용됨
   enforce: []
   edition: 플러그인 판 문구
+  design_class: function
+  basis: 인쇄 시 인터넷이 필요한 CDN 글꼴 대신 로컬 글꼴 — 오프라인 렌더 동작
 - id: Q8-077
   title: PDF 검증 항목
   rule: 쪽 폭 넘침 0 · 전 쪽 글자 크기 축소 없음(PyMuPDF 표본) · mermaid 렌더 실패 0 · 차례→절 내부 링크 동작 · 무작위 10쪽 육안.
@@ -2566,6 +2624,8 @@
   - gate: AT-pdf-toc
     level: 경고
   edition: 플러그인 판 문구
+  design_class: function
+  basis: PDF 검증 항목(쪽 폭·글자 크기·그림 렌더·차례 링크) — 검증 기능
 - id: Q8-084
   title: PDF 는 웹북 HTML 을 그대로 읽는다
   rule: PDF 는 웹북 HTML 을 그대로 읽고 변환기를 다시 돌리지 않아 화면판과 인쇄판이 갈리지 않게 하며, 본문 글자 크기를 실측해 값 tok.print.size.body 가 아니면 경고한다.
@@ -2581,6 +2641,8 @@
   - gate: AT-pdf-bodypt
     level: 경고
   edition: 플러그인 판 문구
+  design_class: function
+  basis: PDF는 웹북 HTML을 그대로 읽어 화면판과 인쇄판이 갈리지 않게 한다 — 파이프라인 동작
 - id: Q8-090
   title: 카드 완결성 검증 시점과 판정
   rule: '본문 호출 한 건이 끝난 직후·세션 시작 때·카테고리 검토 직전에 verify_cards.py 로 카드 완결성을 재고, 사이즈별 본문 글자 하한(값: tok.plugin.card_min_chars)과 종결부로 판정한다. WARN 은 위양성이 많아 의심 카드 상세를 보고 정한다.'
@@ -2590,6 +2652,8 @@
   layer: 본체
   status: 적용됨
   enforce: []
+  design_class: function
+  basis: 카드 완결성 검증 시점·판정은 품질 검증 절차 기능
 - id: Q9-001
   title: 글꼴은 산출물 사이 한 벌
   rule: 웹북·PDF 같은 산출물은 같은 글꼴 한 벌을 쓴다 — 본문·한글 tok.font.body, 라틴 장식 tok.font.latin_display, 고정폭은 코드에만. 정본은 디자인 원본이고 문서에서 덮어쓰지 않으며 크기 체계도 원본을 따른다.
@@ -2601,6 +2665,8 @@
   status: 전 편 완료
   enforce: []
   edition: 플러그인 판 문구
+  design_class: readability
+  basis: 산출물 사이 글꼴 한 벌로 글자 모양이 갈리지 않는다 — 정본은 토큰
 - id: Q9-022
   title: 의미색은 강조색과 함께 바꾸지 않음
   rule: 의미색(위험 tok.color.semantic.risk · 주의 tok.color.semantic.caution · 보조 회색 tok.color.semantic.sub)은 문서 강조색과 함께 바꾸지 않는 고정값이고, 적색은 위험에만 쓴다.
@@ -2612,6 +2678,8 @@
   status: 적용됨
   enforce: []
   edition: 플러그인 판 문구
+  design_class: function
+  basis: 의미색(위험·주의·보조)은 강조색을 바꿔도 고정이어야 의미가 전달된다 — 정체성 값이 아니라 의미 전달 규칙
 - id: Q9-026
   title: 구분용 색 나눔은 허용
   rule: 층마다 다른 색·계단 단계색·위험색처럼 항목마다 색이 다른 구분용 색은 괜찮다.
@@ -2621,6 +2689,8 @@
   layer: 본체
   status: 적용됨
   enforce: []
+  design_class: function
+  basis: 구분용 색 나눔은 허용한다는 예외 규정 — 색 사용 허용 범위
 - id: Q9-032
   title: 글자 색·면 색 2층과 대비 기준
   rule: 글자 전용 색(-ink)은 실제 바탕과 tok.contrast.text_body 이상, 면·선 전용 색(-mark)은 tok.contrast.graphic_min 이상으로 하고, -mark 색은 글자에 쓰지 않으며 -ink 색으로 범주를 나누지 않는다.
@@ -2631,6 +2701,8 @@
   status: 일부
   enforce: []
   edition: 플러그인 판 문구
+  design_class: readability
+  basis: 글자 색은 실제 바탕과 본문 글자 대비 이상
 - id: Q9-033
   title: 색 쌍 게이트 ΔE_ok ≥0.20·ΔL ≥0.10
   rule: 같은 화면에 다른 뜻으로 함께 놓이는 두 색은 tok.color.deltaE.semantic_pair 와 tok.color.deltaL.min 을 넘어야 하며, 범주 3개 이하는 의미색 / 4~6개는 한 색 명도 계단 / 7개 이상은 색으로 나누지 않는다.
@@ -2640,6 +2712,8 @@
   layer: 본체
   status: 알 수 없음
   enforce: []
+  design_class: readability
+  basis: 함께 놓이는 두 색의 거리·명도 차 기준으로 구분이 안 되는 색 쌍을 막는다
 - id: Q9-038
   title: 하지 않는 것 목록
   rule: 클립아트·사진 배경 위 글자·3D 차트·원형 차트·이탤릭·말풍선·손글씨체·그림자·이모지·장마다 다른 배경색·애니메이션 전제 레이아웃·도형으로 그린 가짜 막대를 쓰지 않는다.
@@ -2649,6 +2723,8 @@
   layer: 본체
   status: 알 수 없음
   enforce: []
+  design_class: readability
+  basis: 클립아트·사진 위 글자·3D 차트 등 읽기를 해치는 요소를 쓰지 않는다
 - id: Q9-039
   title: 색만으로 나누지 않음 — 흑백에서도 남게
   rule: 범주·위계는 색만으로 나누지 않고 위치·형태·기호·명도를 먼저 쓴다. 흑백으로 찍어도 갈리게(명도 차 tok.color.deltaL.min) 하고 글자 대비는 작은 글 tok.contrast.text_min · 제목급 tok.contrast.large_min 이상으로 한다.
@@ -2658,6 +2734,8 @@
   layer: 본체
   status: 알 수 없음
   enforce: []
+  design_class: readability
+  basis: 색만으로 나누지 않아 흑백·색각 이상에서도 구분되고 글자 대비 하한을 지킨다
 - id: Q9-061
   title: 반복 요소는 바코드·막대그래프로 읽힌다
   rule: 같은 요소를 여럿 늘어놓을 때 요소마다 흰 테를 두르거나 높이를 뜻 없이 다르게 하지 않는다 — 덩어리 바깥 테 하나로.
@@ -2667,6 +2745,8 @@
   layer: 본체
   status: 적용됨
   enforce: []
+  design_class: readability
+  basis: 반복 요소에 흰 테·뜻 없는 높이 차를 주면 바코드·막대그래프로 읽혀 혼동된다
 - id: Q9-063
   title: 그래픽 대비 3:1 — 정보 칸·면의 모든 변
   rule: 정보를 담은 칸·면과 그림 속 정보 요소(빗금·영역)는 정보 그래픽이므로 모든 변에서 바탕과 tok.contrast.graphic_min 을 넘게 한다. 판을 나누는 바탕끼리의 경계에는 걸지 않는다.
@@ -2676,6 +2756,8 @@
   layer: 본체
   status: 적용됨
   enforce: []
+  design_class: readability
+  basis: 정보를 담은 칸·면의 모든 변이 바탕과 그래픽 대비 이상이어야 구분이 읽힌다
 - id: W-002
   title: 완료 판정 — 렌더 먼저, 그 뒤 게이트 전부 0
   rule: '렌더를 먼저 돌린 뒤 게이트(값: tok.gate_range)를 돌려 전부 0 이어야 끝이다. 착수 전 규모는 옛 판을 기준선으로 잰다.'
