@@ -193,6 +193,25 @@ def test_preflight_design_literals_fail_f92(plugin, words):
     assert any("디자인 값 리터럴" in e and "bad.py" in e for e in errors)
 
 
+def test_preflight_vendor_integrity_b6(plugin, words):
+    """b6 리뷰 1차 — 발행 앞단 점검이 동봉본을 MANIFEST.sha256과 대조한다(목록 밖·해시 다름 = 오류)."""
+    import hashlib
+
+    vendor = plugin / "techdoc_core" / "renderers" / "assets" / "vendor"
+    (vendor / "lib").mkdir(parents=True)
+    js = vendor / "lib" / "x.js"
+    js.write_text("var x=1;\n", encoding="utf-8")
+    (vendor / "MANIFEST.sha256").write_text(
+        f"{hashlib.sha256(js.read_bytes()).hexdigest()}  lib/x.js\n", encoding="utf-8")
+    errors, _ = preflight(plugin, words_path=words)
+    assert not any("동봉" in e for e in errors)
+    js.write_text("var x=2;\n", encoding="utf-8")
+    errors, _ = preflight(plugin, words_path=words)
+    assert sum("동봉" in e and "x.js" in e for e in errors) == 1  # 경계 검사와 겹쳐 두 번 내지 않음
+    errors, _ = preflight(plugin, words_path=None)  # 낱말 목록이 없어도 무결성은 본다
+    assert any("동봉" in e for e in errors)
+
+
 # ── main ────────────────────────────────────────────────────────────────────
 
 

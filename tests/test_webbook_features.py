@@ -11,6 +11,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from techdoc_core.design.tokens import load_tokens
 from techdoc_core.renderers.webbook import WebbookExporter
 
@@ -219,16 +221,54 @@ def test_vendored_mermaid_mathjax_offline(tmp_path):
     vendor = out / "assets" / "vendor"
     assert (vendor / "mermaid" / "mermaid.min.js").is_file()
     assert (vendor / "mermaid" / "LICENSE").is_file()
-    assert (vendor / "mathjax" / "tex-svg.js").is_file()
+    assert (vendor / "mathjax" / "tex-svg-full.js").is_file()
     assert (vendor / "mathjax" / "LICENSE").is_file()
+    assert not (vendor / "MANIFEST.sha256").exists()  # 무결성 목록은 플러그인 쪽 몫
     pages = _pages(out)
     allhtml = "\n".join(pages.values()) + (out / "index.html").read_text(encoding="utf-8") \
         + (out / "contents.html").read_text(encoding="utf-8")
     assert "cdn.jsdelivr" not in allhtml and not re.search(r'<script[^>]+src="https?:', allhtml)
     assert "../assets/vendor/mermaid/mermaid.min.js" in pages["Part-본문/1.1.html"]
-    assert "../assets/vendor/mathjax/tex-svg.js" in pages["Part-본문/1.2.html"]
+    assert "../assets/vendor/mathjax/tex-svg-full.js" in pages["Part-본문/1.2.html"]
     plain = pages["Part-본문/1.3.html"]  # 필요 없는 쪽은 무거운 스크립트를 싣지 않는다
-    assert "mermaid.min.js" not in plain and "tex-svg.js" not in plain
+    assert "mermaid.min.js" not in plain and "tex-svg" not in plain
+
+
+def test_output_has_no_external_urls(tmp_path):
+    """b6 리뷰 1차 — 동봉본 밖 출력 어디에도 외부 URL이 없다(xmlns 이름공간 제외)."""
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    _card(cards, "1.1", "도표", "```mermaid\ngraph LR; A-->B\n```\n\n$x^2$ 와 $$y$$.")
+    out = tmp_path / "wb"
+    WebbookExporter().export(cards, out, logo="")
+    for p in sorted(out.rglob("*")):
+        rel = p.relative_to(out).as_posix()
+        if not p.is_file() or rel.startswith("assets/vendor/"):
+            continue
+        urls = [u for u in re.findall(r"https?://[^\s\"'<>)]+", p.read_text(encoding="utf-8"))
+                if not u.startswith("http://www.w3.org/")]
+        assert urls == [], rel
+
+
+def test_mathjax_config_blocks_network_paths(tmp_path):
+    """b6 리뷰 1차 — 동봉 MathJax의 SRE(음성·탐색기) jsdelivr 경로가 켜지지 않게 메뉴·탐색기를 끈다."""
+    from techdoc_core.renderers import webbook
+
+    cfg = webbook._MATHJAX_CONFIG
+    assert "enableMenu:false" in cfg and "explorer:false" in cfg and "assistiveMml:false" in cfg
+
+
+def test_math_detection_uses_math_protection(tmp_path):
+    """b6 리뷰 1차 — 수식 필요 판정은 md 수식 보호 결과로: 통화 `$`만 있는 쪽은 MathJax를 싣지 않는다."""
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    _card(cards, "1.1", "통화", "장비 가격은 $5 정도다.")
+    _card(cards, "1.2", "수식", "값은 $x_1$ 이다.")
+    out = tmp_path / "wb"
+    WebbookExporter().export(cards, out)
+    pages = _pages(out)
+    assert "tex-svg" not in pages["Part-본문/1.1.html"]
+    assert "tex-svg-full.js" in pages["Part-본문/1.2.html"]
 
 
 def test_vendor_not_copied_when_unused(tmp_path):
@@ -238,6 +278,153 @@ def test_vendor_not_copied_when_unused(tmp_path):
     out = tmp_path / "wb"
     WebbookExporter().export(cards, out)
     assert not (out / "assets" / "vendor").exists()
+
+
+def test_vendor_stale_cleaned_on_rerender(tmp_path):
+    """b6 리뷰 1차 — 같은 출력 폴더에 다시 렌더하면 쓰지 않는(또는 묵은) 동봉 파일이 남지 않는다."""
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    _card(cards, "1.1", "수식", "값은 $x_1$ 이다.")
+    out = tmp_path / "wb"
+    WebbookExporter().export(cards, out)
+    stale = out / "assets" / "vendor" / "mathjax" / "tex-svg.js"  # 옛 판 파일 흉내
+    stale.write_text("old", encoding="utf-8")
+    keep = out / "assets" / "vendor" / "mine.txt"  # 플러그인이 만들지 않은 것은 건드리지 않는다
+    keep.write_text("사용자 파일", encoding="utf-8")
+    WebbookExporter().export(cards, out)
+    assert not stale.exists() and (out / "assets" / "vendor" / "mathjax" / "tex-svg-full.js").is_file()
+    _card(cards, "1.1", "평문", "수식 없음.")
+    WebbookExporter().export(cards, out)
+    assert not (out / "assets" / "vendor" / "mathjax").exists() and keep.is_file()
+
+
+def test_reader_css_source_named_like_output():
+    """b6 리뷰 1차 — 원본 이름 = 출력 이름(`webbook-reader.css`), 싣는 순서 의존을 주석으로."""
+    from techdoc_core.renderers.webbook import ASSETS_DIR
+
+    src = ASSETS_DIR / "webbook-reader.css"
+    assert src.is_file() and not (ASSETS_DIR / "webbook.css").exists()
+    assert "뒤에" in src.read_text(encoding="utf-8")[:600]
+
+
+# ── 브라우저 시험 (Playwright — 없으면 skip) ──────────────────────
+def _browser():
+    pw_mod = pytest.importorskip("playwright.sync_api")
+    pw = pw_mod.sync_playwright().start()
+    try:
+        browser = pw.chromium.launch()
+    except Exception as e:  # 브라우저가 설치 안 됨
+        pw.stop()
+        pytest.skip(f"chromium 없음: {e}")
+    return pw, browser
+
+
+def _open(browser, path: Path):
+    page = browser.new_page()
+    errors: list[str] = []
+    requests: list[str] = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: requests.append(r.url))
+    page.goto(path.resolve().as_uri())
+    return page, errors, requests
+
+
+def test_mathjax_offline_extensions_render(tmp_path):
+    """b6 리뷰 1차 — \\boldsymbol·\\cancel·\\ce 같은 확장이 오프라인(file://)에서 오류 없이 렌더된다."""
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    _card(cards, "1.1", "확장", r"굵은 $\boldsymbol{x}$, 지움 $\cancel{a}$, 화학 $\ce{H2O}$, "
+          r"색 $\color{red}{y}$, 행렬 $\begin{pmatrix}1&0\\0&1\end{pmatrix}$.")
+    out = tmp_path / "wb"
+    WebbookExporter().export(cards, out)
+    pw, browser = _browser()
+    try:
+        page, errors, requests = _open(browser, out / "Part-본문" / "1.1.html")
+        page.evaluate("() => MathJax.startup.promise")
+        page.wait_for_timeout(300)
+        assert page.locator("mjx-container").count() == 5
+        assert page.locator('mjx-merror, [data-mml-node="merror"]').count() == 0
+        assert "\\boldsymbol" not in page.inner_text("main")
+        assert errors == []
+        assert [u for u in requests if not u.startswith("file:")] == []
+    finally:
+        browser.close()
+        pw.stop()
+
+
+def test_search_highlight_keeps_entities_and_tags(tmp_path):
+    """b6 리뷰 1차 — 검색어 `amp`·`lt`·`mark`가 결과 판의 엔티티·태그를 깨뜨리지 않는다."""
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    _card(cards, "1.1", "엔티티", "R&D 예산과 amp 회로, 기호 a<b 와 mark 표시를 다룬다.")
+    out = tmp_path / "wb"
+    WebbookExporter().export(cards, out)
+    pw, browser = _browser()
+    try:
+        page, errors, _ = _open(browser, out / "Part-본문" / "1.1.html")
+        for q, must in (("amp", "R&D 예산과 amp 회로"), ("a<b", "a<b"), ("mark", "mark 표시")):
+            page.fill(".search input", q)
+            page.wait_for_timeout(400)
+            ctx = page.inner_text(".sr-item .sr-ctx")
+            assert must in ctx, (q, ctx)
+            assert "&amp;" not in ctx and "&lt;" not in ctx and "<mark" not in ctx
+            assert page.locator(".sr-item .sr-ctx mark").count() >= 1
+        # 글에 없는 `lt`는 이스케이프된 `&lt;` 안에서 찾아지면 안 된다
+        page.fill(".search input", "lt")
+        page.wait_for_timeout(400)
+        assert page.locator(".sr-item").count() == 0
+        assert "찾은 쪽이 없습니다" in page.inner_text(".search-panel")
+        assert errors == []
+    finally:
+        browser.close()
+        pw.stop()
+
+
+def test_search_reports_failed_chunks(tmp_path):
+    """b6 리뷰 1차 — 색인 조각을 못 불러오면 남은 조각으로 찾고, 실패 수를 상태 줄에 알린다."""
+    from techdoc_core.renderers import webbook
+
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    for i in range(1, 4):
+        _card(cards, f"1.{i}", f"쪽 {i}", f"공통낱말 쪽{i} " * 200)
+    out = tmp_path / "wb"
+    old = webbook._SEARCH_CHUNK_CHARS
+    webbook._SEARCH_CHUNK_CHARS = 1000
+    try:
+        WebbookExporter().export(cards, out)
+    finally:
+        webbook._SEARCH_CHUNK_CHARS = old
+    (out / "assets" / "search" / "02.js").unlink()
+    pw, browser = _browser()
+    try:
+        page, _errors, _ = _open(browser, out / "Part-본문" / "1.1.html")
+        page.fill(".search input", "공통낱말")
+        page.wait_for_selector(".sr-item")
+        status = page.inner_text(".search-panel .sr-status")
+        assert "1개" in status and "못 불러" in status, status
+        assert page.locator(".sr-item").count() == 2
+    finally:
+        browser.close()
+        pw.stop()
+
+
+def test_mermaid_error_shows_box(tmp_path):
+    """b6 리뷰 1차 — mermaid.run() 실패를 삼키지 않고 도표 자리에 오류 상자를 단다."""
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    _card(cards, "1.1", "틀린 도표", "```mermaid\ngraph LR\n  A-->(((\n```")
+    out = tmp_path / "wb"
+    WebbookExporter().export(cards, out)
+    pw, browser = _browser()
+    try:
+        page, _errors, _ = _open(browser, out / "Part-본문" / "1.1.html")
+        page.wait_for_selector(".diagram-error", timeout=10000)
+        assert "도표" in page.inner_text(".diagram-error")
+    finally:
+        browser.close()
+        pw.stop()
 
 
 # ── 결정성(G13) ───────────────────────────────────────────────────

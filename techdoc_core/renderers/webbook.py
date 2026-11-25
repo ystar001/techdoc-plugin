@@ -52,7 +52,7 @@ from techdoc_core.renderers.webbook_cover import (
     render_cover_page,
     resolve_cover,
 )
-from techdoc_core.renderers.webbook_md2html import md_to_html
+from techdoc_core.renderers.webbook_md2html import has_math, md_to_html
 from techdoc_core.routing_config import DEFAULT_ROUTING, chapter_label
 
 # ── 테마(색 팔레트) — 값은 토큰 테마 파일(bundles/core/themes/)에서만 (v1.12-a3, F92) ──
@@ -255,7 +255,7 @@ def _tokens_for(theme: str, tokens: Tokens | None) -> Tokens:
 # ── 정적 자산 (v1.12-b6) — 읽기 층 CSS·쪽 동작 JS·검색 JS는 파일로, 값은 토큰 var()만 ──
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 VENDOR_DIR = ASSETS_DIR / "vendor"
-_READER_CSS = "webbook-reader.css"  # 출력 이름 — 원본은 assets/webbook.css(본문 쪽 전용 읽기 층)
+_READER_CSS = "webbook-reader.css"  # 본문 쪽 전용 읽기 층 — 원본·출력 이름 같음, 기본 층 뒤에 싣는다
 # 검색 색인 조각 하나의 대략 글자 수 — 쪽 경계에서만 나눈다(쪽 하나를 둘로 쪼개지 않음, 글을 자르지 않음)
 _SEARCH_CHUNK_CHARS = 400_000
 
@@ -265,9 +265,13 @@ _STATIC_HEAD = """\
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="{p}assets/webbook.css">"""
 
-# 수식 쪽만 싣는다 — 동봉 MathJax(tex-svg, 글꼴 내장 한 파일). 표기는 이전과 같다($…$·$$…$$).
+# 수식 쪽만 싣는다 — 동봉 MathJax `tex-svg-full`(모든 TeX 확장·글꼴을 품은 한 파일, b6 리뷰 1차:
+# autoload 확장 파일 없이 \boldsymbol·\cancel·\ce 등이 오프라인에서 그려진다). 표기는 이전과 같다.
+# 메뉴·탐색기·보조 MathML을 꺼서 SRE(음성 규칙)를 jsdelivr에서 부르는 경로를 막는다 — 네트워크 0.
+_MATHJAX_FILE = "tex-svg-full.js"
 _MATHJAX_CONFIG = ('<script>window.MathJax={tex:{inlineMath:[["$","$"]],displayMath:[["$$","$$"]]},'
-                   'svg:{fontCache:"global"}};</script>')
+                   'svg:{fontCache:"global"},options:{enableMenu:false,'
+                   'menuOptions:{settings:{explorer:false,assistiveMml:false}}}};</script>')
 
 
 def _esc(s: str) -> str:
@@ -311,9 +315,10 @@ def _headings(body: str) -> list[tuple[int, str, str]]:
     return [(int(lv), hid, _plain(inner)) for lv, hid, inner in _HEADING.findall(body)]
 
 
-def _needs(body: str) -> tuple[bool, bool]:
-    """(mermaid 필요, 수식 필요) — 쪽 내용에서만 정한다(결정론)."""
-    return 'class="mermaid"' in body, "$" in body
+def _needs(md: str, body: str) -> tuple[bool, bool]:
+    """(mermaid 필요, 수식 필요) — 쪽 내용에서만 정한다(결정론). 수식은 md 수식 보호 결과로
+    판정한다 — 통화 `$`·mermaid 안 `$`만 있는 쪽은 MathJax를 싣지 않는다(b6 리뷰 1차)."""
+    return 'class="mermaid"' in body, has_math(md)
 
 
 # 장 층 라벨 머리글 행 — 구조 CSS(바이트 고정)를 건드리지 않도록 인라인
@@ -394,7 +399,7 @@ def _page_head(prefix: str, mermaid: bool, math: bool) -> str:
            f'<link rel="stylesheet" href="{prefix}assets/{_READER_CSS}">']
     if math:
         out += [_MATHJAX_CONFIG,
-                f'<script defer src="{prefix}assets/vendor/mathjax/tex-svg.js"></script>']
+                f'<script defer src="{prefix}assets/vendor/mathjax/{_MATHJAX_FILE}"></script>']
     if mermaid:
         out.append(f'<script defer src="{prefix}assets/vendor/mermaid/mermaid.min.js"></script>')
     out += [f'<script defer src="{prefix}assets/webbook.js"></script>',
@@ -404,7 +409,7 @@ def _page_head(prefix: str, mermaid: bool, math: bool) -> str:
 
 def _page_html(doc_title: str, rec: dict, nav: list, prev: dict | None, nxt: dict | None) -> str:
     prefix = "../" * rec["url"].count("/")
-    mermaid, math = _needs(rec["body"])
+    mermaid, math = rec["needs"]
     return (
         f'<!doctype html>\n<html lang="ko">\n<head>\n{_page_head(prefix, mermaid, math)}\n'
         f"<title>{_esc(rec['title'])} · {_esc(doc_title)}</title>\n</head>\n"
@@ -538,7 +543,7 @@ class WebbookExporter:
         assets = output_dir / "assets"
         assets.mkdir(parents=True, exist_ok=True)
         _write(assets / "webbook.css", _css(t))  # 기본 층(표지·목차·본문 공통) — 이전과 같다
-        _write(assets / _READER_CSS, _asset_text("webbook.css", t))  # 본문 쪽 읽기 층
+        _write(assets / _READER_CSS, _asset_text(_READER_CSS, t))  # 본문 쪽 읽기 층
         _write(assets / "webbook.js", _asset_text("webbook.js", t))
         _write(assets / "search.js", _asset_text("search.js", t))
         self._write_search(assets, records)
@@ -594,17 +599,26 @@ class WebbookExporter:
 
     @staticmethod
     def _copy_vendor(assets: Path, records: list[dict]) -> None:
-        """동봉 mermaid·MathJax(D-3)를 쓰는 쪽이 있을 때만 `assets/vendor/`로 복사(바이트 그대로)."""
-        need_mermaid = any(_needs(r["body"])[0] for r in records)
-        need_math = any(_needs(r["body"])[1] for r in records)
-        for lib, needed in (("mermaid", need_mermaid), ("mathjax", need_math)):
-            dest = assets / "vendor" / lib
+        """동봉 mermaid·MathJax(D-3)를 쓰는 쪽이 있을 때만 `assets/vendor/<lib>/`로 복사(바이트 그대로).
+
+        같은 출력 폴더에 다시 렌더해도 묵은 판·쓰지 않는 라이브러리가 남지 않게, 이 렌더러가 만드는
+        `assets/vendor/mermaid`·`assets/vendor/mathjax` 폴더는 지우고 다시 쓴다. 그 밖의 파일은 건드리지 않는다.
+        """
+        vendor_out = assets / "vendor"
+        need = {"mermaid": any(r["needs"][0] for r in records),
+                "mathjax": any(r["needs"][1] for r in records)}
+        for lib, needed in need.items():
+            dest = vendor_out / lib
+            if dest.is_dir():
+                shutil.rmtree(dest)
             if not needed:
                 continue
-            dest.mkdir(parents=True, exist_ok=True)
+            dest.mkdir(parents=True)
             for src in sorted((VENDOR_DIR / lib).iterdir(), key=lambda p: p.name):
                 if src.is_file():
                     shutil.copyfile(src, dest / src.name)
+        if vendor_out.is_dir() and not any(vendor_out.iterdir()):
+            vendor_out.rmdir()
 
     def _write_book_from_ir(self, output_dir: Path, book: IRBook, *, title: str,
                             term_map: dict | None, attr_list: bool, md_path: bool,
@@ -643,7 +657,8 @@ class WebbookExporter:
                         pages_meta.append(("", chap_label))
                 records.append({
                     "url": url, "title": page_title, "body": body_html,
-                    "heads": _headings(body_html), "part_label": part_label,
+                    "heads": _headings(body_html), "needs": _needs(md, body_html),
+                    "part_label": part_label,
                     "part_anchor": _part_anchor(part_no), "chapter_label": chap_label,
                 })
                 pages_meta.append((url, page_title))

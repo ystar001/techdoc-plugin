@@ -13,10 +13,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **경로 막대**(부 › 장 › 절 — 장은 routing `chapters` 라벨이 있을 때, 부는 목차 `contents.html#part-NN`로) · **「이 페이지」 레일**(h2·h3, 스크롤 위치의 절 표시, 인쇄 단추, `web.layout.rail_breakpoint` 아래에서 숨김). 둘 다 `<main>` 밖이라 V91·출력 지표가 본문으로 세지 않는다.
 - **상자 5종** — `!!! 정의|주의|수식|핵심|예시 "제목"`(영문 `definition`·`caution`/`warning`·`formula`/`math`·`key`/`important`·`example`도)을 범용 class `admonition definition|caution|formula|key|example`로(`webbook_md2html.ADMONITION_KINDS`), 모르는 종류는 그대로 기본 상자. 색은 토큰 `color.semantic.info`·`color.semantic.caution`과 새 `color.callout.{formula,key,example}`, 어두운 테마는 글자색과 섞어 제목 대비를 올린다.
 - **글자 단계(E18 8)** — 본문 `web.size.body` > 표 = 캡션 = 그림 `web.size.small`. 그림·표 바로 옆 `*캡션*` 줄은 `p.caption`. mermaid 글자도 `web.size.small`.
-- **mermaid·MathJax 동봉(D-3)** — `techdoc_core/renderers/assets/vendor/`에 mermaid 11.4.1(`mermaid.min.js`, MIT)·MathJax 3.2.2(`es5/tex-svg.js`, Apache-2.0 — 글꼴 내장 한 파일이라 오프라인·인쇄에 안전) + LICENSE·README(판·받은 곳·sha256). 웹북은 쓰는 쪽이 있을 때만 `assets/vendor/`로 복사하고, 그 쪽에만 싣는다. 표지·목차는 스크립트 없음. CDN 호출 0. 배포 ZIP 약 +1.4 MB(압축). `techdoc-plugin/.gitattributes`로 이 폴더 줄끝 변환 금지.
-- 새 자산 `assets/webbook.css`(출력 `assets/webbook-reader.css` — 본문 쪽 읽기 층, 토큰 var만·리터럴 lint 0)·`assets/webbook.js`. 기본 층 `assets/webbook.css`(테마·사이드바·표지·목차)는 바이트 그대로라 테마 4종 값·표지 해시 불변. 새 토큰 `web.layout.{search_panel_w,rail_w,rail_breakpoint}`. 웹북 파일은 `\n` 줄끝 UTF-8 바이트로 쓴다(운영체제와 무관하게 같은 해시, G13). 좁은 화면에서 접힌 사이드바 그림자가 비치던 것 수정.
-- `check_public_boundary`가 동봉 라이브러리 폴더(`techdoc_core/renderers/assets/vendor/`, README 제외)를 건너뛴다 — 받은 바이트 그대로라 고칠 수 없는 압축 코드 속 우연한 글자 조각.
+- **mermaid·MathJax 동봉(D-3)** — `techdoc_core/renderers/assets/vendor/`에 mermaid 11.4.1(`mermaid.min.js`, MIT)·MathJax 3.2.2(`es5/tex-svg-full.js`, Apache-2.0 — 모든 TeX 확장(`boldsymbol`·`cancel`·`color`·`mhchem`·`mathtools`·`physics` …)과 글꼴을 품은 한 파일이라 autoload 확장 파일 없이 오프라인·인쇄에서 그려진다) + LICENSE·README(판·받은 곳·선택 이유)·무결성 목록 `MANIFEST.sha256`. MathJax 메뉴·탐색기·보조 MathML을 꺼서 SRE를 jsdelivr에서 부르는 경로를 막았다(렌더 시험에서 `file:` 밖 요청 0, 동봉본 밖 출력의 외부 URL 0). 웹북은 쓰는 쪽이 있을 때만 `assets/vendor/<lib>/`로 복사하고(수식 판정은 md 수식 보호 결과 — 통화 `$`만 있는 쪽은 싣지 않음), 그 쪽에만 싣는다. 같은 출력 폴더에 다시 렌더하면 이 렌더러가 만든 `vendor/mermaid`·`vendor/mathjax`는 지우고 다시 써 묵은 판이 남지 않는다. 표지·목차는 스크립트 없음. CDN 호출 0. 배포 ZIP 약 +1.5 MB(압축). `techdoc-plugin/.gitattributes`로 이 폴더 줄끝 변환 금지.
+- 새 자산 `assets/webbook-reader.css`(출력도 같은 이름 — 본문 쪽 읽기 층, 기본 층 뒤에 실어야 하는 순서 의존을 머리 주석에 적음, 토큰 var만·리터럴 lint 0)·`assets/webbook.js`(mermaid 실패 시 도표 아래 오류 상자 `.diagram-error`). 검색 결과 강조는 원문에서 자리를 찾아 조각마다 이스케이프(`amp`·`lt`·`mark` 검색어가 엔티티·태그를 깨뜨리지 않음), 못 불러온 색인 조각 수를 상태 줄에 알린다. 기본 층 `assets/webbook.css`(테마·사이드바·표지·목차)는 바이트 그대로라 테마 4종 값·표지 해시 불변. 새 토큰 `web.layout.{search_panel_w,rail_w,rail_breakpoint}`. 웹북 파일은 `\n` 줄끝 UTF-8 바이트로 쓴다(운영체제와 무관하게 같은 해시, G13). 좁은 화면에서 접힌 사이드바 그림자가 비치던 것 수정.
+- `check_public_boundary`는 동봉본 중 **무결성 목록(`vendor/MANIFEST.sha256`)의 경로·sha256이 둘 다 맞는 파일만** 건너뛴다(받은 바이트 그대로라 고칠 수 없는 압축 코드 속 우연한 글자 조각). 목록 밖 파일·해시가 다른 파일·목록에만 있는 파일은 `[동봉본]` 검출로 막고, 목록 밖·바뀐 파일은 낱말 검사도 한다. README·목록 자체는 늘 검사. `build_release` 발행 앞단 점검도 같은 목록으로 동봉본 무결성을 대조한다(낱말 목록이 없어도).
 - F93 부분 대응 — 웹북 전문 검색·경로·상자 종류·글자 단계·IR 렌더; 남은 것 DOCX·MD를 같은 IR에서 내기(d4)·장 머리 지표(절·그림·표 수, 읽는 시간)·시리즈 15편 복사본 정리(T8 운영)
+
+### Changed (v1.12-b6)
+
+- `render --webbook --from-md`(`export_md_dir`)는 IR 규칙을 따라 같은 부에 같은 장 id의 md가 둘이면 내용을 버리지 않고 오류 메시지와 함께 **종료 2**로 멈춘다(예전에는 둘 다 렌더).
 
 ### Added (데이터 외부 반출 금지)
 

@@ -53,13 +53,57 @@ def test_boundary_missing_word_list_exit_2(tmp_path, monkeypatch):
     assert boundary_main() == 2
 
 
-def test_boundary_skips_vendored_libraries_only(tmp_path):
-    """v1.12-b6 — 동봉 제3자 라이브러리(assets/vendor) 압축 코드는 건너뛰되, 그 README와 다른 자산은 본다."""
-    vendor = tmp_path / "techdoc_core" / "renderers" / "assets" / "vendor" / "lib"
-    vendor.mkdir(parents=True)
-    (vendor / "lib.min.js").write_text("var a=(비공개낱말);\n", encoding="utf-8")
-    (vendor.parent / "README.md").write_text("비공개낱말 판 메모\n", encoding="utf-8")
-    (vendor.parent.parent / "webbook.js").write_text("// 비공개낱말\n", encoding="utf-8")
+def _vendor_tree(tmp_path):
+    """동봉 라이브러리 하나 + 무결성 목록(MANIFEST.sha256)이 맞는 가짜 플러그인."""
+    import hashlib
+
+    vendor = tmp_path / "techdoc_core" / "renderers" / "assets" / "vendor"
+    (vendor / "lib").mkdir(parents=True)
+    js = vendor / "lib" / "lib.min.js"
+    js.write_text("var a=(비공개낱말);\n", encoding="utf-8")
+    (vendor / "lib" / "LICENSE").write_text("MIT\n", encoding="utf-8")
+    lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  lib/{p.name}"
+             for p in sorted((vendor / "lib").iterdir())]
+    (vendor / "MANIFEST.sha256").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (vendor / "README.md").write_text("비공개낱말 판 메모\n", encoding="utf-8")
+    (vendor.parent / "webbook.js").write_text("// 비공개낱말\n", encoding="utf-8")
+    return vendor
+
+
+def test_boundary_skips_only_verified_vendor_files(tmp_path):
+    """b6 리뷰 1차 — 목록(경로·sha256)과 맞는 동봉 파일만 건너뛰고, README·다른 자산은 본다."""
+    _vendor_tree(tmp_path)
     keys = [k for k, _ in scan(tmp_path, ["비공개낱말"], set())]
-    assert len(keys) == 2
-    assert all("lib.min.js" not in k for k in keys)
+    assert len(keys) == 2 and all("lib.min.js" not in k for k in keys)
+
+
+def test_boundary_flags_unlisted_vendor_files(tmp_path):
+    """b6 리뷰 1차 — vendor에 목록 밖 .md·.json이 생기면 검사하고 목록 밖이라고 알린다."""
+    vendor = _vendor_tree(tmp_path)
+    (vendor / "notes.md").write_text("비공개낱말 섞인 메모\n", encoding="utf-8")
+    (vendor / "lib" / "data.json").write_text('{"a": 1}\n', encoding="utf-8")
+    keys = [k for k, _ in scan(tmp_path, ["비공개낱말"], set())]
+    assert any("notes.md" in k and "비공개낱말" in k for k in keys)
+    assert any("notes.md" in k and "목록" in k for k in keys)
+    assert any("data.json" in k and "목록" in k for k in keys)
+
+
+def test_boundary_flags_modified_vendor_file(tmp_path):
+    """b6 리뷰 1차 — 동봉 js가 1바이트라도 바뀌면 해시가 달라 검사·검출된다."""
+    vendor = _vendor_tree(tmp_path)
+    js = vendor / "lib" / "lib.min.js"
+    js.write_bytes(js.read_bytes() + b" ")
+    keys = [k for k, _ in scan(tmp_path, ["비공개낱말"], set())]
+    assert any("lib.min.js" in k and "해시" in k for k in keys)
+    assert any("lib.min.js" in k and "비공개낱말" in k for k in keys)
+
+
+def test_real_vendor_manifest_matches():
+    """플러그인에 커밋된 동봉본이 MANIFEST.sha256과 맞는다(줄끝 변환 등으로 바뀌지 않음)."""
+    from pathlib import Path
+
+    from scripts.check_public_boundary import vendor_integrity
+
+    root = Path(__file__).resolve().parent.parent
+    verified, problems = vendor_integrity(root)
+    assert problems == [] and len(verified) >= 4

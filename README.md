@@ -241,8 +241,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │   ├── pdf_export.py     docx_export.py     md_export.py
 │   │   ├── paragraph.py      section_heading.py  markdown_tree.py
 │   │   └── webbook.py        webbook_md2html.py           # 웹북 (F52·F38·F48) — v1.12 IR에서 렌더·상자 5종
-│   │       assets/  webbook.css  webbook.js  search.js    # v1.12 읽기 층 CSS(토큰 var만)·쪽 동작·전문 검색
-│   │       assets/vendor/  mermaid/  mathjax/             # v1.12 동봉 mermaid 11.4.1·MathJax 3.2.2(tex-svg) + LICENSE
+│   │       assets/  webbook-reader.css  webbook.js  search.js  # v1.12 읽기 층 CSS(토큰 var만)·쪽 동작·전문 검색
+│   │       assets/vendor/  mermaid/  mathjax/  MANIFEST.sha256  # v1.12 동봉 mermaid 11.4.1·MathJax 3.2.2(tex-svg-full) + LICENSE
 │   │       webbook_cover.py                               # v1.12 책 표지(표지만·내용 맞춤 모티프 8종)
 │   └── design_templates/                        # 5종 디자인
 │       ├── _shared/                             # 공통 CSS (cards·appendix)
@@ -1158,7 +1158,7 @@ unzip techdoc-plugin-v1.11.0-wrapped.zip -d ~/.claude/plugins/
 
 Python 3.10+, pydantic, rapidfuzz, matplotlib, pyyaml, jinja2, rich, pymupdf, httpx. 선택: playwright (PDF), python-docx (DOCX).
 
-웹북 동봉 라이브러리(v1.12, 브라우저용 — 파이썬 의존성 아님): mermaid 11.4.1 (MIT, 2.57 MB)·MathJax 3.2.2 `tex-svg.js` (Apache-2.0, 2.11 MB, 글꼴 내장 한 파일). `techdoc_core/renderers/assets/vendor/`에 LICENSE·판·sha256(README)과 함께 들어 있어 **배포 ZIP이 약 4.7 MB(압축 약 1.4 MB) 커진다**. 웹북 출력에는 쓰는 쪽이 있을 때만 `assets/vendor/`로 복사된다.
+웹북 동봉 라이브러리(v1.12, 브라우저용 — 파이썬 의존성 아님): mermaid 11.4.1 (MIT, 2.57 MB)·MathJax 3.2.2 `tex-svg-full.js` (Apache-2.0, 2.28 MB, 모든 TeX 확장·글꼴 내장 한 파일). `techdoc_core/renderers/assets/vendor/`에 LICENSE·판(README)·무결성 목록 `MANIFEST.sha256`과 함께 들어 있어 **배포 ZIP이 약 4.9 MB(압축 약 1.5 MB) 커진다**. 공개 경계 검사·발행 앞단 점검은 목록과 맞는 동봉 파일만 건너뛰고 목록 밖·해시 다름은 막는다. 웹북 출력에는 쓰는 쪽이 있을 때만 `assets/vendor/`로 복사된다.
 
 ## 28. FAQ·트러블슈팅
 

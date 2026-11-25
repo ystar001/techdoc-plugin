@@ -12,14 +12,57 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import sys
 from pathlib import Path
 
 TEXT_SUFFIXES = {".py", ".md", ".yaml", ".yml", ".json", ".css", ".js", ".html", ".txt", ".toml"}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".ruff_cache", "dist", "node_modules"}
-# 동봉한 제3자 라이브러리(받은 바이트 그대로, 판·sha256은 그 폴더 README) — 우리가 쓴 글이 아니고
-# 고칠 수도 없다. 압축된 코드 속 우연한 글자 조각(괄호 친 짧은 영숫자 등)이 낱말에 걸리므로 이 폴더만 뺀다 (v1.12-b6).
-VENDOR_PREFIXES = ("techdoc_core/renderers/assets/vendor/",)
+# 동봉한 제3자 라이브러리(받은 바이트 그대로) — 우리가 쓴 글이 아니고 고칠 수도 없다. 압축된 코드 속
+# 우연한 글자 조각(괄호 친 짧은 영숫자 등)이 낱말에 걸리므로, 커밋된 무결성 목록(MANIFEST.sha256)의
+# 경로·sha256이 **둘 다 맞는** 파일만 건너뛴다. 목록 밖·해시 다름·목록에만 있음은 검출(v1.12-b6 리뷰 1차).
+VENDOR_DIR = "techdoc_core/renderers/assets/vendor"
+VENDOR_MANIFEST = "MANIFEST.sha256"
+# 우리가 쓴 글이라 목록 없이 늘 검사하는 파일
+_VENDOR_OWN = {VENDOR_MANIFEST, "README.md"}
+VENDOR_TAG = "[동봉본]"
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def vendor_integrity(root: Path) -> tuple[set[str], list[str]]:
+    """동봉본을 무결성 목록과 대조 → (건너뛸 root 기준 경로, 문제 목록). 동봉 폴더가 없으면 둘 다 빈 것."""
+    vdir = Path(root) / VENDOR_DIR
+    if not vdir.is_dir():
+        return set(), []
+    listed: dict[str, str] = {}
+    problems: list[str] = []
+    mf = vdir / VENDOR_MANIFEST
+    if mf.is_file():
+        for ln in mf.read_text(encoding="utf-8").splitlines():
+            parts = ln.strip().split(None, 1)
+            if len(parts) == 2:
+                listed[parts[1].strip().lstrip("*")] = parts[0].lower()
+    files = sorted((p for p in vdir.rglob("*") if p.is_file()),
+                   key=lambda p: p.relative_to(vdir).as_posix())
+    verified: set[str] = set()
+    for p in files:
+        rel_v = p.relative_to(vdir).as_posix()
+        rel = f"{VENDOR_DIR}/{rel_v}"
+        if rel_v in _VENDOR_OWN or any(part in SKIP_DIRS for part in p.relative_to(vdir).parts):
+            continue
+        if rel_v not in listed:
+            problems.append(f"{rel}: {VENDOR_TAG} 무결성 목록({VENDOR_MANIFEST})에 없는 파일")
+        elif _sha256(p) != listed[rel_v]:
+            problems.append(f"{rel}: {VENDOR_TAG} 해시가 무결성 목록과 다름 — 받은 바이트가 바뀜")
+        else:
+            verified.add(rel)
+    on_disk = {p.relative_to(vdir).as_posix() for p in files}
+    problems += [f"{VENDOR_DIR}/{r}: {VENDOR_TAG} 무결성 목록에만 있고 파일이 없음"
+                 for r in sorted(set(listed) - on_disk)]
+    return verified, problems
 
 
 def hit_key(rel: str, word: str, line: str) -> str:
@@ -28,8 +71,12 @@ def hit_key(rel: str, word: str, line: str) -> str:
 
 
 def scan(root: Path, words: list[str], baseline: set[str]) -> list[tuple[str, int]]:
-    """root 아래 텍스트 파일에서 낱말이 든 줄 → [(키, 줄 번호)] (baseline 키 제외)."""
-    hits: list[tuple[str, int]] = []
+    """root 아래 텍스트 파일에서 낱말이 든 줄 → [(키, 줄 번호)] (baseline 키 제외).
+
+    동봉본 무결성 문제(`VENDOR_TAG`)도 (키, 0)으로 함께 낸다 — 목록과 맞는 동봉 파일만 건너뛴다.
+    """
+    verified, problems = vendor_integrity(root)
+    hits: list[tuple[str, int]] = [(k, 0) for k in problems if k not in baseline]
     for p in sorted(root.rglob("*")):
         if not p.is_file() or p.suffix.lower() not in TEXT_SUFFIXES:
             continue
@@ -40,7 +87,7 @@ def scan(root: Path, words: list[str], baseline: set[str]) -> list[tuple[str, in
         except UnicodeDecodeError:
             continue
         rel = p.relative_to(root).as_posix()
-        if rel.startswith(VENDOR_PREFIXES) and p.name != "README.md":
+        if rel in verified:
             continue
         for i, line in enumerate(lines, 1):
             for w in words:

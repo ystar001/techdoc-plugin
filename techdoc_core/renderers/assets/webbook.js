@@ -64,14 +64,33 @@
     var small = cs.getPropertyValue('--tok-web-size-small').trim();
     var vars = { fontFamily: window.getComputedStyle(doc.body).fontFamily };
     if (small) vars.fontSize = small;
+    // 도표를 못 그리면 조용히 넘기지 않고 그 자리 아래에 오류 상자를 단다(원문은 그대로 남는다)
+    var markFailed = function (err) {
+      doc.querySelectorAll('pre.mermaid').forEach(function (pre) {
+        var svg = pre.querySelector('svg');
+        var bad = !svg || svg.getAttribute('aria-roledescription') === 'error';
+        var next = pre.nextElementSibling;
+        if (!bad || (next && next.classList.contains('diagram-error'))) return;
+        var box = doc.createElement('div');
+        box.className = 'diagram-error';
+        box.setAttribute('role', 'note');
+        box.textContent = '도표를 그리지 못했습니다' +
+          (err && err.message ? ' — ' + String(err.message).split('\n')[0] : '') +
+          ' (도표 원문을 확인하세요)';
+        pre.parentNode.insertBefore(box, pre.nextSibling);
+      });
+    };
     try {
       window.mermaid.initialize({
         startOnLoad: false, securityLevel: 'strict',
         theme: isDark(cs.getPropertyValue('--sheet')) ? 'dark' : 'neutral',
         themeVariables: vars
       });
-      window.mermaid.run({ querySelector: 'pre.mermaid' });
-    } catch (e) { /* 도표 하나가 틀려도 쪽은 읽혀야 한다 — 원문이 그대로 보인다 */ }
+      var ran = window.mermaid.run({ querySelector: 'pre.mermaid' });
+      if (ran && typeof ran.then === 'function') {
+        ran.then(function () { markFailed(null); }, markFailed);
+      }
+    } catch (e) { markFailed(e); }
   }
 
   // ── 검색 결과에서 왔으면(#q=낱말) 첫 자리를 표시하고 그리로 — 같은 쪽 안 이동(hashchange)도 ──

@@ -1,5 +1,8 @@
 /* TechDoc 웹북 읽기 층 — 본문 쪽 전용 (v1.12-b6, F93 부분 대응 · E18 8)
-   출력 이름 assets/webbook-reader.css. 기본 층(assets/webbook.css: 테마 색·사이드바·표지·목차) 뒤에 싣는다.
+   출력도 같은 이름 assets/webbook-reader.css. 싣는 순서에 기댄다: 반드시 기본 층(webbook.py가 만드는
+   assets/webbook.css — 테마 색 변수·토큰 변수 --tok-*·사이드바·표지·목차) 뒤에 싣는다. 이 층은 그 변수를
+   읽고, 같은 명시도의 기본 규칙(예: table 글자 크기)을 뒤에서 덮는다.
+   도표를 못 그렸을 때의 오류 상자(.diagram-error, webbook.js가 단다)도 이 층에 있다.
    값은 테마 변수(--accent 등)와 토큰 변수(--tok-*)만 쓴다 — 색·길이 리터럴 없음.
    `$tok(이름)`은 var()를 못 쓰는 @media 조건 자리라 렌더 때 토큰 값으로 바뀐다. */
 
@@ -18,6 +21,11 @@
 .article figure{margin:1.6rem 0}
 .article pre.mermaid{line-height:1.4}
 .article pre.mermaid svg{max-width:100%;height:auto}
+.article .diagram-error{margin:-1rem 0 1.4rem;padding:.6rem .9rem;
+  border:var(--tok-web-line-hair) solid var(--tok-color-semantic-caution);
+  border-left:var(--tok-web-line-quote) solid var(--tok-color-semantic-caution);
+  border-radius:var(--tok-web-radius-box);background:color-mix(in srgb,var(--tok-color-semantic-caution) 7%,var(--sheet));
+  color:var(--fg);font-size:var(--tok-web-size-small)}
 
 /* ── 캡션 (그림·표 옆 기울임 한 줄) ── */
 .article .caption{margin:.6rem auto 1.7rem;max-width:44rem;text-align:center;color:var(--mut);

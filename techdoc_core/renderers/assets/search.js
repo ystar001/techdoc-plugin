@@ -14,7 +14,7 @@
 
   var PAGE = 30;       // 한 번에 보이는 결과 수(화면 표시만 — 검색 대상은 전부)
   var CTX_BEFORE = 50, CTX_AFTER = 110;  // 문맥 한 줄 앞뒤 글자 수(화면 표시만)
-  var state = 0, waiters = [], shown = PAGE, results = [], sel = -1, timer = 0;
+  var state = 0, waiters = [], shown = PAGE, results = [], sel = -1, timer = 0, failed = 0;
 
   function load(src, cb) {
     var s = document.createElement('script');
@@ -33,7 +33,8 @@
       var m = window.TD_SEARCH_MANIFEST;
       if (!ok || !m) { state = 0; waiters = []; status('검색 색인을 찾지 못했습니다'); return; }
       var files = m.files || [], i = 0;
-      (function next() {   // 차례로 — 쪽 순서를 지킨다
+      (function next(ok) {   // 차례로 — 쪽 순서를 지킨다. 못 불러온 조각은 세어 상태 줄에 알린다
+        if (ok === false) failed++;
         if (i >= files.length) {
           state = 2;
           var w = waiters; waiters = [];
@@ -50,13 +51,25 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
     });
   }
+  // 원문에서 낱말 자리를 찾고(겹치면 합침) 조각마다 따로 이스케이프한다 — 이스케이프한 글에 정규식을
+  // 걸면 `amp`·`lt`·`mark` 같은 검색어가 엔티티·태그를 깨뜨린다(b6 리뷰 1차).
   function highlight(text, terms) {
-    var out = esc(text);
+    text = String(text);
+    var low = text.toLowerCase(), spans = [];
     terms.forEach(function (w) {
-      var re = new RegExp(esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
-      out = out.replace(re, function (m) { return '<mark>' + m + '</mark>'; });
+      if (!w) return;
+      var at = low.indexOf(w);
+      while (at >= 0) { spans.push([at, at + w.length]); at = low.indexOf(w, at + w.length); }
     });
-    return out;
+    spans.sort(function (a, b) { return a[0] - b[0] || b[1] - a[1]; });
+    var out = '', pos = 0;
+    spans.forEach(function (s) {
+      if (s[1] <= pos) return;
+      var a = Math.max(s[0], pos);
+      out += esc(text.slice(pos, a)) + '<mark>' + esc(text.slice(a, s[1])) + '</mark>';
+      pos = s[1];
+    });
+    return out + esc(text.slice(pos));
   }
   function count(hay, w) {
     var n = 0, at = hay.indexOf(w);
@@ -104,8 +117,10 @@
   }
   function render(q) {
     var terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!results.length) { status('「' + q + '」 — 찾은 쪽이 없습니다'); return; }
-    var html = ['<div class="sr-status">「' + esc(q) + '」 ' + results.length + '쪽에서 찾음</div>'];
+    var warn = failed ? ' · 색인 조각 ' + failed + '개를 못 불러와 일부 쪽은 빠졌을 수 있습니다' : '';
+    if (!results.length) { status('「' + q + '」 — 찾은 쪽이 없습니다' + warn); return; }
+    var html = ['<div class="sr-status">「' + esc(q) + '」 ' + results.length + '쪽에서 찾음' +
+      esc(warn) + '</div>'];
     results.slice(0, shown).forEach(function (o, i) {
       var r = o.r;
       html.push('<a class="sr-item' + (i === sel ? ' sel' : '') + '" href="' +

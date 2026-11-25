@@ -36,8 +36,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from scripts.check_public_boundary import _read_lines, scan
-
+from scripts.check_public_boundary import VENDOR_TAG, _read_lines, scan, vendor_integrity
 
 # 배포에서 제외할 패턴
 EXCLUDE_PATTERNS = (
@@ -335,7 +334,14 @@ def check_boundary(plugin_root: Path, words_path: Path | None,
     baseline = (set(_read_lines(baseline_path))
                 if baseline_path is not None and baseline_path.is_file() else set())
     hits = scan(plugin_root, words, baseline)
-    return [f"공개 경계 새 검출: {key} (줄 {ln})" for key, ln in hits], []
+    # 동봉본 무결성 문제는 check_vendor가 낱말 목록과 무관하게 따로 낸다(두 번 내지 않음)
+    return [f"공개 경계 새 검출: {key} (줄 {ln})" for key, ln in hits if VENDOR_TAG not in key], []
+
+
+def check_vendor(plugin_root: Path) -> list[str]:
+    """동봉 라이브러리(`assets/vendor/`)를 커밋된 `MANIFEST.sha256`과 대조 → 오류 (v1.12-b6 리뷰 1차)."""
+    _verified, problems = vendor_integrity(plugin_root)
+    return [f"동봉본 무결성: {p}" for p in problems]
 
 
 def check_design_literal_hits(plugin_root: Path) -> list[str]:
@@ -357,6 +363,7 @@ def preflight(plugin_root: Path, words_path: Path | None = None,
     warnings: list[str] = []
     errors += check_markers(plugin_root, version)
     errors += check_design_literal_hits(plugin_root)
+    errors += check_vendor(plugin_root)
     e, w = run_private_lint(plugin_root)
     errors += e
     warnings += w
@@ -548,11 +555,7 @@ def _build_and_report(plugin_root: Path, output: Path, args: argparse.Namespace,
             return 1
         print(f"발행 앞단 점검 통과 (경고 {len(warnings)}건)")
 
-    builds_to_run = []
-    if args.both:
-        builds_to_run = [True, False]  # flat, wrapped
-    else:
-        builds_to_run = [not args.wrapped]
+    builds_to_run = [True, False] if args.both else [not args.wrapped]  # both: flat, wrapped
 
     try:
         results = []

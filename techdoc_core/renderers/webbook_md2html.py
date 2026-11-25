@@ -122,6 +122,11 @@ def protect_math(md: str) -> tuple[str, list[str]]:
 _protect_math = protect_math
 
 
+def has_math(md: str) -> bool:
+    """md에 MathJax가 그릴 수식이 있는가 — `md_to_html`과 같은 보호 규칙(mermaid 안 `$`·통화 `$` 제외)."""
+    return bool(protect_math(_protect_mermaid(md or "")[0])[1])
+
+
 def _restore_math(html: str, store: list[str]) -> str:
     """placeholder → 원본 수식(그대로). 디스플레이는 <p>token</p>도 복원."""
     for i, raw in enumerate(store):
