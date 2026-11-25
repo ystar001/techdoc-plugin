@@ -506,6 +506,7 @@
   core: [쉬운 말]
   level: 경고   # E18 ④
   inputs: [cards]
+  measure: size   # 분량 게이트 — qc --recurring이 P0 승격 후보에서 따로 묶는다(P0-02·E18)
 - id: PLG-RD-quick_summary_missing
   title: 핵심요약(quick_summary) 없음 (가독성)
   rules: []   # 신규 게이트(F71⑤) — methodology는 V21이 같은 것을 세므로 문서 종류 묶음이 끈다
@@ -537,6 +538,7 @@
   core: [품질]
   level: 경고   # 도구 FAIL — 절대 분량 하한(E18)
   inputs: [cards]
+  measure: size   # 분량 게이트 — qc --recurring이 P0 승격 후보에서 따로 묶는다(P0-02·E18)
 - id: PLG-CQ-section_citations
   title: 섹션 인용 수 하한 미달 (check_quality)
   layer: 본체
@@ -591,6 +593,7 @@
   core: [품질]
   level: 경고   # 도구 FAIL — 절대 분량 하한(E18)
   inputs: [cards]
+  measure: size   # 분량 게이트 — qc --recurring이 P0 승격 후보에서 따로 묶는다(P0-02·E18)
 # PLG-CQ — 두 모드 공통·self-model
 - id: PLG-CQ-caption_duplicate
   title: 캡션 번호 중복 (check_quality)
@@ -616,6 +619,7 @@
   core: [품질]
   level: 경고   # 도구 절반 미만 FAIL — 절대 분량 하한(E18). extra.check_quality.size_thresholds
   inputs: [cards]
+  measure: size   # 분량 게이트 — qc --recurring이 P0 승격 후보에서 따로 묶는다(P0-02·E18)
 # PLG-FG (format_gate) — self-model 카드 서식. --strict 승격·baseline 회귀는 CLI 전용
 - id: PLG-FG-inline_hierarchy
   title: 인라인 계층번호 (i)(ii)·(a-1) (format_gate)
@@ -697,6 +701,7 @@
   core: [품질]
   level: 경고   # 도구 절반 미만 FAIL — 절대 분량 하한(E18). extra.verify_cards.thresholds
   inputs: [cards]
+  measure: size   # 분량 게이트 — qc --recurring이 P0 승격 후보에서 따로 묶는다(P0-02·E18)
 - id: VC-D
   title: 본문 종결부 컷오프 의심 (verify_cards D)
   layer: 본체

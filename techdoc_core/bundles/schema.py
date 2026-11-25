@@ -51,3 +51,6 @@ class GateSpec(BaseModel):
     exemptable: bool = True
     # 적용 문서 종류 — 비면 모든 종류. 밖의 종류면 엔진이 skip(「문서 종류 밖」)으로 둔다
     kinds: list[str] = Field(default_factory=list)
+    # 재는 것의 성질 — size: 분량(길이·글자 수 상하한) 게이트. `qc --recurring`이 P0 승격 후보에서
+    # 따로 묶는다(분량을 맞추라는 P0은 P0-02·E18과 부딪힌다, v1.12-f2-3)
+    measure: Literal["size"] | None = None

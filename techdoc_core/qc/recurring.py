@@ -19,6 +19,7 @@ qc_report.json 여럿(문서 여럿 · 같은 문서의 판 여럿 · 회차 여
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections import Counter, defaultdict
@@ -39,7 +40,8 @@ _FINDING_REF = re.compile(r"\bF\d{2,3}\b")
 _AREA_BY_CORE = {"쉬운 말": "style", "일관성": "style", "품질": "content"}
 
 PROMOTION_STEPS = (
-    "1. recurring_report.md 를 읽고 후보마다 보기 자리를 확인한다 — 오탐·의도된 예외면 승격하지 않는다.",
+    "1. recurring_report.md 를 읽고 후보마다 보기 자리를 확인한다 — 오탐·의도된 예외면 승격하지 않는다. "
+    "「분량 게이트」 묶음(게이트 명세 measure: size)은 승격하지 않는다 — 분량을 맞추라는 P0은 P0-02 와 부딪힌다.",
     "2. 승격할 항목을 bundles/core/principles.yaml(분야·시리즈·프로젝트 층이면 그 층의 principles.yaml)에 "
     "더한다 — 보고의 P0 초안을 고쳐 쓰고, source 에 qc 규칙 id 와 findings 번호를 단다"
     "(why 에 보고 파일 이름).",
@@ -58,11 +60,13 @@ class RecurringReport:
     candidates: list[dict] = field(default_factory=list)
     already_p0: list[dict] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    size_rules: list[dict] = field(default_factory=list)  # 분량 게이트 — P0 승격 대상 아님
 
     def to_dict(self) -> dict:
         return {"schema": SCHEMA, "thresholds": self.thresholds, "inputs": self.inputs,
                 "warnings": self.warnings, "candidates": self.candidates,
-                "already_p0": self.already_p0, "promotion_steps": list(PROMOTION_STEPS)}
+                "size_rules": self.size_rules, "already_p0": self.already_p0,
+                "promotion_steps": list(PROMOTION_STEPS)}
 
     def to_markdown(self) -> str:
         t = self.thresholds
@@ -72,6 +76,7 @@ class RecurringReport:
                  "- 이 보고는 제안만 한다 — principles.yaml 은 사람이 고친다.", ""]
         lines += [f"- [WARN] {w}" for w in self.warnings]
         for title, rows in (("반복 실수 후보 — P0 승격 검토", self.candidates),
+                            ("분량 게이트 — P0 승격 대상 아님 (보존 문구만 참고)", self.size_rules),
                             ("이미 P0 — 그래도 되풀이됨 (게이트 수준 올림 후보)", self.already_p0)):
             lines += ["", f"## {title} ({len(rows)})", ""]
             if not rows:
@@ -87,13 +92,17 @@ class RecurringReport:
                 lines += ["", f"### {r['rule_id']} — {r['title']}", ""]
                 if r["sub_rules"]:
                     lines.append("- 세부 규칙: " + " · ".join(f"{k} {v}건" for k, v in r["sub_rules"].items()))
+                if r["p0_sub_rules"]:
+                    lines.append("- 세부 규칙 P0: " + " · ".join(
+                        f"{k} → {', '.join(v)}" for k, v in r["p0_sub_rules"].items()))
                 if r["findings_refs"]:
                     lines.append("- findings: " + ", ".join(r["findings_refs"]))
                 lines.append("- 보기 자리:")
                 lines += [f"  - {s}" for s in r["sample_locs"]]
-                if not r["already_p0"]:
-                    lines += ["- P0 초안(문구를 고쳐 쓴 뒤 붙인다):", "", "```yaml",
-                              *_draft_yaml(r["p0_draft"]), "```"]
+                if r["p0_draft"]:
+                    head = ("- 보존 문구 초안(승격하지 않는다 — 고칠 때 이렇게 다룬다):" if r["size_rule"]
+                            else "- P0 초안 — 자리표시 — 작성자가 따를 행동 문장으로 고쳐 쓴다:")
+                    lines += [head, "", "```yaml", *_draft_yaml(r["p0_draft"]), "```"]
         lines += ["", "## 승격 절차 (사람)", "", *PROMOTION_STEPS, ""]
         return "\n".join(lines)
 
@@ -112,11 +121,40 @@ def _draft_yaml(d: dict) -> list[str]:
             f"    source: [{', '.join(d['source'])}]", f"    since: {_q(d['since'])}"]
 
 
-def _doc_name(rep: dict, path: Path) -> str:
-    if rep.get("doc"):
-        return str(rep["doc"])
-    root = str(rep.get("root") or "").rstrip("\\/")
-    return re.split(r"[\\/]", root)[-1] if root else path.parent.name
+def _root_parts(rep: dict, path: Path) -> list[str]:
+    root = str(rep.get("root") or "")
+    parts = [p for p in re.split(r"[\\/]", root) if p]
+    return parts or [p for p in re.split(r"[\\/]", Path(path).parent.as_posix()) if p]
+
+
+def _doc_names(rows: list[tuple[str, dict, Path]], warnings: list[str]) -> dict[str, str]:
+    """보고 키 → 문서 이름. 적은 `doc`이 이긴다. 없으면 루트 끝 이름 — 서로 다른 루트가 끝 이름이
+    같으면(…/output) 가를 수 있을 만큼 경로 끝 마디를 늘리고 경고한다(리뷰 M4)."""
+    names: dict[str, str] = {}
+    unnamed: dict[str, list[str]] = {}
+    for key, rep, path in rows:
+        if rep.get("doc"):
+            names[key] = str(rep["doc"])
+        else:
+            unnamed[key] = _root_parts(rep, path)
+    by_base: dict[str, set[tuple[str, ...]]] = defaultdict(set)
+    for parts in unnamed.values():
+        by_base[parts[-1]].add(tuple(parts))
+    for key, parts in unnamed.items():
+        roots = by_base[parts[-1]]
+        n = 1
+        while n < len(parts) and len({r[-n:] for r in roots}) < len(roots):
+            n += 1
+        names[key] = "/".join(parts[-n:])
+    for base in sorted(b for b, r in by_base.items() if len(r) > 1):
+        warnings.append(f"문서 이름 겹침: 루트 끝 이름 「{base}」가 서로 다른 루트 {len(by_base[base])}곳 — "
+                        "경로 끝 마디를 늘려 가른다(qc --doc으로 이름을 적을 수 있다)")
+    return names
+
+
+def _results_hash(rep: dict) -> str:
+    payload = json.dumps(rep.get("results"), ensure_ascii=False, sort_keys=True, default=str)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _read(paths: list[Path], warnings: list[str]) -> list[tuple[str, dict, Path]]:
@@ -155,23 +193,46 @@ def _next_ids(principles: Principles, n: int) -> list[str]:
     return [f"P0-{i:02d}" for i in range(start, start + n)]
 
 
+def core_size_gates() -> set[str]:
+    """본체 게이트 명세에서 `measure: size`(분량 게이트) id."""
+    from techdoc_core.bundles.loader import core_bundle_dir, load_gate_specs
+
+    return {g for g, s in load_gate_specs([("core", core_bundle_dir())]).items() if s.measure == "size"}
+
+
 def aggregate(reports: list[Path], *, min_docs: int = DEFAULT_MIN_DOCS,
               min_editions: int = DEFAULT_MIN_EDITIONS, principles: Principles | None = None,
-              threshold_from: str = "기본값") -> RecurringReport:
-    """qc_report.json 여럿 → 반복 실수 후보. principles가 없으면 본체 principles.yaml."""
+              threshold_from: str = "기본값", size_gates: set[str] | None = None) -> RecurringReport:
+    """qc_report.json 여럿 → 반복 실수 후보. principles가 없으면 본체 principles.yaml,
+    size_gates(분량 게이트 id)가 없으면 본체 게이트 명세의 `measure: size`."""
     warnings: list[str] = []
     rows = _read(list(reports), warnings)
     if principles is None:
         principles = load_principles()
+    if size_gates is None:
+        size_gates = core_size_gates()
     p0_by_src = _p0_index(principles)
     p0_findings = {it.id: [s.removeprefix("findings ") for s in it.source if s.startswith("findings ")]
                    for it in principles.items}
+    names = _doc_names(rows, warnings)
+    # 같은 문서·같은 판·같은 결과의 보고는 한 번만 — 다른 파일이어도 건수가 겹치지 않게(리뷰 I1)
+    seen: set[tuple[str, str, str]] = set()
+    kept = []
+    for key, rep, path in rows:
+        ident = (names[key], str(rep.get("edition") or ""), _results_hash(rep))
+        if ident in seen:
+            warnings.append(f"{path.as_posix()}: 같은 문서·판·결과의 보고가 이미 있어 한 번만 셈")
+            continue
+        seen.add(ident)
+        kept.append((key, rep, path))
 
     # 규칙 id → 모은 값
     acc: dict[str, dict] = {}
-    for key, rep, path in rows:
-        doc = _doc_name(rep, path)
-        edition = str(rep.get("edition") or key)
+    for key, rep, _path in kept:
+        doc = names[key]
+        # 판 = 적은 판 이름만(qc --edition). 이름 없는 보고는 문서마다 한 판으로 접는다 — 같은 문서를
+        # 다시 돌린 회차는 판이 아니다(보고 수 runs로만 보인다, 리뷰 I1)
+        edition = str(rep.get("edition") or "")
         for r in rep["results"]:
             if not isinstance(r, dict) or r.get("verdict") != "fail":
                 continue
@@ -206,36 +267,51 @@ def aggregate(reports: list[Path], *, min_docs: int = DEFAULT_MIN_DOCS,
         if docs >= min_docs or editions >= min_editions:
             picked.append((gid, a))
 
-    candidates, already = [], []
+    candidates, sized, already = [], [], []
     since = _latest_since(principles)
     for gid, a in picked:
         rules = sorted(a["rules"], key=natural_key)
         sub = dict(sorted(a["sub"].items(), key=lambda kv: natural_key(kv[0])))
-        p0_ids = sorted({p for s in (gid, *rules, *sub) for p in p0_by_src.get(s, [])}, key=natural_key)
+        # P0 출처는 규칙 id 단위(리뷰 M5): 게이트·게이트 규칙을 단 P0이면 게이트 전체가 이미 P0.
+        # 세부 규칙(TR-01)만 단 P0은 그 세부 규칙만 덮는다 — 덮이지 않은 세부 규칙이 남으면 후보
+        gate_p0 = {p for s in (gid, *rules) for p in p0_by_src.get(s, [])}
+        sub_p0 = {s: sorted(p0_by_src[s], key=natural_key) for s in sub if p0_by_src.get(s)}
+        is_p0 = bool(gate_p0) or (bool(sub) and len(sub_p0) == len(sub))
+        p0_ids = sorted(gate_p0 | {p for v in sub_p0.values() for p in v}, key=natural_key)
         refs = set(_FINDING_REF.findall(a["title"]))
         for p in p0_ids:
             refs |= set(p0_findings.get(p, []))
         refs_sorted = sorted(refs, key=natural_key)
         docs = len(a["docs"])
         editions = max(len(v) for v in a["docs"].values())
+        is_size = gid in size_gates
         row = {"rule_id": gid, "title": a["title"], "rules": rules,
                "levels": sorted(a["levels"]), "docs": docs, "editions": editions,
                "runs": len(a["runs"]), "hits": a["hits"], "sub_rules": sub,
                "doc_names": sorted(a["docs"], key=natural_key),
-               "sample_locs": _samples(a["locs"]), "already_p0": bool(p0_ids), "p0_ids": p0_ids,
+               "sample_locs": _samples(a["locs"]), "size_rule": is_size, "already_p0": is_p0,
+               "p0_ids": p0_ids, "p0_sub_rules": sub_p0,
                "findings_refs": refs_sorted, "fixers": _fixers(gid, rules)}
-        row["p0_draft"] = None if p0_ids else _draft("", gid, a, rules, sub, refs_sorted, docs,
-                                                       editions, since)
-        (already if p0_ids else candidates).append(row)
-    # 후보는 넓게 되풀이된 것부터(문서 수 → 판 수 → 건수), 같으면 규칙 id 순
-    candidates.sort(key=_order)
-    already.sort(key=_order)
+        uncovered = {k: v for k, v in sub.items() if k not in sub_p0}
+        if is_size:
+            row["p0_draft"] = _size_draft(gid, a, docs, editions, since)
+            sized.append(row)
+        elif is_p0:
+            row["p0_draft"] = None
+            already.append(row)
+        else:
+            row["p0_draft"] = _draft("", gid, a, rules, uncovered, refs_sorted, docs, editions, since)
+            candidates.append(row)
+    # 넓게 되풀이된 것부터(문서 수 → 판 수 → 건수), 같으면 규칙 id 순
+    for group in (candidates, sized, already):
+        group.sort(key=_order)
     # 초안 id는 본체 다음 번호부터 보고 순서대로(승격하지 않은 번호는 사람이 당겨 쓴다)
-    for row, pid in zip(candidates, _next_ids(principles, len(candidates)), strict=True):
+    drafted = candidates + sized
+    for row, pid in zip(drafted, _next_ids(principles, len(drafted)), strict=True):
         row["p0_draft"]["id"] = pid
     thresholds = {"min_docs": min_docs, "min_editions": min_editions, "from": threshold_from}
     inputs = [k for k, _, _ in rows]
-    return RecurringReport(thresholds, inputs, candidates, already, warnings)
+    return RecurringReport(thresholds, inputs, candidates, already, warnings, sized)
 
 
 def _order(r: dict) -> tuple:
@@ -294,6 +370,22 @@ def _draft(pid: str, gid: str, a: dict, rules: list[str], sub: dict, refs: list[
             "why": f"qc {gid}가 문서 {docs}개·한 문서 판 {editions}개에서 되풀이해 지적했다"
                    "(recurring_report).",
             "source": source, "since": since or __version__}
+
+
+SIZE_TEXT = ("모자라면 근거·설명을 보강하고, 넘치면 별첨으로 옮기거나 시각화로 나눈다 — "
+             "자르거나 메우지 않는다(P0-02)")
+
+
+def _size_draft(gid: str, a: dict, docs: int, editions: int, since: str = "") -> dict:
+    """분량 게이트 초안 — 승격 대상이 아니므로 보존 문구(P0-02)만 보여 준다."""
+    from techdoc_core import __version__
+
+    title = " ".join(a["title"].split()) or gid
+    return {"id": "", "kind": "must", "area": "content",
+            "text": f"분량 게이트 「{title}」 지적은 {SIZE_TEXT}.",
+            "why": f"qc {gid}가 문서 {docs}개·한 문서 판 {editions}개에서 되풀이해 지적했다 — 분량을 맞추라는 "
+                   "규칙은 품질 우선(결정 E18)과 부딪힌다(recurring_report).",
+            "source": [gid, "결정 E18"], "since": since or __version__}
 
 
 def write_report(report: RecurringReport, out_dir: Path, name: str = "recurring_report"

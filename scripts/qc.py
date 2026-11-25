@@ -113,6 +113,8 @@ def _recurring(args) -> int:
     try:
         cfg = load_config(root, Path(args.config) if args.config else None)
         principles = load_principles(cfg)
+        # 분량 게이트(명세 measure: size) — 층을 겹친 명세에서(아래 층이 더한 분량 게이트도)
+        size_gates = {g for g, s in load_gate_specs(layer_dirs(cfg)).items() if s.measure == "size"}
     except (ConfigError, BundleError, PrinciplesError) as exc:
         print(f"[CONFIG ERROR] {' '.join(str(exc).split())} — 종료 코드 4")
         return 4
@@ -122,7 +124,7 @@ def _recurring(args) -> int:
         return 2
     min_docs, min_editions, src = thresholds_from_config(cfg)
     rep = aggregate(paths, min_docs=min_docs, min_editions=min_editions, principles=principles,
-                    threshold_from=src)
+                    threshold_from=src, size_gates=size_gates)
     out_dir = Path(args.json).parent if args.json else root
     name = Path(args.json).stem if args.json else "recurring_report"
     js, md = write_report(rep, out_dir, name)
@@ -131,7 +133,9 @@ def _recurring(args) -> int:
           f"판·회차 {t['min_editions']}개 이상 ({t['from']})")
     for w in rep.warnings:
         print(f"  [WARN] {w}")
-    for title, rows in (("반복 실수 후보", rep.candidates), ("이미 P0 — 그래도 되풀이됨", rep.already_p0)):
+    for title, rows in (("반복 실수 후보", rep.candidates),
+                        ("분량 게이트 — P0 승격 대상 아님", rep.size_rules),
+                        ("이미 P0 — 그래도 되풀이됨", rep.already_p0)):
         print(f"{title} {len(rows)}건")
         for r in rows:
             fx = f" · 교정기 {', '.join(r['fixers'])}" if r["fixers"] else ""
@@ -142,7 +146,7 @@ def _recurring(args) -> int:
     for s in PROMOTION_STEPS:
         print(f"  {s}")
     print(f"→ {js}\n→ {md}")
-    if rep.inputs and not (rep.candidates or rep.already_p0):
+    if rep.inputs and not (rep.candidates or rep.size_rules or rep.already_p0):
         print("반복 실수 후보 없음")
     return 2 if not rep.inputs else 0
 

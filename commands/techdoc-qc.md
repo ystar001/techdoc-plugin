@@ -343,20 +343,21 @@ python -m scripts.qc "$WORK_ROOT" --recurring a/output/qc_report.json b/output/q
 ```
 
 - **묶음 키** = 규칙 id(게이트 id·`PLG-*`). 문서 = 보고의 `doc`(qc `--doc`, 없으면 `root` 끝 이름), 판 = 보고의
-  `edition`(qc `--edition` — expert·general·summary 꼴). 판 이름이 없으면 보고 파일 하나가 한 회차다. 같은 파일은 한 번만 센다.
+  `edition`(qc `--edition` — expert·general·summary 꼴). 판 이름이 없는 보고는 문서마다 **한 판**으로 접는다 — 같은 문서를 다시 돌린 회차는 판이 아니고 `runs`(보고 수)로만 보인다. 같은 파일, 그리고 같은 문서·같은 판·같은 결과의 보고는 한 번만 센다. 루트 끝 이름이 겹치면(`…/output`) 경로 끝 마디를 늘려 문서를 가르고 경고한다.
 - **후보 조건**(둘 중 하나): 서로 다른 문서 `min_docs`(기본 **3**) 이상, 또는 한 문서의 판·회차 `min_editions`
   (기본 **2**) 이상. 값은 `root`의 `techdoc.project.yaml` `extra.recurring`. 보고 머리에 쓴 값과 출처(기본값·설정)를 적는다.
 - **결과** `<root>/recurring_report.json`(`techdoc-recurring/1`, `--json`으로 위치 지정) + 사람용 표 `recurring_report.md`.
   항목마다 `rule_id`·`docs`·`editions`·`runs`(보고 수)·`hits`(건수)·세부 규칙 건수(V94 `TR-01` 꼴)·보기 자리 ≤5
   (문서마다 돌아가며)·`already_p0`·`p0_ids`·`findings_refs`·맞는 교정기·**P0 초안**(principles.yaml 형식 검사를 통과하는 꼴,
   문구는 사람이 고친다).
+- **「분량 게이트 — P0 승격 대상 아님」**: 게이트 명세에 `measure: size`를 단 분량 게이트(`PLG-RD-text_wall`·`PLG-CQ-section_length`·`PLG-CQ-undersized_cards`·`PLG-CQ-self_model_length`·`VC-C`)는 후보와 따로 묶고 보존 문구 초안만 싣는다(`size_rule: true`). 아래 층 게이트도 `measure: size`를 달면 같다.
 - **「이미 P0 — 그래도 되풀이됨」**: `principles.yaml` 항목의 `source`에 그 게이트·규칙 id가 있는 것은 따로 묶는다.
-  지시문 주입이 듣지 않는 규칙이므로 승격이 아니라 게이트 수준 올림(`gates.level`)·교정기를 검토한다.
+  P0 출처는 규칙 id 단위로 본다 — 세부 규칙(`TR-01`)만 단 P0은 같은 게이트의 다른 세부 규칙을 가리지 않는다(`p0_sub_rules`). 지시문 주입이 듣지 않는 규칙이므로 승격이 아니라 게이트 수준 올림(`gates.level`)·교정기를 검토한다.
 - 종료 코드: 0 보고함 · 2 보고 입력 없음 · 4 설정 오류.
 
 **승격 절차(사람)**:
 
-1. `recurring_report.md`를 읽고 후보마다 보기 자리를 확인한다 — 오탐·의도된 예외면 승격하지 않는다.
+1. `recurring_report.md`를 읽고 후보마다 보기 자리를 확인한다 — 오탐·의도된 예외면 승격하지 않는다. **「분량 게이트」 묶음(게이트 명세 `measure: size`)은 승격하지 않는다** — 분량을 맞추라는 P0은 P0-02와 부딪힌다(보고는 「모자라면 보강, 넘치면 별첨·시각화로 나눔 — 자르거나 메우지 않음」 보존 문구만 싣는다).
 2. 승격할 항목을 `bundles/core/principles.yaml`(분야·시리즈·프로젝트 층이면 그 층의 `principles.yaml`, 새 id는 층 머리글자
    `P0-D01` 꼴)에 더한다 — 보고의 P0 초안을 고쳐 쓰고, `source`에 qc 규칙 id와 findings 번호를 단다(`why`에 보고 파일 이름).
 3. `python -m scripts.check_prompts --sync-p0`로 지시문 P0 블록을 맞추고 `python -m scripts.check_prompts`로 검사한다.
