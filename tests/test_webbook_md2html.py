@@ -52,3 +52,60 @@ def test_h2_toc_extracted():
     _html, toc = md_to_html("## 첫 절\n내용\n\n## 둘째 절\n내용")
     names = [name for _id, name in toc]
     assert "첫 절" in names and "둘째 절" in names
+
+
+# ── v1.12-b2 — F66·F68·F74①·F83⑤ ──
+
+def test_f68_attr_list_off_keeps_brace_cells():
+    """F68 — attr_list를 끄면 표 셀 끝 {…}가 속성으로 소비되지 않고 셀 내용이 보존된다."""
+    md = "| 이름 | 시그니처 |\n|---|---|\n| F1 | 일정 = S(…) → {작업 → (시작, 자원)} |\n| F2 | b |\n"
+    html, _ = md_to_html(md)
+    assert "{작업 → (시작, 자원)}" in html
+    assert html.count("<td") == 4
+    assert "<td _=" not in html
+
+
+def test_f68_attr_list_opt_in():
+    """F68 — 명시적 opt-in일 때만 attr_list가 동작한다."""
+    html, _ = md_to_html("문단\n{: .note }\n", attr_list=True)
+    assert 'class="note"' in html
+    html2, _ = md_to_html("문단\n{: .note }\n")
+    assert 'class="note"' not in html2
+
+
+def test_f68_admonition_enabled():
+    """F68 — admonition 확장 켜짐."""
+    html, _ = md_to_html('!!! note "제목"\n    본문\n')
+    assert 'class="admonition note"' in html
+
+
+def test_f66_code_span_pipe_unescaped():
+    """F66 — 표 셀 code span의 \\|는 |로, 펜스 코드·본문 텍스트는 그대로."""
+    from techdoc_core.renderers.webbook_md2html import _unescape_pipe_in_code_spans as f
+
+    bs = "\\"
+    assert f(f"<td><code>f(A {bs}| B)</code></td>") == "<td><code>f(A | B)</code></td>"
+    pre = f"<pre><code>a {bs}| b</code></pre>"
+    assert f(pre) == pre
+    pre2 = f'<pre><code class="language-x">a {bs}| b</code></pre>'
+    assert f(pre2) == pre2
+    p = f"<p>텍스트 {bs}| 그대로</p>"
+    assert f(p) == p
+    assert f(f"<code>a{bs}|b</code> <code>c{bs}|d</code>") == "<code>a|b</code> <code>c|d</code>"
+    html, _ = md_to_html(f"| a | b |\n|---|---|\n| `f(A {bs}| B)` | 2 |\n")
+    assert "<code>f(A | B)</code>" in html and f"{bs}|" not in html
+
+
+def test_f74_table_with_math_header_renders_table():
+    """F74① — 숫자로 시작하는 인라인 수식이 표 헤더에 있어도 표가 변환된다."""
+    md = "| 투입 $m$ | 산출 $s$ | $2(m+s)$ | $3(m+s)$ |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n"
+    html, _ = md_to_html(md)
+    assert "<table" in html and "$2(m+s)$" in html and "$3(m+s)$" in html
+
+
+def test_f83_dollar_amounts_not_math():
+    """F83⑤ — 달러 금액 사이를 수식으로 묶지 않아 굵게·인용 변환이 유지된다."""
+    md = "매출 $2889.39 에서 **굵게** 거쳐 $810.88 로 [REF-012] 줄었다.\n"
+    html, _ = md_to_html(md, refs_href="r.html")
+    assert "<strong>굵게</strong>" in html
+    assert 'data-ref="REF-012"' in html

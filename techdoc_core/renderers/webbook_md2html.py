@@ -5,7 +5,8 @@
 
 핵심:
   md_to_html(md, refs_href) -> (html_body, h2_toc)
-    - python-markdown(tables·sane_lists·attr_list·toc·fenced_code)로 본문 변환
+    - python-markdown(tables·sane_lists·admonition·toc·fenced_code)로 본문 변환.
+      attr_list는 끈다(표 셀 끝 `{…}`를 속성으로 소비해 내용을 지움 — F68), 설정으로만 opt-in.
     - ```mermaid 코드블록을 변환 전 보호 → <pre class="mermaid">로 치환 (F48).
       webbook.js가 mermaid로 렌더 — node.textContent를 읽으므로 내용을 HTML 이스케이프.
     - $$…$$·$…$ 수식을 변환 전 placeholder로 보호 → 변환 후 원본 복원 (F38).
@@ -20,6 +21,8 @@ import html as _html
 import re
 
 import markdown
+
+from techdoc_core.text.currency import is_currency
 
 # [REF-001] 또는 bare REF-001 (3~4자리). 앞에 #, =, ", 영숫자·/·- 가 오면 제외
 # (이미 삽입된 href="#REF-…"·data-ref 속성 내부 오탐 방지 — 안전망 lookbehind).
@@ -74,7 +77,25 @@ _INLINE_MATH = re.compile(r"(?<!\\)\$(?!\$)(?:\\.|[^$\n\\])+?(?<!\\)\$(?!\$)")
 _MATH_TOKEN = "MATHBLK{}MATHEND"
 
 
-def _protect_math(md: str) -> tuple[str, list[str]]:
+def _inline_math_spans(md: str) -> list[tuple[int, int]]:
+    """인라인 `$…$` 구간. 여는 `$` 뒤가 닫힌 통화 꼴이면 수식 짝으로 묶지 않는다(F74①·F83⑤)."""
+    spans: list[tuple[int, int]] = []
+    pos = 0
+    while True:
+        m = _INLINE_MATH.search(md, pos)
+        if not m:
+            return spans
+        inner = m.group(0)[1:]
+        seg_end = inner.find("$")
+        segment = inner[: seg_end if seg_end >= 0 else len(inner)]
+        if segment[:1].isdigit() and is_currency(segment):
+            pos = m.start() + 1  # 이 `$`는 통화 — 다음 `$`부터 다시 본다
+            continue
+        spans.append((m.start(), m.end()))
+        pos = m.end()
+
+
+def protect_math(md: str) -> tuple[str, list[str]]:
     """$$…$$(디스플레이) → $…$(인라인) 순으로 placeholder 치환, 원본 보관."""
     store: list[str] = []
 
@@ -83,8 +104,18 @@ def _protect_math(md: str) -> tuple[str, list[str]]:
         return _MATH_TOKEN.format(len(store) - 1)
 
     md = _DISPLAY_MATH.sub(repl, md)  # 먼저 $$…$$ (모든 이중 $ 소비)
-    md = _INLINE_MATH.sub(repl, md)  # 남은 단일 $…$
-    return md, store
+    out: list[str] = []
+    last = 0
+    for a, b in _inline_math_spans(md):  # 남은 단일 $…$ (통화 제외)
+        out.append(md[last:a])
+        store.append(md[a:b])
+        out.append(_MATH_TOKEN.format(len(store) - 1))
+        last = b
+    out.append(md[last:])
+    return "".join(out), store
+
+
+_protect_math = protect_math
 
 
 def _restore_math(html: str, store: list[str]) -> str:
@@ -117,19 +148,33 @@ def _walk_toc(tok: dict, acc: list[tuple[str, str]]) -> None:
         _walk_toc(ch, acc)
 
 
-def md_to_html(md: str, refs_href: str = "") -> tuple[str, list[tuple[str, str]]]:
+# 표 셀 code span의 `\|`(셀 분리자 회피용) — python-markdown은 code span 안 이스케이프를 정리하지
+# 않아 백슬래시가 노출된다(F66). 인라인 `<code>`만 대상, 펜스 `<pre><code>`는 제외.
+_CODE_SPAN = re.compile(r"(?<!<pre>)<code>([^<]*?)</code>")
+
+
+def _unescape_pipe_in_code_spans(html: str) -> str:
+    """인라인 code span 안 백슬래시 파이프를 `|`로 (GFM 동작). 펜스 코드·본문 텍스트는 그대로."""
+    return _CODE_SPAN.sub(lambda m: "<code>" + m.group(1).replace("\\|", "|") + "</code>", html)
+
+
+def md_to_html(
+    md: str, refs_href: str = "", *, attr_list: bool = False
+) -> tuple[str, list[tuple[str, str]]]:
     """markdown → (html_body, h2_toc).
+
+    attr_list: 설정 `render.markdown.attr_list: true`일 때만 켠다(기본 꺼짐 — F68).
 
     refs_href: 페이지에서 참고문헌 페이지까지의 상대 경로
                (예: '../참고문헌/index.html').
     """
     protected, mm_codes = _protect_mermaid(md or "")
     protected, math_store = _protect_math(protected)
-    md_obj = markdown.Markdown(
-        extensions=["tables", "sane_lists", "attr_list", "toc", "fenced_code"],
-        output_format="html5",
-    )
-    html = md_obj.convert(protected)
+    exts = ["tables", "sane_lists", "admonition", "toc", "fenced_code"]
+    if attr_list:
+        exts.insert(2, "attr_list")
+    md_obj = markdown.Markdown(extensions=exts, output_format="html5")
+    html = _unescape_pipe_in_code_spans(md_obj.convert(protected))
     if refs_href:
         html = linkify_refs(html, refs_href)
     html = _restore_math(html, math_store)

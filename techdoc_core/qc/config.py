@@ -43,6 +43,7 @@ EXTRA_SHAPES: dict[str, dict[str, str]] = {
     "citation": {"internal_files": _STR_LIST, "nonprimary_ok": _DICT,
                  "card_ref_list_pattern": _STR, "group_authors_ok": _STR_LIST,
                  "group_author_fields": _STR_LIST},
+    "math": {"currency_rule": _STR},
     "code_namespace": {"pattern": _STR, "allow": _STR_LIST},
     "leak": {"file_patterns": _STR_LIST, "allow": _STR_LIST, "card_fields": _STR_LIST,
              "plan_docs": _STR_LIST},

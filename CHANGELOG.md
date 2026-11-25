@@ -14,6 +14,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `paragraph.enforce_length`·`format_paragraphs`의 길이 ceiling·키워드 break는 산문에만 적용 — 표·코드 펜스(```·~~~·4백틱, 안쪽 다른 펜스·빈 줄 포함)·들여쓴 코드·인용·목록(빈 줄 낀 이어쓰기 포함)·`$$` 수식(빈 줄 포함)·블록 HTML(주석·`pre` 포함)은 빈 줄이 끼어도 들여쓰기까지 바이트 그대로 보존(`_split_blocks`·`_is_protected_block`). 인라인 HTML로 시작하는 산문은 그대로 산문. 800자 초과 표가 물음표·마침표에서 쪼개지던 결함 수정. F65 부분 대응 — 길이 규범 산문 전용 보호; 남은 것: 메타 단락 strip 규범이 플러그인에 없음(프롬프트 쪽 Plan H 담당)·자식 렌더러 복제본 15편 전파(T8 운영)
 
+### Fixed (v1.12-b2 — md2html 결함 셋·통화 판별 하나로)
+
+- **웹북 md2html에서 `attr_list`를 끄고 `admonition`을 켰다** — 표 셀 끝 `{…}`가 HTML 속성으로 소비돼 셀 내용이 사라지던 결함 수정. 필요한 문서만 `md_to_html(..., attr_list=True)`(설정 `render.markdown.attr_list: true`)로 켠다. (findings F68)
+- **표 셀 code span의 `\|`를 `|`로** — 인라인 `<code>`만 대상, 펜스 `<pre><code>`·본문 텍스트는 그대로(`_unescape_pipe_in_code_spans`). 렌더러 플러그인 소유는 v1.9.0 승격과 이번 수정으로 충족. (findings F66)
+- **통화 `$` 판별 하나** — `techdoc_core/text/currency.py`의 `is_currency`가 통화 꼴을 닫힌 목록(`1,220`·`670M`·`25 USD`·`210달러`·소수 둘째 자리 금액)으로 정의한다. 웹북 수식 보호(`protect_math`)와 qc V48 수식 한글(`math_hangul`)이 같은 함수를 쓴다. `$2889.39 … $810.88` 사이를 수식으로 묶던 결함(굵게·인용 변환 누락) 수정. qc는 시리즈 설정 `extra.math.currency_rule: legacy`로 v1.11 판정(수식 표식 없으면 통화)으로 되돌릴 수 있다. F74 부분 대응 — ① 통화 판별 방향; 남은 것 ②③ 빌드 후 HTML 결함 스캔. F83 부분 대응 — ⑤ 달러 금액 수식 보호; 남은 것 ①~④
+
 ### Added (v1.12 — 웹북 책 표지)
 
 - **웹북 첫 페이지는 책 표지만** — `index.html`에 본문·목차·통계·사이드바를 두지 않고 화면 전체를 쓰는 표지(제목·부제·한 줄 문구·지은이·기관·판본·날짜·로고)만 둔다. 목차·분량 통계는 새 `contents.html`로 옮기고, 사이드바 맨 위와 첫 페이지의 「이전」이 목차로 이어진다. 표지에서 →·Enter 키로 목차.

@@ -215,8 +215,9 @@ def v48_math_hangul(model: DocModel) -> GateOutput:
     """수식 안 한글 — 첨자·묶음 설명 안(작아짐), \\text{} 밖 맨 한글(명조로 떨어짐)."""
     texts = _texts(model)
     out: list[Finding] = []
+    rule = ((model.extra or {}).get("math") or {}).get("currency_rule") or "closed"
     for name, text in texts.items():
-        for ln, kind, frag in math_hangul.scan_md(text):
+        for ln, kind, frag in math_hangul.scan_md(text, rule):
             why = "첨자·묶음 설명 안(0.707배로 작아짐)" if kind == "작은" else "\\text 밖(명조로 떨어짐)"
             out.append(Finding(f"{name}:{ln}", f"수식 안 한글 {why} — {frag[:20]}"))
     return GateOutput(len(texts), out)

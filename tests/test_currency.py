@@ -1,0 +1,33 @@
+"""통화 판별 하나로 (v1.12-b2 — F74①·F83⑤). 통화 쪽을 닫힌 꼴로 정의한다."""
+import pytest
+
+from techdoc_core.text.currency import is_currency
+
+
+@pytest.mark.parametrize("seg", [
+    "2(m+s)", "1/n", "0 < e(X) < 1", r"n \ge 15/q", "2 \\",
+])
+def test_f74_math_segments_are_not_currency(seg):
+    assert is_currency(seg) is False
+
+
+@pytest.mark.parametrize("seg", ["1,220 이다", "670M 규모", "25 USD", "210달러"])
+def test_f74_currency_closed_form(seg):
+    assert is_currency(seg) is True
+
+
+def test_f74_boundary_plain_integer_is_not_currency():
+    assert is_currency("5") is False
+
+
+def test_f83_decimal_amount_with_trailing_text_is_currency():
+    assert is_currency("2889.39 … ") is True
+    assert is_currency("3.14") is False
+
+
+def test_f74_qc_uses_same_rule():
+    from techdoc_core.qc import math_hangul
+
+    # 닫힌 꼴 통화는 수식 짝에서 빠진다 / 한글 든 수식 $2(영농)$은 수식으로 남는다
+    assert math_hangul.scan_md("값 $1,220 과 $670M 그리고 $영농$") == [(1, "맨", "영농")]
+    assert [k for _, k, _ in math_hangul.scan_md("$2 영농$")] == ["맨"]
