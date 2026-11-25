@@ -12,7 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (v1.12-b1 — 길이 규범은 산문에만)
 
-- `paragraph.enforce_length`·`format_paragraphs`의 길이 ceiling·키워드 break는 산문에만 적용 — 표 줄·코드 펜스(```·~~~, 빈 줄 포함)·인용·목록·`$$` 수식·HTML 블록은 내용 그대로 보존(`_is_protected_block`). 800자 초과 표가 물음표·마침표에서 쪼개지던 결함 수정. render 규범은 플러그인 `paragraph.py` 한 곳이 소유하고 웹북·트리·IR이 같은 함수를 쓴다 (findings F65)
+- `paragraph.enforce_length`·`format_paragraphs`의 길이 ceiling·키워드 break는 산문에만 적용 — 표·코드 펜스(```·~~~·4백틱, 안쪽 다른 펜스·빈 줄 포함)·들여쓴 코드·인용·목록(빈 줄 낀 이어쓰기 포함)·`$$` 수식(빈 줄 포함)·블록 HTML(주석·`pre` 포함)은 빈 줄이 끼어도 들여쓰기까지 바이트 그대로 보존(`_split_blocks`·`_is_protected_block`). 인라인 HTML로 시작하는 산문은 그대로 산문. 800자 초과 표가 물음표·마침표에서 쪼개지던 결함 수정. F65 부분 대응 — 길이 규범 산문 전용 보호; 남은 것: 메타 단락 strip 규범이 플러그인에 없음(프롬프트 쪽 Plan H 담당)·자식 렌더러 복제본 15편 전파(T8 운영)
 
 ### Added (v1.12 — 웹북 책 표지)
 

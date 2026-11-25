@@ -98,3 +98,56 @@ def test_md_export_applies_paragraph_break(tmp_path):
     # 키워드 '한편' 앞에서 단락 분리(F10)가 적용됨
     assert "한편" in md
     assert "앞 문장이다.\n\n한편" in md
+
+
+def _unchanged(x: str) -> None:
+    assert format_paragraphs(x) == x
+    assert format_paragraphs(format_paragraphs(x)) == x
+
+
+def test_f65_math_block_with_blank_line_preserved():
+    x = "앞 문단이다.\n\n$$\na = b. 그렇다?\n\n" + "c = d. 맞다? " * 80 + "\n$$\n\n뒤 문단이다."
+    _unchanged(x)
+
+
+def test_f65_loose_list_continuation_preserved():
+    item = "- 첫 항목이다. " + "설명이다? 그렇다. " * 10
+    cont = "    " + "이어쓰기 단락이다. 또 있다? " * 40
+    x = f"{item}\n\n{cont}\n\n- 둘째 항목이다.\n\n뒤 문단이다."
+    _unchanged(x)
+
+
+def test_f65_indented_code_block_preserved():
+    code = "    def f():\n        return 1\n\n    def g():\n        return 2"
+    x = f"앞 문단이다.\n\n{code}\n\n뒤 문단이다."
+    _unchanged(x)
+    assert format_paragraphs(x).count("    def g():") == 1
+
+
+def test_f65_html_block_with_blank_line_and_comment_preserved():
+    x = "<details>\n<summary>요약</summary>\n\n내용이다. 그렇다?\n\n</details>\n\n뒤 문단이다."
+    # 빈 줄로 끝나는 HTML 블록은 한 덩어리, 이후는 산문 — 내용·들여쓰기 불변
+    out = format_paragraphs(x)
+    assert "<details>\n<summary>요약</summary>" in out and "내용이다. 그렇다?" in out
+    c = "<!--\n주석 안이다. 그렇다?\n\n여기도 주석이다.\n-->\n\n뒤 문단이다."
+    _unchanged(c)
+
+
+def test_f65_nested_fences_preserved():
+    tilde = "~~~markdown\n```\n안쪽이다.\n\n계속이다.\n```\n~~~"
+    four = "````\n```\n안쪽이다.\n\n계속이다.\n```\n````"
+    _unchanged(f"앞.\n\n{tilde}\n\n뒤.")
+    _unchanged(f"앞.\n\n{four}\n\n뒤.")
+
+
+def test_f65_protected_block_indent_kept_byte_for_byte():
+    x = "앞.\n\n    들여쓴 코드 줄\n\n  - 들여쓴 목록 항목\n\n   > 들여쓴 인용"
+    _unchanged(x)
+    assert format_paragraphs(x).splitlines()[2] == "    들여쓴 코드 줄"
+
+
+def test_f65_inline_html_prose_still_split():
+    prose = "<b>중요</b> " + "이것은 한 문장이다. " * 120
+    out = enforce_length(prose.strip())
+    assert out.count("\n\n") >= 1
+    assert all(len(p) <= 800 for p in out.split("\n\n"))
