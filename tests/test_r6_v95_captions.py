@@ -167,7 +167,7 @@ def test_r6_v95_dict_generic_words():
         "흐름은 수집에서 제어로 이어진다",
     ):
         assert any(re.search(p, w) for p in d["layout"]), w
-    for w in ("따라서 ", "값의 차이를 보여 준다", "B가 A보다 30% 높다"):
+    for w in ("따라서 ", "가까우므로 짧다", "B가 A보다 30% 높다"):
         assert any(re.search(p, w) for p in d["interpretive"]), w
     for w in ("센서 값이 서버에 모인다.", "왼쪽 바퀴를 고친다."):  # 배치 표지어 아님
         assert not any(re.search(p, w) for p in d["layout"]), w
@@ -214,3 +214,55 @@ def test_r6_v95_shares_caption_rule_with_renderer():
     assert not is_caption_line("*그림 2* 참고하라는 문장이다.")
     body = FIG + "**그림 1**에서 보듯 왼쪽에는 A가 있다.\n"
     assert _v95(sample_model(cards={"1.1": _card(body)})).findings == []  # 캡션이 아니다
+
+
+# ── 리뷰 2차: 판정을 문장 단위로 — 설명 문장이 모두 배치·나열일 때만 지적 (R6-2) ──
+_CONCLUSIONS = (
+    "결과적으로 서버 한 대가 전체 처리량을 제한한다.",
+    "병목은 서버 쪽에 있다.",
+    "센서 쪽 지연이 전체 응답을 정한다.",
+    "서버를 늘려도 응답은 빨라지지 않는다.",
+    "이 구조에서는 서버 용량이 곧 시스템 한계다.",
+)
+
+_LAYOUT_ONLY = (
+    "왼쪽에는 A, 오른쪽에는 B가 있다.",
+    "시스템은 센서, 게이트웨이, 서버로 구성된다.",
+    "흐름은 수집에서 저장을 거쳐 제어로 이어진다.",
+    "구성은 다음과 같다.",
+    "왼쪽에는 센서가 보인다.",
+    "관수에 필요한 장치는 센서, 밸브, 제어기로 구성된다.",
+    "특히 가운데에는 제어기가 있다.",
+    "위쪽은 입력, 아래쪽은 출력이다.",
+    "좌측에는 수집 장치, 우측에는 분석 장치가 놓인다.",
+    "장치는 입력, 처리, 출력 순서대로 놓여 있다.",
+    "위에는 센서가, 아래에는 제어기가 있다.",
+    "빨간 선은 기온을, 파란 선은 강수량을 나타낸다.",
+    "첫 칸은 지역을, 둘째 칸은 면적을 보여 준다.",
+)
+
+
+def test_r6_v95_review2_conclusion_sentence_passes():
+    """R6-2 리뷰 2차 — 배치 표지어 없는 결론 문장 하나가 있으면 해석이 있는 설명이다."""
+    for c in _CONCLUSIONS:
+        alone = FIG + f"**그림 1-1.** 처리 구조\n\n{c}\n"
+        assert _v95(sample_model(cards={"1.1": _card(alone)})).findings == [], c
+        mixed = FIG + f"**그림 1-1.** 처리 구조\n\n왼쪽에는 센서, 오른쪽에는 서버가 있다. {c}\n"
+        assert _v95(sample_model(cards={"1.1": _card(mixed)})).findings == [], c
+
+
+def test_r6_v95_review2_layout_only_probes_flagged():
+    """R6-2 리뷰 2차 — 배치·나열 문장만으로 된 설명 13꼴(「위에는/아래에는」·「…을 나타낸다」 나열 포함)."""
+    for desc in _LAYOUT_ONLY:
+        body = FIG + f"**그림 1-1.** 처리 구조\n\n{desc}\n"
+        assert len(_v95(sample_model(cards={"1.1": _card(body)})).findings) == 1, desc
+    two = FIG + "**그림 1-1.** 처리 구조\n\n" + " ".join(_LAYOUT_ONLY[:3]) + "\n"
+    assert len(_v95(sample_model(cards={"1.1": _card(two)})).findings) == 1
+
+
+def test_r6_v95_review2_meaning_statement_not_layout():
+    """뜻을 말하는 한 문장 「…을 보여 준다」(나열 아님)는 배치 문장이 아니다."""
+    body = (
+        FIG + "**그림 1-1.** 처리 구조\n\n이 그림은 센서가 늘수록 지연이 커진다는 점을 보여 준다.\n"
+    )
+    assert _v95(sample_model(cards={"1.1": _card(body)})).findings == []

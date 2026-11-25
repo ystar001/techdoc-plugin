@@ -856,6 +856,8 @@ _V95_P = re.compile(r"<p\b([^>]*)>(.*?)</p\s*>", re.S | re.I)
 _V95_FIGCAP = re.compile(r"<figcaption\b[^>]*>(.*?)</figcaption\s*>", re.S | re.I)
 _V95_HEAD = re.compile(r"<h[1-6]\b", re.I)
 _V95_TAGS = re.compile(r"<[A-Za-z/!][^>]*>")
+# 설명 문장 나누기 — 문장 끝 부호 뒤 빈칸, 또는 줄바꿈(목록 항목은 한 줄이 한 문장)
+_V95_SENT = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
 @lru_cache(maxsize=16)
@@ -947,14 +949,22 @@ def _v95_group(seq: list[tuple[str, str]], i: int) -> list[str]:
 
 
 def _v95_judge(group: list[str], layout: re.Pattern, interp: re.Pattern | None) -> str | None:
-    """배치 표지어가 있고 해석 표지가 없으면 그 표지어, 아니면 None.
+    """설명 문장이 모두 배치·나열 문장이면 첫 표지어, 아니면 None (리뷰 2차 — 문장 단위 판정).
 
-    캡션 글(group[0])은 제목이라 해석 판정에 넣지 않는다 — 「두 방식의 차이」라는 제목이 설명을 대신하지 않는다.
+    설명 = 캡션을 뺀 앞뒤 문단(group[1:]). 캡션은 제목이라 판정에 넣지 않는다 — 「두 방식의 차이」라는
+    제목이 설명을 대신하지 않는다. 배치 표지어 없는 문장(뜻·결론 서술)이 하나라도 있으면 통과한다.
+    `interp`는 보조 목록 — 배치 문장 안에 결론 연결어·수치 비교가 함께 있으면 해석 문장으로 친다.
     """
-    m = layout.search("\n".join(group))
-    if not m or (interp is not None and interp.search("\n".join(group[1:]))):
+    sents = [s for p in group[1:] for s in _V95_SENT.split(p) if s.strip()]
+    if not sents:
         return None
-    return m.group(0).strip()
+    first = None
+    for s in sents:
+        m = layout.search(s)
+        if not m or (interp is not None and interp.search(s)):
+            return None
+        first = first or m.group(0).strip()
+    return first
 
 
 def _v95_label(cap: str) -> str:
