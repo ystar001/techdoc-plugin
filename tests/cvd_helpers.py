@@ -50,7 +50,7 @@ def lab(c: tuple[float, float, float]) -> tuple[float, float, float]:
 
 
 def delta_e76(a: tuple, b: tuple) -> float:
-    return sum((p - q) ** 2 for p, q in zip(lab(a), lab(b))) ** 0.5
+    return sum((p - q) ** 2 for p, q in zip(lab(a), lab(b), strict=True)) ** 0.5
 
 
 def min_pairwise(hexes: list[str], kind: str) -> tuple[float, tuple[int, int]]:
