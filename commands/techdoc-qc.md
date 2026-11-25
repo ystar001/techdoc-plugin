@@ -75,6 +75,9 @@ extra:
     group_authors_ok: [R Core Team]   # 정당한 단체 지은이 — V68 「… Team」 자리표시로 안 잡음
   leak:
     plan_docs: [PRD, case_plan.md]    # 프로젝트 계획 문서 — 「PRD §1.2」·「PRD REQ-003」·파일 이름을 V87이 잡음
+  readability:
+    max_text_run: 1000           # PLG-RD-text_wall 글 덩어리 상한(자)
+    min_visual_per_1000: 1.0     # 실으면 PLG-FG-visual_density가 천 자당 기준으로(기본은 format_gate 기준)
 ```
 
 설정이 부르는 게이트 id가 없는 id면 경고가 나온다(조용히 무시하지 않음). `domain`·`series` 경로가 없거나 `kind`가 모르는 이름이어도 경고한다. `gates.exempt`의 카드 id는 **따옴표로 감싼다**(`"1.10"` — YAML은 따옴표 없는 1.10을 숫자 1.1로 읽는다, 그러면 오류로 멈춘다).
@@ -90,7 +93,7 @@ extra:
 
 **`extra.*` 형식 검사**: 게이트가 읽는 키는 형을 본다 — 목록 자리에 문자열(`allow_heads: "결론"`), 정수 자리에 글자(`max_repeats: "abc"`), `max_repeats: 0`(1 이상이어야 함)은 키 이름을 담은 오류로 멈춘다.
 
-## 게이트 (v1.11 — 92종)
+## 게이트 (v1.11~ — 98종)
 
 판정 수준은 **플러그인 기본값**이다. 가독성·문체 게이트는 범용 기본을 「경고」로 두고(E18), 시리즈·문서 종류 설정(`gates.level`)이 「막음」으로 올릴 수 있다. 「시범」은 합계·종료 코드 밖.
 명세의 `kinds`가 있는 게이트는 그 문서 종류에서만 돈다 — 다른 종류면 skip(「문서 종류 밖」), 합계 밖. 게이트 사전(`dicts/` 한계값·띄어쓰기 목록)은 본체 → 문서 종류 → 분야 → 시리즈 → 프로젝트(`.techdoc/dicts/`) 층 순서로 덮어쓰거나 `"extend": true`면 잇는다.
@@ -218,6 +221,23 @@ V90(F75): 코드 토큰(기본 `[A-Z]{1,3}-?\d{1,3}`, `REF-…` 제외)이 **정
 
 V91(F74 ②③): 카드가 옳아도 렌더가 틀릴 수 있다 — 웹북 HTML의 `<main>`(표지·목차 포함)을 읽어 8종을 잡는다. `raw_fence`(본문 글에 ```` ``` ````)·`raw_pipe`(`<p>` 안 `|…|…|` 줄 — 표 변환 실패)·`raw_pre`(`<code>` 없는 `<pre>`가 마크다운 펜스·표 구분선·`!!!`을 담음)·`chart_err`(오류 상자 마크업 class `chart-error`·`chart-fallback`)·`raw_callout`(`!!! 종류` 글)·`raw_tag`(이스케이프된 블록 태그가 줄머리에 단독이거나 짝 태그가 통째로 노출)·`math_unpaired`(`$$` 짝 안 맞음, 통화 `$$` 제외)·`dead_ref`(내부 링크의 쪽·앵커 없음). 위양성 둘은 처음부터 제외한다 — 짝 맞는 `$$…$$`(MathJax 디스플레이)와 `<pre class="mermaid">`의 `&lt;br/&gt;`, 그리고 코드·수식 안의 태그 글. 지적은 (쪽 url, 종류, 줄 앞 40자)마다 하나. 웹북 폴더는 `paths.webbook` 지정이 있으면 그것, 없으면 `output/webbook/index.html` → `output/index.html`(render 기본 출력) 순 — 없거나 html이 없으면 「대상 없음」이다. `render --webbook`도 생성 직후 같은 스캔 요약을 출력한다(종료 코드는 그대로).
 
+### 그림 설명·가독성·그림 글자 실측(신규, v1.12-c5) (6)
+
+| id | 검사 | 층 | 수준 |
+|---|---|---|---|
+| V95 | 그림 설명 구성 나열 — 배치·구성만 적고 해석(결론·읽는 법)이 없음 | 본체 | 경고 |
+| PLG-RD-text_wall | 무시각 글 덩어리 — 표·그림·상자 없이 1,000자 초과 | 본체 | 경고 |
+| PLG-RD-quick_summary_missing | 핵심요약(`quick_summary`) 없음 (methodology는 V21이 세므로 끔) | 본체 | 경고 |
+| PLG-RD-quick_summary_ref | 핵심요약 안 REF 토큰 | 본체 | 경고 |
+| PLG-RD-table_split | 빈 줄로 끊긴 표 | 본체 | 경고 |
+| PLG-FIG-web_min_text | 웹 그림 글자 실측 하한 미달 (V80 계열 화면 측, `figure_report.json`) | 본체 | 경고 |
+
+V95(요구 R6-2): 그림·표 캡션과 그 바로 앞뒤 문단(그림·표 블록은 건너뛰고 다른 캡션·표제에서 멈춤)에 배치·구성 표지어(「왼쪽에는」「위쪽은」「구성은 다음과 같다」「~로 구성된다」「흐름은 ~로 이어진다」)가 있고 해석 표지(수치 비교·「보여 준다」「뜻한다」·「따라서」·「때문」 등)가 한 문장도 없으면 지적한다. 배치 언급 자체는 막지 않는다. 표지어는 사전 `dicts/caption_layout_words.json`(`layout`·`interpretive`, 아래 층이 통째로 덮음). 원고는 카드(없으면 산문 원고), 웹북이 있으면 출력 모델의 `<figcaption>`·`<p class="caption">`도 같은 판정으로 보되 원고에서 이미 본 캡션은 다시 세지 않는다.
+
+가독성(F71⑤): 지표 다섯 — 시각 밀도·무시각 글 덩어리·핵심요약 존재·핵심요약 속 REF·표 결함 — 중 이미 있는 게이트가 재는 것은 새로 만들지 않았다. 시각 밀도는 `PLG-FG-visual_density`(아래), 표 결함은 V15(표 뒤 빈 줄)·V91(렌더 뒤 원시 파이프)·`PLG-RD-table_split`(행 사이 빈 줄 — 웹북은 렌더 때 이어 붙이지만 원고 결함으로 알림). 설정 `extra.readability.max_text_run`(글 덩어리 상한, 기본 1000)·`extra.readability.min_visual_per_1000`(실으면 `PLG-FG-visual_density`가 천 자당 기준으로 표·mermaid·차트·이미지·상자를 셈, 천 자 미만 카드는 보지 않음 — 본체 기본은 format_gate 기준 그대로). 핵심요약은 본문·별첨 카드만(앞붙이 0.x 제외), 칸은 `quick_summary.summary`(작성 지시문과 같은 이름).
+
+PLG-FIG-web_min_text(F91): `render --webbook --measure`가 웹북 폴더에 쓴 `figure_report.json`을 출력 어댑터가 읽는다. 하한 미달 그림마다 (쪽·그림·화면 폭) 지적 하나 — 글자를 줄이지 말고 그림을 돌리거나 나눈다. 보고서가 없으면 「대상 없음」(실측은 선택 단계), 깨졌으면 지적 1건.
+
 ### 기존 품질 도구 흡수 (29)
 
 `check_quality`·`format_gate`·`verify_cards`의 지표가 게이트가 됐다(지표 이름·판정 그대로, 측정 함수를 CLI와 함께 씀). 기존 CLI는 같은 결과 계약(`total_fail`·`total_warning`·종료 코드 2)을 내는 래퍼로 남는다. 수준은 도구의 FAIL → 막음, WARNING → 경고 — 단 **절대 분량 하한은 본체 기본 경고**(E18, 문서 종류 프로필이 막음으로 올림; CLI는 FAIL 그대로). PLG-CQ 문서 지표는 standard 모드에서, self-model 지표·PLG-FG·VC는 self-model 카드에서만 돈다(다른 모드면 「대상 없음」). `--strict` 승격·baseline 회귀는 CLI 전용. 임계 덮어쓰기: `extra.check_quality.size_thresholds`·`extra.verify_cards.thresholds`(예 `{S: 3000}`). 캡션 번호 꼴은 `numbering.section`을 따른다(F82 — CLI도 프로젝트 설정을 읽는다).
@@ -247,7 +267,7 @@ V91(F74 ②③): 카드가 옳아도 렌더가 틀릴 수 있다 — 웹북 HTML
 | PLG-FG-control_chars | 본문 제어문자 | 본체 | 경고 |
 | PLG-FG-mermaid_label_risk | mermaid 라벨 미인용 특수문자 | 본체 | 경고 |
 | PLG-FG-inline_enumeration | 인라인 병렬 열거 — 첫째·둘째 | 본체 | 경고 |
-| PLG-FG-visual_density | 시각화 밀도 — 4,000자당 표·그림 1개 미만 | 본체 | 경고 |
+| PLG-FG-visual_density | 시각화 밀도 — 4,000자당 표·그림 1개 미만(`extra.readability.min_visual_per_1000`을 실으면 천 자당 기준) | 본체 | 경고 |
 | VC-A | 카드 JSON 읽기 실패 | 본체 | 막음 |
 | VC-B | 모르는 schema_version | 본체 | 경고 |
 | VC-C | 사이즈별 본문 분량 | 본체 | 경고 |

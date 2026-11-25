@@ -25,6 +25,7 @@ import re
 
 import markdown
 
+from techdoc_core.constants import CAPTION_KINDS
 from techdoc_core.renderers.cite import (
     CiteIndex,
     cited_ids,
@@ -245,6 +246,70 @@ def _map_admonitions(html: str) -> str:
     return _ADMONITION_DIV.sub(repl, html)
 
 
+# 표 정규화 (v1.12-c5, F71③) — 표 행 사이 빈 줄은 표를 둘로 끊어 머리행·구분선이 원시 파이프 글로
+# 남고, 표 마지막 행 바로 뒤 문단은 tables 확장이 표의 한 행으로 삼킨다. 변환 전에 둘 다 바로잡는다.
+_TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$")
+_TABLE_SEP_ROW = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$")
+_FENCE_LINE = re.compile(r"^\s*(`{3,}|~{3,})")
+
+
+def _normalize_tables(md: str) -> str:
+    """표 안 빈 줄을 걷고, 표 바로 뒤 문단 앞에 빈 줄을 넣는다. 코드 펜스 안은 건드리지 않는다.
+
+    빈 줄 뒤의 표 행이 다음 줄에 구분선을 가지면(새 표의 머리행) 다른 표라 합치지 않는다.
+    글자는 하나도 지우지 않는다 — 빈 줄만 빼거나 더한다.
+    """
+    lines = md.split("\n")
+    out: list[str] = []
+    fence: str | None = None
+    i = 0
+    while i < len(lines):
+        cur = lines[i]
+        fm = _FENCE_LINE.match(cur)
+        if fence is not None:
+            if fm and fm.group(1)[0] == fence[0] and len(fm.group(1)) >= len(fence):
+                fence = None
+            out.append(cur)
+            i += 1
+            continue
+        if fm:
+            fence = fm.group(1)
+            out.append(cur)
+            i += 1
+            continue
+        prev_row = bool(out) and bool(_TABLE_ROW.match(out[-1]))
+        if prev_row and not cur.strip():
+            j = i + 1
+            while j < len(lines) and not lines[j].strip():
+                j += 1
+            nxt = lines[j] if j < len(lines) else ""
+            new_table = (j + 1 < len(lines) and _TABLE_ROW.match(nxt)
+                         and not _TABLE_SEP_ROW.match(nxt) and _TABLE_SEP_ROW.match(lines[j + 1]))
+            if _TABLE_ROW.match(nxt) and not new_table:
+                i = j  # 표 안 빈 줄 — 건너뛰고 다음 행을 붙인다
+                continue
+        elif prev_row and not _TABLE_ROW.match(cur) and not cur.startswith((" ", "\t")):
+            out.append("")  # 표 바로 뒤 문단 — 표의 행으로 삼켜지지 않게 떼어 놓는다
+        out.append(cur)
+        i += 1
+    return "\n".join(out)
+
+
+# 캡션 단락 (v1.12-c5, F71③) — 「**그림 1-1.** …」·「표 2-3. …」·「*그림 1-1. …*」로 시작하는 단락에
+# class="caption"(웹북 CSS가 가운데 정렬). 굵게·기울임으로 연 단락은 번호 뒤 마침표가 없어도
+# (로마 숫자 문서 「**표 I.1-1 제목**」, F82) 캡션으로 본다. 맨 글 단락은 번호 뒤 마침표가 있어야
+# 한다 — 본문 문장 「표 3-2는 …」을 캡션으로 잡지 않게.
+_CAP_NUM = r"\s*[\dA-Za-z][0-9A-Za-z.\-]*"
+_CAPTION_P = re.compile(
+    rf"<p>((?:<strong>|<em>){CAPTION_KINDS}{_CAP_NUM}(?=[.\s:<])"
+    rf"|{CAPTION_KINDS}\s[\dA-Za-z][0-9A-Za-z.\-]*?\.(?=\s|<))")
+
+
+def _tag_captions(html: str) -> str:
+    """캡션 단락 `<p>` → `<p class="caption">` (글은 그대로)."""
+    return _CAPTION_P.sub(lambda m: '<p class="caption">' + m.group(1), html)
+
+
 def md_to_html(
     md: str, refs_href: str = "", *, attr_list: bool = False, cite: CiteIndex | None = None,
     chart_tokens=None, chart_errors: list[str] | None = None,
@@ -268,7 +333,8 @@ def md_to_html(
     if cite is not None:  # 수식 속 번호는 수식 보호가 먼저라 바꾸지 않는다 — 보고만(리뷰 1차)
         cite.note_in_math(i for raw in math_store for i in cited_ids(raw))
     protected, cite_tokens = protect_refs(protected)
-    exts = ["tables", "sane_lists", "admonition", "toc", "fenced_code"]
+    protected = _normalize_tables(protected)
+    exts =["tables", "sane_lists", "admonition", "toc", "fenced_code"]
     if attr_list:
         exts.insert(2, "attr_list")
     md_obj = markdown.Markdown(extensions=exts, output_format="html5")
@@ -279,5 +345,6 @@ def md_to_html(
     html = _restore_charts(html, chart_codes, chart_tokens, chart_errors)
     html = _wrap_tables(html)
     html = _map_admonitions(html)
-    toc = [(hid, restore_plain(name, cite_tokens, cite)) for hid, name in _extract_h2_toc(md_obj)]
+    html = _tag_captions(html)
+    toc =[(hid, restore_plain(name, cite_tokens, cite)) for hid, name in _extract_h2_toc(md_obj)]
     return html, toc

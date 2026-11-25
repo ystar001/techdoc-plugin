@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-c5 — 캡션·표 정규화·핵심요약 작성 규칙·가독성 게이트·V95 그림 설명)
+
+- **캡션 태깅** — `md_to_html`이 「`**그림 1-1.** …`」·「`표 2-3. …`」·「`*그림 1-1. …*`」로 시작하는 단락에 `class="caption"`(웹북 CSS가 가운데 정렬)을 단다(`_tag_captions`). 굵게·기울임으로 연 캡션은 번호 뒤 마침표가 없어도(로마 숫자 문서 「`**표 I.1-1 제목**`」) 캡션, 맨 글은 마침표가 있어야 캡션 — 본문 문장 「표 3-2는 …」은 건드리지 않는다.
+- **표 정규화** — 변환 전 `_normalize_tables`가 표 행 사이 빈 줄을 걷어 한 표로 잇고(원시 파이프 노출 방지), 표 마지막 행 바로 뒤 문단 앞에 빈 줄을 넣는다(표의 행으로 삼켜지지 않게). 구분선을 가진 다음 표는 합치지 않고 코드 펜스 안은 건드리지 않는다. 글자는 지우지 않고 빈 줄만 빼거나 더한다.
+- **핵심요약 작성 규칙** — `prompts/tech_card.md`·`project_card.md`·`product_card.md`에 `quick_summary`(`{"summary": "…"}` — V21 옛 꼴 요약과 같은 칸 이름·한계 20~160자·1~2문장) 절: 카드 고유 명제 + KeyRef 수치, 상투구·행위 서술·REF 토큰 금지. 출력 형식 키에 `quick_summary`.
+- **그림 설명 규칙(요구 R6-2)** — 작성 지시문 셋과 별첨 지시문 둘(`appendix_tech`·`appendix_project`)에 「캡션과 앞뒤 설명은 그림·표·도식이 말하는 결론과 읽는 법을 쓴다 — 배치·구성 나열·「흐름은 ~로 이어진다」만으로 끝내지 않는다」. P0 「반드시 할 것」 자리는 f2-1(`principles.yaml`)이 만든다.
+- **V95 그림 설명 구성 나열**(본체·경고, 요구 R6-2) — 캡션과 그 바로 앞뒤 문단이 배치·구성 표지어로만 이뤄지고 해석 표지(수치 비교·「보여 준다」「뜻한다」·「따라서」 등)가 한 문장도 없으면 지적. 표지어는 새 사전 `bundles/core/dicts/caption_layout_words.json`(`layout`·`interpretive`, 범용 한국어, 층이 덮음). 원고(카드, 없으면 산문 원고)와 웹북 출력 모델(`<figcaption>`·`<p class="caption">`)을 같은 판정으로 보고, 원고에서 본 캡션은 웹북에서 다시 세지 않는다. 시리즈 15편 측정: 13편 0건, 2편 2·27건.
+- **가독성 게이트(본체·경고, E18 ④)** — 새 `techdoc_core/qc/gates/readability.py`: `PLG-RD-text_wall`(표·그림·상자 없이 이어진 글 1,000자 초과, `extra.readability.max_text_run`) · `PLG-RD-quick_summary_missing`(본문·별첨 카드의 핵심요약 없음 — methodology는 V21이 세므로 문서 종류 묶음이 끔) · `PLG-RD-quick_summary_ref`(핵심요약 안 REF) · `PLG-RD-table_split`(빈 줄로 끊긴 표). 이미 있는 게이트와 겹치는 지표는 새로 만들지 않았다 — 시각 밀도는 `PLG-FG-visual_density`(설정 `extra.readability.min_visual_per_1000`을 실으면 천 자당 기준·표·mermaid·차트·이미지·상자를 셈, 없으면 format_gate 기준 그대로 — 천 자당 1.0은 한 시리즈의 관례라 본체 기본이 아님, E17), 표 결함은 V15·V91과 대응표(`READABILITY_INDICATORS`).
+- **웹 그림 글자 실측을 qc로** — 출력 어댑터가 웹북 폴더의 `figure_report.json`(`render --webbook --measure`)을 `OutputModel.figure_report`로 싣고, 게이트 `PLG-FIG-web_min_text`(V80 계열의 화면 측, 본체·경고)가 하한 미달 그림을 지적한다. 보고서가 없으면 대상 없음, 깨졌으면 지적 1건.
+- 게이트 92 → 98종(V95·PLG-FIG-web_min_text·PLG-RD 4종). 시리즈 차분 비교 게이트(`PORTED`)에는 영향 없음(신규 게이트).
+- 가독성 인프라 흡수 다섯 건 — 차트 SVG(c3)·콜아웃 상자(b6)·캡션 태깅과 표 정규화·핵심요약 작성 규칙·가독성 정량 게이트(c5) (findings F71)
+- F91 부분 대응 — qc 어댑터의 `figure_report.json` 읽기(c5); 남은 것: PDF 그림별 최소 글자 실측·배율·돌림(d3)
+
 ### Added (v1.12-c4 — 그림 글꼴 토큰 주입·가로 이동·웹 그림 글자 실측)
 
 - **mermaid 초기화가 토큰에서** — `webbook.js`가 글꼴은 `--tok-font-body`, 크기는 `--tok-web-size-small`(`--tok-web-size-diagram-min` 아래로는 내리지 않음)에서 읽는다(리터럴 글꼴 이름 없음).

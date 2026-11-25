@@ -56,11 +56,22 @@
 - 3~5건 [REF-xxx] 핵심 논문·보고서
 - 각 REF의 핵심 기여 요약
 
+## 핵심요약 (`quick_summary`, F71)
+카드 JSON에 `"quick_summary": {"summary": "…"}`를 채운다. 독자가 카드 맨 위에서 먼저 읽는 요점이다.
+- 이 프로젝트에만 맞는 **고유 명제** 1~2문장(20~160자, 한 문장 110자 이내) — 누가 무엇을 해서 어떤 결과를 얻었는가.
+- 근거 자료(KeyRef)에 있는 **수치**(성과·규모·기간)를 하나 이상 넣는다. 자료에 없는 수치는 만들지 않는다.
+- 금지 — **상투구**(「의미 있는 성과를 거두었다」「주목받고 있다」), **행위 서술**(「~을 살펴본다」「~을 정리했다」「~을 다룬다」 — 카드가 하는 일이 아니라 내용을 쓴다), **REF** 토큰(`[REF-xxx]`·`REF-` — 근거 표기는 본문이 단다).
+- 첫 문장은 정의나 중심 답으로 시작하고(사례로 시작하지 않음) 「~을 알 수 있다」로 끝내지 않는다.
+
+## 그림·표 설명 (요구 R6-2)
+캡션과 앞뒤 설명은 그림·표·도식이 **말하는 결론과 읽는 법**(무엇을 비교하라, 어느 값이 핵심인가, 그래서 무엇을 뜻하나)을 쓴다. 왼쪽·오른쪽·위·아래 배치, 구성 요소 나열, 「흐름은 ~로 이어진다」만으로 끝내지 않는다. (qc V95가 배치·구성만 적고 해석이 한 문장도 없는 설명을 경고한다.)
+
 ## 자체 검증
+- [ ] 핵심요약(`quick_summary.summary`) 채움 — 고유 명제·수치, REF 토큰 없음
 - [ ] 메타 헤더 5개 항목 모두 채움 (없으면 `-` 표기)
 - [ ] 정량 수치 최소 5건 이상
 - [ ] [REF-xxx] 인용 5건 이상
 - [ ] 최소 분량 충족
 
 ## 출력 형식
-JSON with keys: `id`, `name`, `name_en`, `importance`, `institution`, `pi`, `period`, `budget`, `sponsor`, + 7 block keys (`background`, `organization`, `methodology`, `results`, `implications`, `followup`, `references`), `ref_ids`.
+JSON with keys: `id`, `name`, `name_en`, `importance`, `institution`, `pi`, `period`, `budget`, `sponsor`, + 7 block keys (`background`, `organization`, `methodology`, `results`, `implications`, `followup`, `references`), `ref_ids`, `quick_summary`(`{"summary": "…"}`).

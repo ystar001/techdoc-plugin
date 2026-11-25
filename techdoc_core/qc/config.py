@@ -39,6 +39,7 @@ _POS_INT = "1 이상 정수"
 _INT_MAP = "{이름: 0 이상 정수} 표"
 _DICT = "표(dict)"
 _BOOL = "참·거짓"
+_POS_NUM = "0보다 큰 수"
 EXTRA_SHAPES: dict[str, dict[str, str]] = {
     "citation": {"internal_files": _STR_LIST, "nonprimary_ok": _DICT,
                  "card_ref_list_pattern": _STR, "group_authors_ok": _STR_LIST,
@@ -62,6 +63,8 @@ EXTRA_SHAPES: dict[str, dict[str, str]] = {
                   "appendix_letters": _STR, "conclusion_titles": _STR_LIST,
                   "conclusion_split_groups": _BOOL, "summary_retired_fields": _STR_LIST,
                   "summary_limits": _INT_MAP},
+    # 가독성(v1.12-c5, F71⑤) — 무시각 글 덩어리 상한·천 자당 시각 요소 하한(설정할 때만)
+    "readability": {"max_text_run": _POS_INT, "min_visual_per_1000": _POS_NUM},
 }
 
 
@@ -150,6 +153,8 @@ def _shape_ok(shape: str, v) -> bool:
         return isinstance(v, dict) and all(_is_int(x) and x >= 0 for x in v.values())
     if shape == _BOOL:
         return isinstance(v, bool)
+    if shape == _POS_NUM:
+        return isinstance(v, int | float) and not isinstance(v, bool) and v > 0
     return isinstance(v, dict)
 
 

@@ -47,14 +47,25 @@
 - 3~5건 [REF-xxx] 핵심 출처 명시
 - 각 REF의 핵심 기여 1줄씩
 
+## 핵심요약 (`quick_summary`, F71)
+카드 JSON에 `"quick_summary": {"summary": "…"}`를 채운다. 독자가 카드 맨 위에서 먼저 읽는 요점이다.
+- 이 카드에만 맞는 **고유 명제** 1~2문장(20~160자, 한 문장 110자 이내) — 무엇이 무엇을 얼마나 하는가.
+- 근거 자료(KeyRef)에 있는 **수치**를 하나 이상 넣는다. 자료에 없는 수치는 만들지 않는다.
+- 금지 — **상투구**(「중요한 기술이다」「주목받고 있다」「다양한 분야에 활용된다」), **행위 서술**(「~을 살펴본다」「~을 정리했다」「~을 다룬다」 — 카드가 하는 일이 아니라 내용을 쓴다), **REF** 토큰(`[REF-xxx]`·`REF-` — 근거 표기는 본문이 단다).
+- 첫 문장은 정의나 중심 답으로 시작하고(사례로 시작하지 않음) 「~을 알 수 있다」로 끝내지 않는다.
+
+## 그림·표 설명 (요구 R6-2)
+캡션과 앞뒤 설명은 그림·표·도식이 **말하는 결론과 읽는 법**(무엇을 비교하라, 어느 값이 핵심인가, 그래서 무엇을 뜻하나)을 쓴다. 왼쪽·오른쪽·위·아래 배치, 구성 요소 나열, 「흐름은 ~로 이어진다」만으로 끝내지 않는다. (qc V95가 배치·구성만 적고 해석이 한 문장도 없는 설명을 경고한다.)
+
 ## 자체 검증
+- [ ] 핵심요약(`quick_summary.summary`) 채움 — 고유 명제·수치, REF 토큰 없음
 - [ ] 모든 블록 채움 (빈 블록 없음)
 - [ ] [REF-xxx] 인용 5건 이상
 - [ ] AI 추정 표현 < 30%
 - [ ] 최소 분량 (중요도별) 충족
 
 ## 출력 형식
-JSON with keys: `id`, `name`, `name_en`, `importance`, `overview`, `principle`, `components`, `performance`, `pros_cons`, `differentiation`, `references`, `ref_ids`.
+JSON with keys: `id`, `name`, `name_en`, `importance`, `overview`, `principle`, `components`, `performance`, `pros_cons`, `differentiation`, `references`, `ref_ids`, `quick_summary`(`{"summary": "…"}`).
 
 각 블록은 HTML fragment (h4·p·ul·table 사용 가능).
 

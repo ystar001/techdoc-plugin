@@ -468,6 +468,50 @@
   core: [품질]
   level: 경고   # 본체 기본은 첫 문서를 막지 않는다(E18) — 문서 종류 묶음(tech_report·methodology)이 막음으로
   inputs: [output]
+# ── v1.12-c5: 그림 설명(요구 R6-2)·웹 그림 글자 실측(F91)·가독성(F71⑤) ──
+- id: V95
+  title: 그림 설명 구성 나열 — 배치·구성만 적고 해석(결론·읽는 법)이 없음
+  rules: []   # 신규 게이트(요구 R6-2) — 표지어는 dicts/caption_layout_words.json(layout·interpretive)
+  layer: 본체
+  core: [쉬운 말, 품질]
+  level: 경고   # 가독성 규칙 — 본체 기본은 첫 문서를 막지 않는다(E18 ④), 문서 종류가 올린다
+  inputs: [cards, tree, output]
+- id: PLG-FIG-web_min_text
+  title: 웹 그림 글자 실측 하한 미달 (V80 계열 화면 측, figure_report.json)
+  rules: []   # render --webbook --measure의 보고서(F91 웹 부분) — 보고서가 없으면 대상 없음
+  layer: 본체
+  core: [쉬운 말, 품질]
+  level: 경고   # 실측은 선택 단계 — 미달은 render --measure가 종료 1로 이미 알린다
+  exemptable: false   # 지적이 카드 위치가 아니다(쪽·그림)
+  inputs: [output]
+- id: PLG-RD-text_wall
+  title: 무시각 글 덩어리 — 표·그림·상자 없이 1,000자 초과 (가독성)
+  rules: []   # 신규 게이트(F71⑤) — 상한 extra.readability.max_text_run
+  layer: 본체
+  core: [쉬운 말]
+  level: 경고   # E18 ④
+  inputs: [cards]
+- id: PLG-RD-quick_summary_missing
+  title: 핵심요약(quick_summary) 없음 (가독성)
+  rules: []   # 신규 게이트(F71⑤) — methodology는 V21이 같은 것을 세므로 문서 종류 묶음이 끈다
+  layer: 본체
+  core: [쉬운 말, 품질]
+  level: 경고
+  inputs: [cards]
+- id: PLG-RD-quick_summary_ref
+  title: 핵심요약 안 REF 토큰 (가독성)
+  rules: []   # 신규 게이트(F71⑤) — 근거 표기는 본문이 단다
+  layer: 본체
+  core: [쉬운 말]
+  level: 경고
+  inputs: [cards]
+- id: PLG-RD-table_split
+  title: 빈 줄로 끊긴 표 (가독성 — 표 결함)
+  rules: []   # 신규 게이트(F71⑤) — 표 뒤 빈 줄은 V15, 렌더 뒤 원시 파이프는 V91
+  layer: 본체
+  core: [품질]
+  level: 경고
+  inputs: [cards]
 # ── v1.11-c Task 3: 기존 품질 도구 흡수(설계 D3.5) — 지표 이름·판정은 도구 그대로 ──
 # 수준: 도구의 FAIL → 막음, WARNING → 경고. 절대 분량 하한(섹션 길이·카드 최소 길이·self-model 사이즈·
 # VC 분량)은 E18에 따라 본체 기본 「경고」 — 문서 종류 프로필이 막음으로 올린다. 기존 CLI 래퍼는 FAIL 그대로.

@@ -45,7 +45,18 @@
 ### ⑥ 근거·인용 (100~200자)
 - 2~3건 [REF-xxx] 공식 자료·리뷰·사례 보고서
 
+## 핵심요약 (`quick_summary`, F71)
+카드 JSON에 `"quick_summary": {"summary": "…"}`를 채운다. 독자가 카드 맨 위에서 먼저 읽는 요점이다.
+- 이 제품에만 맞는 **고유 명제** 1~2문장(20~160자, 한 문장 110자 이내) — 무엇을 하는 제품이고 어디서 어떤 성과를 냈는가.
+- 근거 자료(KeyRef)에 있는 **수치**(사양·도입 성과·가격)를 하나 이상 넣는다. 자료에 없는 수치는 만들지 않는다.
+- 금지 — **상투구**(「혁신적인 제품이다」「업계에서 주목받고 있다」), **행위 서술**(「~을 살펴본다」「~을 정리했다」「~을 다룬다」 — 카드가 하는 일이 아니라 내용을 쓴다), **REF** 토큰(`[REF-xxx]`·`REF-` — 근거 표기는 본문이 단다).
+- 첫 문장은 정의나 중심 답으로 시작하고(사례로 시작하지 않음) 「~을 알 수 있다」로 끝내지 않는다.
+
+## 그림·표 설명 (요구 R6-2)
+캡션과 앞뒤 설명은 그림·표·도식이 **말하는 결론과 읽는 법**(무엇을 비교하라, 어느 값이 핵심인가, 그래서 무엇을 뜻하나)을 쓴다. 왼쪽·오른쪽·위·아래 배치, 구성 요소 나열, 「흐름은 ~로 이어진다」만으로 끝내지 않는다. (qc V95가 배치·구성만 적고 해석이 한 문장도 없는 설명을 경고한다.)
+
 ## 자체 검증
+- [ ] 핵심요약(`quick_summary.summary`) 채움 — 고유 명제·수치, REF 토큰 없음
 - [ ] 제조사·국가·모델명 모두 명시
 - [ ] 스펙 표 최소 5개 행
 - [ ] 도입 사례 최소 1건 (현장·규모·성과 모두 포함)
@@ -56,4 +67,4 @@
 - 근거 없는 우열 판단 ("최고의", "업계 선두")
 
 ## 출력 형식
-JSON with keys: `id`, `name`, `model`, `maker`, `country`, `importance`, + 6 block keys (`background`, `features`, `specifications`, `deployment`, `market`, `references`), `ref_ids`.
+JSON with keys: `id`, `name`, `model`, `maker`, `country`, `importance`, + 6 block keys (`background`, `features`, `specifications`, `deployment`, `market`, `references`), `ref_ids`, `quick_summary`(`{"summary": "…"}`).

@@ -6,6 +6,7 @@ from techdoc_core.qc.gates import (  # noqa: F401
     leak,
     legacy_quality,
     notation,
+    readability,
     render_scan,
     repeat,
     sentences,

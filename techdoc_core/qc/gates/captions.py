@@ -1,4 +1,4 @@
-"""캡션·도표 게이트 — V6·V12·V15·V17·V18·V40·V62·V63·V66·V73·V75·V80 (v1.11-b, F85·F82).
+"""캡션·도표 게이트 — V6·V12·V15·V17·V18·V40·V62·V63·V66·V73·V75·V80·V95·PLG-FIG (v1.11-b, F85·F82; v1.12-c5).
 
 시리즈 check_v2(카드 게이트 V6·V12·V15·V17·V18)와 prose_gates(산문 게이트 나머지)에서 판정 로직을
 그대로 옮기고 입력만 DocModel로 바꿨다.
@@ -26,7 +26,7 @@ from techdoc_core.card_id import parse_card_id_parts
 from techdoc_core.qc.card_text import card_texts
 from techdoc_core.qc.dicts import layers_key, load_dict
 from techdoc_core.qc.gates.structure import CAP_DEF_CHART, CAP_OPEN, base_id, cap_defs
-from techdoc_core.qc.model import DocModel
+from techdoc_core.qc.model import DocModel, OutputModel, OutputPage
 from techdoc_core.qc.numbering import ROMAN, appendix_letters, normalize_captions
 from techdoc_core.qc.prose import strip_en_gloss
 from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
@@ -796,3 +796,250 @@ def v80_figure_text_length(model: DocModel) -> GateOutput:
                 continue
             i += 1
     return GateOutput(blocks, out)
+
+
+# ═══ PLG-FIG-web_min_text 웹 그림 글자 실측 (V80 계열 화면 측, v1.12-c5 — F91) ═══
+
+def _fig_out(report: dict | None) -> OutputModel:
+    return OutputModel(pages=(OutputPage(url="index.html", title="t", main_html="", main_text=""),),
+                       files=frozenset({"index.html"}), figure_report=report)
+
+
+def _fig_rep(min_px: float) -> dict:
+    return {"gate": "PLG-FIG-web_min_text", "floor_px": 11.0, "items": [
+        {"page": "a.html", "fig_id": "fig-1", "viewport": 400, "min_px": min_px,
+         "status": "fail" if min_px < 11 else "pass"}]}
+
+
+@gate("PLG-FIG-web_min_text", samples=[
+    Sample(sample_model(output=_fig_out(_fig_rep(8.0))), expect=1),
+    Sample(sample_model(output=_fig_out(_fig_rep(12.0))), expect=0),
+])
+def plg_fig_web_min_text(model: DocModel) -> GateOutput:
+    """웹북 그림(도표·차트)의 화면 최소 글자가 하한 미만 — `render --webbook --measure`의 보고서를 읽는다.
+
+    V80이 원고의 그림 안 글 길이를 재고, 이 게이트는 같은 그림이 화면에서 실제로 몇 px로 보이는지를
+    본다(새 V 번호를 만들지 않는 V80 계열). 보고서가 없으면 대상 없음(실측은 선택 단계), 깨졌으면 지적.
+    하한 미달은 글자를 줄이거나 지우라는 뜻이 아니다 — 그림을 돌리거나 나누거나 글을 줄바꿈한다.
+    """
+    out = model.output
+    rep = out.figure_report if out is not None else None
+    if rep is None:
+        return GateOutput(0, [])
+    name = "figure_report.json"
+    if "_error" in rep or not isinstance(rep.get("items"), list):
+        why = rep.get("_error") or "items 목록이 없음"
+        return GateOutput(1, [Finding(name, f"그림 글자 실측 보고서를 읽지 못함 — {why}")])
+    items = [i for i in rep["items"] if isinstance(i, dict)]
+    floor = rep.get("floor_px")
+    finds = [Finding(f"{i.get('page')}#{i.get('fig_id')}@{i.get('viewport')}",
+                     f"그림 {i.get('fig_id')} — 화면 {i.get('viewport')}px에서 가장 작은 글자 "
+                     f"{i.get('min_px')}px(하한 {floor}px 미만). 글자를 줄이지 말고 그림을 돌리거나 나눈다")
+             for i in items if i.get("status") == "fail"]
+    return GateOutput(len(items), finds)
+
+
+# ═══ V95 그림 설명 구성 나열 (요구 R6-2, v1.12-c5) ═══
+# 캡션과 그 바로 앞뒤 문단(설명 묶음)에 배치·구성 표지어가 있고 해석 표지가 한 문장도 없으면 지적한다.
+# 표지어 목록은 사전 `dicts/caption_layout_words.json`(layout·interpretive, 층이 덮음). 배치 언급 자체는
+# 막지 않는다 — 해석 문장이 같이 있으면 통과. 원고(카드, 없으면 산문 원고)와 웹북 출력 모델(`<figcaption>`·
+# `<p class="caption">`)을 같은 판정으로 보되, 원고에서 이미 본 캡션은 웹북에서 다시 세지 않는다(F111).
+
+_V95_KIND = r"(그림|표|차트|사진|다이어그램)"
+# 굵게·기울임으로 연 캡션 줄(번호 뒤 마침표 없어도) · 맨 글 캡션 줄(번호 뒤 마침표 필수)
+_V95_CAP_MARK = re.compile(rf"^(?:\*\*|\*|_)\s*{_V95_KIND}\s*([\dA-Za-z][0-9A-Za-z.\-]*?)\.?"
+                           r"(?:\*\*|\*|_)?(?=\s|$)")
+_V95_CAP_PLAIN = re.compile(rf"^{_V95_KIND}\s([\dA-Za-z][0-9A-Za-z.\-]*?)\.(?=\s|$)")
+_V95_CAP_TEXT = re.compile(rf"^\s*{_V95_KIND}\s*([\dA-Za-z][0-9A-Za-z.\-]*?)\.?(?=\s|$)")
+_V95_FIG_LINE = re.compile(r"^\s*(?:\||!\[|<figure|<img|<table|<svg)")
+_V95_P = re.compile(r"<p\b([^>]*)>(.*?)</p\s*>", re.S | re.I)
+_V95_FIGCAP = re.compile(r"<figcaption\b[^>]*>(.*?)</figcaption\s*>", re.S | re.I)
+_V95_HEAD = re.compile(r"<h[1-6]\b", re.I)
+_V95_TAGS = re.compile(r"<[A-Za-z/!][^>]*>")
+
+
+@lru_cache(maxsize=16)
+def _v95_words(layers: tuple = ()) -> tuple[re.Pattern | None, re.Pattern | None]:
+    d = load_dict("caption_layout_words.json", list(layers)) or {}
+
+    def comp(key: str) -> re.Pattern | None:
+        items = [str(x) for x in (d.get(key) or []) if str(x)] if isinstance(d, dict) else []
+        return re.compile("|".join(f"(?:{x})" for x in items)) if items else None
+
+    return comp("layout"), comp("interpretive")
+
+
+def _v95_norm(s: str) -> str:
+    """캡션 글 비교용 — 강조 표지·태그·공백을 걷는다(원고 `**그림 1-1.** 가` = 웹북 `그림 1-1. 가`)."""
+    s = _V95_TAGS.sub("", s)
+    return re.sub(r"\s+", " ", re.sub(r"[*_]", "", s)).strip()
+
+
+def _v95_cap_line(line: str) -> bool:
+    s = line.strip()
+    return bool(_V95_CAP_MARK.match(s) or _V95_CAP_PLAIN.match(s))
+
+
+def v95_md_blocks(text: str) -> list[tuple[int, str, str]]:
+    """원고 → [(줄 번호, 종류, 글)] — 종류 cap(캡션 줄)·fig(펜스·표·이미지)·head·box·prose."""
+    blocks: list[tuple[int, str, str]] = []
+    cur: list | None = None  # [줄 번호, 종류, 줄 목록]
+    fence: str | None = None
+    box: int | None = None
+
+    def close():
+        nonlocal cur
+        if cur is not None:
+            blocks.append((cur[0], cur[1], "\n".join(cur[2])))
+        cur = None
+
+    for n, ln in enumerate(text.split("\n"), 1):
+        fm = re.match(r"^\s*(`{3,}|~{3,})", ln)
+        if fence is not None:
+            if fm and fm.group(1)[0] == fence[0] and len(fm.group(1)) >= len(fence):
+                fence = None
+                close()
+            continue
+        if fm:
+            close()
+            fence = fm.group(1)
+            cur = [n, "fig", []]
+            continue
+        if box is not None:
+            if not ln.strip() or len(ln) - len(ln.lstrip()) > box:
+                continue
+            box = None
+            close()
+        if not ln.strip():
+            close()
+            continue
+        if CALLOUT.match(ln):
+            close()
+            box = len(ln) - len(ln.lstrip())
+            cur = [n, "box", [ln]]
+            continue
+        if _v95_cap_line(ln):
+            close()
+            blocks.append((n, "cap", ln.strip()))
+            continue
+        if HEADING.match(ln):
+            close()
+            blocks.append((n, "head", ln))
+            continue
+        kind = "fig" if _V95_FIG_LINE.match(ln) else "prose"
+        if cur is None or cur[1] != kind:
+            close()
+            cur = [n, kind, []]
+        cur[2].append(ln)
+    close()
+    return blocks
+
+
+def _v95_group(seq: list[tuple[str, str]], i: int) -> list[str]:
+    """캡션 i의 설명 묶음 — 캡션 글 + 바로 앞·뒤 문단(그림·표는 건너뛰고, 다른 캡션·표제에서 멈춘다)."""
+    group = [seq[i][1]]
+    for step in (-1, 1):
+        j = i + step
+        while 0 <= j < len(seq):
+            kind, txt = seq[j]
+            if kind == "prose":
+                group.append(txt)
+                break
+            if kind != "fig":
+                break
+            j += step
+    return group
+
+
+def _v95_judge(group: list[str], layout: re.Pattern, interp: re.Pattern | None) -> str | None:
+    """배치 표지어가 있고 해석 표지가 없으면 그 표지어, 아니면 None."""
+    text = "\n".join(group)
+    m = layout.search(text)
+    if not m or (interp is not None and interp.search(text)):
+        return None
+    return m.group(0).strip()
+
+
+def _v95_label(cap: str) -> str:
+    m = _V95_CAP_TEXT.match(_v95_norm(cap))
+    return f"{m.group(1)} {m.group(2)}" if m else _v95_norm(cap)[:20]
+
+
+def _v95_msg(where: str, cap: str, hit: str) -> str:
+    return (f"{where} {_v95_label(cap)} — 설명이 배치·구성만 적고(「{hit}」) 무엇을 읽어야 하는지·"
+            "무엇을 뜻하는지가 없다")
+
+
+def _v95_manuscript(model: DocModel, layout, interp, seen: set) -> tuple[int, list[Finding]]:
+    out: list[Finding] = []
+    caps = 0
+    if model.cards:
+        units = [(f"{cid}|{key}", f"{cid}·{key}", body)
+                 for cid, card in model.cards.items() for key, _t, body in _card_texts(model, card)]
+    else:
+        units = [(name, name, text) for name, text in _no_index(_texts(model)).items()]
+    for loc, where, text in units:
+        blocks = v95_md_blocks(text)
+        seq = [(k, t) for _n, k, t in blocks]
+        for i, (line, kind, txt) in enumerate(blocks):
+            if kind != "cap":
+                continue
+            caps += 1
+            seen.add(_v95_norm(txt))
+            hit = _v95_judge(_v95_group(seq, i), layout, interp)
+            if hit:
+                tail = f": 그림 설명 {line}" if model.cards else f":{line}"
+                out.append(Finding(f"{loc}{tail}", _v95_msg(where, txt, hit)))
+    return caps, out
+
+
+def _v95_output(out_model: OutputModel | None, layout, interp, seen: set) -> tuple[int, list[Finding]]:
+    out: list[Finding] = []
+    caps = 0
+    if out_model is None:
+        return 0, out
+    for page in out_model.pages:
+        html = page.main_html
+        events: list[tuple[int, str, str]] = []
+        for m in _V95_P.finditer(html):
+            cls = re.search(r"""class\s*=\s*["']([^"']*)""", m.group(1) or "")
+            kind = "cap" if cls and "caption" in cls.group(1).split() else "prose"
+            events.append((m.start(), kind, m.group(2)))
+        events += [(m.start(), "cap", m.group(1)) for m in _V95_FIGCAP.finditer(html)]
+        events += [(m.start(), "head", "") for m in _V95_HEAD.finditer(html)]
+        events.sort(key=lambda e: e[0])
+        seq = [(k, _html_text(t)) for _p, k, t in events]
+        for i, (kind, txt) in enumerate(seq):
+            if kind != "cap" or _v95_norm(txt) in seen:
+                continue
+            caps += 1
+            hit = _v95_judge(_v95_group(seq, i), layout, interp)
+            if hit:
+                out.append(Finding(f"{page.url}#캡션{i + 1}", _v95_msg(page.url, txt, hit)))
+    return caps, out
+
+
+def _html_text(fragment: str) -> str:
+    import html as _h
+
+    return _h.unescape(_V95_TAGS.sub("", fragment)).strip()
+
+
+_V95_FIG = "```mermaid\nflowchart LR\nA --> B\n```\n\n"
+
+
+@gate("V95", samples=[
+    Sample(sample_model(cards={"1.1": _card(_V95_FIG + "**그림 1-1.** 구성\n\n왼쪽에는 A, 오른쪽에는 B가 있다.")}),
+           expect=1),
+    Sample(sample_model(cards={"1.1": _card(_V95_FIG + "**그림 1-1.** 구성\n\n왼쪽에는 A, 오른쪽에는 B가 "
+                                                       "있다. 따라서 B가 병목이다.")}), expect=0),
+])
+def v95_layout_only_description(model: DocModel) -> GateOutput:
+    """그림·표 설명이 배치·구성 나열(왼쪽에는·~로 구성된다·흐름은 ~로 이어진다)로만 끝나고 해석이 없다."""
+    layout, interp = _v95_words(layers_key(model))
+    if layout is None:
+        return GateOutput(0, [])
+    seen: set = set()
+    n1, f1 = _v95_manuscript(model, layout, interp, seen)
+    n2, f2 = _v95_output(model.output, layout, interp, seen)
+    return GateOutput(n1 + n2, f1 + f2)

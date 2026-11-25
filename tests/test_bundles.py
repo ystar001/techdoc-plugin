@@ -20,6 +20,11 @@ def test_core_gate_specs_load():
                           "V89", "V90",  # v1.11-c 신규(F82 ③·F75)
                           "V91",  # v1.12-b3 웹북 렌더 결함(F74 ②③)
                           "V92",  # v1.12-c2 렌더가 못 푸는 인용(F89·F80①)
+                          "V95",  # v1.12-c5 그림 설명 구성 나열(요구 R6-2)
+                          "PLG-FIG-web_min_text",  # v1.12-c5 웹 그림 글자 실측(F91, V80 계열)
+                          *(f"PLG-RD-{m}" for m in (  # v1.12-c5 가독성(F71⑤)
+                              "text_wall", "quick_summary_missing", "quick_summary_ref",
+                              "table_split")),
                           # v1.11-c 기존 품질 도구 흡수(D3.5)
                           *(f"PLG-CQ-{m}" for m in (
                               "section_length", "section_citations", "ai_estimate_ratio",

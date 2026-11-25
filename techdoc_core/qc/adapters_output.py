@@ -3,10 +3,13 @@
 쪽마다 `<main>`만 읽는다(표지는 `<main class="cover…">`, 본문 쪽은 `<main class="article">`).
 `<main>`이 없는 쪽(목차)은 `<body>`. 사이드바·머리·스크립트는 본문이 아니므로 스캔하지 않는다.
 결정론적 — 쪽은 상대 경로 순으로 정렬한다.
+웹북 폴더에 웹 그림 글자 실측 보고(`figure_report.json`, `render --webbook --measure`)가 있으면 같이
+싣는다(v1.12-c5 — 게이트 PLG-FIG-web_min_text, V80 계열의 화면 측).
 """
 from __future__ import annotations
 
 import html as _html
+import json
 import posixpath
 import re
 from pathlib import Path
@@ -90,4 +93,18 @@ def build_output_model(webbook_dir: Path, reachable: bool = False) -> OutputMode
             main_text=html_to_text(main),
             ids=frozenset(_ID.findall(raw)),
         ))
-    return OutputModel(pages=tuple(pages), files=files)
+    return OutputModel(pages=tuple(pages), files=files, figure_report=_figure_report(root))
+
+
+def _figure_report(root: Path) -> dict | None:
+    """웹 그림 글자 실측 보고(figure_report.json) — 없으면 None, 깨졌으면 {"_error": 까닭}."""
+    from techdoc_core.render.measure import REPORT_NAME
+
+    path = root / REPORT_NAME
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
+        return {"_error": f"{type(e).__name__}: {e}"}
+    return data if isinstance(data, dict) else {"_error": "보고서가 표(dict)가 아님"}

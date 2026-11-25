@@ -25,6 +25,9 @@ class OutputPage:
 class OutputModel:
     pages: tuple = ()
     files: frozenset = frozenset()  # 웹북 폴더의 모든 파일 상대 경로 — 링크 대상 검사용
+    # 웹 그림 글자 실측 보고(`render --webbook --measure`의 figure_report.json, v1.12-c5 F91) —
+    # 없으면 None(게이트 PLG-FIG-web_min_text 대상 없음), 읽지 못하면 {"_error": 까닭}
+    figure_report: dict | None = None
 
 
 @dataclass

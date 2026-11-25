@@ -24,6 +24,7 @@ from collections.abc import Callable
 from techdoc_core.constants import CARD_LENGTH_BY_IMPORTANCE
 from techdoc_core.models import Document
 from techdoc_core.qc.adapters import CARD_JSON_ERROR
+from techdoc_core.qc.gates.readability import visual_density_issue
 from techdoc_core.qc.legacy.card_checks import THRESHOLDS as VC_THRESHOLDS
 from techdoc_core.qc.legacy.card_checks import check_card_data
 from techdoc_core.qc.legacy.doc_metrics import (
@@ -109,6 +110,12 @@ def _sm_size(model: DocModel) -> GateOutput:
 def _fg(metric: str) -> Callable[[DocModel], GateOutput]:
     def run(model: DocModel) -> GateOutput:
         rows = _sm_rows(model)
+        per_1000 = _extra(model, "readability").get("min_visual_per_1000")
+        if metric == "visual_density" and per_1000:
+            # F71⑤ — 천 자당 기준을 실으면 그 기준으로(표·mermaid·차트·이미지·상자를 센다).
+            # 같은 지표를 두 게이트가 세지 않도록 새 게이트 대신 이 게이트가 판정을 바꾼다(F111)
+            issues = [(cid, visual_density_issue(b, float(per_1000))) for cid, _s, _f, b in rows]
+            return GateOutput(len(rows), [Finding(cid, m) for cid, m in issues if m])
         return GateOutput(len(rows), [Finding(cid, i["msg"]) for cid, _s, fmt, _b in rows
                                       for i in fmt["issues"] if i["metric"] == metric])
     return run
