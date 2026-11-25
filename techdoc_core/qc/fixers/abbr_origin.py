@@ -4,11 +4,13 @@ Q3-010 꼴: 본문 「한글 풀이(약어, 영문 원어)」, 「주:」 줄 �
 
 **근거 있는 원어만 적용한다(P0-01 — 근거 없는 사실을 넣지 않음).** 원어의 근거는 문서 자체다 — 다른
 자리에 이미 있는 정의 「풀이(약어, 원어)」·「풀이(원어, 약어)」·「주: 약어(원어): 풀이」·약어표 행. 장 첫 풀이의
-한글 풀이 **전체**가 그 정의의 풀이와 같으면(빈칸 무시, `gloss`) `confirmed`(--apply로 적용), 아니면:
+한글 풀이가 그 정의의 풀이와 **그대로** 같으면(빈칸만 무시, 아무것도 자르지 않음 — `gloss_exact`)
+`confirmed`(--apply로 적용), 아니면:
 
 - 마지막 낱말만 같음(「물 관리 시스템」·「창고 관리 시스템」 — 같은 약어 다른 뜻일 수 있음) → 「제안」.
 - 제목 칸(`title`·`heading`)·표제(`#`)·상자 제목(`!!! 종류 "…"`)에는 원어를 넣지 않는 것이 기본 → 「제안」.
-- 받아들인 느슨함: 풀이 앞 꾸밈을 이음말(「…의」·「와」·「및」)로 잘라 낸 뒤 같은 풀이는 같다고 본다.
+- 꾸밈·이음말(「…의」·「와」·「및」)을 잘라 내야 같아지는 풀이(「토양의 관리 시스템」·「창고의 관리 시스템」)
+  → 「제안」(N1' — 자른 앞부분이 뜻을 가를 수 있다).
 
 - 사전(`dicts/abbr_origin.json` 층 겹침 또는 `--abbr-dict`)에만 있는 원어 → 「제안」(적용은 지적 id 승인만).
   사전 값이 뜻 목록 `[{ko, origin}]`이면 풀이 앞 글이 `ko`와 맞는 원어만 고르고, 못 고르면 보류.
@@ -94,11 +96,25 @@ def gloss(s: str) -> str:
     return _key("".join(reversed(out)))
 
 
+def gloss_exact(s: str) -> str:
+    """자르지 않은 풀이(빈칸 무시) — 풀이 글 맨 앞에 홀로 남은 이음 토막(「)와 식량농업기구」의 「와」처럼
+    앞 글이 한글이 아니어서 붙어 온 것)만 걷는다. 내용 토막은 하나도 자르지 않는다."""
+    toks = s.split()
+    while toks and toks[0] in _GLOSS_STOP:
+        toks = toks[1:]
+    return _key("".join(toks))
+
+
 def _same_ko(a: str, b: str) -> bool:
-    """두 한글 풀이가 같은 말인가 — 풀이 **전체**가 같다(빈칸 무시, 2자 이상). 마지막 낱말만 같으면(「물
-    관리 시스템」·「창고 관리 시스템」) 다른 뜻일 수 있어 같지 않다(N1). 같음 관계라야 적용한 풀이가 새
-    정의가 되어도 다시 돌릴 때 새로 맞는 자리가 생기지 않는다(멱등). 받아들인 느슨함: 꾸밈말을 이음말로
-    잘라낸 뒤 같은 풀이(「물의 관리 시스템」·「관리 시스템」)는 같다고 본다."""
+    """두 한글 풀이가 **그대로** 같은가 — 빈칸만 무시하고 아무것도 자르지 않는다(N1'). 꾸밈·이음말을
+    잘라 내야 같아지는 풀이(「토양의 관리 시스템」·「창고의 관리 시스템」, 「토양 및 …」·「창고 및 …」)는 다른
+    뜻일 수 있어 적용하지 않는다(`_cut_same`이면 제안). 같음 관계라 멱등이다."""
+    ga, gb = gloss_exact(a), gloss_exact(b)
+    return len(ga) >= 2 and ga == gb
+
+
+def _cut_same(a: str, b: str) -> bool:
+    """이음말 앞을 잘라 내면 같아지는가(`gloss`) — 적용 근거는 아니고 「제안」 근거."""
     ga, gb = gloss(a), gloss(b)
     return len(ga) >= 2 and ga == gb
 
@@ -245,7 +261,8 @@ class AbbrOrigin(Fixer):
             if same:
                 return Change(cid, path, at, "", add, msg + " (제목·상자 제목 — 원어는 넣지 않는 것이 "
                                                          "기본)", confirmed=False)
-            near_same = [d for d, _ in doc_defs if (ko.split() or [""])[-1:] == (d.split() or [""])[-1:]]
+            near_same = [d for d, _ in doc_defs
+                         if _cut_same(ko, d) or (ko.split() or [""])[-1:] == (d.split() or [""])[-1:]]
             if dict_origin or near_same:
                 return Change(cid, path, at, "", add, msg + " (사전·문서 정의, 풀이 말이 다름)",
                               confirmed=False)

@@ -310,6 +310,19 @@ def test_n1_same_last_word_different_gloss_is_only_suggested(tmp_path, site, def
     assert ("1.1", "제안") in _decisions(rep)
 
 
+@pytest.mark.parametrize("site,definition", [
+    ("토양의 관리 시스템(WMS)을 쓴다.", "창고의 관리 시스템(WMS, Warehouse Management System)이다."),
+    ("작물의 예측 모델(PM)을 쓴다.", "기상의 예측 모델(PM, Predictive Maintenance)이다."),
+    ("토양 및 관리 시스템(WMS)을 쓴다.", "창고 및 관리 시스템(WMS, Warehouse Management System)이다."),
+])
+def test_n1b_match_needing_a_cut_is_only_suggested(tmp_path, site, definition):
+    """N1' — 꾸밈·이음말을 잘라 내야 같아지는 풀이는 다른 뜻일 수 있다 — 자르지 않고 그대로 같을 때만 적용."""
+    cards = {"1.1": _card(site), "9.1": _card(definition)}
+    rep, got = _apply(tmp_path, "FX-abbr_origin", cards, FixContext())
+    assert _body(got["1.1"]) == site
+    assert ("1.1", "제안") in _decisions(rep)
+
+
 def test_n2_accept_ids_are_content_addressed_and_stale_ids_refused(tmp_path):
     """N2 — 지적 id는 내용 주소(카드·자리·약어·제안 글)라 --apply 뒤에도 같은 제안을 가리키고, 지금 제안에
     없는 id로 승인하면 거부한다."""
@@ -323,6 +336,15 @@ def test_n2_accept_ids_are_content_addressed_and_stale_ids_refused(tmp_path):
     with pytest.raises(ValueError, match=dry["1.1"]):
         run_fixers(d, ["FX-abbr_origin"], ctx, apply=True, accept={dry["1.1"]})
     assert "Polypropylene" not in (d / "2.1_card.json").read_text(encoding="utf-8")
+
+
+def test_n2_accept_error_tells_stale_from_confirmed(tmp_path):
+    cards = {"1.1": _card("표준 운영 절차(SOP)를 둔다."), "9.1": SOP_DEF}
+    d = _write_cards(tmp_path, cards)
+    sure = run_fixers(d, ["FX-abbr_origin"], FixContext())["findings"][0]["id"]
+    with pytest.raises(ValueError, match="확정 제안 id") as e:
+        run_fixers(d, ["FX-abbr_origin"], FixContext(), apply=True, accept={sure, "FIX-0000000000"})
+    assert "낡은 id" in str(e.value)
 
 
 def test_n2_stale_accept_cli_exit_4(tmp_path):

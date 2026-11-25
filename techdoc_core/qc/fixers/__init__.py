@@ -294,6 +294,7 @@ def run_fixers(cards_dir: Path, ids: list[str] | None, ctx: FixContext,
     지금 제안에 없는 id가 `accept`에 있으면 아무것도 쓰지 않고 ValueError(낡은 id로 다른 자리를 고치지 않게)."""
     accept = set(accept or ())
     offered: set[str] = set()
+    confirmed_ids: set[str] = set()
     files, errors = load_card_files(Path(cards_dir))
     cards = {cid: copy.deepcopy(cf.data) for cid, cf in files.items()}
     wanted = list(ids) if ids else list(FIXERS)
@@ -324,6 +325,7 @@ def run_fixers(cards_dir: Path, ids: list[str] | None, ctx: FixContext,
         fix_ids = content_ids(fx.id, items)
         offered |= {fix_ids[id(it)] for it in items
                     if isinstance(it, Change) and not it.confirmed}
+        confirmed_ids |= {fix_ids[id(it)] for it in items if isinstance(it, Change) and it.confirmed}
         by_leaf: dict[tuple, list[Change]] = defaultdict(list)
         verdict: dict[int, tuple[str, str]] = {}  # id(Change) → (결정, 덧붙일 까닭)
         for it in items:
@@ -366,10 +368,14 @@ def run_fixers(cards_dir: Path, ids: list[str] | None, ctx: FixContext,
                 n_prop += 1
         report["summary"][fx.id] = {"proposed": n_prop, "held": n_hold}
 
-    stale = sorted(accept - offered)
-    if stale:
-        raise ValueError(f"승인한 지적 id가 지금 제안에 없음: {', '.join(stale)} — 같은 입력으로 dry-run을 "
-                         "다시 돌려 id를 확인한다(아무것도 쓰지 않음)")
+    bad = accept - offered
+    if bad:
+        sure = sorted(bad & confirmed_ids)
+        stale = sorted(bad - confirmed_ids)
+        parts = ([f"낡은 id(지금 제안에 없음): {', '.join(stale)}"] if stale else []) + \
+                ([f"확정 제안 id(승인 없이 --apply가 씀): {', '.join(sure)}"] if sure else [])
+        raise ValueError(" · ".join(parts) + " — 같은 입력으로 dry-run을 다시 돌려 「확인 필요」 제안 id를 "
+                         "확인한다(아무것도 쓰지 않음)")
     changed = [cid for cid in cards if cards[cid] != files[cid].data]
     report["changed_cards"] = changed
     if apply and changed:
