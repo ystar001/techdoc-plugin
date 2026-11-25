@@ -16,6 +16,15 @@ argument-hint: "<card-id> [--instruction \"지시문\"] [--refs REF_IDS] [-o OUT
 - `--refs REF-023,REF-041` (옵션, 참조 REF 교체·추가)
 - `-o DIR` (기본: `./output`)
 
+## 서브에이전트 브리프 조립 (원칙 주입, F103·요구 R1-1)
+
+<!-- techdoc:brief-assembly -->
+writer를 부르기 전에 메인 세션이 브리프를 조립한다. 빼먹으면 문서 종류·분야·시리즈·프로젝트 층의 P0과 분야 낱말이 서브에이전트에 닿지 않는다.
+
+1. `python -m scripts.check_prompts --project <project_root> --print` — 층을 겹친 원칙(P0 + 분야 낱말)을 얻는다. `<project_root>`는 `techdoc.project.yaml`이 있는 폴더(없으면 출력 폴더 — 본체 원칙만 나온다). 종료 코드가 0이 아니면 멈추고 오류를 보고한다.
+2. 지시문 틀 `prompts/briefs/write.md`의 `{…}` 자리를 채운다(목표에 「카드 하나 다시 쓰기, 다른 카드 보존」).
+3. 브리프 = ① 1의 출력 전문(줄이거나 빼지 않음) ② 채운 틀 ③ 아래 호출 인자.
+
 ## 실행 흐름
 
 ### 0. 카드 레이아웃 모드 자동 판별 (F8, v1.1.2+)

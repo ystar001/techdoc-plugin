@@ -33,6 +33,15 @@ argument-hint: "<제목> [--toc FILE] [--mode exact|enhance] [--outline FILE] [-
 - `--export-wiki <vault>` — 렌더링 완료 후 vault에 LLM Wiki 자동 export (D 하이브리드: 옵시디언·MkDocs·표준 마크다운 호환). `/techdoc-export-wiki --doc <output> --vault <vault> --create-vault`를 마지막 Step으로 자동 호출.
 - `--push-notion <parent_page_id>` — 렌더링 완료 후 Notion 워크스페이스로 자동 publish. `NOTION_TOKEN` 환경 변수 필수. `/techdoc-export-notion --parent-page <id>`를 마지막 Step으로 자동 호출.
 
+## 서브에이전트 브리프 조립 (원칙 주입, F103·요구 R1-1)
+
+<!-- techdoc:brief-assembly -->
+단계마다 서브에이전트를 부르기 전에 메인 세션이 브리프를 조립한다. 빼먹으면 문서 종류·분야·시리즈·프로젝트 층의 P0과 분야 낱말이 서브에이전트에 닿지 않는다.
+
+1. 시작할 때 한 번 `python -m scripts.check_prompts --project <project_root> --print` — 층을 겹친 원칙(P0 + 분야 낱말)을 얻는다. `<project_root>`는 `techdoc.project.yaml`이 있는 폴더(없으면 출력 폴더 — 본체 원칙만 나온다). 종료 코드가 0이 아니면 멈추고 오류를 보고한다.
+2. 단계에 맞는 지시문 틀을 채운다 — 목차 `prompts/briefs/outline.md` · 조사 `prompts/briefs/research.md` · 작성·별첨·보완 `prompts/briefs/write.md` · 검토 `prompts/briefs/review.md`.
+3. 브리프 = ① 1의 출력 전문(줄이거나 빼지 않음) ② 채운 틀 ③ 단계별 호출 인자. 병렬 호출이면 모든 호출에 같은 ①을 넣는다.
+
 ## 실행 흐름 (사용자 확인 포인트 포함)
 
 ### Phase 1: 환경 진단 (선택, 처음 실행 시 권장)

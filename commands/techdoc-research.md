@@ -27,6 +27,15 @@ outline의 섹션 개수 N에 따라 분할:
 
 섹션 ID 리스트를 각 researcher에 정확히 전달 (중복·누락 금지).
 
+## 서브에이전트 브리프 조립 (원칙 주입, F103·요구 R1-1)
+
+<!-- techdoc:brief-assembly -->
+researcher를 부르기 전에 메인 세션이 브리프를 조립한다. 빼먹으면 문서 종류·분야·시리즈·프로젝트 층의 P0과 분야 낱말이 서브에이전트에 닿지 않는다.
+
+1. `python -m scripts.check_prompts --project <project_root> --print` — 층을 겹친 원칙(P0 + 분야 낱말)을 얻는다. `<project_root>`는 `techdoc.project.yaml`이 있는 폴더(없으면 출력 폴더 — 본체 원칙만 나온다). 종료 코드가 0이 아니면 멈추고 오류를 보고한다.
+2. 지시문 틀 `prompts/briefs/research.md`의 `{…}` 자리를 채운다(목표·입력·산출·끝 기준·관련 규칙 id).
+3. 브리프 = ① 1의 출력 전문(줄이거나 빼지 않음) ② 채운 틀 ③ 아래 호출 인자. 병렬 호출이면 모든 호출에 같은 ①을 넣는다.
+
 ## 실행 순서
 
 ### 1. Outline 로드 + 문서 유형 확인

@@ -3,7 +3,7 @@
 본체 정본은 `bundles/core/principles.yaml`. 층은 본체 → 문서 종류 → 분야 → 시리즈 → 프로젝트
 (`techdoc_core.qc.config.layer_dirs`)이고 각 층 디렉터리의 `principles.yaml`을 겹친다.
 
-- 아래 층은 항목을 **더하기만** 한다. 위 층에 있는 id를 다시 적거나(`off: true`로) 끄려면
+- 아래 층은 항목을 **더하기만** 한다(새 id는 층 머리글자 P0-K01·D01·S01·P01). 위 층 id를 다시 적거나(`off: true`로) 끄려면
   `override: true` + `why`가 있어야 한다 — 없으면 오류.
 - `words`는 지시문 낱말 덮어쓰기(예: `practitioner` — 셋째 물음의 「그 분야의 실무자」). 아래 층이 이긴다.
 - 렌더(`render_p0_block`)는 결정적이다: 「반드시 하지 말 것」 → 「반드시 할 것」, 각 묶음 안은 id 정렬.
@@ -24,9 +24,15 @@ SCHEMA = "techdoc-principles/1"
 PRINCIPLES_FILE = "principles.yaml"
 PRACTITIONER_DEFAULT = "그 분야의 실무자"
 DEFAULT_WORDS = {"practitioner": PRACTITIONER_DEFAULT}
-# 출처 꼴: findings 번호 · qc 규칙 id(게이트 V94·문체 TR-01·PLG-*·Q1-006 꼴) · 요구 Rn · 결정 En
+# 출처 꼴: findings 번호 · 요구 Rn(-n) · 결정 En(-n) · qc 규칙 id(게이트 V94·PLG-*·문체 TR-01·규칙 Q1-006).
+# P0 id(P0-01)·임시 꼴(요구 R-data)은 출처가 아니다
 SOURCE_RE = re.compile(
-    r"findings F\d+|요구 R[0-9A-Za-z-]+|결정 E[0-9A-Za-z-]+|V\d+|[A-Z]{1,4}\d?-[0-9A-Za-z]+")
+    r"findings F\d+|요구 R\d+(?:-\d+)?|결정 E\d+(?:-\d+)?|V\d+|PLG-[A-Za-z0-9_-]+"
+    r"|[A-Z]{2,3}-\d{2,}|Q\d+-\d+")
+# 아래 층의 새 id는 층 머리글자를 단다(P0-D01) — 본체가 뒤에 P0-NN을 더해도 부딪히지 않게
+LAYER_PREFIX = {"kind": "K", "domain": "D", "series": "S", "project": "P"}
+ID_RE = re.compile(r"P0-([KDSP]?)(\d{2,})")
+_PREFIX_ORDER = {"": 0, "K": 1, "D": 2, "S": 3, "P": 4}
 KIND_TITLE = {"must_not": "반드시 하지 말 것", "must": "반드시 할 것"}
 AREA_TITLE = {"content": "내용", "design": "디자인", "style": "문체", "process": "절차"}
 
@@ -59,8 +65,8 @@ class Principles:
 
 
 def _check_full(item: P0Item, where: str) -> None:
-    if not re.fullmatch(r"P0-\d{2,}", item.id):
-        raise PrinciplesError(f"{where}: id는 P0-NN 꼴이어야 함")
+    if not ID_RE.fullmatch(item.id):
+        raise PrinciplesError(f"{where}: id는 P0-NN(본체)·P0-<K|D|S|P>NN(아래 층) 꼴이어야 함")
     missing = [k for k in ("kind", "area", "text", "why", "since") if not getattr(item, k)]
     if missing or not item.source:
         raise PrinciplesError(f"{where}: 빠진 필드 {missing + ([] if item.source else ['source'])}")
@@ -101,7 +107,10 @@ def merge_layers(layers: list[tuple[str, Path]]) -> Principles:
     """층 순서대로 겹친다. 위 층 id를 다시 적거나 끄려면 override: true + why."""
     out = Principles()
     by_id: dict[str, P0Item] = {}
+    dropped: dict[str, P0Item] = {}
     for layer, path in layers:
+        if layer != "core" and layer not in LAYER_PREFIX:
+            raise PrinciplesError(f"{path}: 알 수 없는 층 {layer!r}")
         items, words = read_principles_file(path, layer)
         out.sources.append(Path(path))
         out.words.update(words)
@@ -111,6 +120,24 @@ def merge_layers(layers: list[tuple[str, Path]]) -> Principles:
             if prev is None:
                 if item.off:
                     raise PrinciplesError(f"{where}: 끌 항목 {item.id}가 위 층에 없음")
+                if item.id in dropped:
+                    # 위 층이 끈 항목을 다시 켜는 것도 덮어쓰기다
+                    if not item.override or not item.why:
+                        raise PrinciplesError(
+                            f"{where}: {dropped[item.id].layer} 층이 끈 P0 — 다시 켜려면 override: true + why")
+                    _check_full(item, where)
+                    by_id[item.id] = item
+                    del dropped[item.id]
+                    out.dropped = [d for d in out.dropped if d.id != item.id]
+                    continue
+                if item.override:
+                    raise PrinciplesError(f"{where}: 새 항목에 override: true — 덮어쓸 위 층 항목이 없음"
+                                          "(id 오타인지 확인)")
+                m = ID_RE.fullmatch(item.id)
+                want = LAYER_PREFIX.get(layer, "")
+                if m is not None and m.group(1) != want:
+                    head = f"P0-{want}NN" if want else "P0-NN"
+                    raise PrinciplesError(f"{where}: {layer} 층의 새 id는 층 머리글자 꼴 {head}여야 함")
                 _check_full(item, where)
                 by_id[item.id] = item
                 continue
@@ -121,6 +148,7 @@ def merge_layers(layers: list[tuple[str, Path]]) -> Principles:
                 raise PrinciplesError(f"{where}: override에는 why(까닭)가 있어야 함")
             if item.off:
                 del by_id[item.id]
+                dropped[item.id] = item
                 out.dropped.append(item)
                 continue
             merged = prev.model_copy(update={k: v for k, v in item.model_dump().items()
@@ -150,10 +178,12 @@ def load_principles(config=None, *, core_dir: Path | None = None) -> Principles:
 
 
 def render_p0_block(items: list[P0Item]) -> str:
-    """P0 블록 본문(표지 사이) — 결정적: 금지 → 필수, 묶음 안은 id 정렬."""
-    def key(i: P0Item) -> tuple[int, str]:
-        m = re.fullmatch(r"P0-(\d+)", i.id)
-        return (int(m.group(1)) if m else 0, i.id)
+    """P0 블록 본문(표지 사이) — 결정적: 금지 → 필수, 묶음 안은 본체 → K·D·S·P 층, 번호 순."""
+    def key(i: P0Item) -> tuple[int, int, str]:
+        m = ID_RE.fullmatch(i.id)
+        if m is None:
+            return (9, 0, i.id)
+        return (_PREFIX_ORDER[m.group(1)], int(m.group(2)), i.id)
 
     lines: list[str] = []
     for kind in ("must_not", "must"):

@@ -33,6 +33,8 @@ chunk 파이프라인은 `outline → research_{A,B,C} → merge_research → wr
    - 매 wake-up마다 `python -m scripts.autopilot_step --doc $OUTPUT_DIR` 실행
    - JSON 결과(`status`·`next_wake_up_seconds`)에 따라 ScheduleWakeup 또는 종료
 
+> **원칙 주입(F103·요구 R1-1)** — autopilot은 서브에이전트를 직접 부르지 않고 매 wake-up마다 `/techdoc-research`·`/techdoc-write`·`/techdoc-review` 등을 부른다. 그 명령들의 「브리프 조립」 절(`python -m scripts.check_prompts --project <project_root> --print` 출력 + `prompts/briefs/<단계>.md` 틀)을 그대로 따르며, autopilot이 건너뛰지 않는다.
+
 3. **모니터링** — 사용자는 walk-away. 필요 시:
    - `/techdoc-autopilot-status` — 진행률 확인
    - `tail -f $OUTPUT_DIR/autopilot.log` — 실시간 로그

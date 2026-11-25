@@ -20,6 +20,15 @@ argument-hint: "<문서 제목> [--toc FILE] [--mode exact|enhance] [--domain te
 - `--style 서술형|개조식` (기본: 서술형)
 - `-o DIR` (기본: `./output`)
 
+## 브리프 조립 (원칙 주입, F103·요구 R1-1)
+
+<!-- techdoc:brief-assembly -->
+목차 설계를 시작하기 전에(서브에이전트에 맡기면 그 브리프로) 원칙을 조립한다.
+
+1. `python -m scripts.check_prompts --project <project_root> --print` — 층을 겹친 원칙(P0 + 분야 낱말)을 얻는다. `<project_root>`는 `techdoc.project.yaml`이 있는 폴더(없으면 출력 폴더 — 본체 원칙만 나온다). 종료 코드가 0이 아니면 멈추고 오류를 보고한다.
+2. 지시문 틀 `prompts/briefs/outline.md`의 `{…}` 자리를 채운다(목표·입력·산출·끝 기준·관련 규칙 id).
+3. 브리프 = ① 1의 출력 전문(줄이거나 빼지 않음) ② 채운 틀.
+
 ## 시나리오 분기
 
 ### Case 1: `--toc` 없음 (AI가 구조 생성)

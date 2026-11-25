@@ -220,17 +220,11 @@ def test_r1_p0_lower_layer_cannot_drop_without_override(tmp_path):
     base = {"kind": "must", "area": "style", "text": "더한 규칙.", "why": "이유",
             "source": ["findings F103"], "since": "1.12.0"}
 
-    def layer(name: str, items: list[dict]) -> tuple[str, Path]:
-        p = tmp_path / name / "principles.yaml"
-        p.parent.mkdir(exist_ok=True)
-        p.write_text(yaml.safe_dump({"schema": pr.SCHEMA, "items": items}, allow_unicode=True),
-                     encoding="utf-8")
-        return name, p
-
+    layer = _layer_writer(tmp_path)
     core = ("core", CORE_YAML)
     n_core = len(pr.merge_layers([core]).items)
-    # 더하기 — 통과
-    added = pr.merge_layers([core, layer("domain", [{**base, "id": "P0-90"}])])
+    # 더하기 — 통과(아래 층 id는 층 머리글자: 분야 D)
+    added = pr.merge_layers([core, layer("domain", [{**base, "id": "P0-D01"}])])
     assert len(added.items) == n_core + 1 and added.items[-1].layer == "domain"
     # 끄기만 적음(override 없음) — 거부
     with pytest.raises(pr.PrinciplesError, match="override"):
@@ -242,14 +236,120 @@ def test_r1_p0_lower_layer_cannot_drop_without_override(tmp_path):
     with pytest.raises(pr.PrinciplesError, match="why"):
         pr.merge_layers([core, layer("project", [{"id": "P0-01", "off": True, "override": True}])])
     # override + why — 끔
-    dropped = pr.merge_layers([core, layer("project2", [
+    dropped = pr.merge_layers([core, layer("project", [
         {"id": "P0-01", "off": True, "override": True, "why": "이 프로젝트는 원문 대역집이라 따로 검증"}])])
     assert "P0-01" not in {i.id for i in dropped.items}
     assert [d.id for d in dropped.dropped] == ["P0-01"]
     # 없는 항목을 끄면 오류(오타로 아무것도 안 꺼지는 일 막음)
     with pytest.raises(pr.PrinciplesError, match="P0-77"):
-        pr.merge_layers([core, layer("p3", [
+        pr.merge_layers([core, layer("project", [
             {"id": "P0-77", "off": True, "override": True, "why": "x"}])])
+
+
+def _layer_writer(tmp_path: Path):
+    def layer(name: str, items: list[dict], sub: str = "") -> tuple[str, Path]:
+        p = tmp_path / (sub or name) / "principles.yaml"
+        p.parent.mkdir(exist_ok=True)
+        p.write_text(yaml.safe_dump({"schema": pr.SCHEMA, "items": items}, allow_unicode=True),
+                     encoding="utf-8")
+        return name, p
+    return layer
+
+
+_BASE = {"kind": "must", "area": "style", "text": "더한 규칙.", "why": "이유",
+         "source": ["findings F103"], "since": "1.12.0"}
+
+
+def test_r1_p0_lower_layer_id_prefix(tmp_path):
+    """R1-1 리뷰 I2 — 아래 층 새 id는 층 머리글자(K·D·S·P)를 단다. 본체가 뒤에 P0-14를 더해도 안 부딪힘."""
+    layer = _layer_writer(tmp_path)
+    core = ("core", CORE_YAML)
+    assert pr.LAYER_PREFIX == {"kind": "K", "domain": "D", "series": "S", "project": "P"}
+    for name, good in (("kind", "P0-K01"), ("domain", "P0-D01"), ("series", "P0-S01"),
+                       ("project", "P0-P01")):
+        ids = {i.id for i in pr.merge_layers([core, layer(name, [{**_BASE, "id": good}])]).items}
+        assert good in ids
+        with pytest.raises(pr.PrinciplesError, match="머리글자"):
+            pr.merge_layers([core, layer(name, [{**_BASE, "id": "P0-90"}])])
+    # 다른 층 머리글자도 거부(분야 층이 P0-P01을 쓰면 프로젝트 층과 부딪힘)
+    with pytest.raises(pr.PrinciplesError, match="머리글자"):
+        pr.merge_layers([core, layer("domain", [{**_BASE, "id": "P0-P01"}])])
+    # 본체는 머리글자 없는 P0-NN만
+    with pytest.raises(pr.PrinciplesError):
+        pr.merge_layers([layer("core", [{**_BASE, "id": "P0-D01"}], sub="c2")])
+    # 본체에 P0-14가 생겨도 분야 P0-D01과 안 부딪힘
+    core14 = layer("core", [{**_BASE, "id": "P0-14"}], sub="core14")
+    both = pr.merge_layers([core14, layer("domain", [{**_BASE, "id": "P0-D01"}])])
+    assert {i.id for i in both.items} == {"P0-14", "P0-D01"}
+
+
+def test_r1_p0_override_new_id_and_readd_dropped(tmp_path):
+    """R1-1 리뷰 M2 — 새 id에 override: true는 오류, 아래 층이 끈 id를 override 없이 다시 더하면 오류."""
+    layer = _layer_writer(tmp_path)
+    core = ("core", CORE_YAML)
+    with pytest.raises(pr.PrinciplesError, match="새 항목"):
+        pr.merge_layers([core, layer("domain", [{**_BASE, "id": "P0-D01", "override": True}])])
+    off = layer("series", [{"id": "P0-01", "off": True, "override": True, "why": "시리즈 사정"}])
+    with pytest.raises(pr.PrinciplesError, match="끈"):
+        pr.merge_layers([core, off, layer("project", [{**_BASE, "id": "P0-01"}])])
+    back = pr.merge_layers([core, off, layer("project", [
+        {**_BASE, "id": "P0-01", "override": True, "why": "이 프로젝트는 다시 켬"}])])
+    assert "P0-01" in {i.id for i in back.items}
+
+
+def test_r1_p0_source_re_strict():
+    """R1-1 리뷰 M3 — 출처 꼴은 좁게: P0 id·임시 꼴은 출처가 아님."""
+    ok = ("findings F103", "요구 R0", "요구 R1-1", "요구 R6-2", "결정 E18", "결정 E23-1",
+          "V94", "PLG-RD-table_split", "TR-01", "NC-02", "Q1-006")
+    bad = ("P0-01", "P0-D01", "요구 R-data", "결정 Eabc", "findings 103", "V", "요구 R1-x", "아무말")
+    for s in ok:
+        assert pr.SOURCE_RE.fullmatch(s), s
+    for s in bad:
+        assert not pr.SOURCE_RE.fullmatch(s), s
+
+
+def test_r1_p0_review_fixes_text():
+    """R1-1 리뷰 M1·M4·M5·M6 — P0-08 출처 요구 R0, P0-12 행동 문장, 작성 틀에 P0-12, 사용자 override 안내."""
+    items = {i.id: i for i in pr.merge_layers([("core", CORE_YAML)]).items}
+    assert items["P0-08"].source == ["요구 R0"]
+    assert "P0-02" in items["P0-12"].text and "기한" in items["P0-12"].text
+    rules = _read(PROMPTS / "briefs" / "write.md").split("## 관련 규칙 id", 1)[1]
+    assert "P0-12" in rules
+    md = _read(PRINCIPLES_MD)
+    assert re.search(r"사용자가 P0[을를] 바꾸려면 프로젝트 층.*override.*why", md)
+    req = PLUGIN.parent / "docs" / "superpowers" / "notes" / "2026-11-25-user-requirements.md"
+    if req.exists():  # 비공개 레포 문서(공개 미러에는 없음)
+        assert re.search(r"^\| R0 \| 데이터 외부 반출 금지", _read(req), re.M)
+
+
+# 서브에이전트를 부르는 명령 → 쓰는 지시문 틀(리뷰 I1)
+ASSEMBLY = {"techdoc-write": ("write",), "techdoc-rewrite": ("write",), "techdoc-enrich": ("write",),
+            "techdoc-deepdive": ("research", "write"), "techdoc-research": ("research",),
+            "techdoc-review": ("review",), "techdoc-outline": ("outline",),
+            "techdoc": ("outline", "research", "write", "review")}
+
+
+def test_f103_commands_assemble_brief():
+    """F103 리뷰 I1 — 서브에이전트를 부르는 명령은 층을 겹친 원칙 출력과 맞는 지시문 틀로 브리프를 조립한다."""
+    assert cp.ASSEMBLY_COMMANDS == ASSEMBLY
+    for cmd, stages in ASSEMBLY.items():
+        t = _read(PLUGIN / "commands" / f"{cmd}.md")
+        assert cp.ASSEMBLY_MARK in t, cmd
+        sec = t.split(cp.ASSEMBLY_MARK, 1)[1]
+        assert "python -m scripts.check_prompts --project <project_root> --print" in sec, cmd
+        for st in stages:
+            assert f"prompts/briefs/{st}.md" in sec, (cmd, st)
+    assert cp.check_assembly(PLUGIN) == []
+    auto = _read(PLUGIN / "commands" / "techdoc-autopilot.md")
+    assert "check_prompts --project" in auto  # autopilot은 위 명령을 부르므로 그 조립을 거친다는 안내
+
+
+def test_f103_assembly_lint_catches_missing(tmp_path):
+    """F103 리뷰 I1 — 조립 절이 빠진 명령은 검사 실패."""
+    (tmp_path / "commands").mkdir()
+    (tmp_path / "commands" / "techdoc-write.md").write_text("# 쓰기\n", encoding="utf-8")
+    probs = cp.check_assembly(tmp_path)
+    assert any("techdoc-write.md" in p for p in probs)
 
 
 def test_r1_p0_deterministic_sync(tmp_path):
@@ -278,13 +378,13 @@ def test_r1_project_print_merges_layers(tmp_path):
     (proj / ".techdoc").mkdir(parents=True)
     (proj / ".techdoc" / "principles.yaml").write_text(yaml.safe_dump({
         "schema": pr.SCHEMA, "words": {"practitioner": "현장 기술자"},
-        "items": [{"id": "P0-91", "kind": "must_not", "area": "process", "text": "프로젝트 금지 한 줄.",
+        "items": [{"id": "P0-P01", "kind": "must_not", "area": "process", "text": "프로젝트 금지 한 줄.",
                    "why": "이유", "source": ["결정 E99"], "since": "1.12.0"}]},
         allow_unicode=True), encoding="utf-8")
     r = subprocess.run([sys.executable, "-m", "scripts.check_prompts", "--project", str(proj), "--print"],
                        cwd=PLUGIN, capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
-    assert "**P0-91**" in r.stdout and "프로젝트 금지 한 줄." in r.stdout
+    assert "**P0-P01**" in r.stdout and "프로젝트 금지 한 줄." in r.stdout
     assert "현장 기술자" in r.stdout and pr.PRACTITIONER_DEFAULT not in r.stdout
 
 

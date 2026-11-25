@@ -36,6 +36,15 @@ TARGET_GLOBS = ("agents/*.md", "commands/*.md", "prompts/*.md", "prompts/briefs/
 P0_TARGET_GLOBS = ("*_card.md", "appendix_*.md", "section_*.md", "review_*.md", "design_review.md",
                    "enrich_card.md", "deck_*.md", "edition_*.md")
 BRIEF_FIELDS = ("목표", "입력", "산출", "끝 기준", "관련 규칙 id")
+# 서브에이전트를 부르는 명령 → 브리프 조립 때 쓰는 지시문 틀(층을 겹친 원칙이 서브에이전트에 닿는 길)
+ASSEMBLY_MARK = "<!-- techdoc:brief-assembly -->"
+ASSEMBLY_CMD = "python -m scripts.check_prompts --project <project_root> --print"
+ASSEMBLY_COMMANDS = {
+    "techdoc-write": ("write",), "techdoc-rewrite": ("write",), "techdoc-enrich": ("write",),
+    "techdoc-deepdive": ("research", "write"), "techdoc-research": ("research",),
+    "techdoc-review": ("review",), "techdoc-outline": ("outline",),
+    "techdoc": ("outline", "research", "write", "review"),
+}
 
 
 def target_files(root: Path) -> list[Path]:
@@ -155,6 +164,28 @@ def check(root: Path) -> list[str]:
         problems.append(f"{PRINCIPLES_MD.as_posix()}: P0 블록이 {CORE_YAML.as_posix()}와 다름 "
                         "— python -m scripts.check_prompts --sync-p0")
     problems += check_briefs(root)
+    problems += check_assembly(root)
+    return problems
+
+
+def check_assembly(root: Path) -> list[str]:
+    """서브에이전트를 부르는 명령에 브리프 조립 절(표지·원칙 출력 명령·맞는 지시문 틀)이 있는가."""
+    root = Path(root)
+    problems = []
+    for cmd, stages in ASSEMBLY_COMMANDS.items():
+        p = root / "commands" / f"{cmd}.md"
+        if not p.is_file():
+            continue
+        t = p.read_text(encoding="utf-8")
+        name = p.relative_to(root).as_posix()
+        if ASSEMBLY_MARK not in t:
+            problems.append(f"{name}: 브리프 조립 절 없음({ASSEMBLY_MARK})")
+            continue
+        sec = t.split(ASSEMBLY_MARK, 1)[1]
+        if ASSEMBLY_CMD not in sec:
+            problems.append(f"{name}: 조립 절에 `{ASSEMBLY_CMD}` 없음")
+        problems += [f"{name}: 조립 절에 prompts/briefs/{st}.md 없음" for st in stages
+                     if f"prompts/briefs/{st}.md" not in sec]
     return problems
 
 
