@@ -218,6 +218,69 @@ def test_manifest_written_before_removals(tmp_path, owner_env, monkeypatch):  # 
     assert rs.skipped == [] and rs.removed == [] and len(rs.remove_failed) == 2
 
 
+@pytest.mark.parametrize("bad", ["a\x00.pdf", "a\n.pdf", "a\x1f.pdf", "a\x7f.pdf"])
+def test_manifest_entry_control_chars_skipped(tmp_path, owner_env, bad):  # noqa: F811
+    """NUL·제어 문자 이름은 resolve()에서 ValueError — 미리 거르고 알리며, 이후 실행도 막히지 않는다."""
+    out = tmp_path / "out"
+    pr.make_releases([_sample_pdf(tmp_path / "t_1권.pdf")], out, book="t")
+    man = json.loads((out / pr.MANIFEST).read_text(encoding="utf-8"))
+    man["books"]["t"]["원본"].append(bad)
+    (out / pr.MANIFEST).write_text(json.dumps(man, ensure_ascii=False), encoding="utf-8")
+    rs = pr.make_releases([_sample_pdf(tmp_path / "t.pdf")], out, book="t")
+    assert len(rs.skipped) == 1
+    assert (out / "원본" / "t.pdf").exists() and (out / "배포본" / "t.pdf").exists()
+    again = pr.make_releases([_sample_pdf(tmp_path / "t.pdf")], out, book="t")  # 다음 실행도 통과
+    assert again.skipped == []
+
+
+def test_safe_entry_catches_valueerror(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "resolve", lambda self, *a, **k: (_ for _ in ()).throw(ValueError("x")))
+    assert pr._safe_entry(tmp_path, "원본", "ok.pdf") is False
+
+
+def test_rename_case_keeps_this_runs_output(tmp_path, owner_env):  # noqa: F811
+    """대소문자만 바뀐 이름으로 다시 빌드해도(대소문자 구분 없는 파일 시스템) 이번 산출물을 지우지 않는다."""
+    out = tmp_path / "out"
+    pr.make_releases([_sample_pdf(tmp_path / "Book_1.pdf")], out, book="b")
+    (tmp_path / "Book_1.pdf").unlink()
+    pr.make_releases([_sample_pdf(tmp_path / "book_1.pdf")], out, book="b")
+    for d in ("원본", "배포본"):
+        files = [p for p in (out / d).iterdir() if p.suffix == ".pdf"]
+        assert len(files) >= 1 and (out / d / "book_1.pdf").exists()
+
+
+def test_tampered_uppercase_pdf_does_not_delete_new_output(tmp_path, owner_env):  # noqa: F811
+    out = tmp_path / "out"
+    pr.make_releases([_sample_pdf(tmp_path / "책_1권.pdf")], out, book="t")
+    man = json.loads((out / pr.MANIFEST).read_text(encoding="utf-8"))
+    for d in ("원본", "배포본"):
+        man["books"]["t"][d].append("책_1권.PDF")
+    (out / pr.MANIFEST).write_text(json.dumps(man, ensure_ascii=False), encoding="utf-8")
+    rs = pr.make_releases([_sample_pdf(tmp_path / "책_1권.pdf")], out, book="t")
+    for d in ("원본", "배포본"):
+        assert (out / d / "책_1권.pdf").exists()
+    assert not [r for r in rs.removed if r.lower().endswith("책_1권.pdf")]
+
+
+def test_short_name_alias_does_not_delete_new_output(tmp_path, owner_env):  # noqa: F811
+    if sys.platform != "win32":
+        pytest.skip("8.3 짧은 이름은 Windows 전용")
+    import ctypes
+    out = tmp_path / "out"
+    long_name = "verylongbookname_1.pdf"
+    pr.make_releases([_sample_pdf(tmp_path / long_name)], out, book="t")
+    buf = ctypes.create_unicode_buffer(260)
+    n = ctypes.windll.kernel32.GetShortPathNameW(str(out / "원본" / long_name), buf, 260)
+    short = Path(buf.value).name if n else ""
+    if not short or short.lower() == long_name.lower():
+        pytest.skip("8.3 별칭을 만들 수 없음")
+    man = json.loads((out / pr.MANIFEST).read_text(encoding="utf-8"))
+    man["books"]["t"]["원본"].append(short)
+    (out / pr.MANIFEST).write_text(json.dumps(man, ensure_ascii=False), encoding="utf-8")
+    pr.make_releases([_sample_pdf(tmp_path / long_name)], out, book="t")
+    assert (out / "원본" / long_name).exists()
+
+
 def test_cli_utf8_helper_is_shared():
     from scripts import _cli_utf8, render
     assert render.ensure_utf8_streams is _cli_utf8.ensure_utf8_streams

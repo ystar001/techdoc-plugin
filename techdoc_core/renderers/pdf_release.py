@@ -265,10 +265,22 @@ def _safe_entry(out_dir: Path, d: str, name) -> bool:
         return False
     if any(c in name for c in r"/\:") or name in (".", "..") or not name.lower().endswith(".pdf"):
         return False
+    if any(ord(c) < 32 or ord(c) == 127 for c in name):  # NUL·제어 문자
+        return False
     try:
         base = (out_dir / d).resolve()
         return (base / name).resolve().parent == base
-    except OSError:
+    except (OSError, ValueError):
+        return False
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """같은 파일인가 — 대소문자 구분 없는 파일 시스템·8.3 짧은 이름 별칭까지 본다."""
+    if os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b)):
+        return True
+    try:
+        return os.path.samefile(a, b)
+    except (OSError, ValueError):
         return False
 
 
@@ -379,6 +391,9 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
         failed: list[str] = []
         for d, name in todo:
             path = out_dir / d / name
+            if any(_same_file(path, out_dir / d / st[idx].name)
+                   for st in staged for idx, dd in enumerate(dirs) if dd == d):
+                continue  # 이번 실행이 만든 파일의 다른 이름(대소문자·짧은 이름) — 지우지 않는다
             try:
                 if path.is_file():
                     path.unlink()
