@@ -14,7 +14,7 @@ frontmatter `excerpt`가 2,000자(`LONG_EXCERPT_CHARS`)를 넘는 KeyRef는 발�
     python -m scripts.keyref_tidy ./output/KeyRef            # 후보 보고(dry-run)
     python -m scripts.keyref_tidy ./output/KeyRef --apply    # 옮김
 
-종료 코드: 0 · 1 입력 없음 · 3 옮기지 못한 파일 있음(본문 절 겹침·frontmatter). LLM 호출 0회.
+종료 코드: 0 · 1 입력 없음 · 3 옮기지 못한 파일 있음(본문 절 겹침·frontmatter·UTF-8로 읽지 못함 — 그 파일만 보류하고 나머지는 계속). LLM 호출 0회.
 """
 from __future__ import annotations
 
@@ -38,11 +38,19 @@ _HELD = {"has_section": f"본문에 이미 「{EXCERPT_HEADING}」 절이 있음
 
 def tidy(keyref_dir: Path, apply: bool = False) -> dict:
     """KeyRef 폴더 → 보고 {"candidates", "moved", "held": {파일: 까닭}}. apply면 옮기고 백업."""
-    report: dict = {"candidates": [], "moved": [], "held": {}}
+    report: dict = {"candidates": [], "moved": [], "held": {}, "bom": []}
     backup = keyref_dir.parent / BACKUP_DIR
     for path in sorted(keyref_dir.glob("*.md")):
         raw = path.read_bytes()
-        text = raw.decode("utf-8")
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError as e:
+            # 파일 하나의 인코딩 때문에 실행 전체가 멈추지 않는다 — 보류하고 다음 파일로(리뷰 1차)
+            report["held"][path.name] = (f"UTF-8로 읽지 못함({e.reason}, {e.start}바이트) — "
+                                         "UTF-8로 저장한 뒤 다시 실행")
+            continue
+        if text.startswith("﻿"):
+            report["bom"].append(path.name)  # BOM은 그대로 지켜 쓴다 — 알리기만
         new, status = plan_excerpt_move(text)
         if status in _HELD:
             report["held"][path.name] = _HELD[status]
@@ -84,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.apply:
         print(f"  옮긴 파일 {len(rep['moved'])}건"
               + (f" · 원본 {kr.parent / BACKUP_DIR}" if rep["moved"] else ""))
+    for name in rep["bom"]:
+        print(f"  [NOTE] {name}: UTF-8 BOM 파일 — BOM을 떼고 읽고 쓸 때 그대로 둠")
     for name, why in rep["held"].items():
         print(f"  [WARN] {name}: {why}", file=sys.stderr)
     return 3 if rep["held"] else 0

@@ -118,8 +118,10 @@ def _lf(text: str) -> tuple[str, str]:
 
 
 def split_keyref(text: str) -> tuple[dict | None, str]:
-    """KeyRef md → (frontmatter dict 또는 None, 본문). 줄바꿈은 LF로 맞춰 돌려준다."""
-    text, _nl = _lf(text)
+    """KeyRef md → (frontmatter dict 또는 None, 본문). 줄바꿈은 LF로 맞춰 돌려준다.
+
+    UTF-8 BOM(`\\ufeff`)은 떼고 본다 — BOM 때문에 frontmatter가 없는 것으로 보지 않는다."""
+    text, _nl = _lf(text.removeprefix("﻿"))
     m = _FM_RE.match(text)
     if not m:
         return None, text
@@ -185,7 +187,8 @@ def _blank_excerpt(fm_text: str) -> str | None:
 def plan_excerpt_move(text: str) -> tuple[str, str]:
     """KeyRef 글 → (새 글, 상태). 상태: moved · short(옮길 것 없음) · no_frontmatter ·
     has_section(본문에 이미 `## 발췌` 절 — 건드리지 않음) · unsafe(frontmatter를 그대로 다시 쓸 수 없음)."""
-    norm, nl = _lf(text)
+    bom = "﻿" if text.startswith("﻿") else ""  # BOM은 떼고 보고 쓸 때 되붙인다
+    norm, nl = _lf(text.removeprefix("﻿"))
     m = _FM_RE.match(norm)
     fm, body = split_keyref(norm)
     if m is None or fm is None:
@@ -210,7 +213,7 @@ def plan_excerpt_move(text: str) -> tuple[str, str]:
     nfm, nbody = split_keyref(new)
     if nfm != {**fm, "excerpt": ""} or keyref_excerpt(nfm, nbody) != exc:
         return text, "unsafe"
-    return (new.replace("\n", "\r\n") if nl == "\r\n" else new), "moved"
+    return bom + (new.replace("\n", "\r\n") if nl == "\r\n" else new), "moved"
 
 
 def move_long_excerpt(text: str) -> tuple[str, bool]:

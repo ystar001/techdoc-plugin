@@ -31,8 +31,11 @@ from techdoc_core.schemas import KeyRefSchema, format_error
 
 
 def extract_frontmatter(md_path: Path) -> dict | None:
-    """마크다운 파일에서 YAML frontmatter 추출."""
-    text = md_path.read_text(encoding="utf-8")
+    """마크다운 파일에서 YAML frontmatter 추출. UTF-8 BOM은 떼고 읽고(F106 리뷰), UTF-8이 아니면 None."""
+    try:
+        text = md_path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        return None
     m = re.match(r"^---\n(.*?)\n---", text, re.DOTALL)
     if not m:
         return None

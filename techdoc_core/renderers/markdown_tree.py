@@ -54,7 +54,42 @@ _FORBIDDEN_CHARS_RE = re.compile(r'[<>:"/\\|?*]')
 RENDERED_CARD_FIELDS: tuple[str, ...] = (
     "title", "name", "sections", "blocks", "figures", "diagrams", "formal_blocks",
     "references_used", "refs_used",
+    # 카드 맨 위 핵심요약 상자(`quick_summary_box`, f9 리뷰 1차) — 요약·목표·핵심 질문만 싣는다.
+    # 폐지 칸(one_sentence 등)은 싣지 않는다
+    "quick_summary.summary", "quick_summary.goal", "quick_summary.questions",
 )
+
+QUICK_SUMMARY_TITLE = "핵심요약"
+
+
+def _box_lines(text: str) -> list[str]:
+    return [("    " + ln) if ln.strip() else "" for ln in str(text).strip().split("\n")]
+
+
+def quick_summary_box(card: dict) -> str:
+    """카드 `quick_summary` → 카드 맨 위 상자 md(`!!! 핵심 "핵심요약"`). 없거나 비면 빈 문자열.
+
+    옛 꼴 `{"summary": …}`(또는 문자열)은 요약 글, 목표 꼴 `{"goal", "questions"}`는 「이 절의 목표」와
+    핵심 질문 목록. 트리·IR·웹북·PDF·DOCX가 모두 이 md를 거친다(한 곳). 자르지 않는다."""
+    q = card.get("quick_summary")
+    lines: list[str] = []
+    if isinstance(q, str):
+        lines = _box_lines(q) if q.strip() else []
+    elif isinstance(q, dict):
+        goal = str(q.get("goal") or "").strip()
+        qs = q.get("questions")
+        qs = [str(x).strip() for x in qs if str(x).strip()] if isinstance(qs, list) else []
+        summ = str(q.get("summary") or "").strip()
+        if goal:
+            lines += _box_lines(f"**이 절의 목표** {goal}")
+        if qs:
+            lines += ([""] if lines else []) + ["    **핵심 질문**", ""]
+            lines += [f"    - {x}" for x in qs]
+        if summ:
+            lines += ([""] if lines else []) + _box_lines(summ)
+    if not lines:
+        return ""
+    return "\n".join([f'!!! 핵심 "{QUICK_SUMMARY_TITLE}"', *lines]) + "\n"
 
 _BLOCKS_META_KEYS = {
     "document_guide", "doc_guide", "guide", "document_anchor",
@@ -335,6 +370,9 @@ def render_card_md(card: dict, heading_level: int = 1, card_id: str | None = Non
     h2 = "#" * (heading_level + 1)
 
     out = [f"{h1} {cid} — {title}".rstrip(" —"), ""]
+    box = quick_summary_box(card)
+    if box:
+        out += [box.rstrip("\n"), ""]
     sections, tail = _card_body(card)
     for key, sec_title, text in sections:
         out.append(f"{h2} {section_key_to_heading(key, card_title=sec_title)}")
@@ -370,6 +408,9 @@ def render_merged_md(parent_id: str, cards: list[dict | Path], heading_level: in
     all_refs: list[str] = []
     for c in cards:
         card = load_card(c)
+        box = quick_summary_box(card)  # 분할 조각마다 제 요약을 그 조각 앞에
+        if box:
+            out += [box.rstrip("\n"), ""]
         sections, tail = _card_body(card)
         for pos, (key, sec_title, text) in enumerate(sections, start=1):
             if sec_title:

@@ -97,6 +97,19 @@ ReferenceList: ./output/reference_list.json
   변경 사항 summary 반환.
 ```
 
+### 4-1. 디자인 도메인 지적의 길 (`--domain design`)
+
+디자인 reviewer는 `revision_instruction` 대신 D9 `finding` 목록(`$OUTPUT_DIR/review/design_findings.yaml` — `severity`·`nature: 디자인`·`loc`·`msg`·`suggestion`·`decision`)을 낸다. 지적은 고칠 자리에 따라 나눠 보낸다:
+
+| 고칠 자리 | 판단 기준 | 보내는 곳 |
+|---|---|---|
+| 토큰 | 글자 하한·대비·행간·여백·색처럼 값의 문제(`suggestion`이 토큰 이름을 가리킴) | 프로젝트 층 토큰 파일(설정 `design.tokens`) 값을 고침 — 본체 토큰의 가독성 하한은 낮추지 않음(`override` 없이 거부) |
+| 렌더러 | 정렬·쪽 나눔·겹침·그림 배치처럼 모든 문서에 같은 결함 | 플러그인 결함 보고(렌더러·`print.css` 수정 대상) — 원고를 고쳐 덮지 않음 |
+| 표지 설계 | 제목 위계·판 배지·표지 대비 | 표지 설계 파일(`cover.json`, `prompts/webbook_cover.md` 단계)을 다시 만듦 |
+| 원고 | 캡션이 결론을 말하지 않음·한 장에 메시지 둘 | writer `revision_instruction`(위 4단계)으로 |
+
+`severity: 반드시`부터 처리하고, 고친 뒤 같은 관점으로 다시 캡처해 고쳐졌는지 본다. 사용자 수락·거절은 `decision`에 남긴다. 어느 경우에도 내용을 지우거나 줄여서 맞추지 않는다.
+
 ### 5. Document 업데이트
 
 writer가 수정한 카드·별첨을 document_draft.json에 merge. 변경 로그 별도 기록.

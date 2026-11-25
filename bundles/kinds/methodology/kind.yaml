@@ -28,7 +28,8 @@ extra:
                  XL1: 800, XL2: 800, XL3: 800, XL4: 800, XL5: 800}
   # 핵심요약 규약(F117) — 「이 절의 목표」 상자(goal·questions) 또는 옛 꼴 요약(summary, writer 지시문과
   # 같은 칸·한계). 폐지 칸(`summary_retired_fields`)은 시리즈 관례라 시리즈 층 설정에 둔다.
-  # 기본 렌더러는 핵심요약을 싣지 않는다 — 싣는 렌더러는 설정 `render.fields: [quick_summary]`(V21 막음 판정)
+  # 렌더러는 카드 맨 위 「핵심요약」 상자로 요약·목표·핵심 질문을 싣는다(V21 판정 대상). 폐지 칸은 싣지 않아
+  # 그 잔존 지적은 기록만 — 칸 전체를 싣는 렌더러는 설정 `render.fields: [quick_summary]`
   structure:
     summary_fields: [summary, goal, questions]
     summary_limits: {min_chars: 20, max_chars: 160, min_sentences: 1, max_sentences: 2,

@@ -104,6 +104,36 @@ def test_f106_dry_run_default(tmp_path):
     assert (kr / "002_src.md").read_bytes() == before["002_src.md"]
 
 
+def test_f106_bad_encoding_file_held_run_continues(tmp_path):
+    """리뷰 1차 — cp949 KeyRef 하나가 실행 전체를 멈추지 않는다: [WARN]·보류 목록, 나머지는 옮김, 종료 3."""
+    kr = _dir(tmp_path, _keyref())
+    bad = kr / "000_cp949.md"  # 정렬상 맨 앞 — 이 파일에서 멈추면 뒤 파일이 옮겨지지 않는다
+    bad.write_bytes(_keyref("REF-009").encode("cp949", errors="replace"))
+    before = bad.read_bytes()
+    out = _cli(str(kr), "--apply")
+    assert out.returncode == 3, out.stderr
+    assert "000_cp949.md" in out.stderr and "UTF-8" in out.stderr
+    assert bad.read_bytes() == before
+    fm, body = split_keyref((kr / "001_src.md").read_text(encoding="utf-8"))
+    assert fm["excerpt"] == "" and keyref_excerpt(fm, body) == LONG
+
+
+def test_f106_bom_file_moved_and_reported(tmp_path):
+    """리뷰 1차 — UTF-8 BOM 파일도 frontmatter로 읽고(조용히 건너뛰지 않음) BOM은 지켜 쓰며 보고한다."""
+    kr = _dir(tmp_path)
+    (kr / "001_bom.md").write_bytes(b"\xef\xbb\xbf" + _keyref().encode("utf-8"))
+    fm, _ = split_keyref("﻿" + _keyref())
+    assert fm is not None and fm["id"] == "REF-001"
+    out = _cli(str(kr), "--apply")
+    assert out.returncode == 0, out.stderr
+    assert "BOM" in out.stdout and "001_bom.md" in out.stdout
+    raw = (kr / "001_bom.md").read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")
+    fm, body = split_keyref(raw.decode("utf-8"))
+    assert fm["excerpt"] == "" and keyref_excerpt(fm, body) == LONG
+    assert build_reflist(kr)["refs"][0]["excerpt"] == LONG
+
+
 def test_f106_idempotent(tmp_path):
     kr = _dir(tmp_path, _keyref(), _keyref("REF-002", body="\n"))
     assert _cli(str(kr), "--apply").returncode == 0

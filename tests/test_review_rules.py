@@ -138,3 +138,20 @@ def test_r4_design_review_checklist_sections():
     assert "_shared/data_boundary.md" in text
     for probe in ("12pt", "캡션", "한 장 한 메시지", "글자 하한", "판 배지"):
         assert probe in text, probe
+
+
+def test_r4_design_review_uses_tokens_and_routes_findings():
+    """리뷰 1차 — 새 숫자 대신 토큰 이름, 빠진 점검(쪽 안 대비·행간·격자·해상도), 디자인 지적의 길."""
+    text = (PROMPTS / "design_review.md").read_text(encoding="utf-8")
+    assert "35~45" not in text
+    for probe in ("web.layout.content_max_w", "print.page.text_width", "print.leading.body",
+                  "쪽 안 글자 대비", "격자", "해상도"):
+        assert probe in text, probe
+    tokens = (core_bundle_dir() / "tokens.yaml").read_text(encoding="utf-8")
+    import re
+    for name in set(re.findall(r"`((?:web|print|contrast)\.[a-z_.]+[a-z_])`", text)):
+        assert f"name: {name}" in tokens, name  # 지시문이 부르는 토큰은 정본에 있다
+    cmd = (PLUGIN / "commands" / "techdoc-review.md").read_text(encoding="utf-8")
+    assert "디자인 도메인 지적의 길" in cmd
+    for probe in ("토큰", "렌더러", "표지 설계", "revision_instruction", "suggestion"):
+        assert probe in cmd.split("디자인 도메인 지적의 길", 1)[1].split("### 5.")[0], probe

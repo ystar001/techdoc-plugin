@@ -44,39 +44,76 @@ def _engine(model, gid):
 def test_f117_rendered_card_fields_constant_shared():
     assert webbook.RENDERED_CARD_FIELDS == markdown_tree.RENDERED_CARD_FIELDS
     assert {"sections", "blocks", "figures", "diagrams"} <= set(markdown_tree.RENDERED_CARD_FIELDS)
-    assert "quick_summary" not in markdown_tree.RENDERED_CARD_FIELDS
+    # 리뷰 1차: 카드 맨 위 핵심요약 상자 — 요약·목표·핵심 질문은 실린다, 폐지 칸·메모 칸은 아니다
+    assert {"quick_summary.summary", "quick_summary.goal", "quick_summary.questions"} <= set(
+        markdown_tree.RENDERED_CARD_FIELDS)
+    assert "quick_summary.one_sentence" not in markdown_tree.RENDERED_CARD_FIELDS
     assert "scope_note" not in markdown_tree.RENDERED_CARD_FIELDS
+    m = sample_model()
+    assert m.field_rendered("quick_summary")  # 실리는 하위 칸이 있으면 칸 자체도(없음 판정)
+    assert m.field_rendered("quick_summary.summary")
+    assert not m.field_rendered("quick_summary.one_sentence")
 
 
 def test_f117_unrendered_field_not_blocking():
-    """quick_summary가 실리지 않으면(기본 렌더러) V21 지적은 기록만 — 막음 건수 0, 확인 목록에 남음."""
+    """실리지 않는 칸(폐지 칸 one_sentence — 상자에 나오지 않음)의 V21 지적은 기록만, 실리는 요약은 막음."""
     out = REGISTRY["V21"](_model())
-    assert len(out.findings) == 2  # 지적은 사라지지 않는다(기록)
-    assert all(f.kind == RECORD_KIND for f in out.findings)
-    assert all("렌더되지 않는 칸" in f.msg for f in out.findings)
+    assert len(out.findings) == 2  # 지적은 사라지지 않는다
+    rec = [f for f in out.findings if f.kind == RECORD_KIND]
+    assert len(rec) == 1 and "one_sentence" in rec[0].msg and "렌더되지 않는 칸" in rec[0].msg
     row, summary = _engine(_model(), "V21")
-    assert row["count"] == 0 and summary["blocking_total"] == 0
-    assert len(row["records"]) == 2 and summary["record_items"] == 2
+    assert row["count"] == 1 and summary["blocking_total"] == 1
+    assert len(row["records"]) == 1 and summary["record_items"] == 1
 
 
 def test_f117_rendered_field_checked():
-    """설정 `render.fields`가 칸을 실으면 V21이 그대로 판정(막음)."""
+    """기본 렌더러가 싣는 요약은 판정(막음), 설정 `render.fields`가 칸을 더 실으면 그 칸도 판정."""
+    out = REGISTRY["V21"](_model())
+    assert [f.kind for f in out.findings if "핵심요약 —" in f.msg] == [""]
     out = REGISTRY["V21"](_model(render_fields=["quick_summary"]))
     assert len(out.findings) == 2 and all(f.kind == "" for f in out.findings)
     row, summary = _engine(_model(render_fields=["quick_summary"]), "V21")
     assert row["count"] == 2 and summary["blocking_total"] == 2
-    # 하위 칸만 실리면 그 칸만 — 요약은 판정, 실리지 않는 폐지 칸은 기록만
-    out = REGISTRY["V21"](_model(render_fields=["quick_summary.summary"]))
-    kinds = sorted((("한 줄 정리" in f.msg), f.kind) for f in out.findings)
-    assert kinds == [(False, ""), (True, RECORD_KIND)]
 
 
-def test_f117_missing_summary_record_when_unrendered():
+def test_f117_missing_summary_blocks_when_box_rendered():
     m = sample_model(kind="methodology", cards={"1.1": _card()})
     out = REGISTRY["V21"](m)
-    assert len(out.findings) == 1 and out.findings[0].kind == RECORD_KIND
-    m.render_fields = ("quick_summary",)
-    assert REGISTRY["V21"](m).findings[0].kind == ""
+    assert len(out.findings) == 1 and out.findings[0].kind == ""
+
+
+def _plain_card():
+    return {"id": "1.1", "title": "센서 교정",
+            "sections": {"sec1": {"title": "원리", "body": "교정은 기준값과 비교한다."}}}
+
+
+def test_f117_card_without_quick_summary_renders_unchanged():
+    """핵심요약이 없는 카드의 md는 이전과 같다(상자 없음)."""
+    _title, md = markdown_tree.render_group_md("1.1", [_plain_card()])
+    assert md == "# 1.1 — 센서 교정\n\n## 원리\n\n교정은 기준값과 비교한다.\n"
+
+
+def test_f117_quick_summary_box_rendered_top_of_card():
+    """카드 맨 위(제목 바로 아래)에 핵심요약 상자 — 트리·IR·웹북·PDF·DOCX가 같은 md를 쓴다."""
+    card = {**_plain_card(), "quick_summary": {"summary": "교정 주기를 두 배로 늘리면 오차가 30% 커진다.",
+                                               "one_sentence": "폐지 칸."}}
+    _title, md = markdown_tree.render_group_md("1.1", [card])
+    head = md.split("## 원리")[0]
+    assert '!!! 핵심 "핵심요약"' in head and "    교정 주기를 두 배로" in head
+    assert "폐지 칸" not in md
+    goal = {**_plain_card(), "quick_summary": {"goal": "교정 원리를 설명할 수 있다.",
+                                               "questions": ["기준값은 무엇인가?", "주기는?"]}}
+    _t, md = markdown_tree.render_group_md("1.1", [goal])
+    assert "이 절의 목표" in md and "    - 기준값은 무엇인가?" in md
+    from techdoc_core.renderers.webbook_md2html import md_to_html
+    html = md_to_html(md.split("## 원리")[0])[0]
+    assert 'class="admonition key' in html and "기준값은 무엇인가?" in html
+    # 분할 카드 — 조각마다 제 요약을 그 조각 앞에
+    a = {**_plain_card(), "id": "1.1.L1", "quick_summary": {"summary": "첫 조각 요약 문장이다."}}
+    b = {"id": "1.1.L2", "sections": {"sec2": {"title": "사례", "body": "사례 글."}},
+         "quick_summary": {"summary": "둘째 조각 요약 문장이다."}}
+    _t, md = markdown_tree.render_group_md("1.1", [a, b])
+    assert md.index("첫 조각 요약") < md.index("## 원리") < md.index("둘째 조각 요약") < md.index("## 사례")
 
 
 def test_f117_render_fields_config(tmp_path):
