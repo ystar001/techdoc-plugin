@@ -92,8 +92,16 @@ def _deck_needed(plan) -> bool:
     return bool(plan.deck_formats())
 
 
+BOOK_MEDIA = ("webbook", "pdf")
+
+
 def _editions_needed(plan) -> list[str]:
-    return [lv for lv in plan.levels() if lv in EDITION_LEVELS]
+    """판 절이 맡을 수준 — 판은 책 산출물(webbook·pdf)의 판이다(리뷰 1차 M1). 독자 수준 가운데 일반용·요약본이
+    책 형식 행에 있을 때만. 덱만 만드는 기획(종류 deck)은 일반 청중이어도 판 절이 없다."""
+    if plan.kind == "deck":
+        return []
+    book_levels = {lv for fm in plan.formats if fm.media in BOOK_MEDIA for lv in fm.levels}
+    return [lv for lv in plan.levels() if lv in EDITION_LEVELS and lv in book_levels]
 
 
 def _section_required(plan, section_title: str) -> bool:
@@ -133,14 +141,31 @@ def _label(vis, j: int) -> str:
 
 @lru_cache(maxsize=16)
 def _placeholder_re(layers: tuple = ()) -> tuple[re.Pattern | None, re.Pattern | None]:
+    """(자리표시 전부, 어디서든 막는 표지 = anywhere + guess_markers)."""
     d = load_dict("plan_placeholders.json", list(layers)) or {}
 
-    def comp(key: str) -> re.Pattern | None:
-        items = [str(x) for x in (d.get(key) or []) if str(x)] if isinstance(d, dict) else []
+    def comp(*keys: str) -> re.Pattern | None:
+        items = [str(x) for k in keys for x in ((d.get(k) or []) if isinstance(d, dict) else [])
+                 if str(x)]
         alts = [r"\s*".join(re.escape(p) for p in it.split()) for it in items]
         return re.compile("|".join(f"(?:{a})" for a in alts), re.I) if alts else None
 
-    return comp("placeholders"), comp("guess_markers")
+    return comp("placeholders", "anywhere", "guess_markers"), comp("anywhere", "guess_markers")
+
+
+# 「칸 전체가 자리표시」 판정에서 걷는 앞뒤·사이 문장부호와 빈칸(「…」·「?」는 자리표시 글자라 걷지 않음)
+_CELL_PUNCT = re.compile(r"[\s.,;:!·()「」『』\"'`*_~\-—" + chr(0x2013) + r"]+")
+
+
+def _placeholder_hit(text: str, ph: re.Pattern | None, strong: re.Pattern | None
+                     ) -> tuple[list[str], bool]:
+    """(찾은 자리표시, 막는가). 막음 = 뜻이 하나뿐인 표지가 있음 또는 칸 전체가 자리표시뿐(리뷰 1차 I2)."""
+    hits = [m.group(0) for m in ph.finditer(text)] if ph is not None else []
+    if not hits:
+        return [], False
+    if strong is not None and strong.search(text):
+        return hits, True
+    return hits, not _CELL_PUNCT.sub("", ph.sub("", text))
 
 
 def _walk(value, path: str):
@@ -156,8 +181,8 @@ def _walk(value, path: str):
 
 
 def _placeholder_findings(plan, layers: tuple) -> list[Finding]:
-    ph, guess = _placeholder_re(layers)
-    if ph is None and guess is None:
+    ph, strong = _placeholder_re(layers)
+    if ph is None:
         return []
     out: list[Finding] = []
     units: list[tuple[str, str, object]] = [("", "title", plan.title)]
@@ -176,15 +201,18 @@ def _placeholder_findings(plan, layers: tuple) -> list[Finding]:
         units.append((_loc(sec, plan=plan), field, dumped))
     for loc, root, value in units:
         for path, text in _walk(value, root):
-            hits = []
-            for pat in (ph, guess):
-                if pat is not None:
-                    hits += [m.group(0) for m in pat.finditer(text)]
-            if hits:
-                uniq = list(dict.fromkeys(hits))
-                where = loc or "기획서:머리말"
-                out.append(Finding(where, f"자리표시가 남음({'·'.join(f'「{h}」' for h in uniq)}) — "
-                                          f"{path}: {text!r}. 모르는 것은 「물을 질문」으로 옮긴다"))
+            hits, block = _placeholder_hit(text, ph, strong)
+            if not hits:
+                continue
+            uniq = "·".join(f"「{h}」" for h in dict.fromkeys(hits))
+            where = loc or "기획서:머리말"
+            if block:
+                out.append(Finding(where, f"자리표시가 남음({uniq}) — {path}: {text!r}. "
+                                          "모르는 것은 「물을 질문」으로 옮긴다"))
+            else:  # 문장 안에 쓰인 낱말 — 자리표시인지 사람이 본다(경고)
+                out.append(Finding(where, f"자리표시일 수 있는 낱말({uniq}) — {path}: {text!r}. "
+                                          "정말 정하지 않은 것이면 「물을 질문」으로 옮긴다",
+                                   ADVISORY_KIND))
     return out
 
 
@@ -703,8 +731,14 @@ V102 = gate("V102", samples=[
 
 V103 = gate("V103", samples=[
     Sample(_sample(), 0),
-    # general 독자를 형식 없이 더함 → 형식 표에 없음 + 판 기획 절 없음
+    # general 독자를 형식 없이 더함 → 형식 표에 없음(책 형식에 없으니 판 절은 요구하지 않음)
     Sample(_sample(_swap("| 담당자 | 기본 개념을 안다 | expert |",
-                         "| 담당자 | 기본 개념을 안다 | expert |\n| 일반 독자 | 처음 본다 | general |")), 2),
+                         "| 담당자 | 기본 개념을 안다 | expert |\n| 일반 독자 | 처음 본다 | general |")), 1),
+    # 책 형식에 general → 판 기획 절 없음
+    Sample(_sample(_swap("| 담당자 | 기본 개념을 안다 | expert |\n\n## 3. 산출 형식·판\n\n"
+                         "| 형식 | 수준 | 방식 |\n|---|---|---|\n| webbook | expert | 원본 |",
+                         "| 담당자 | 기본 개념을 안다 | expert |\n| 일반 독자 | 처음 본다 | general |"
+                         "\n\n## 3. 산출 형식·판\n\n| 형식 | 수준 | 방식 |\n|---|---|---|\n"
+                         "| webbook | expert, general | 원본 |")), 1),
     Sample(_sample(_swap("| 어느 방식이 나은지 안다 |", "| 왼쪽에는 가, 오른쪽에는 나를 놓았다 |")), 1),
 ])(v103_core)

@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from collections.abc import Callable
+from pathlib import Path
 
 from techdoc_core import __version__
 from techdoc_core.bundles.schema import GateSpec
@@ -70,6 +71,22 @@ def _exempted(gid: str, loc: str, exempt: dict[str, dict]) -> bool:
     return False
 
 
+PLAN_STAGE_REASON = "기획 단계 — 원고 없음"
+# 기획(S0) 다음 단계의 산출물 — 하나라도 있으면 기획 단계가 아니다(원고를 못 찾은 것은 경로 문제)
+_DOWNSTREAM_FILES = ("writer_state.json", "plan/approval.json")
+
+
+def downstream_artifacts(out_dir, cards_dir) -> list[str]:
+    """문서 폴더에 있는 기획 다음 단계 산출물(writer_state·승인 도장·document_*.json·카드 폴더)."""
+    out_dir = Path(out_dir)
+    found = [n for n in _DOWNSTREAM_FILES if (out_dir / n).is_file()]
+    if out_dir.is_dir():
+        found += sorted(p.name for p in out_dir.glob("document_*.json") if p.is_file())
+    if Path(cards_dir).is_dir():
+        found.append(str(cards_dir))
+    return found
+
+
 def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callable],
            cfg: ProjectConfig) -> dict:
     summary = {"pass": 0, "fail": 0, "no-target": 0, "skip": 0, "blocking_total": 0,
@@ -81,9 +98,14 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
               "selftest_errors": [], "gate_errors": [], "exempted": {}, "duplicates": {},
               "input_empty": False,
               "summary": summary, "results": []}
-    if model.is_empty():
+    out_dir = cfg.paths.cards.parent
+    # S0 기획 단계 — 원고 없이 기획서만 있고, 기획 다음 단계의 산출물도 없을 때만(v1.12-p2 리뷰 1차 I1).
+    # 다음 단계 산출물이 있는데 원고를 못 찾으면 경로 문제이므로 예전처럼 입력 없음(종료 2)
+    plan_stage = (not model.has_manuscript()
+                  and (model.plan is not None or bool(model.plan_error))
+                  and not downstream_artifacts(out_dir, cfg.paths.cards))
+    if model.is_empty() or (not model.has_manuscript() and not plan_stage):
         report["input_empty"] = True
-        out_dir = cfg.paths.cards.parent
         report["warnings"].insert(0, "입력 없음 — 카드·렌더 트리를 찾지 못함: "
                                      f"{cfg.paths.cards} · {out_dir / 'document_draft.json'} · "
                                      f"{cfg.paths.render_tree}")
@@ -93,7 +115,13 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
                                          "sections/section_*.json 중 카드가 든 파일이 없음")
         return report
 
-    plan_stage = not model.has_manuscript()
+    if plan_stage:
+        report["plan_stage"] = True
+        report["warnings"].append(
+            "기획 단계로 판정 — 원고 없음(찾은 경로: "
+            f"{cfg.paths.cards} · {out_dir / 'document_draft.json'} · {cfg.paths.render_tree} · "
+            f"{cfg.paths.draft}; 기획서 {out_dir / 'plan' / '기획서.md'}) — 원고 게이트는 끄고 "
+            "V101~V103만 판정")
     for gid in sorted(specs, key=_natural):
         spec = specs[gid]
         level = cfg.level_overrides.get(gid, spec.level)
@@ -110,7 +138,7 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
         elif plan_stage and "plan" not in spec.inputs:
             # 원고 없이 기획서만 있는 S0 기획 단계(v1.12-p2) — 원고 게이트는 판정하지 않는다
             # (「있어야 함」 게이트가 원고 없음을 실패로 세지 않게). 기획 게이트(V101~V103)만 돈다
-            row.update(verdict="skip", reason="기획 단계 — 원고 없음")
+            row.update(verdict="skip", reason=PLAN_STAGE_REASON)
         elif fn is None:
             row.update(verdict="skip", reason="구현 없음")
         else:
@@ -189,7 +217,14 @@ def format_report(report: dict, top: int = 8) -> str:
     lines += [f"  [순번] {r['gate']} {r['renumbered']}건 — 같은 자리 같은 결손 되풀이(건수에 듦)"
               for r in report["results"] if r.get("renumbered")]
     lines.append(f"{'ID':<8}{'검사':<34}{'대상':>6}{'건수':>7}  상태")
+    # 기획 단계면 원고 게이트 「끔」 행 100여 개를 한 줄로 접는다(리뷰 1차 M3) — JSON 결과는 그대로
+    folded = [r for r in report["results"]
+              if r["verdict"] == "skip" and r["reason"] == PLAN_STAGE_REASON]
+    if folded:
+        lines.append(f"  (원고 게이트 {len(folded)}종 끔 — {PLAN_STAGE_REASON})")
     for r in report["results"]:
+        if any(r is f for f in folded):
+            continue
         mark = _FAIL_MARK[r["level"]] if r["verdict"] == "fail" else _MARK[r["verdict"]]
         if r["reason"]:
             mark += f" ({r['reason']})"

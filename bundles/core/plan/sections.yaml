@@ -4,7 +4,8 @@
 # - required: true + when 없음 → 제목이 없으면 파서가 PlanParseError(<id>)로 멈춘다.
 # - when 있음 → 조건이 참일 때만 필수. 파서는 막지 않고, 완전성 검사(V103)가 판정한다.
 #     formats∋deck            : 3절 형식에 web_deck·pptx 가운데 하나라도 있음
-#     levels∋general|summary  : 2절 수준에 general·summary 가운데 하나라도 있음
+#     levels∋general|summary  : 2절 수준의 general·summary가 책 형식(webbook·pdf) 행에 있음
+#                               (판은 책의 판 — 덱만 만드는 기획은 판 절이 없다, v1.12-p2)
 # - alt_title / alt_when → 같은 자리에 쓸 수 있는 다른 제목. 덱만 만드는 기획(kind: deck)은
 #   「장 구성」 대신 「원고 진단」을 쓴다(노트 2.3).
 # 「찼다」고 보는 기준(filled)은 완전성 검사가 읽는 안내 문구다. 특정 문서의 수치를 통과 조건으로 쓰지 않는다.
@@ -18,11 +19,11 @@ sections:
   - id: readers
     title: 독자·수준
     required: true
-    filled: 독자 1행 이상, 수준 값이 expert·general·summary 가운데 하나
+    filled: 독자 1행 이상, 행마다 독자·사전 지식 칸 채움, 수준 값이 expert·general·summary 가운데 하나
   - id: formats
     title: 산출 형식·판
     required: true
-    filled: 1행 이상, 2절의 수준이 모두 표에 있음
+    filled: 1행 이상, 행마다 형식·수준·방식 칸 채움, 2절의 수준이 모두 표에 있음
   - id: messages
     title: 핵심 메시지
     required: true
@@ -30,7 +31,7 @@ sections:
   - id: scope
     title: 범위
     required: true
-    filled: 다루는 것과 다루지 않는 것이 모두 1개 이상
+    filled: 다루는 것과 다루지 않는 것이 모두 1개 이상, 다루지 않는 것마다 이유
   - id: chapters
     title: 장 구성
     required: true
@@ -40,11 +41,11 @@ sections:
   - id: research
     title: 조사 계획
     required: true
-    filled: 장마다 조사 질문 1개 이상, 예비 조사 판정 칸 채움
+    filled: 장마다 조사 질문 1개 이상, 질문마다 출처 유형, 예비 조사 판정 칸 채움
   - id: style
     title: 용어·문체 방침
     required: true
-    filled: 서술 형식 값과 용어 1개 이상
+    filled: 서술 형식 값과 용어 1개 이상, 용어마다 뜻
   - id: design
     title: 디자인 방향
     required: true
@@ -56,7 +57,7 @@ sections:
   - id: risks
     title: 위험·미확인 사항
     required: true
-    filled: 물을 질문의 답 칸이 모두 찼음
+    filled: 위험마다 대응, 물을 질문의 답 칸이 모두 찼음
   - id: reviews
     title: 검토 기록
     required: true

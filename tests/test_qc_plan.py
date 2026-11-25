@@ -104,6 +104,42 @@ def test_r_plan_placeholder_dict_values():
     d = json.loads((core_bundle_dir() / "dicts" / "plan_placeholders.json").read_text("utf-8"))
     assert d["placeholders"] == ["미정", "TBD", "추후", "검토 중", "??", "…", "○○"]
     assert d["guess_markers"] == ["[추정]"]
+    # 리뷰 1차 I2: 칸 어디서든 막는 낱말(뜻이 하나뿐인 표지) — 나머지는 칸 전체가 자리표시일 때만 막음
+    assert d["anywhere"] == ["TBD", "??", "○○"]
+
+
+def test_r_plan_placeholder_words_in_sentence_warn_only():
+    """리뷰 1차 I2 — 「미정·추후·검토 중·…」이 문장 안에 쓰이면 알림(경고)만, 칸 전체가 그것이면 막음."""
+    text = _edit(_full(), "| 외부 웹 검색 | 사내 문서만 대상으로 한다 |",
+                 "| 외부 웹 검색 | 추후 별도 보고서에서 다룬다 |\n"
+                 "| 가격 비교 | 가격 미정 제품은 비교에서 뺀다 |\n"
+                 "| 표준 동향 | …표준 검토 중 |")
+    out = _run("V101", text)
+    assert _blocks(out) == [], _blocks(out)
+    adv = [f for f in _advisories(out) if f.loc == "기획서:범위"]
+    assert len(adv) == 3, adv
+    # 칸 전체가 자리표시(앞뒤 문장부호·빈칸 무시)면 막음
+    for cell in ("추후", "「미정」", "…", "검토 중.", "??", "○○"):
+        t = _edit(_full(), "| 외부 웹 검색 | 사내 문서만 대상으로 한다 |", f"| 외부 웹 검색 | {cell} |")
+        assert [f.loc for f in _blocks(_run("V101", t))] == ["기획서:범위"], cell
+    # 뜻이 하나뿐인 표지는 문장 안에서도 막음
+    for word in ("TBD", "??", "○○", "[추정]"):
+        t = _edit(_full(), "| 외부 웹 검색 | 사내 문서만 대상으로 한다 |",
+                  f"| 외부 웹 검색 | 사내 문서만 {word} 대상으로 한다 |")
+        assert [f.loc for f in _blocks(_run("V101", t))] == ["기획서:범위"], word
+
+
+def test_r_plan_deck_only_general_needs_no_editions():
+    """리뷰 1차 M1 — 판 절은 책 형식(webbook·pdf)의 판. 덱만 만드는 기획은 일반 청중이어도 판 절이 없어도 된다."""
+    text = _edit(_full(), "- 종류: book+deck", "- 종류: deck")
+    text = _edit(text, "| webbook | expert, general | 원본 |\n| pdf | expert | 원본, 배포본 |\n"
+                       "| pptx | general | 배포본 |", "| pptx | expert, general | 배포본 |")
+    text = text.split("## 15. 판 기획")[0]
+    for gid in PLAN_GATES:
+        assert _blocks(_run(gid, text)) == [], (gid, _blocks(_run(gid, text)))
+    # 책 형식에 general이 있으면 여전히 판 절 필요
+    book = _full().split("## 15. 판 기획")[0]
+    assert any(f.loc == "기획서:판 기획" for f in _blocks(_run("V103", book)))
 
 
 # ── V101 필수 항목 ──
@@ -348,12 +384,42 @@ def test_r_plan_adapter_reads_plan_and_plan_only_project_runs(tmp_path):
     v8 = _row(rep, "V8")
     assert v8["verdict"] == "skip" and "기획" in v8["reason"]
     assert exit_code(rep) == 0
+    # 리뷰 1차 I1 — 기획 단계 판정은 늘 경고 줄로 알린다(찾은 경로)
+    assert any("기획 단계로 판정" in w and "원고 없음" in w for w in rep["warnings"]), rep["warnings"]
+    # 리뷰 1차 M3 — 사람용 표는 원고 게이트 「끔」 행을 한 줄로 접고 V101~V103 행은 보인다
+    from techdoc_core.qc.engine import format_report
+
+    text = format_report(rep)
+    assert text.count("기획 단계 — 원고 없음") == 1, text
+    assert "V101" in text and "V103" in text
+    assert not any(ln.startswith("V8 ") for ln in text.splitlines())
     # 읽지 못하는 기획서 — 막음(대상 없음이 아님)
     _write_plan(out, _full().replace("## 1. 목적", "## 1. 목표"))
     model2 = build_model(tmp_path, cfg)
     assert model2.plan is None and model2.plan_error
     rep2 = run_qc(model2, specs, dict(REGISTRY), cfg)
     assert _row(rep2, "V101")["verdict"] == "fail" and exit_code(rep2) == 1
+
+
+@pytest.mark.parametrize("artifact", ["writer_state.json", "plan/approval.json",
+                                      "document_draft.json", "cards/"])
+def test_r_plan_stage_not_entered_with_downstream_artifacts(tmp_path, artifact):
+    """리뷰 1차 I1 — 기획 다음 단계 산출물(writer_state·승인 도장·document_*.json·카드 폴더)이 있는데
+    원고(카드)를 못 찾으면 기획 단계가 아니라 예전처럼 입력 없음(종료 2)과 경고."""
+    out = tmp_path / "output"
+    _write_plan(out, _full())
+    p = out / artifact
+    if artifact.endswith("/"):
+        p.mkdir(parents=True)
+    else:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("{}", encoding="utf-8")
+    cfg = default_config(tmp_path)
+    model = build_model(tmp_path, cfg)
+    rep = run_qc(model, _specs(), dict(REGISTRY), cfg)
+    assert rep["input_empty"] and exit_code(rep) == 2, rep["warnings"]
+    assert rep["warnings"] and rep["warnings"][0].startswith("입력 없음")
+    assert not any("기획 단계로 판정" in w for w in rep["warnings"])
 
 
 # ── F111 ──
