@@ -26,6 +26,15 @@
   border-left:var(--tok-web-line-quote) solid var(--tok-color-semantic-caution);
   border-radius:var(--tok-web-radius-box);background:color-mix(in srgb,var(--tok-color-semantic-caution) 7%,var(--sheet));
   color:var(--fg);font-size:var(--tok-web-size-small)}
+.article .chart-error{margin:1.2rem 0 .6rem;padding:.6rem .9rem;
+  border:var(--tok-web-line-hair) solid var(--tok-color-semantic-caution);
+  border-left:var(--tok-web-line-quote) solid var(--tok-color-semantic-caution);
+  border-radius:var(--tok-web-radius-box);background:color-mix(in srgb,var(--tok-color-semantic-caution) 7%,var(--sheet));
+  color:var(--fg);font-size:var(--tok-web-size-small);overflow-wrap:anywhere}
+/* 차트 SVG는 고유 크기 그대로 — 좁은 화면은 줄이지 않고 가로 이동(글자 하한 보존, F91) */
+.article figure.chart-fig{margin:1.6rem 0 .4rem;overflow-x:auto;text-align:center}
+.article figure.chart-fig svg{max-width:none;height:auto}
+.article .chart-fig+.caption{margin-top:.6rem}
 
 /* ── 캡션 (그림·표 옆 기울임 한 줄) ── */
 .article .caption{margin:.6rem auto 1.7rem;max-width:44rem;text-align:center;color:var(--mut);

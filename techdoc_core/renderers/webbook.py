@@ -645,6 +645,9 @@ class WebbookExporter:
             cite = full.subset(i for i in used if i in full)  # a·b 꼬리는 실린 문헌끼리
             cite_stats = {"style": citation, "cited": sum(1 for i in used if i in full),
                           "missing": sorted({i for i in used if i not in full})}
+        chart_tokens = _tokens_for(book_kw.get("theme") or "light", book_kw.get("tokens"))
+        chart_errors: list[str] = []
+        chart_errors_by_page: list[str] = []  # 그리지 못한 차트(상자·캡션은 본문에 남음) — 보고
         nav: list = []
         records: list = []
         for part_no, part in enumerate(book.parts, start=1):
@@ -666,7 +669,10 @@ class WebbookExporter:
                     page_title = f"{ch.id} {label}".strip()
                 refs_href = ("../" * url.count("/") + REFERENCES_PAGE) if cite is not None else ""
                 body_html, _toc = md_to_html(md, refs_href=refs_href, attr_list=attr_list,
-                                             cite=cite)
+                                             cite=cite, chart_tokens=chart_tokens,
+                                             chart_errors=chart_errors)
+                chart_errors_by_page.extend(f"{url}: {e}" for e in chart_errors)
+                chart_errors.clear()
                 body_html = _mark_captions(body_html)
                 if cite is not None and "REF-" in page_title:  # 쪽 제목의 원고 표기도 독자 표기로
                     page_title = _plain(md_to_html(page_title, cite=cite)[0])
@@ -695,6 +701,8 @@ class WebbookExporter:
             })
             nav.append(("참고문헌", [(REFERENCES_PAGE, "참고문헌")]))
         stats = self._write_book(output_dir, title, nav, records, **book_kw)
+        if chart_errors_by_page:
+            stats["chart_errors"] = chart_errors_by_page
         stale = output_dir / REFERENCES_PAGE
         if (cite is None or not cite.by_id) and stale.is_file():
             stale.unlink()  # 같은 폴더에 다시 렌더 — 이 렌더러가 만든 묵은 참고문헌 쪽을 남기지 않는다

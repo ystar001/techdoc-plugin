@@ -82,6 +82,39 @@ def _restore_mermaid(html: str, codes: list[str]) -> str:
     return html
 
 
+# ```chart … ``` 펜스 (v1.12-c3, F71①) — JSON 명세를 변환 전 보호했다가 인라인 SVG로 되돌린다.
+# 차트 JSON 속 `$`·`_`·`*`가 수식·강조로 잠식되지 않도록 수식 보호보다 먼저 뗀다.
+_CHART_FENCE = re.compile(
+    r"^[ \t]*(`{3,})[ \t]*chart[ \t]*\n(.*?)\n[ \t]*\1`*[ \t]*$", re.M | re.S)
+_CHART_TOKEN = "CHTBLOCK{}CHTEND"
+
+
+def _protect_charts(md: str) -> tuple[str, list[str]]:
+    """```chart 블록을 placeholder 단락으로 치환하고 JSON 원문을 보관."""
+    codes: list[str] = []
+
+    def repl(m: re.Match) -> str:
+        codes.append(m.group(2).strip())
+        return "\n" + _CHART_TOKEN.format(len(codes) - 1) + "\n"
+
+    return _CHART_FENCE.sub(repl, md), codes
+
+
+def _restore_charts(html: str, codes: list[str], tokens, errors: list[str] | None) -> str:
+    """placeholder → `<figure class="chart-fig">SVG</figure>` (실패는 오류 상자 + errors 보고)."""
+    if not codes:
+        return html
+    from techdoc_core.design.tokens import load_tokens
+    from techdoc_core.renderers.charts import render_chart_block
+
+    tok = tokens if tokens is not None else load_tokens()
+    for i, code in enumerate(codes):
+        token = _CHART_TOKEN.format(i)
+        block = render_chart_block(code, tok, errors)
+        html = html.replace(f"<p>{token}</p>", block).replace(token, block)
+    return html
+
+
 # 수식 보호 (F38) — python-markdown이 $$…$$·$…$ 내부의 _(아래첨자)·*·\\ 를
 # emphasis/이스케이프로 훼손하지 않도록 변환 전 추출·보관 후 복원(MathJax가 브라우저에서 렌더).
 _DISPLAY_MATH = re.compile(r"\$\$.+?\$\$", re.S)
@@ -132,7 +165,7 @@ _protect_math = protect_math
 
 def has_math(md: str) -> bool:
     """md에 MathJax가 그릴 수식이 있는가 — `md_to_html`과 같은 보호 규칙(mermaid 안 `$`·통화 `$` 제외)."""
-    return bool(protect_math(_protect_mermaid(md or "")[0])[1])
+    return bool(protect_math(_protect_mermaid(_protect_charts(md or "")[0])[0])[1])
 
 
 def _restore_math(html: str, store: list[str]) -> str:
@@ -211,7 +244,8 @@ def _map_admonitions(html: str) -> str:
 
 
 def md_to_html(
-    md: str, refs_href: str = "", *, attr_list: bool = False, cite: CiteIndex | None = None
+    md: str, refs_href: str = "", *, attr_list: bool = False, cite: CiteIndex | None = None,
+    chart_tokens=None, chart_errors: list[str] | None = None,
 ) -> tuple[str, list[tuple[str, str]]]:
     """markdown → (html_body, h2_toc).
 
@@ -219,12 +253,15 @@ def md_to_html(
 
     refs_href: 페이지에서 참고문헌 페이지까지의 상대 경로
                (예: '../references.html'). 비면 인용에 링크를 달지 않는다.
+    chart_tokens: ```chart 펜스를 그릴 디자인 토큰(`Tokens`, 글꼴·색·글자 크기). 없으면 본체 + `light`.
+    chart_errors: 주면 그리지 못한 차트의 오류 메시지를 덧붙인다(오류 상자는 본문에 남고 캡션도 보존).
     cite: 인용 색인(`techdoc_core.renderers.cite.CiteIndex`, v1.12-c1 F89). 주면 원고 `[REF-xxx]`를
         독자 표기 `(지은이, 연도)` 링크(`refs_href#ref-<번호>`)로 바꾼다. 없으면 옛 번호 꼴
         (`refs_href#REF-xxx`). 어느 쪽이든 인용은 markdown 변환 **전에** 자리표시로 바꿔 두므로
         `[REF-852](16.5절)`이 인라인 링크로 삼켜지지 않는다(F80②).
     """
-    protected, mm_codes = _protect_mermaid(md or "")
+    protected, chart_codes = _protect_charts(md or "")
+    protected, mm_codes = _protect_mermaid(protected)
     protected, math_store = _protect_math(protected)
     if cite is not None:  # 수식 속 번호는 수식 보호가 먼저라 바꾸지 않는다 — 보고만(리뷰 1차)
         cite.note_in_math(i for raw in math_store for i in cited_ids(raw))
@@ -237,6 +274,7 @@ def md_to_html(
     html = restore_refs(html, cite_tokens, cite, refs_href or None)
     html = _restore_math(html, math_store)
     html = _restore_mermaid(html, mm_codes)
+    html = _restore_charts(html, chart_codes, chart_tokens, chart_errors)
     html = _wrap_tables(html)
     html = _map_admonitions(html)
     toc = [(hid, restore_plain(name, cite_tokens, cite)) for hid, name in _extract_h2_toc(md_obj)]

@@ -246,6 +246,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │       assets/vendor/  mermaid/  mathjax/  MANIFEST.sha256  # v1.12 동봉 mermaid 11.4.1·MathJax 3.2.2(tex-svg-full) + LICENSE
 │   │       webbook_cover.py                               # v1.12 책 표지(표지만·내용 맞춤 모티프 8종)
 │   │       cite.py                                        # v1.12 저자-연도 인용·참고문헌 쪽(APA 7, 렌더 때만 — F89·F80)
+│   │       charts.py                                      # v1.12 ```chart JSON → 인라인 SVG 9종(토큰 글꼴·색·하한 글자, 어절 줄바꿈 — F71·F91)
 │   └── design_templates/                        # 5종 디자인
 │       ├── _shared/                             # 공통 CSS (cards·appendix)
 │       ├── tech_report/      business_plan/

@@ -175,6 +175,42 @@ tokens:
     class: readability
     why: 웹 그림 최대 폭 — 글 폭과 어긋나지 않고 그림 속 글자가 11px 아래로 줄지 않는 값
 
+  - name: fig.text_px
+    value: 14
+    unit: px
+    class: readability
+    why: 차트 글자는 한 크기 — 제목·항목·눈금·값·각주를 크기가 아니라 굵기·색으로 가른다. 하한(web.size.diagram_min) 아래로는 못 내림
+  - name: color.chart.s0
+    value: '#0072B2'
+    unit: hex
+    class: readability
+    why: 차트 계열 1 — 색각 이상에서도 서로 가려지는 8색 안전 팔레트(Okabe-Ito) 중 청색
+  - name: color.chart.s1
+    value: '#D55E00'
+    unit: hex
+    class: readability
+    why: 차트 계열 2 — 주황빛 적색. 청색과 명도·색상이 모두 달라 구분된다
+  - name: color.chart.s2
+    value: '#009E73'
+    unit: hex
+    class: readability
+    why: 차트 계열 3 — 청록 녹색
+  - name: color.chart.s3
+    value: '#CC79A7'
+    unit: hex
+    class: readability
+    why: 차트 계열 4 — 자주
+  - name: color.chart.s4
+    value: '#E69F00'
+    unit: hex
+    class: readability
+    why: 차트 계열 5 — 황색
+  - name: color.chart.s5
+    value: '#56B4E9'
+    unit: hex
+    class: readability
+    why: 차트 계열 6 — 하늘색. 계열은 최대 6종
+
   # ── 의미색·먹색 ──
   - name: color.semantic.risk
     value: '#B23A30'

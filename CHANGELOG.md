@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-c3 — 차트 블록 → 인라인 SVG)
+
+- **```` ```chart ```` 펜스 → 인라인 SVG** — 새 `techdoc_core/renderers/charts.py`(`render_chart(spec, tokens)`·`render_chart_block`·`render_error`). 종류 `bar`·`paired_bar`(`grouped_bar`)·`line`·`radar`·`heatmap`·`scatter`·`box`·`timeline`·`stacked_bar`(시리즈 수정 반영판 이식 — `width`/`height` 명시, `<br/>` 글자 노출 0). 글꼴·글자 크기·색은 모두 토큰(`font.body`·`fig.text_px`·`color.chart.s0~s5`·테마색)에서 읽어 SVG 속성으로 싣는다 — `<style>`·스크립트·외부 요청 없음(CSP 안전). 같은 명세·같은 토큰이면 같은 바이트(id = 내용 해시)
+- **글자 하한·어절 줄바꿈** — 글자 크기는 `fig.text_px`(14)이고 `web.size.diagram_min`(11px) 아래로 내려가지 않는다(축소로 숨기지 않음). 항목 이름은 어절 단위로만 접고 낱말 가운데를 끊지 않는다 — 어절이 칸보다 길면 글자를 자르지 않고 캔버스를 넓힌다
+- 새 토큰 `fig.text_px`·`color.chart.s0~s5`(본체 `tokens.yaml`, 가독성 값)
+- `md_to_html(..., chart_tokens=None, chart_errors=None)` — 차트 펜스는 수식 보호보다 먼저 떼어(JSON 속 `$` 보존) SVG로 되돌린다. 웹북 쪽에 `<figure class="chart-fig">`(좁은 화면은 가로 이동), 통계 `chart_errors`
+- **못 그린 차트는 지우지 않는다** — 오류 상자(`.chart-error`, V91이 잡음) + 캡션 보존 + `stats["chart_errors"]` 보고
+- F71 부분 대응 — 기대 ① 차트 SVG를 웹북에 흡수(c3); 남은 것: ② 콜아웃·③ 캡션/표 정규화·⑤ 가독성 게이트(c4·c5), ④ writer 프롬프트 · F91 부분 대응 — 차트 글꼴·하한·좁은 화면 가로 이동(c3); 남은 것: mermaid 초기화·그림별 최소 글자 실측(웹 c4, PDF d3)
+
 ### Added (v1.12-c2 — 렌더 앞 서지 게이트·V92)
 
 - **`render --gate on|off`(기본 on)** — 웹북(`--cards-dir`·`--from-md`)·단일파일 HTML·PDF·DOCX를 만들기 전에 서지 게이트 V68·V8·V13·V45·V92를 돈다(`techdoc_core/render/pregate.py`). 막음 수준 지적이 있으면 렌더하지 않고 종료 1 + 지적 표, 경고는 표만 내고 진행한다. 수준은 `/techdoc-qc`와 같은 설정(`techdoc.project.yaml` — 문서 종류·시리즈 층이 올린 값 포함)을 따라, V68은 본체 경고·시리즈가 막음으로 올리면 렌더가 멈춘다. 목록에만 있고 안 쓰인 문헌(V8 고아 REF)은 참고문헌 쪽이 쓰인 문헌만 싣기에 렌더에 영향이 없어 이 단계에서 뺀다(`/techdoc-qc`에는 남음). 참고문헌 목록이 없으면 인용 검사가 성립하지 않아 건너뛴다. `md` 출력만 낼 때는 돌리지 않는다.
