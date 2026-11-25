@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (v1.12-f13 — V24 「보인다」 자칭 꼴 · V56 자기 선언 사전화)
+
+- **V24 「보인다」** — 추정 표현(「…로 보인다」·「…어 보인다」·「…처럼/듯 보인다」)과 겹쳐 v1.11에서 넣지 않았던 「보인다」를, 주어가 자칭(「이 장·절·섹션·문서」 + 은·는·이·가·에서는)이고 같은 절 안(쉼표·마침표·연결 어미 「…고·며·지만·는데·으나·면서」로 끊기지 않음)에서 목적어 꼴(「…을/를·…지·…만·…도 보인다」)일 때만 잡는다. 낱말은 층 사전 `bundles/core/dicts/meta_self_reference.json`의 새 칸 `clause_nouns`·`clause_verbs`, 설정 `extra.prose.selfref_clause_verbs`(문자열 목록, `[]`이면 끔)가 통째로 바꾼다. 같은 자칭 주어에서 동사 꼴과 「보인다」 꼴이 함께 맞으면 지적 하나(F111).
+- **V56 사전화** — 자기 선언 꼴 `SELF_DECL`을 같은 사전의 `self_declaration`(정규식 조각 목록)으로 옮김. 아래 층 사전이 목록을 통째로 바꾼다. 본체 기본은 v1.11 꼴과 글자 그대로 같다(시험) — 시리즈 V56 건수 불변.
+- 측정(읽기 전용) — 추정 표현 오탐 표본 20문 0건. 시리즈 15편 게이트 입력에서 「보인다」 새 지적 0(시리즈 층 설정 추가 없음), 측정 문서도 0. 문체 금지 목록 V94(`style.yaml`)에는 자칭 서술 규칙이 없어 겹침 없음.
+- V24·V56 자칭 서술·자기 선언 꼴이 좁던 문제 — v1.11의 낱말·꼴 확장에 「보인다」 자칭 꼴과 V56 사전화를 더함 (findings F114)
+- 테스트 `tests/test_f114_self_reference.py`(`test_f114_boinda_self_reference_caught`·`test_f114_boinda_estimation_not_flagged`·`test_f114_boinda_same_clause_only`·`test_f114_boinda_list_from_dict_and_config`·`test_f114_v56_patterns_from_dict`·`test_f114_v56_dict_default_same_as_before`·`test_f114_self_decl_fallback_matches_dict_default`·`test_f114_two_selfref_forms_same_place_counted_once`).
+
 ### Added (v1.12-f12 — V88 장 안 틀 되풀이)
 
 - **V88 장 안 틀** — `repeat.within_chapter_frames`: 서로 다른 머리 `frame_heads`(기본 3)개가 같은 차례로 한 장 안에서 새 설정 `extra.repeat.frame_repeats_in_chapter`(기본 2, `0` = 끔, 1은 설정 오류)번 이상 나오면 그 장에 지적 하나(겹치지 않게 센 횟수를 글에). 분할 L1~L3마다 6블록 표제를 되풀이해 머리 하나는 장 안 3번이라 「3회 초과」에 안 걸리던 꼴을 잡는다. 허용 머리(`allow_heads`·`block_heads`)는 틀 차례에서 그대로 빠진다. 같은 장의 같은 틀(머리를 나누는 틀)은 장을 가로지르는 지적으로 다시 세지 않는다(F111). V88 자기검사 표본 하나 추가.

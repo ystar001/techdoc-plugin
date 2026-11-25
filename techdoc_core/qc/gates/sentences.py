@@ -152,13 +152,54 @@ _SELFREF_NOUNS = ("장", "절", "항", "영역", "판")  # 사전이 없을 때(
 _SELFREF_VERBS = ("답한다", "다룬다", "적는다", "세운다", "하는 일", "무엇인가")
 
 
+_CLAUSE_NOUNS = ("장", "절", "섹션", "문서")  # 사전에 없을 때 「보인다」 꼴 주어(F114)
+_CLAUSE_VERBS = ("보인다",)
+# 자칭 주어와 서술어 사이 — 같은 절(clause)만: 문장·절 끊김(.,;:!?·줄)과 연결 어미(…고·며·지만·는데·으나·면서) 없음
+_SAME_CLAUSE = r"(?:(?!(?:고|며|지만|는데|으나|면서)\s)[^.,;:!?\n]){0,50}?"
+
+
+def _selfref_dict(layers: tuple = ()) -> dict:
+    d = load_dict("meta_self_reference.json", list(layers))
+    return d if isinstance(d, dict) else {}
+
+
 @lru_cache(maxsize=16)
 def _selfref_words(layers: tuple = ()) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """자칭 서술 낱말 — 층 사전 `dicts/meta_self_reference.json`의 nouns·verbs(F114)."""
-    d = load_dict("meta_self_reference.json", list(layers)) or {}
+    d = _selfref_dict(layers)
     nouns = tuple(str(w) for w in d.get("nouns") or _SELFREF_NOUNS if str(w))
     verbs = tuple(str(w) for w in d.get("verbs") or _SELFREF_VERBS if str(w))
     return nouns, verbs
+
+
+@lru_cache(maxsize=16)
+def _clause_words(layers: tuple = ()) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """「보인다」 꼴 낱말 — 사전 `clause_nouns`·`clause_verbs`(v1.12-f13, F114)."""
+    d = _selfref_dict(layers)
+    nouns = tuple(str(w) for w in d.get("clause_nouns") or _CLAUSE_NOUNS if str(w))
+    raw = d.get("clause_verbs")
+    verbs = tuple(str(w) for w in (_CLAUSE_VERBS if raw is None else raw) if str(w))
+    return nouns, verbs
+
+
+def _clause_selfref(nouns: tuple[str, ...], verbs: tuple[str, ...]) -> re.Pattern | None:
+    """「이 절은 …를 보인다」 — 자칭 주어가 같은 절 안에서 목적어(…을/를·…는지·…는가를)를 받는 꼴만.
+
+    목적어 꼴은 「…을/를·…지·…만·…도 보인다」. 「…로 보인다」·「…어 보인다」·「…처럼/듯 보인다」(추정)는
+    목적어 꼴이 아니라 걸리지 않는다."""
+    if not nouns or not verbs:
+        return None
+    return re.compile(r"이\s*(?:" + "|".join(map(re.escape, nouns)) + r")(?:은|는|이|가|에서는)\s"
+                      + _SAME_CLAUSE + r"(?:을|를|지|만|도)\s(?:" + "|".join(map(re.escape, verbs)) + ")")
+
+
+@lru_cache(maxsize=16)
+def _self_decl(layers: tuple = ()) -> re.Pattern:
+    """V56 자기 선언 꼴 — 층 사전 `self_declaration`(정규식 조각 목록, v1.12-f13 F114). 없으면 v1.11 꼴."""
+    frags = [str(f) for f in _selfref_dict(layers).get("self_declaration") or [] if str(f)]
+    if not frags:
+        return SELF_DECL
+    return re.compile("|".join(f"(?:{f})" for f in frags))
 
 
 def _meta(model: DocModel) -> list[tuple[str, re.Pattern]]:
@@ -166,7 +207,8 @@ def _meta(model: DocModel) -> list[tuple[str, re.Pattern]]:
 
     글 단위 명사·서술 동사 목록은 층 사전(`meta_self_reference.json`)이 싣는다(v1.11-c, F114).
     설정 `extra.prose.selfref_nouns`·`selfref_verbs`가 있으면 그 목록으로 통째로 바꾼다 — 시리즈 층
-    설정이 원본 목록을 지키는 자리.
+    설정이 원본 목록을 지키는 자리. 「보인다」(추정과 겹침)는 같은 절·목적어 꼴로만 따로 본다
+    (사전 `clause_nouns`·`clause_verbs`, 설정 `selfref_clause_verbs`, v1.12-f13).
     """
     nouns, verbs = _selfref_words(layers_key(model))
     cfg = _prose_cfg(model)
@@ -177,7 +219,11 @@ def _meta(model: DocModel) -> list[tuple[str, re.Pattern]]:
     words = [*nouns, *(str(w) for w in _prose_cfg(model).get("meta_words") or [] if str(w))]
     selfref = re.compile(r"이\s*(?:" + "|".join(map(re.escape, words)) + r")(?:은|이|의|에서는)\s*"
                          r"[^.\n]{0,40}?(?:" + "|".join(map(re.escape, verbs)) + ")")
-    return [("자칭 서술", selfref), *_META_REST]
+    c_nouns, c_verbs = _clause_words(layers_key(model))
+    if cfg.get("selfref_clause_verbs") is not None:
+        c_verbs = tuple(str(w) for w in cfg["selfref_clause_verbs"] if str(w))
+    clause = _clause_selfref(c_nouns, c_verbs)
+    return [("자칭 서술", selfref), *([("자칭 서술", clause)] if clause else []), *_META_REST]
 
 
 @gate("V24", samples=[
@@ -194,14 +240,23 @@ def v24_meta(model: DocModel) -> GateOutput:
         for i, ln in enumerate(text.split("\n"), 1):
             if not ln.lstrip().startswith(">"):
                 continue
-            for label, rx in meta:
-                for m in rx.finditer(ln):
-                    out.append(Finding(f"{name}:{i}", f"인용구 {label} — …{m.group(0)[:40]}…"))
+            for label, m in _meta_hits(meta, ln):
+                out.append(Finding(f"{name}:{i}", f"인용구 {label} — …{m.group(0)[:40]}…"))
         for start, para, _head in _paras(text, style):
-            for label, rx in meta:
-                for m in rx.finditer(para):
-                    out.append(Finding(f"{name}:{start}", f"{label} — …{m.group(0)[:46]}…"))
+            for label, m in _meta_hits(meta, para):
+                out.append(Finding(f"{name}:{start}", f"{label} — …{m.group(0)[:46]}…"))
     return GateOutput(len(texts), out)
+
+
+def _meta_hits(meta: list[tuple[str, re.Pattern]], text: str):
+    """(이름, 맞은 곳) — 같은 이름의 두 꼴(자칭 서술 동사·「보인다」)이 같은 자리에서 맞으면 한 번만(F111)."""
+    seen: set[tuple[str, int]] = set()
+    for label, rx in meta:
+        for m in rx.finditer(text):
+            if (label, m.start()) in seen:
+                continue
+            seen.add((label, m.start()))
+            yield label, m
 
 
 # ═══ V25 도표 되읽기 (prose_gates 108-114 · 544-552 · 930-937) ═══
@@ -537,7 +592,8 @@ _GUIDE_TAIL = (r")(?:의 \S+)?(?:에|이|을|를|에서|에게|으로)?\s*"
 CAPTION_CALL = re.compile(r"^(?P<subj>[^.]{4,70}?)(?:은|는|이|가)\s+(?P<k>표|그림)\s(?P<n>[\dA-Z][\w.\-]*?)"
                           r"[와과]\s같다\.$")
 # 「이 문서의 해석이다」 꼴(F114) — 서술어(이다·이며)로 끝나는 자기 선언만. 괄호 출처 표시
-# 「(이 문서의 정리)」는 서술어가 없어 잡지 않는다
+# 「(이 문서의 정리)」는 서술어가 없어 잡지 않는다. 정본은 층 사전 `meta_self_reference.json`의
+# `self_declaration`(v1.12-f13) — 이 상수는 사전이 없을 때의 대체이며 사전 기본과 같다(시험)
 SELF_DECL = re.compile(r"것이 이 문서의|이 문서의 (?:정식화|위상|독자는|기여|핵심 명제)|독자는 [^.]{0,40}셋이다"
                        r"|그치지 않고 [^.]{0,40}이 문서"
                        r"|(?<!것이 )이 문서의 (?:해석|판단|선택|정리)(?:이다|이며)")
@@ -582,6 +638,7 @@ def _line_hits(model: DocModel, want: str) -> GateOutput:
     style = _style(model)
     table_read = TABLE_READ_ROMAN if style == "roman" else TABLE_READ
     guide = _guide_sent(model) if want == "V54" else None
+    self_decl = _self_decl(layers_key(model)) if want == "V56" else None
     out: list[Finding] = []
     for name, text in texts.items():
         lines = text.split("\n")
@@ -603,7 +660,7 @@ def _line_hits(model: DocModel, want: str) -> GateOutput:
                 continue
             loc = f"{name}:{i + 1}"
             if want == "V56":
-                for m in SELF_DECL.finditer(ln):
+                for m in self_decl.finditer(ln):
                     out.append(Finding(loc, f"문서 자기 선언 — {ln[max(0, m.start() - 16):m.end() + 10]}"))
             elif want == "V69":
                 if not ln.lstrip().startswith(("|", "**표", "**그림")) and not is_cap_line(ln, style):
