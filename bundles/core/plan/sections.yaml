@@ -1,0 +1,77 @@
+# 기획서 절 정의 — techdoc-plan/1 (v1.12-p1, 결정 E24)
+#
+# 기획서.md는 아래 절 제목(`## <번호>. <제목>`, 번호는 없어도 됨)을 이 순서로 가진다.
+# - required: true + when 없음 → 제목이 없으면 파서가 PlanParseError(<id>)로 멈춘다.
+# - when 있음 → 조건이 참일 때만 필수. 파서는 막지 않고, 완전성 검사(V103)가 판정한다.
+#     formats∋deck            : 3절 형식에 web_deck·pptx 가운데 하나라도 있음
+#     levels∋general|summary  : 2절 수준에 general·summary 가운데 하나라도 있음
+# - alt_title / alt_when → 같은 자리에 쓸 수 있는 다른 제목. 덱만 만드는 기획(kind: deck)은
+#   「장 구성」 대신 「원고 진단」을 쓴다(노트 2.3).
+# 「찼다」고 보는 기준(filled)은 완전성 검사가 읽는 안내 문구다. 특정 문서의 수치를 통과 조건으로 쓰지 않는다.
+schema: techdoc-plan-sections/1
+plan_schema: techdoc-plan/1
+sections:
+  - id: purpose
+    title: 목적
+    required: true
+    filled: 목적 문장 1개와 「할 수 있게 될 것」 1개 이상
+  - id: readers
+    title: 독자·수준
+    required: true
+    filled: 독자 1행 이상, 수준 값이 expert·general·summary 가운데 하나
+  - id: formats
+    title: 산출 형식·판
+    required: true
+    filled: 1행 이상, 2절의 수준이 모두 표에 있음
+  - id: messages
+    title: 핵심 메시지
+    required: true
+    filled: 메시지 1개 이상(0개면 막음), 3~7개를 벗어나면 경고
+  - id: scope
+    title: 범위
+    required: true
+    filled: 다루는 것과 다루지 않는 것이 모두 1개 이상
+  - id: chapters
+    title: 장 구성
+    required: true
+    alt_title: 원고 진단
+    alt_when: kind=deck
+    filled: 장마다 메시지·주장·근거·시각 계획(보여 주는 것과 독자가 이해하게 되는 것)
+  - id: research
+    title: 조사 계획
+    required: true
+    filled: 장마다 조사 질문 1개 이상, 예비 조사 판정 칸 채움
+  - id: style
+    title: 용어·문체 방침
+    required: true
+    filled: 서술 형식 값과 용어 1개 이상
+  - id: design
+    title: 디자인 방향
+    required: true
+    filled: 표지 개념·톤·테마 채움
+  - id: quality
+    title: 품질 기준·완료 조건
+    required: true
+    filled: 완료 조건 1개 이상
+  - id: risks
+    title: 위험·미확인 사항
+    required: true
+    filled: 물을 질문의 답 칸이 모두 찼음
+  - id: reviews
+    title: 검토 기록
+    required: true
+    filled: 필수 관점이 모두 기록되고 「반드시」 미해결 0
+  - id: history
+    title: 개정 이력
+    required: true
+    filled: 판 1부터 기록
+  - id: deck
+    title: 덱 기획
+    required: true
+    when: formats∋deck
+    filled: 흐름 항목마다 메시지 id가 있고, 모든 메시지가 흐름에 한 번 이상 나옴
+  - id: editions
+    title: 판 기획
+    required: true
+    when: levels∋general|summary
+    filled: 판 기획의 수준이 2절·3절의 수준과 같음

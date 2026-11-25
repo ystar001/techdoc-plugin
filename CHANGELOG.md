@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-p1 — 기획서 형식 `techdoc-plan/1`·결정적 파서·틀, 결정 E24)
+
+- **기획서 형식** 새 `techdoc_core/plan/`(`model`·`parse`·`hashing`) — 정본 `plan/기획서.md`(사람이 고침)를 `parse_plan_md`가 `PlanDoc`(`schema: techdoc-plan/1`: 목적·독자 수준·형식·메시지·범위·장(메시지·주장·근거·시각 계획 「보여 주는 것」+「독자가 이해하게 되는 것」)·조사 계획·문체·디자인·품질·위험과 물을 질문·덱?·판?·검토·개정 이력·`source_sha256`)으로 읽고, `write_plan_json`이 `plan/plan.json`(키 정렬·`\n`·시각 없음 — 같은 기획서 → 같은 바이트)을 쓴다. 덱만 만드는 기획(`종류: deck`)은 「장 구성」 자리에 「원고 진단」(`manuscript`). 모르는 절·라벨·표·줄은 조용히 버리지 않고 `PlanParseWarning`, 무조건 필수 13절 제목 누락·절 중복·머리말(제목·종류) 오류는 `PlanParseError(절 id)`. 빈 칸·조건부 절(덱·판)·열거 값 판정은 완전성 검사(V101~V103) 몫 — 파서는 너그럽게 읽고 읽지 못한 숫자는 0이 아니라 빈 값(`None`).
+- **정규화 해시** `normalize_plan_text`·`plan_sha256` — BOM·CRLF·줄 끝 공백은 무시, 내용이 바뀌면 바뀜(승인 도장·낡음 판정 기준).
+- **틀·절 정의** 새 `bundles/core/plan/plan_template.md`(절 13 + 덱 기획·판 기획, 빈 칸 안내는 쉬운 평서문 `>` 줄) · `bundles/core/plan/sections.yaml`(`techdoc-plan-sections/1`: 절 id·제목·필수·조건 `when: formats∋deck`·`levels∋general|summary`·찼다고 보는 기준). 카드 스키마(`SCHEMA_VERSION 0.2.0`)·`draft_outline.json` 무변경.
+- 테스트 `tests/test_plan_parse.py`(`test_r_plan_template_has_all_sections`·`test_r_plan_parse_full_fixture`·`test_r_plan_missing_required_section_errors`·`test_r_plan_unknown_section_warns`·`test_r_plan_hash_ignores_crlf_and_trailing_space`·`test_r_plan_json_deterministic`·`test_r_plan_no_card_schema_change`·`test_r_plan_template_no_domain_words` 외), 합성 기획서 `tests/fixtures/plan/plan_full.md`.
+
 ### Added (v1.12-f2-3 — 반복 실수 후보 `qc --recurring`, 요구 R1-3)
 
 - **반복 실수 후보 집계** 새 `techdoc_core/qc/recurring.py`(`aggregate`·`write_report`·`find_reports`) + `python -m scripts.qc <root> --recurring [qc_report.json …]` — 게이트를 돌리지 않고 qc 보고 여럿(문서·판·회차)을 읽어, 같은 규칙 id(게이트 id·`PLG-*`)가 서로 다른 문서 `min_docs`(기본 3) 이상 또는 한 문서의 판·회차 `min_editions`(기본 2) 이상에서 지적되면 후보로 `recurring_report.json`(`techdoc-recurring/1`)·사람용 `recurring_report.md`에 싣는다. 항목: 문서·판·보고·건수·세부 규칙 건수(V94 `TR-01` 꼴)·보기 자리 ≤5(문서마다 돌아가며)·`already_p0`·`p0_ids`·`findings_refs`·맞는 교정기·P0 초안(principles.yaml 형식 검사를 통과하는 꼴). 이미 P0 출처인 규칙은 「이미 P0 — 그래도 되풀이됨」으로 따로(게이트 수준 올림 후보). **보고만** — principles.yaml은 쓰지 않고 승격 절차(확인 → 항목 추가 → `check_prompts --sync-p0` → findings 기록)를 찍는다. 입력 순서와 무관한 정렬 출력·같은 파일 한 번만. 종료 코드 0·2(보고 없음)·4(설정 오류).
