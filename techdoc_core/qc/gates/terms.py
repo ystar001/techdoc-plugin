@@ -106,15 +106,39 @@ _CITE_ONE = (rf"(?:{_AUTH_LAT}|{_AUTH_KO}),\s*(?:\d{{4}}[a-z]?|n\.d\.)"
 _AUTHOR_YEAR = re.compile(rf"\((?:e\.g\.,\s*|cf\.\s*|see\s+)?{_CITE_ONE}(?:\s*;\s*{_CITE_ONE})*\)")
 
 
+# 줄 안에서 가리는 꼴(차례대로) — V93·V94 `_clean`과 교정기 `protected_spans`가 함께 쓴다(f2-2 리뷰 2차)
+INLINE_MASKS: tuple[re.Pattern, ...] = (_INLINE_CODE, _MATH, _CITE, _AUTHOR_YEAR, _IMAGE)
+# 교정기만 더 가리는 꼴 — 게이트는 링크 글·굵게 쓴 말을 읽지만(링크는 글만 남기고 굵게는 둘째 글에서 가림),
+# 교정기는 이름·링크 글을 바꾸지 않는다
+FIX_ONLY_MASKS: tuple[re.Pattern, ...] = (_LINK, _TAGS, _BOLD)
+
+
+def mask_inline(s: str) -> str:
+    """`INLINE_MASKS`를 차례로 `MASK` 한 글자로 바꾼 글 — `_clean`의 첫 단계."""
+    for rx in INLINE_MASKS:
+        s = rx.sub(MASK, s)
+    return s
+
+
+def protected_spans(text: str, keep: re.Pattern | None = None) -> list[tuple[int, int]]:
+    """교정기가 건드리지 않는 자리 [(시작, 끝)] — V93이 읽지 않는 줄(`md_lines`가 싣지 않는 코드 울타리·들여쓰기
+    코드·$$ 수식과 인용 `>` 줄) 전체, 줄 안 `INLINE_MASKS`·`FIX_ONLY_MASKS` 자리, `keep`(대장 핵심어 등)."""
+    starts = [0]
+    for ln in text.split("\n"):
+        starts.append(starts[-1] + len(ln) + 1)
+    kept = {n for n, kind, _ in md_lines(text) if kind != "quote"}
+    spans = [(starts[n - 1], starts[n] - 1) for n in range(1, len(starts)) if n not in kept]
+    for rx in (*INLINE_MASKS, *FIX_ONLY_MASKS, keep):
+        if rx is not None:
+            spans += [m.span() for m in rx.finditer(text)]
+    return spans
+
+
 def _clean(s: str, terms_rx: re.Pattern | None, names_rx: re.Pattern | None = None
            ) -> tuple[str, str]:
     """(글, 이름까지 가린 글) — 인라인 코드·수식·인용 표지(번호·저자-연도)·그림을 가리고, 링크는 글만,
     태그·굵게 표시는 걷는다. 대장 핵심어는 둘 다에서, 굵게 쓴 말·참고문헌 제목은 둘째 글에서만 가린다."""
-    s = _INLINE_CODE.sub(MASK, s)
-    s = _MATH.sub(MASK, s)
-    s = _CITE.sub(MASK, s)
-    s = _AUTHOR_YEAR.sub(MASK, s)
-    s = _IMAGE.sub(MASK, s)
+    s = mask_inline(s)
     s = _LINK.sub(r"\1", s)
     s = _TAGS.sub("", s)
     if terms_rx is not None:

@@ -27,6 +27,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import re
@@ -155,21 +156,12 @@ def text_leaves(card, body_only: bool = False,
 
 
 def protected_spans(text: str, keep: re.Pattern | None = None) -> list[tuple[int, int]]:
-    """교정기가 건드리지 않는 자리 [(시작, 끝)] — V93이 가리는 자리와 같다: 코드(울타리·들여쓰기)·$$ 수식·
-    인용(`>`) 줄 전체, 줄 안 인라인 코드·수식·인용 표지(`[REF-…]`·저자-연도 괄호)·그림·링크·태그·굵게 쓴 말,
-    그리고 `keep`(대장의 다른 핵심어 등)에 맞는 자리."""
-    from techdoc_core.qc.gates import terms as tg
+    """교정기가 건드리지 않는 자리 — V93·V94와 같은 가림을 한 곳(`qc.gates.terms.protected_spans`,
+    `INLINE_MASKS`를 `_clean`과 함께 씀)에서 가져온다: 코드·$$ 수식·인용(`>`) 줄 전체, 줄 안 인라인 코드·수식·
+    인용 표지·저자-연도 괄호·그림, 교정기만 더 가리는 링크·태그·굵게 쓴 말, `keep`(대장 핵심어 등)."""
+    from techdoc_core.qc.gates.terms import protected_spans as shared
 
-    starts = [0]
-    for ln in text.split("\n"):
-        starts.append(starts[-1] + len(ln) + 1)
-    kept = {n for n, kind, _ in tg.md_lines(text) if kind != "quote"}
-    spans = [(starts[n - 1], starts[n] - 1) for n in range(1, len(starts)) if n not in kept]
-    for rx in (tg._INLINE_CODE, tg._MATH, tg._CITE, tg._AUTHOR_YEAR, tg._IMAGE, tg._LINK, tg._TAGS,
-               tg._BOLD, keep):
-        if rx is not None:
-            spans += [m.span() for m in rx.finditer(text)]
-    return spans
+    return shared(text, keep)
 
 
 def overlaps(a: int, b: int, spans: list[tuple[int, int]]) -> bool:
@@ -276,13 +268,32 @@ def _apply_leaf(text: str, chs: list[Change]) -> tuple[str, list[tuple[Change, s
     return new, held
 
 
+def content_ids(fixer_id: str, items: list) -> dict[int, str]:
+    """지적 id — `FIX-` + 교정기·카드·글 칸·바꿀 글·바꾼 글(보류는 글)의 sha1 앞 10자. 같은 열쇠가 한 계획에
+    여럿이면(같은 칸 같은 낱말) 차례 번호를 열쇠에 더한다. 위치(글자 자리)는 넣지 않는다 — 앞 자리 적용으로
+    밀려도 같은 제안이 같은 id다(N2)."""
+    out: dict[int, str] = {}
+    seen: dict[str, int] = {}
+    for it in items:
+        if isinstance(it, Change):
+            base = "\x1f".join([fixer_id, it.cid, path_str(it.path), it.before, it.after])
+        else:
+            base = "\x1f".join([fixer_id, it.cid, path_str(it.path), "hold", it.msg])
+        n = seen.get(base, 0)
+        seen[base] = n + 1
+        out[id(it)] = "FIX-" + hashlib.sha1(f"{base}\x1f{n}".encode()).hexdigest()[:10]
+    return out
+
+
 def run_fixers(cards_dir: Path, ids: list[str] | None, ctx: FixContext,
                apply: bool = False, accept: set[str] | frozenset = frozenset()) -> dict:
     """교정기를 차례로 돌린다 — 기본 dry-run(파일을 쓰지 않음). 앞 교정기의 바꿈은 메모리에서 이어 받는다.
 
-    지적 id(`FIX-NNNN`)는 계획 차례로 매겨 dry-run과 --apply에서 같다. 근거 없는 바꿈(`confirmed=False`)은
-    `accept`에 그 id가 있을 때만 적용한다 — 없으면 두 모드 모두 메모리에도 넣지 않아 뒤 id가 흔들리지 않는다."""
+    지적 id는 내용 주소(`content_ids` — 교정기·카드·글 칸·바꿀 글·바꾼 글)라 dry-run과 --apply, 다른 제안을
+    적용한 뒤에도 같은 제안을 가리킨다. 근거 없는 바꿈(`confirmed=False`)은 `accept`에 그 id가 있을 때만 적용하고,
+    지금 제안에 없는 id가 `accept`에 있으면 아무것도 쓰지 않고 ValueError(낡은 id로 다른 자리를 고치지 않게)."""
     accept = set(accept or ())
+    offered: set[str] = set()
     files, errors = load_card_files(Path(cards_dir))
     cards = {cid: copy.deepcopy(cf.data) for cid, cf in files.items()}
     wanted = list(ids) if ids else list(FIXERS)
@@ -292,7 +303,6 @@ def run_fixers(cards_dir: Path, ids: list[str] | None, ctx: FixContext,
     report: dict = {"schema": FIX_SCHEMA, "mode": "apply" if apply else "dry-run",
                     "cards_dir": str(cards_dir), "cards": len(files), "load_errors": errors,
                     "fixers": [], "findings": [], "written": [], "backups": [], "summary": {}}
-    seq = 0
 
     def emit(fx: Fixer, fix_id: str, cid: str, path: tuple, offset: int, msg: str, suggestion: str,
              decision: str, nature: str = "") -> None:
@@ -311,8 +321,9 @@ def run_fixers(cards_dir: Path, ids: list[str] | None, ctx: FixContext,
         if why:
             continue
         items = fx.plan(cards, ctx)
-        fix_ids = {id(it): f"FIX-{seq + n:04d}" for n, it in enumerate(items, 1)}
-        seq += len(items)
+        fix_ids = content_ids(fx.id, items)
+        offered |= {fix_ids[id(it)] for it in items
+                    if isinstance(it, Change) and not it.confirmed}
         by_leaf: dict[tuple, list[Change]] = defaultdict(list)
         verdict: dict[int, tuple[str, str]] = {}  # id(Change) → (결정, 덧붙일 까닭)
         for it in items:
@@ -355,6 +366,10 @@ def run_fixers(cards_dir: Path, ids: list[str] | None, ctx: FixContext,
                 n_prop += 1
         report["summary"][fx.id] = {"proposed": n_prop, "held": n_hold}
 
+    stale = sorted(accept - offered)
+    if stale:
+        raise ValueError(f"승인한 지적 id가 지금 제안에 없음: {', '.join(stale)} — 같은 입력으로 dry-run을 "
+                         "다시 돌려 id를 확인한다(아무것도 쓰지 않음)")
     changed = [cid for cid in cards if cards[cid] != files[cid].data]
     report["changed_cards"] = changed
     if apply and changed:
@@ -366,7 +381,8 @@ def run_fixers(cards_dir: Path, ids: list[str] | None, ctx: FixContext,
 
 
 def write_atomic(jobs: list[tuple[Path, str, str]]) -> None:
-    """[(경로, 옛 글, 새 글)] — 임시 파일에 다 쓴 뒤 하나씩 `os.replace`. 바꾸기 전 글은 `<이름>.bak`.
+    """[(경로, 옛 글, 새 글)] — 임시 파일에 다 쓴 뒤 하나씩 `os.replace`. 바꾸기 전 글은 `<이름>.bak` —
+    이미 있으면 덮지 않는다(가장 처음 원본을 지킴, 여러 번 적용해도 처음으로 돌아갈 수 있게).
     중간에 실패하면 이미 바꾼 파일을 옛 글로 되돌리고 임시 파일을 지운 뒤 오류를 다시 낸다."""
     tmps: list[Path] = []
     done: list[tuple[Path, str]] = []
@@ -376,7 +392,9 @@ def write_atomic(jobs: list[tuple[Path, str, str]]) -> None:
             tmp.write_text(new, encoding="utf-8")
             tmps.append(tmp)
         for (path, old, _new), tmp in zip(jobs, tmps, strict=True):
-            path.with_name(path.name + ".bak").write_text(old, encoding="utf-8")
+            bak = path.with_name(path.name + ".bak")
+            if not bak.exists():
+                bak.write_text(old, encoding="utf-8")
             os.replace(tmp, path)
             done.append((path, old))
     except BaseException:

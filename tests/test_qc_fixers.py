@@ -298,6 +298,66 @@ def test_c1_abbr_confirmation_does_not_grow_on_rerun(tmp_path):
     assert _decisions(first) == _decisions(second)
 
 
+@pytest.mark.parametrize("site,definition", [
+    ("물 관리 시스템(WMS)을 쓴다.", "창고 관리 시스템(WMS, Warehouse Management System)이다."),
+    ("토양 수분 지수(SMI)를 잰다.", "스트레스 모니터링 지수(SMI, Stress Monitoring Index)다."),
+])
+def test_n1_same_last_word_different_gloss_is_only_suggested(tmp_path, site, definition):
+    """N1 — 약어가 같고 풀이의 마지막 낱말만 같으면 다른 뜻일 수 있다 — 풀이 전체가 같을 때만 적용."""
+    cards = {"1.1": _card(site), "9.1": _card(definition)}
+    rep, got = _apply(tmp_path, "FX-abbr_origin", cards, FixContext())
+    assert _body(got["1.1"]) == site
+    assert ("1.1", "제안") in _decisions(rep)
+
+
+def test_n2_accept_ids_are_content_addressed_and_stale_ids_refused(tmp_path):
+    """N2 — 지적 id는 내용 주소(카드·자리·약어·제안 글)라 --apply 뒤에도 같은 제안을 가리키고, 지금 제안에
+    없는 id로 승인하면 거부한다."""
+    cards = {"1.1": _card("표준 운영 절차(SOP)를 둔다."), "2.1": _card("폴리프로필렌(PP) 관이다.")}
+    ctx = FixContext(abbr={"SOP": "Standard Operating Procedure", "PP": "Polypropylene"})
+    d = _write_cards(tmp_path, cards)
+    dry = {f["loc"].split("|")[0]: f["id"] for f in run_fixers(d, ["FX-abbr_origin"], ctx)["findings"]}
+    run_fixers(d, ["FX-abbr_origin"], ctx, apply=True, accept={dry["1.1"]})
+    again = {f["loc"].split("|")[0]: f["id"] for f in run_fixers(d, ["FX-abbr_origin"], ctx)["findings"]}
+    assert again == {"2.1": dry["2.1"]}  # PP 제안의 id는 그대로, SOP 자리는 끝남
+    with pytest.raises(ValueError, match=dry["1.1"]):
+        run_fixers(d, ["FX-abbr_origin"], ctx, apply=True, accept={dry["1.1"]})
+    assert "Polypropylene" not in (d / "2.1_card.json").read_text(encoding="utf-8")
+
+
+def test_n2_stale_accept_cli_exit_4(tmp_path):
+    from scripts import qc_fix
+
+    _write_cards(tmp_path, {"1.1": _card("표준 운영 절차(SOP)를 둔다.")})
+    assert qc_fix.main([str(tmp_path), "--apply", "--accept", "FIX-deadbeef00"]) == 4
+
+
+def test_minor_abbr_origin_in_titles_only_suggested(tmp_path):
+    """제목·상자 제목에는 원어를 넣지 않는다 — 문서 근거가 있어도 제안만."""
+    cards = {"1.1": _card("본문.", title="표준 운영 절차(SOP) 개요"),
+             "1.2": {"card_id": "1.2", "sections": {"s1": {"title": "표준 운영 절차(SOP)", "body": "본문."}}},
+             "2.1": _card('!!! note "표준 운영 절차(SOP)"\n    상자 글.'),
+             "9.1": SOP_DEF}
+    rep, got = _apply(tmp_path, "FX-abbr_origin", cards, FixContext())
+    assert got["1.1"]["title"] == "표준 운영 절차(SOP) 개요"
+    assert _body(got["2.1"]) == _body(cards["2.1"])
+    assert all(dec != "적용" for _, dec in _decisions(rep))
+
+
+def test_minor_first_backup_is_kept(tmp_path):
+    """가장 처음의 원본 `.bak`을 지킨다 — 뒤 적용이 덮어쓰지 않는다."""
+    body = f"**표 1.1-1.** 값\n\n{TABLE}\n\n이 표는 값이다."
+    d = _write_cards(tmp_path, {"1.1": _card(body)})
+    original = (d / "1.1_card.json").read_bytes()
+    run_fixers(d, ["FX-figure_call"], FixContext(), apply=True)
+    data = json.loads((d / "1.1_card.json").read_text(encoding="utf-8"))
+    data["sections"]["s2"] = {"body": f"**표 1.1-2.** 값\n\n{TABLE}\n\n둘째 표다."}
+    (d / "1.1_card.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    rep = run_fixers(d, ["FX-figure_call"], FixContext(), apply=True)
+    assert rep["written"] == ["1.1_card.json"]
+    assert (d / "1.1_card.json.bak").read_bytes() == original
+
+
 def test_c1_abbr_origin_already_after_in_note_held(tmp_path):
     """「주: NPV: net present value」처럼 풀이가 이미 원어면 원어를 또 달지 않고 보류."""
     cards = {"1.1": _card("값이다.\n\n주: NPV: net present value")}
@@ -325,10 +385,13 @@ def test_c1_accept_cli(tmp_path):
 
     d = _write_cards(tmp_path, {"1.1": _card("표준 운영 절차(SOP)를 둔다.")})
     (tmp_path / "abbr.json").write_text('{"SOP": "Standard Operating Procedure"}', encoding="utf-8")
-    assert qc_fix.main([str(tmp_path), "--abbr-dict", str(tmp_path / "abbr.json"), "--apply"]) == 0
-    assert "(SOP)를" in (d / "1.1_card.json").read_text(encoding="utf-8")
+    out = tmp_path / "fix.json"
     assert qc_fix.main([str(tmp_path), "--abbr-dict", str(tmp_path / "abbr.json"), "--apply",
-                        "--accept", "FIX-0001"]) == 0
+                        "--json", str(out)]) == 0
+    assert "(SOP)를" in (d / "1.1_card.json").read_text(encoding="utf-8")
+    fid = json.loads(out.read_text(encoding="utf-8"))["findings"][0]["id"]
+    assert qc_fix.main([str(tmp_path), "--abbr-dict", str(tmp_path / "abbr.json"), "--apply",
+                        "--accept", fid]) == 0
     assert "(SOP, Standard Operating Procedure)를" in (d / "1.1_card.json").read_text(encoding="utf-8")
 
 
@@ -383,6 +446,21 @@ def test_c2_terms_leaves_quotes_code_bold_citations_and_other_core_terms(tmp_pat
     new = _body(got["1.1"])
     assert new == body.replace("이 섹션에서는 끝.", "이 절에서는 끝.")
     assert len(_proposed(rep)) == 1
+
+
+def test_i_protected_spans_share_v93_masks():
+    """가림 규칙은 한 곳 — 교정기 보호 자리는 V93 `_clean`이 가리는 꼴(`INLINE_MASKS`)을 모두 덮는다."""
+    from techdoc_core.qc.fixers import protected_spans
+    from techdoc_core.qc.gates import terms as tg
+
+    line = "값 `섹션` $x$ [REF-001] (Kim, 2020) ![g](a.png) [글](u) **이름** 끝"
+    spans = protected_spans(line)
+    masked = tg.mask_inline(line)
+    for rx in tg.INLINE_MASKS:
+        for m in rx.finditer(line):
+            assert any(a <= m.start() and m.end() <= b for a, b in spans), m.group(0)
+    assert masked.count(tg.MASK) == 5  # _clean과 같은 가림(코드·수식·REF·저자-연도·그림)
+    assert protected_spans.__module__ == "techdoc_core.qc.fixers"
 
 
 # ── I3 — 적용은 원자 쓰기·백업·중간 실패 되돌림 ──

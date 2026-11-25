@@ -4,7 +4,11 @@ Q3-010 꼴: 본문 「한글 풀이(약어, 영문 원어)」, 「주:」 줄 �
 
 **근거 있는 원어만 적용한다(P0-01 — 근거 없는 사실을 넣지 않음).** 원어의 근거는 문서 자체다 — 다른
 자리에 이미 있는 정의 「풀이(약어, 원어)」·「풀이(원어, 약어)」·「주: 약어(원어): 풀이」·약어표 행. 장 첫 풀이의
-한글 풀이 말이 그 정의의 풀이 말과 같으면 `confirmed`(--apply로 적용), 아니면:
+한글 풀이 **전체**가 그 정의의 풀이와 같으면(빈칸 무시, `gloss`) `confirmed`(--apply로 적용), 아니면:
+
+- 마지막 낱말만 같음(「물 관리 시스템」·「창고 관리 시스템」 — 같은 약어 다른 뜻일 수 있음) → 「제안」.
+- 제목 칸(`title`·`heading`)·표제(`#`)·상자 제목(`!!! 종류 "…"`)에는 원어를 넣지 않는 것이 기본 → 「제안」.
+- 받아들인 느슨함: 풀이 앞 꾸밈을 이음말(「…의」·「와」·「및」)로 잘라 낸 뒤 같은 풀이는 같다고 본다.
 
 - 사전(`dicts/abbr_origin.json` 층 겹침 또는 `--abbr-dict`)에만 있는 원어 → 「제안」(적용은 지적 id 승인만).
   사전 값이 뜻 목록 `[{ko, origin}]`이면 풀이 앞 글이 `ko`와 맞는 원어만 고르고, 못 고르면 보류.
@@ -75,17 +79,28 @@ def acronym_like(abbr: str, origin: str) -> bool:
     return all(c in it for c in a)
 
 
-def _ko_core(s: str) -> str:
-    """한글 풀이의 중심 말 — 빈칸으로 가른 마지막 토막(앞 꾸밈말·조사 차이는 넘음)."""
-    parts = s.split()
-    return _key(parts[-1]) if parts else ""
+# 풀이 앞 이음말 — 이 토막에서 풀이가 끊긴다(「…와 식량농업기구」·「자사의 연구개발」)
+_GLOSS_STOP = frozenset({"등", "및", "곧", "즉", "또는", "와", "과", "의", "그리고"})
+
+
+def gloss(s: str) -> str:
+    """한글 풀이 전체(빈칸·문장부호 걷음) — 끝에서부터 이음말(「와」·「및」·「…의」 꼴 꾸밈)을 만나기 전까지의
+    토막. 「창고 관리 시스템」→「창고관리시스템」, 「…자료와 식량농업기구」→「식량농업기구」."""
+    out: list[str] = []
+    for tok in reversed(s.split()):
+        if tok in _GLOSS_STOP or (len(tok) >= 3 and tok.endswith("의")) or tok.endswith(("와", "및")):
+            break
+        out.append(tok)
+    return _key("".join(reversed(out)))
 
 
 def _same_ko(a: str, b: str) -> bool:
-    """두 한글 풀이가 같은 말인가 — 중심 말이 글자 그대로 같다(2자 이상). 같음 관계라야 적용한 풀이가
-    새 정의가 되어도 다시 돌릴 때 새로 맞는 자리가 생기지 않는다(멱등)."""
-    ca, cb = _ko_core(a), _ko_core(b)
-    return len(ca) >= 2 and ca == cb
+    """두 한글 풀이가 같은 말인가 — 풀이 **전체**가 같다(빈칸 무시, 2자 이상). 마지막 낱말만 같으면(「물
+    관리 시스템」·「창고 관리 시스템」) 다른 뜻일 수 있어 같지 않다(N1). 같음 관계라야 적용한 풀이가 새
+    정의가 되어도 다시 돌릴 때 새로 맞는 자리가 생기지 않는다(멱등). 받아들인 느슨함: 꾸밈말을 이음말로
+    잘라낸 뒤 같은 풀이(「물의 관리 시스템」·「관리 시스템」)는 같다고 본다."""
+    ga, gb = gloss(a), gloss(b)
+    return len(ga) >= 2 and ga == gb
 
 
 def _ko_before(text: str, pos: int) -> str:
@@ -196,6 +211,7 @@ class AbbrOrigin(Fixer):
 
     def _decide(self, cid, path, text, start, at, form, abbr, options, doc_defs) -> Change | Hold:
         ko = _note_ko(text, at) if form == "note" else _ko_before(text, start)
+        heading = self.is_heading(path, text, start)
         if form == "paren" and not re.search(r"[가-힣]\s?$", text[:start]):
             return Hold(cid, path, start, f"약어 {abbr} — 괄호 앞이 한글 풀이가 아님(이름·기호 뒤 괄호) — 둔다")
         dict_origin = self._pick(options, _key(text[:start])[-_CTX_CHARS:]) if options else ""
@@ -224,15 +240,29 @@ class AbbrOrigin(Fixer):
         msg = f"약어 {abbr} 장 첫 풀이에 원어 「{origin}」 덧붙임"
         if origins:
             same = [d for d, _ in doc_defs if _same_ko(ko, d)]
-            if same:
+            if same and not heading:
                 return Change(cid, path, at, "", add, msg + " (문서 안 정의와 같은 풀이)")
-            if dict_origin:
+            if same:
+                return Change(cid, path, at, "", add, msg + " (제목·상자 제목 — 원어는 넣지 않는 것이 "
+                                                         "기본)", confirmed=False)
+            near_same = [d for d, _ in doc_defs if (ko.split() or [""])[-1:] == (d.split() or [""])[-1:]]
+            if dict_origin or near_same:
                 return Change(cid, path, at, "", add, msg + " (사전·문서 정의, 풀이 말이 다름)",
                               confirmed=False)
             return Hold(cid, path, start, f"약어 {abbr} — 풀이 「{ko}」가 문서 정의의 풀이 "
                                           f"「{doc_defs[0][0]}」와 다름(다른 뜻일 수 있음) — 사람이 가른다",
                         f"({abbr}, {origin})")
         return Change(cid, path, at, "", add, msg + " (사전에만 있음)", confirmed=False)
+
+    @staticmethod
+    def is_heading(path: tuple, text: str, start: int) -> bool:
+        """제목 칸(`title`·`heading`·`name`)이거나 그 줄이 표제(`#`)·상자 제목(`!!! 종류 "제목"`)인가 —
+        제목에는 원어를 넣지 않는 것이 기본(독자는 본문 첫 풀이에서 원어를 본다)."""
+        if path and str(path[-1]) in ("title", "heading", "name"):
+            return True
+        line = text[text.rfind("\n", 0, start) + 1:]
+        line = line.split("\n", 1)[0]
+        return bool(re.match(r"\s{0,3}#{1,6}\s|\s*(?:!!!|\?\?\?\+?)\s", line))
 
     @staticmethod
     def _pick(options: list[tuple[str, str]], before: str) -> str | None:

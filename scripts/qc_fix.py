@@ -12,7 +12,7 @@
 
 근거 원칙(P0-01): 문서 자체·확정 대장으로 뒷받침되는 바꿈만 `--apply`가 쓴다. 사전에만 있는 원어처럼
 근거 없는 바꿈은 「제안」으로 남고, dry-run 결과의 지적 id를 `--accept FIX-0003,FIX-0007`로 하나하나 승인한
-것만 적용한다(지적 id는 같은 입력이면 dry-run과 --apply에서 같다). 적용은 원자 쓰기, 옛 파일은 `<이름>.bak`.
+것만 적용한다(지적 id는 내용 주소라 다른 제안을 적용한 뒤에도 같은 제안을 가리키고, 지금 제안에 없는 id는 거부 — 종료 코드 4). 적용은 원자 쓰기, 옛 파일은 `<이름>.bak`.
 
 사용법:
     python -m scripts.qc_fix <project_root> [--config <yaml>] [--fixers FX-terms,FX-figure_call]
@@ -115,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ledger", help="치환 대장 json·yaml (FX-ledger)")
     ap.add_argument("--abbr-dict", help="약어 원어 사전 json {약어: 원어} (FX-abbr_origin, 층 사전 위에 덮음)")
     ap.add_argument("--accept", help="근거 없는 제안 가운데 적용할 지적 id (쉼표 구분, 예 FIX-0003,FIX-0007 — "
-                                     "같은 입력의 dry-run 결과 id)")
+                                     "dry-run 결과의 내용 주소 id, 지금 제안에 없으면 거부)")
     ap.add_argument("--json", help="결과 JSON 경로 (주지 않으면 쓰지 않음)")
     ap.add_argument("--list", action="store_true", help="교정기 목록만")
     args = ap.parse_args(argv)
@@ -155,7 +155,11 @@ def main(argv: list[str] | None = None) -> int:
                      abbr_rule_sentence=str(((cfg.extra or {}).get("terms") or {})
                                             .get("abbr_rule_sentence") or ""))
     accept = {a.strip() for a in (args.accept or "").split(",") if a.strip()}
-    rep = run_fixers(cfg.paths.cards, ids, ctx, apply=args.apply, accept=accept)
+    try:
+        rep = run_fixers(cfg.paths.cards, ids, ctx, apply=args.apply, accept=accept)
+    except ValueError as exc:  # 지금 제안에 없는 승인 id — 아무것도 쓰지 않음
+        print(f"[ACCEPT ERROR] {exc} — 종료 코드 4")
+        return 4
     rep["warnings"] = warnings
     if args.json:
         out = Path(args.json)
