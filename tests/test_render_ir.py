@@ -138,6 +138,13 @@ def test_ir_card_and_md_paths_agree(cards: Path, tmp_path: Path):
 
 
 # ── 자연 정렬 (F83③ 전제) ────────────────────────────────────────
+ROMAN_ROUTING = {"parts": [
+    {"key": "body", "pattern": r"^\d+(?:\.\d+)*$", "dir": "Part-본문", "label": "본문"},
+    {"key": "appendix", "pattern": r"^[A-Za-z]", "dir": "Part-별첨", "label": "별첨",
+     "numbering": "roman"},
+]}
+
+
 def test_ir_natural_order_roman_and_numeric(tmp_path: Path):
     d = tmp_path / "cards"
     d.mkdir()
@@ -145,16 +152,42 @@ def test_ir_natural_order_roman_and_numeric(tmp_path: Path):
         _card(d, cid, f"장 {cid}")
     for cid in ("X.1", "IX.1", "II.1", "IV.1", "I.1", "III.1"):
         _card(d, cid, f"편 {cid}")
-    book = build_ir_from_cards(d, tmp_path / "o")
+    # 로마 숫자 정렬은 설정(routing rule `numbering: roman`)으로만 켠다
+    book = build_ir_from_cards(d, tmp_path / "o", routing_config=ROMAN_ROUTING)
     ids = _chapter_ids(book.to_dict())
     assert ids == ["1.1", "1.2", "1.10", "2.1", "10.1",
                    "I.1", "II.1", "III.1", "IV.1", "IX.1", "X.1"]
     # md 경로도 같은 순서 (rglob·파일명 사전순에 기대지 않음)
     from scripts.render import render_md_tree
 
-    render_md_tree(d, tmp_path / "tree")
-    md_ids = _chapter_ids(build_ir_from_md(tmp_path / "tree", tmp_path / "m").to_dict())
+    render_md_tree(d, tmp_path / "tree", ROMAN_ROUTING)
+    md_ids = _chapter_ids(build_ir_from_md(tmp_path / "tree", tmp_path / "m",
+                                           routing_config=ROMAN_ROUTING).to_dict())
     assert md_ids == ids
+
+
+def test_ir_roman_from_project_numbering(tmp_path: Path):
+    from techdoc_core.qc.config import default_config
+
+    root = tmp_path / "proj"
+    d = root / "output" / "cards"
+    d.mkdir(parents=True)
+    for cid in ("X.1", "IX.1", "II.1", "IV.1", "I.1"):
+        _card(d, cid, f"편 {cid}")
+    cfg = default_config(root)
+    cfg.numbering = {"section": "roman", "appendix": "letter"}
+    ids = _chapter_ids(build_ir_from_cards(d, tmp_path / "o", project=cfg).to_dict())
+    assert ids == ["I.1", "II.1", "IV.1", "IX.1", "X.1"]
+
+
+def test_ir_no_roman_guess_without_config(tmp_path: Path):
+    # 설정이 없으면 CI·CC·MD 같은 약어를 로마 숫자 값으로 읽지 않는다 — 글자 사전순
+    d = tmp_path / "cards"
+    d.mkdir()
+    for cid in ("MD-1", "CI-1", "CC-1", "II-1"):
+        _card(d, cid, f"별첨 {cid}")
+    ids = _chapter_ids(build_ir_from_cards(d, tmp_path / "o").to_dict())
+    assert ids == ["CC-1", "CI-1", "II-1", "MD-1"]
     # 별첨 글자(A·B·C·D)는 로마 숫자로 읽지 않는다
     assert sorted(["D-1", "C-1", "B-1", "A-1"], key=natural_key) == ["A-1", "B-1", "C-1", "D-1"]
     assert sorted(["2", "10", "1"], key=natural_key) == ["1", "2", "10"]
@@ -194,6 +227,78 @@ def test_ir_card_visual_fields_kept(tmp_path: Path):
                           .read_text(encoding="utf-8"))
     assert [(m["kind"], m["caption"], m["source"]) for m in manifest] == [
         ("image", "현장 사진", "assets/a.png"), ("mermaid", "구성도", "graph LR; X-->Y")]
+
+
+def test_ir_keeps_formal_blocks_f32(tmp_path: Path):
+    # F32 정형 블록은 웹북과 같은 자리(본문 뒤)에 IR md로 — b6에서 웹북이 IR을 읽어도 남게
+    from techdoc_core.formal_blocks import render_formal_blocks
+
+    d = tmp_path / "cards"
+    d.mkdir()
+    formal = {"param_table": {"columns": ["항목", "값"], "rows": [["정격 전압", "24 V"]]}}
+    _card(d, "1.1", "정형", formal_section=True, formal_blocks=formal)
+    card = json.loads((d / "1.1_card.json").read_text(encoding="utf-8"))
+    block = render_formal_blocks(card)
+    assert block, "fixture가 정형 블록을 만들어야 한다"
+    out = tmp_path / "o"
+    build_ir_from_cards(d, out)
+    md = (out / "render" / "ir" / "md" / "01_1.1.md").read_text(encoding="utf-8")
+    assert block.strip() in md
+    assert md.index("원리 설명") < md.index(block.strip())
+
+
+def test_ir_md_duplicate_chapter_id_errors(cards: Path, tmp_path: Path):
+    from scripts.render import render_md_tree
+
+    tree = tmp_path / "tree"
+    render_md_tree(cards, tree)
+    src = next(tree.rglob("1.2. *.md"))
+    dup = src.parent.parent / "복사본" / "사본.md"
+    dup.parent.mkdir()
+    dup.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+    with pytest.raises(ValueError) as ei:
+        build_ir_from_md(tree, tmp_path / "o")
+    msg = str(ei.value)
+    assert "1.2" in msg and "중복" in msg
+    assert src.relative_to(tree).as_posix() in msg and "복사본/사본.md" in msg
+
+
+def test_ir_md_path_project_meta_agrees(tmp_path: Path):
+    from scripts.render import render_md_tree
+    from techdoc_core.qc.config import default_config
+
+    root = tmp_path / "proj"
+    d = root / "output" / "cards"
+    d.mkdir(parents=True)
+    for cid in ("II.1", "I.1", "X.1"):
+        _card(d, cid, f"편 {cid}")
+    (root / "output" / "final_outline.json").write_text(
+        json.dumps({"title": "노지 관개 보고서"}, ensure_ascii=False), encoding="utf-8")
+    cfg = default_config(root)
+    cfg.numbering = {"section": "roman", "appendix": "letter"}
+    tree = tmp_path / "tree"
+    render_md_tree(d, tree)
+    a = build_ir_from_cards(d, tmp_path / "a", project=cfg).to_dict()
+    b = build_ir_from_md(tree, tmp_path / "b", project=cfg).to_dict()
+    assert a["title"] == b["title"] == "노지 관개 보고서"
+    assert a["front_matter"] == b["front_matter"] == {"kind": "tech_report"}
+    assert _chapter_ids(a) == _chapter_ids(b) == ["I.1", "II.1", "X.1"]
+
+
+@pytest.mark.xfail(strict=True, reason="F83① — --tree md가 figures·diagrams를 버림, b4에서 고침")
+def test_ir_paths_agree_with_card_visuals(tmp_path: Path):
+    from scripts.render import render_md_tree
+
+    d = tmp_path / "cards"
+    d.mkdir()
+    _card(d, "1.1", "시각", figures=[{"path": "assets/a.png", "caption": "현장 사진"}],
+          diagrams=[{"mermaid": "graph LR; X-->Y", "caption": "구성도"}])
+    render_md_tree(d, tmp_path / "tree")
+    a = build_ir_from_cards(d, tmp_path / "a").to_dict()
+    b = build_ir_from_md(tmp_path / "tree", tmp_path / "b").to_dict()
+    a.pop("source_hash")
+    b.pop("source_hash")
+    assert a == b
 
 
 def test_ir_load_roundtrip(cards: Path, tmp_path: Path):

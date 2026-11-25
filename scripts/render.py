@@ -191,16 +191,21 @@ def _main_ir(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     routing = load_routing_config(args.routing_config) if args.routing_config else None
     refs = Path(args.refs) if args.refs else None
     out_dir = Path(args.output)
+    project = None
+    if args.project:
+        from techdoc_core.qc.config import load_config
+        try:
+            project = load_config(Path(args.project))
+        except (OSError, ValueError) as e:
+            ap.error(f"--project 설정을 읽지 못함 — {e}")
     if args.from_md:
-        book = build_ir_from_md(Path(args.from_md), out_dir, routing_config=routing, refs=refs)
+        try:
+            book = build_ir_from_md(Path(args.from_md), out_dir, routing_config=routing,
+                                    refs=refs, project=project)
+        except ValueError as e:
+            print(f"오류: {e}", file=sys.stderr)
+            return 2
     else:
-        project = None
-        if args.project:
-            from techdoc_core.qc.config import load_config
-            try:
-                project = load_config(Path(args.project))
-            except (OSError, ValueError) as e:
-                ap.error(f"--project 설정을 읽지 못함 — {e}")
         book = build_ir_from_cards(Path(args.cards_dir), out_dir, routing_config=routing,
                                    refs=refs, project=project)
     if not book.title and args.title:

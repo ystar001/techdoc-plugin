@@ -12,7 +12,8 @@
     md/<NN>_<장 id>.md 정규화된 원고 — 원고 표기 `[REF-xxx]`는 그대로(독자 표기 변환은 렌더 단계)
     figs/manifest.json [{id, caption, kind: mermaid|chart|image, source, svg?, min_text_pt?}]
 
-정렬은 routing config의 Part 순서 → 그 밖은 자연 정렬(`2 < 10`, 로마 숫자는 값으로).
+정렬은 routing config의 Part 순서 → 그 밖은 자연 정렬(`2 < 10`). 로마 숫자 값 정렬은
+설정(`numbering.section: roman` 또는 routing rule `numbering: "roman"`)이 있을 때만 — 추정하지 않는다.
 결정성(G13): 정렬된 키·`\\n` 줄끝·UTF-8, 시각·랜덤 id 없음, 파일 목록은 경로로 정렬해 쓴다.
 `source_hash`는 입력 파일 (상대 경로, 내용)을 경로순으로 이은 sha256이다.
 
@@ -30,6 +31,7 @@ from typing import TYPE_CHECKING
 
 from markdown.extensions.toc import slugify_unicode
 
+from techdoc_core.formal_blocks import render_formal_blocks
 from techdoc_core.renderers.markdown_tree import (
     MarkdownTreeExporter,
     bucket_cards,
@@ -82,23 +84,20 @@ def natural_key(cid: str, roman: bool = False) -> tuple:
     return (tuple(key), cid or "")
 
 
-def _roman_mode(ids: list[str], forced: bool = False) -> bool:
-    """한 Part 안 id들의 머리 글자 마디가 모두 로마 숫자이고 여러 글자짜리(II 등)가 있으면 참.
+def _roman_part(part_key: str, config: dict, project_roman: bool) -> bool:
+    """로마 숫자 값 정렬은 설정으로만 켠다 — 추정하지 않는다(CI·CC·MD 같은 약어 오판 방지).
 
-    별첨 글자(A·B·C …)는 A가 로마 숫자가 아니어서 걸러진다. 설정 `numbering.section: roman`은 강제.
+    켜는 곳: 설정 `numbering.section: roman`(project) 또는 routing rule `numbering: "roman"`.
     """
-    if forced:
+    if project_roman:
         return True
-    heads = []
-    for cid in ids:
-        m = re.match(r"^([A-Za-z]+)", cid)
-        if m:
-            heads.append(m.group(1))
-    return bool(heads) and all(_is_roman(h) for h in heads) and any(len(h) > 1 for h in heads)
+    for rule in config.get("parts", []):
+        if rule.get("key") == part_key:
+            return rule.get("numbering") == "roman"
+    return False
 
 
-def _sort_ids(ids: list[str], forced_roman: bool = False) -> list[str]:
-    roman = _roman_mode(ids, forced_roman)
+def _sort_ids(ids: list[str], roman: bool = False) -> list[str]:
     return sorted(ids, key=lambda c: natural_key(c, roman))
 
 
@@ -369,7 +368,7 @@ def _assemble(parts_in: dict[str, dict[str, str]], config: dict, *, title: str,
     tree = MarkdownTreeExporter(config)
     order = _ordered_part_keys(set(parts_in), config)
     sequence = [(pk, cid) for pk in order
-                for cid in _sort_ids(list(parts_in[pk]), forced_roman)]
+                for cid in _sort_ids(list(parts_in[pk]), _roman_part(pk, config, forced_roman))]
     width = max(2, len(str(len(sequence))))
     parts: dict[str, IRPart] = {}
     figures: list[IRFigure] = []
@@ -433,6 +432,9 @@ def build_ir_from_cards(cards_dir: Path, out_dir: Path, *, routing_config=None,
         for pid, group in group_by_parent(pfiles).items():
             cards = [load_card(g) for g in group]
             _, md = render_group_md(pid, cards)
+            formal = render_formal_blocks(cards[0])  # F32 — 웹북 export와 같은 자리(본문 뒤)
+            if formal:
+                md = md.rstrip() + "\n\n" + formal + "\n"
             visuals = _card_visuals_md(cards)
             if visuals:
                 md = md.rstrip("\n") + "\n\n" + visuals + "\n"
@@ -457,17 +459,20 @@ def _part_key_for_dir(dirname: str, config: dict) -> str:
 
 
 def build_ir_from_md(md_dir: Path, out_dir: Path, *, routing_config=None,
-                     refs=None) -> IRBook:
+                     refs=None, project: ProjectConfig | None = None) -> IRBook:
     """편집된 md 폴더(`--tree` 꼴: Part/시리즈/<장>.md, INDEX.md 제외) → IR.
 
     Part는 첫 폴더 이름을 routing config `dir`에 맞춰 찾고, 장 id는 첫 `# <id> — <제목>`
     헤딩에서(없으면 파일 이름 `<id>. <제목>`에서) 읽는다. 순서는 파일 순서가 아니라 자연 정렬.
+    같은 Part에 같은 장 id의 md가 둘이면 내용을 버리지 않고 ValueError로 멈춘다.
+    project는 카드 경로와 같은 방식으로 제목·앞붙이·번호 꼴을 채운다.
     """
     md_dir = Path(md_dir)
     config = routing_config or DEFAULT_ROUTING
     files = sorted((p for p in md_dir.rglob("*.md") if p.is_file() and p.name != "INDEX.md"),
                    key=lambda p: p.relative_to(md_dir).as_posix())
     parts_in: dict[str, dict[str, str]] = {}
+    origin: dict[tuple[str, str], str] = {}
     entries: list[tuple[str, bytes]] = []
     for f in files:
         rel = f.relative_to(md_dir)
@@ -476,9 +481,16 @@ def build_ir_from_md(md_dir: Path, out_dir: Path, *, routing_config=None,
         md = _normalize_newlines(raw.decode("utf-8"))
         cid = _heading(md)[0] or f.stem.split(". ", 1)[0]
         pk = _part_key_for_dir(rel.parts[0], config) if len(rel.parts) > 1 else "body"
-        parts_in.setdefault(pk, {}).setdefault(cid, md)
+        if (pk, cid) in origin:
+            raise ValueError(
+                f"장 id 중복: Part '{pk}'에 장 '{cid}'의 md가 둘 있다 — "
+                f"{origin[(pk, cid)]} · {rel.as_posix()} (하나를 지우거나 헤딩 id를 고칠 것)")
+        origin[(pk, cid)] = rel.as_posix()
+        parts_in.setdefault(pk, {})[cid] = md
+    title, front, roman, proj_entries = _project_meta(project)
     entries += _common_inputs(routing_config, Path(refs) if refs is not None else None)
-    book = _assemble(parts_in, config, title="", front_matter={},
-                     source_hash=_source_hash(entries), forced_roman=False)
+    entries += proj_entries
+    book = _assemble(parts_in, config, title=title, front_matter=front,
+                     source_hash=_source_hash(entries), forced_roman=roman)
     book.write(out_dir)
     return book

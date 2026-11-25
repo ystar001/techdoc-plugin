@@ -18,7 +18,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added (v1.12-a4 — 중간 표현 IR)
 
-- **중간 표현 IR** 새 패키지 `techdoc_core/render/`(`ir.py`) — 카드(`build_ir_from_cards`, `markdown_tree`의 버킷·부모 병합을 재사용, 장 md 생성은 새 `render_group_md`로 `--tree`와 공유)와 편집된 md(`build_ir_from_md`, `--tree` 꼴) 두 경로가 같은 `<출력>/render/ir/`을 낸다: `book.json`(`techdoc-ir/1` — Part·장·절 트리, 쓰인 REF 목록(범위 `REF-205~208` 펼침), 앞붙이, 그림 목록, `source_hash`)·`md/<NN>_<장 id>.md`(원고 표기 `[REF-xxx]` 그대로)·`figs/manifest.json`(mermaid·chart 펜스·이미지, 카드 `figures`·`diagrams`도 실음). 순서는 routing config Part 순서 → 자연 정렬(`2 < 10`, 로마 숫자는 값). 결정론적(정렬된 키·`\n`·UTF-8·시각 없음, 다시 지으면 폴더를 새로). `load_ir`로 다시 읽는다. `/techdoc-render --ir`(`--cards-dir` 또는 `--from-md`) 단독 생성. 기존 `--tree` 출력은 바이트 그대로(스냅숏 대조 시험). (D5.1·G13 설계 항목)
+- **중간 표현 IR** 새 패키지 `techdoc_core/render/`(`ir.py`) — 카드(`build_ir_from_cards`, `markdown_tree`의 버킷·부모 병합을 재사용, 장 md 생성은 새 `render_group_md`로 `--tree`와 공유)와 편집된 md(`build_ir_from_md`, `--tree` 꼴) 두 경로가 같은 `<출력>/render/ir/`을 낸다: `book.json`(`techdoc-ir/1` — Part·장·절 트리, 쓰인 REF 목록(범위 `REF-205~208` 펼침), 앞붙이, 그림 목록, `source_hash`)·`md/<NN>_<장 id>.md`(원고 표기 `[REF-xxx]` 그대로)·`figs/manifest.json`(mermaid·chart 펜스·이미지, 카드 `figures`·`diagrams`도 실음). 정형 블록(F32)은 웹북과 같은 자리(본문 뒤)에 싣는다. 순서는 routing config Part 순서 → 자연 정렬(`2 < 10`), 로마 숫자 값 정렬은 설정(`numbering.section: roman`·routing rule `numbering: "roman"`)으로만. md 경로에서 같은 Part에 장 id가 겹치면 두 파일 경로를 밝혀 오류로 멈춘다(내용을 버리지 않음). 두 경로 모두 `project`로 제목·앞붙이·번호 꼴을 같게 채운다. 결정론적(정렬된 키·`\n`·UTF-8·시각 없음, 다시 지으면 폴더를 새로). `load_ir`로 다시 읽는다. `/techdoc-render --ir`(`--cards-dir` 또는 `--from-md`) 단독 생성. 기존 `--tree` 출력은 바이트 그대로(스냅숏 대조 시험). (D5.1·G13 설계 항목)
 
 ### Changed (v1.12-a3 — 렌더러 디자인 값을 토큰에서만)
 
