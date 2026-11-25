@@ -6,11 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (v1.12-f — standard 모드)
+
+- **standard 모드: 별첨도 게이트 대상 — 건수 변화 가능** — 별첨(`tech_appendices`·`project_appendices`)이 카드로 읽혀 게이트 입력에 들어간다. 기존 standard 산출물의 게이트별 건수가 달라질 수 있다(V90은 별첨을 본문 카드와 같은 절로 셈).
+
 ### Fixed (v1.12-f — 게이트 이월 정리)
 
-- **qc 설정 오류는 종료 코드 4** — `techdoc.project.yaml` 문법·키·값 오류가 traceback + 종료 1(막음 실패와 같음)이던 것을 `ConfigError`(`ValueError` 하위)로 잡아 한 줄 메시지(파일·이유) + 종료 4. 표: 0 통과 · 1 막음 실패 · 2 입력 없음 · 3 자기검사·게이트 오류 · 4 설정 오류. `render`의 설정 오류 처리(종료 2)는 그대로. 테스트 `tests/test_qc_exit_codes.py`.
-- **standard 어댑터 경계 사례** — `document_draft.json`·`document_final.json` 중 수정 시각이 최신인 것 우선(예전엔 draft 고정이라 승격 뒤 final을 못 읽음; writer_state에 단계 필드가 없어 시각으로 가름), 카드 0장·깨진 파일·비 UTF-8은 다음 후보(→ `sections/`)로 넘기고 깨진 파일은 보고, id 없는 카드는 경고 + 위치 기반 id, `blocks`가 문자열·리스트여도 읽음(리스트는 예전에 버려졌음), 별첨(`tech_appendices`·`project_appendices`)도 읽음. 테스트 `tests/test_qc_standard_adapter.py`(`test_standard_draft_wins_over_final`은 최신 우선으로 바뀜).
-- **V90 기본 꼴·선형 시간(F75 후속)** — 기본 코드 꼴을 「한 글자 + 숫자(하이픈 선택)」·「2~3글자 + 하이픈 + 숫자」로 좁혀 `CO2`·`PM10` 같은 화학식·단위를 코드로 세지 않음(`extra.code_namespace.pattern`으로 넓힘), 범용 허용 사전 `bundles/core/dicts/code_namespace_allow.json` 추가, 절 쌍 이중 루프를 토큰별 뜻 집합(가장 긴 뜻 기준)으로 바꿔 시간이 정의 수에 비례. 시리즈 15편 V90 건수 변화 없음(74 → 74, 측정). 테스트 `tests/test_qc_codes.py`.
+- **qc 설정 오류는 종료 코드 4** — `techdoc.project.yaml` 문법·키·값 오류가 traceback + 종료 1(막음 실패와 같음)이던 것을 `ConfigError`(`ValueError` 하위)로 잡아 한 줄 메시지(파일·이유) + 종료 4. 표: 0 통과 · 1 막음 실패 · 2 입력 없음 · 3 자기검사·게이트 오류 · 4 설정 오류. 문서 종류 묶음·시리즈/분야 묶음 파일 오류(`BundleError`)도 4 — 메시지는 오류가 난 실제 파일 경로를 적음. `render`의 설정 오류 처리(종료 2)는 그대로. 테스트 `tests/test_qc_exit_codes.py`.
+- **standard 어댑터 경계 사례** — `document_final.json`이 읽히고 카드가 있으면 final, 아니면 `document_draft.json`(수정 시각은 선택에 쓰지 않음 — `check_quality`·`export_notion`과 같은 규칙; draft가 더 최신이면 「재승격 필요」 경고만), 카드 0장·깨진 파일·비 UTF-8은 다음 후보(→ `sections/`)로 넘기고 깨진 파일은 보고, id 없는 카드는 경고 + 위치 기반 id, `blocks`가 문자열·리스트여도 읽음(리스트는 예전에 버려졌음), 별첨(`tech_appendices`·`project_appendices`)도 읽고 blocks dict 없이 최상위에 펼친 옛 꼴 블록도 읽음. V90은 별첨을 `source_card_id`의 카드와 같은 절로 센다. 테스트 `tests/test_qc_standard_adapter.py`.
+- **V90 기본 꼴·선형 시간(F75 후속)** — 기본 코드 꼴을 「한 글자 + 숫자(하이픈 선택)」·「2~3글자 + 하이픈 + 숫자」로 좁혀 `CO2`·`PM10` 같은 화학식·단위를 코드로 세지 않음(`extra.code_namespace.pattern`으로 넓힘), 범용 허용 사전 `bundles/core/dicts/code_namespace_allow.json` 추가, 절 쌍 이중 루프를 토큰별 뜻 집합(가장 긴 뜻 기준)으로 바꿔 시간이 정의 수에 비례. 허용 사전에서 가설·시나리오 꼴(A0~A6·B4~B6·H1~H6)은 뺌(화학식만 유지), 메시지는 첫 8개 절 + 「외 M곳」, 전체 절은 기록 지적으로 보존. 테스트 `tests/test_qc_codes.py`.
 - **카드 분량 하한 문구가 유효 설정 값을 따름** — standard 모드 PLG-CQ-undersized_cards가 상수 1500·1800을 박아 쓰던 것을 `extra.check_quality.card_min_chars`(`tech_report` 800) 하나로 판정과 문구에 같이 씀(qc 문서 종류 하한 800·경고와 어긋나던 문제). 설정이 없는 CLI(`check_quality`)는 기존 `CARD_LENGTH_RULES` 하한·문구 그대로. 테스트 `tests/test_qc_card_floor.py`.
 - **공개 문서의 사적 구조 예시 정리** — README·USAGE·명령 문서·프롬프트·`select_design`·`models.py` 주석·디자인 미리보기 5종·테스트 fixture의 예시 주제를 분야 중립(스마트시티·정밀 관개 같은 공개 일반 주제)으로 바꿈. 비공개 낱말 목록에 남은 꼴을 더하고 baseline 0 유지. 테스트 `tests/test_public_boundary.py::test_public_docs_no_private_structure_examples`(낱말 목록으로 `techdoc-plugin/` 전 파일 검사, 목록 없는 공개 미러에서는 건너뜀).
 

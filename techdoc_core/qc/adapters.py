@@ -51,6 +51,12 @@ _STD_BLOCK_KEYS = {
                 "followup", "references"),
     "product": ("background", "features", "specifications", "deployment", "market",
                 "references"),
+    # 별첨 10·11블록 — models.TechAppendix·ProjectAppendix 필드
+    "tech_appendix": ("overview", "theory", "algorithms", "architecture", "benchmark",
+                      "implementations", "timeline", "limitations", "future", "references"),
+    "project_appendix": ("chronicle", "structure", "phases", "experiment", "datasets",
+                         "results_deep", "followup", "comparison", "industry", "researchers",
+                         "references"),
 }
 # 작성기가 선언한 인용 대상 목록 — 본문 인용이 아니므로 V8의 「쓰인 REF」에 넣지 않는다
 _STD_DROP = ("ref_ids",)
@@ -100,18 +106,17 @@ def _read_json(p: Path, errors: list[str]) -> dict | None:
 
 
 def _std_sources(out_dir: Path) -> list[Path]:
-    """draft·final 후보 — 수정 시각이 최신인 것 먼저(같으면 final 먼저).
+    """draft·final 후보 — final 먼저, draft 다음(수정 시각은 선택에 쓰지 않는다).
 
-    승격(draft → final) 뒤 review·rewrite가 draft를 다시 쓰면 draft가 최신이고, 렌더 직전에
-    승격했으면 final이 최신이다. writer_state.json에는 단계 필드가 없어 시각으로 가른다.
+    시각은 git·복사·zip에서 달라져 판정이 비결정이 된다. check_quality·export_notion과 같은
+    규칙: final이 있고 읽히며 카드가 있으면 final, 아니면 draft.
     """
-    found = [out_dir / n for n in ("document_final.json", "document_draft.json")
-             if (out_dir / n).is_file()]
-    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
+    return [out_dir / n for n in ("document_final.json", "document_draft.json")
+            if (out_dir / n).is_file()]
 
 
 def _load_standard_cards(out_dir: Path, errors: list[str]) -> tuple[dict[str, dict], dict | None]:
-    """document_draft.json·document_final.json(최신 우선) → sections/section_*.json 중 카드가 나오는 첫 것.
+    """document_draft.json·document_final.json(final 우선) → sections/section_*.json 중 카드가 나오는 첫 것.
 
     파일이 깨졌거나 UTF-8이 아니면 그 파일만 건너뛰고 errors에 남긴다. 카드가 0장인 문서는
     다음 후보로 넘어가고, 후보가 모두 비면 읽힌 첫 문서를 그대로 돌려준다.
@@ -119,13 +124,18 @@ def _load_standard_cards(out_dir: Path, errors: list[str]) -> tuple[dict[str, di
     """
     first_empty: dict | None = None
     # 둘 다 읽어 깨진 파일은 쓰이지 않더라도 보고한다
-    docs = [(p, _read_json(p, errors)) for p in _std_sources(out_dir)]
+    sources = _std_sources(out_dir)
+    docs = [(p, _read_json(p, errors)) for p in sources]
     for p, doc in docs:
         if doc is None:
             continue
         cards: dict[str, dict] = {}
         _std_doc_cards(doc, cards, p.name, errors)
         if cards:
+            if p.name == "document_final.json" and len(sources) == 2 and (
+                    sources[1].stat().st_mtime > p.stat().st_mtime):
+                errors.append("document_draft.json이 document_final.json보다 최신 — "
+                              "재승격 필요(선택에는 쓰지 않고 final을 읽음)")
             return cards, doc
         first_empty = first_empty or doc
     cards = {}

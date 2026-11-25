@@ -31,10 +31,19 @@ def test_v90_ignores_co2_pm10():
 
 
 def test_v90_allow_dict_covers_single_letter_formulas():
-    """한 글자 + 숫자 꼴이어도 O3·A4 같은 범용 허용 사전 항목은 세지 않는다."""
-    a = _table(("O3", "오존"), ("A4", "용지 규격"))
-    b = _table(("O3", "세 번째 선택지"), ("A4", "네 번째 항목"))
+    """한 글자 + 숫자 꼴이어도 O3·H2 같은 화학식은 세지 않는다."""
+    a = _table(("O3", "오존"), ("H2", "수소"), ("O2", "산소"), ("N2", "질소"))
+    b = _table(("O3", "세 번째 선택지"), ("H2", "두 번째 항목"), ("O2", "둘"), ("N2", "둘"))
     assert _findings({"3.1": _card(a), "5.1": _card(b)}) == []
+
+
+def test_f3_allow_dict_does_not_hide_hypothesis_and_scenario_codes():
+    """H1(가설)·A1(시나리오)은 흔한 코드 꼴 — 절마다 다른 뜻이면 놓치지 않는다."""
+    a = _table(("H1", "가설 1: 온도가 수확량을 높인다"), ("A1", "시나리오 A1: 기준"),
+               ("B5", "예산 5"))
+    b = _table(("H1", "헤더 레벨 1 표제 규칙"), ("A1", "부록 A1: 설문지"), ("B5", "버스 노선 5"))
+    got = _findings({"3.1": _card(a), "5.1": _card(b)})
+    assert sorted(f.msg.split(" ")[0] for f in got) == ["A1", "B5", "H1"]
 
 
 def test_v90_still_flags_e1_l4_conflict():
@@ -66,8 +75,47 @@ def test_v90_one_finding_per_token():
              for i in range(5)}
     got = _findings(cards)
     assert len(got) == 1 and got[0].msg.split(" ")[0] == "E1"
-    # 절 목록이 글에 모두 들어간다
+    # 절이 적으면 절 목록이 글에 모두 들어간다
     assert all(f"{i}.1" in got[0].msg for i in range(5))
+
+
+def test_f3_message_truncates_but_data_keeps_all_sections():
+    """절이 많으면 메시지는 첫 N개 + 「외 M곳」 — 전체 절 목록은 기록 지적(items)으로 보존."""
+    cards = {f"{i}.1": _card(_table(("E1", f"서로 다른 정의 {i} 번째 뜻풀이 {i * 31}")))
+             for i in range(30)}
+    out = REGISTRY["V90"](sample_model(cards=cards))
+    main = [f for f in out.findings if f.kind != "record"]
+    rec = [f for f in out.findings if f.kind == "record"]
+    assert len(main) == 1 and "외 " in main[0].msg and "곳" in main[0].msg
+    assert len(main[0].msg) < 700
+    assert len(rec) == 1 and all(f"{i}.1" in rec[0].msg for i in range(30))
+
+
+def test_f3_v90_linear_time():
+    """절 20,000개에 같은 토큰이 모두 다르게 정의된 경우 — 뜻 비교 횟수가 절 수에 비례(O(n))."""
+    from techdoc_core.qc.gates import codes
+
+    cards = {f"{s}.1": _card(_table(("Q-01", f"서로 다른 {s} 정의 {s * 7919 % 100003}")))
+             for s in range(20000)}
+    model = sample_model(cards=cards)
+    calls = 0
+    orig = codes._same
+
+    def counting(a, b):
+        nonlocal calls
+        calls += 1
+        return orig(a, b)
+
+    codes._same = counting
+    try:
+        t0 = time.perf_counter()
+        out = REGISTRY["V90"](model)
+        elapsed = time.perf_counter() - t0
+    finally:
+        codes._same = orig
+    assert calls <= 20000 + 5  # 이중 루프면 2억 번
+    assert elapsed < 10
+    assert any(f.msg.startswith("Q-01") for f in out.findings)
 
 
 def test_v90_linear_time():
@@ -82,3 +130,15 @@ def test_v90_linear_time():
     out = REGISTRY["V90"](model)
     assert time.perf_counter() - t0 < 1.0
     assert any(f.msg.startswith("Q-01") for f in out.findings)
+
+
+def test_f2_v90_appendix_shares_section_with_source_card():
+    """별첨 A.1은 source_card_id의 카드와 같은 절 — 별첨이 본문과 다른 절로 세어 새 지적을 만들지 않는다."""
+    cards = {
+        "8.3": _card(_table(("E1", "무작위 대조 시험"))),
+        "9.1": _card(_table(("E1", "무작위 대조 시험"))),
+        "A.1": {**_card(_table(("E1", "비용 항목 식별"))), "source_card_id": "8.3"},
+    }
+    assert _findings(cards) == []
+    cards["A.1"].pop("source_card_id")  # 연결이 없으면 별도 절 — 지적
+    assert len(_findings(cards)) == 1

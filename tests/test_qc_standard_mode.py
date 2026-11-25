@@ -78,14 +78,14 @@ def test_standard_final_and_section_files_fallback(tmp_path, fake_document_final
     assert {"1.1.1", "1.2.1"} <= set(build_model(root2, default_config(root2)).cards)
 
 
-def test_standard_newer_draft_wins_over_final(tmp_path):
-    """v1.12-f2: 최신 산출물 우선 — 승격 뒤 draft를 다시 쓴 경우(시각으로 가름)."""
+def test_standard_final_wins_over_draft_even_if_draft_newer(tmp_path):
+    """v1.12-f2: final 우선(시각 무관) — 시각은 재승격 경고에만."""
     import os
     root = _standard_project(tmp_path, {"tech_cards": [{"id": "1.1.1", "blocks": {"o": "draft"}}]})
     _w(root / "output" / "document_final.json",
        {"tech_cards": [{"id": "9.9.9", "blocks": {"o": "final"}}]})
     os.utime(root / "output" / "document_final.json", (1_000_000, 1_000_000))
-    assert set(build_model(root, default_config(root)).cards) == {"1.1.1"}
+    assert set(build_model(root, default_config(root)).cards) == {"9.9.9"}
 
 
 def test_standard_id_collision_keeps_both(tmp_path):

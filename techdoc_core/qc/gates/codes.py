@@ -27,7 +27,7 @@ import re
 
 from techdoc_core.qc.dicts import load_dict
 from techdoc_core.qc.model import DocModel
-from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.qc.registry import RECORD_KIND, Finding, GateOutput, Sample, gate, sample_model
 
 # 한 글자 + 숫자(하이픈 선택: E1·L4·N-4) 또는 2~3글자 + 하이픈 + 숫자(OP-30). 하이픈 없는 2~3글자
 # (CO2·PM10)는 화학식·측정 단위와 겹쳐 기본에서 뺀다(v1.12-f3) — 프로젝트는 extra로 넓힌다.
@@ -37,6 +37,7 @@ _FENCE = re.compile(r"^\s*(?:```|~~~)")
 _TABLE_ROW = re.compile(r"^\s*\|(.+)\|\s*$")
 _TABLE_SEP = re.compile(r"^[\s:\-|]+$")
 _MARKS = re.compile(r"\*\*|__|`")
+SHOW_SECTIONS = 8  # 메시지에 보이는 절 수 — 나머지는 「외 M곳」, 전체는 기록 지적
 _SPLIT = re.compile(r"\.(?:L|XL)\d+$")
 _NORM_DROP = re.compile(r"\[REF-\d+\]|[\s\W_]+")
 
@@ -108,7 +109,9 @@ def _sources(model: DocModel):
     """(절 키, 위치 앞부분, 글) — 카드가 있으면 카드 섹션, 없으면 산문 파일."""
     if model.cards:
         for cid, key, _title, body in model.card_items():
-            yield _SPLIT.sub("", cid), f"{cid}:{key}", body
+            # 별첨(A.1)은 연결된 본문 카드(source_card_id)와 같은 절 — 별첨이 새 절이 되어 지적을 늘리지 않게
+            sec = str((model.cards.get(cid) or {}).get("source_card_id") or cid)
+            yield _SPLIT.sub("", sec), f"{cid}:{key}", body
     else:
         for tf in model.prose():
             yield tf.rel, tf.rel, tf.text
@@ -141,7 +144,13 @@ def v90(model: DocModel) -> GateOutput:
         clash = next((s for s in secs if not _same(s[1][2], longest)), None)
         if clash is None:
             continue
-        listing = " · ".join(f"{s} 「{v[1][:30]}」" for s, v in secs)
+        shown = " · ".join(f"{s} 「{v[1][:30]}」" for s, v in secs[:SHOW_SECTIONS])
+        rest = len(secs) - SHOW_SECTIONS
+        more = f" 외 {rest}곳" if rest > 0 else ""
         items.append(Finding(clash[1][0],
-                             f"{token} — 서로 다른 절에서 다른 뜻으로 정의: {listing}"))
+                             f"{token} — 서로 다른 절에서 다른 뜻으로 정의: {shown}{more}"))
+        if rest > 0:  # 메시지는 줄이되 전체 절 목록은 잃지 않는다 — 기록 지적(확인 목록)으로
+            full = " · ".join(f"{s} 「{v[1][:30]}」" for s, v in secs)
+            items.append(Finding(clash[1][0], f"{token} 정의 절 전체 {len(secs)}곳: {full}",
+                                 kind=RECORD_KIND))
     return GateOutput(n_sources, items)
