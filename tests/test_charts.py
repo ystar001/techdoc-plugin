@@ -203,11 +203,31 @@ def test_f71_duplicate_spec_unique_ids_deterministic():
 
 
 @pytest.mark.parametrize("theme", ["light", "green", "premium", "slate"])
-def test_chart_series_contrast_on_every_theme_sheet(theme):
-    """가독성 — 계열 색 6종이 그 테마 시트 바탕 위에서 그래픽 대비 3:1 이상(WCAG 1.4.11)."""
+def test_chart_series_contrast_and_cvd_safe_on_every_theme(theme):
+    """가독성 — 계열 색 6종: 시트 바탕 대비 3:1 이상(WCAG 1.4.11) + 정상·제2색약·제1색약 시뮬레이션에서
+    계열끼리 최소 ΔE76 15 이상(색만으로 구분이 무너지지 않는다). 회색 계열 색 금지."""
     from techdoc_core.renderers.charts import _contrast, _rgb
+    from tests.cvd_helpers import min_pairwise
     t = load_tokens(theme=theme)
     sheet = _rgb(t.get("color.theme.sheet"))
-    for i in range(6):
-        c = t.get(f"color.chart.s{i}")
+    cols = [t.get(f"color.chart.s{i}") for i in range(6)]
+    for i, c in enumerate(cols):
         assert _contrast(_rgb(c), sheet) >= 3.0, (theme, i, c)
+        r, g, b = (int(c.lstrip("#")[k:k + 2], 16) for k in (0, 2, 4))
+        assert max(r, g, b) - min(r, g, b) >= 40, (theme, i, c, "회색 계열 색")
+    for kind in ("normal", "deutan", "protan"):
+        de, pair = min_pairwise(cols, kind)
+        assert de >= 15, (theme, kind, round(de, 1), pair, [cols[pair[0]], cols[pair[1]]])
+
+
+def test_line_series_not_color_only():
+    """선 그래프: 계열 1 이상은 색 말고도 선 무늬·점 모양이 서로 다르다(색이 유일한 단서가 아님)."""
+    spec = {"type": "line", "x": ["a", "b", "c"], "xlabel": "x", "ylabel": "y",
+            "series": {f"s{k}": [1 + k, 2 + k, 3 + k] for k in range(6)}}
+    svg = render_chart(spec, TOK)
+    paths = re.findall(r"<polyline[^>]*>", svg)
+    assert len(paths) == 6
+    dashes = [re.search(r'stroke-dasharray="([^"]*)"', p).group(1) if "stroke-dasharray" in p else "" for p in paths]
+    assert len(set(dashes)) == 6, dashes
+    marks = [m for m in re.findall(r'data-marker="(\w+)"', svg)]
+    assert len(set(marks)) >= 4, marks

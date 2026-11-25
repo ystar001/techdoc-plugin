@@ -122,38 +122,38 @@ tokens:
     class: identity
     why: 표지 바탕
   - name: color.chart.s0
-    value: '#4DA3E0'
+    value: '#4EA2E1'
     unit: hex
     class: readability
     override: true
-    why: 어두운 시트(#1f232b)에서 계열 1이 그래픽 대비 3:1 이상이 되도록 밝힌 값
+    why: 어두운 시트(#1f232b)용 계열 1 — 시트 대비 3:1 이상, 정상·제1/제2색약에서 계열 사이 ΔE76 15 이상(밝은 시트 값을 명도만 올려 다시 고름)
   - name: color.chart.s1
     value: '#F28E3C'
     unit: hex
     class: readability
     override: true
-    why: 어두운 시트(#1f232b)에서 계열 2이 그래픽 대비 3:1 이상이 되도록 밝힌 값
+    why: 어두운 시트(#1f232b)용 계열 2 — 시트 대비 3:1 이상, 정상·제1/제2색약에서 계열 사이 ΔE76 15 이상(밝은 시트 값을 명도만 올려 다시 고름)
   - name: color.chart.s2
-    value: '#2FC59A'
+    value: '#30CA94'
     unit: hex
     class: readability
     override: true
-    why: 어두운 시트(#1f232b)에서 계열 3이 그래픽 대비 3:1 이상이 되도록 밝힌 값
+    why: 어두운 시트(#1f232b)용 계열 3 — 시트 대비 3:1 이상, 정상·제1/제2색약에서 계열 사이 ΔE76 15 이상(밝은 시트 값을 명도만 올려 다시 고름)
   - name: color.chart.s3
     value: '#E58FBE'
     unit: hex
     class: readability
     override: true
-    why: 어두운 시트(#1f232b)에서 계열 4이 그래픽 대비 3:1 이상이 되도록 밝힌 값
+    why: 어두운 시트(#1f232b)용 계열 4 — 시트 대비 3:1 이상, 정상·제1/제2색약에서 계열 사이 ΔE76 15 이상(밝은 시트 값을 명도만 올려 다시 고름)
   - name: color.chart.s4
-    value: '#F0B429'
+    value: '#FABC22'
     unit: hex
     class: readability
     override: true
-    why: 어두운 시트(#1f232b)에서 계열 5이 그래픽 대비 3:1 이상이 되도록 밝힌 값
+    why: 어두운 시트(#1f232b)용 계열 5 — 시트 대비 3:1 이상, 정상·제1/제2색약에서 계열 사이 ΔE76 15 이상(밝은 시트 값을 명도만 올려 다시 고름)
   - name: color.chart.s5
-    value: '#B0B7C3'
+    value: '#A1D6F8'
     unit: hex
     class: readability
     override: true
-    why: 어두운 시트(#1f232b)에서 계열 6이 그래픽 대비 3:1 이상이 되도록 밝힌 값
+    why: 어두운 시트(#1f232b)용 계열 6 — 시트 대비 3:1 이상, 정상·제1/제2색약에서 계열 사이 ΔE76 15 이상(밝은 시트 값을 명도만 올려 다시 고름)

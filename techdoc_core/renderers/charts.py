@@ -407,11 +407,40 @@ def _text_w(s) -> float:
 LEG_BOX, LEG_GAP, LEG_ITEM, LEG_ROW = 12, 6, 20, 22
 
 
-def _legend_rows(names: list, W: int) -> list[list[int]]:
+LEG_LINE = 26   # 선 그래프 범례의 선 견본 길이
+
+
+# 색이 유일한 단서가 되지 않게 계열마다 다른 선 무늬·점 모양(색각 이상 대응)
+_DASHES = ('', '9 4', '2 4', '9 3 2 3', '14 4', '4 2 1 2')
+_MARKERS = ('circle', 'square', 'triangle', 'diamond', 'cross', 'ring')
+
+
+def _marker(si: int, x: float, y: float, r: float = 4) -> str:
+    """계열 si의 점 모양 — data-marker로 모양 이름을 싣는다."""
+    k = _MARKERS[si % len(_MARKERS)]
+    cls = f'class="ch-s{si % PALETTE_N} ch-dot" data-marker="{k}"'
+    if k == 'circle':
+        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" {cls}/>'
+    if k == 'ring':
+        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r + 0.5}" {cls} data-ring="1"/>'
+    if k == 'square':
+        return f'<rect x="{x - r:.1f}" y="{y - r:.1f}" width="{2 * r}" height="{2 * r}" {cls}/>'
+    if k == 'triangle':
+        pts = f'{x:.1f},{y - r - 1:.1f} {x + r + 1:.1f},{y + r:.1f} {x - r - 1:.1f},{y + r:.1f}'
+    elif k == 'diamond':
+        pts = f'{x:.1f},{y - r - 1:.1f} {x + r + 1:.1f},{y:.1f} {x:.1f},{y + r + 1:.1f} {x - r - 1:.1f},{y:.1f}'
+    else:  # cross
+        a, b = r + 1, 1.5
+        pts = ' '.join(f'{x + dx:.1f},{y + dy:.1f}' for dx, dy in (
+            (-b, -a), (b, -a), (b, -b), (a, -b), (a, b), (b, b), (b, a), (-b, a), (-b, b), (-a, b), (-a, -b), (-b, -b)))
+    return f'<polygon points="{pts}" {cls}/>'
+
+
+def _legend_rows(names: list, W: int, sw: int = LEG_BOX) -> list[list[int]]:
     """범례 항목을 폭 안에 들도록 줄로 나눈다 — 항목 수가 많거나 이름이 길면 여러 줄."""
     rows, cur, cw = [], [], 0.0
     for si, n in enumerate(names):
-        w = LEG_BOX + LEG_GAP + _w(n)
+        w = sw + LEG_GAP + _w(n)
         if cur and cw + LEG_ITEM + w > W - 24:
             rows.append(cur)
             cur, cw = [], 0.0
@@ -422,22 +451,36 @@ def _legend_rows(names: list, W: int) -> list[list[int]]:
     return rows
 
 
-def _legend_h(names: list, W: int) -> int:
+def _legend_h(names: list, W: int, mode: str = 'box') -> int:
     """범례가 차지하는 높이 — 한 줄이면 0(기존 자리), 늘어난 줄만큼 더한다."""
-    return (len(_legend_rows(names, W)) - 1) * LEG_ROW if names else 0
+    sw = LEG_LINE if mode == 'line' else LEG_BOX
+    return (len(_legend_rows(names, W, sw)) - 1) * LEG_ROW if names else 0
 
 
-def _legend(names: list, y: int, W: int) -> str:
-    """중앙 정렬 범례. 첫 줄 기준 y, 넘치면 다음 줄(LEG_ROW 아래)."""
+def _legend(names: list, y: int, W: int, mode: str = 'box') -> str:
+    """중앙 정렬 범례. 첫 줄 기준 y, 넘치면 다음 줄(LEG_ROW 아래).
+
+    mode: box(색 칸) · line(선 무늬 + 점 모양 견본) · dot(점 모양 견본)."""
     items = []
-    for ri, row in enumerate(_legend_rows(names, W)):
-        widths = [LEG_BOX + LEG_GAP + _w(names[si]) for si in row]
+    sw = LEG_LINE if mode == 'line' else LEG_BOX
+    for ri, row in enumerate(_legend_rows(names, W, sw)):
+        widths = [sw + LEG_GAP + _w(names[si]) for si in row]
         total = sum(widths) + LEG_ITEM * (len(row) - 1)
         x = max(8, (W - total) / 2)
         yy = y + ri * LEG_ROW
         for si, w in zip(row, widths, strict=False):
-            items.append(f'<rect x="{x:.1f}" y="{yy-LEG_BOX+2}" width="{LEG_BOX}" height="{LEG_BOX}" class="ch-s{si % PALETTE_N} ch-bar"/>')
-            items.append(f'<text x="{x+LEG_BOX+LEG_GAP:.1f}" y="{yy+3}" class="ch-legend">{_esc(names[si])}</text>')
+            k = si % PALETTE_N
+            if mode == 'line':
+                d = _DASHES[k]
+                da = f' stroke-dasharray="{d}"' if d else ''
+                items.append(f'<line x1="{x:.1f}" y1="{yy-LEG_BOX/2+2:.1f}" x2="{x+sw:.1f}" y2="{yy-LEG_BOX/2+2:.1f}" '
+                             f'class="ch-s{k} ch-line-path"{da}/>')
+                items.append(_marker(si, x + sw / 2, yy - LEG_BOX / 2 + 2, 3))
+            elif mode == 'dot':
+                items.append(_marker(si, x + sw / 2, yy - LEG_BOX / 2 + 2, 4))
+            else:
+                items.append(f'<rect x="{x:.1f}" y="{yy-LEG_BOX+2}" width="{LEG_BOX}" height="{LEG_BOX}" class="ch-s{k} ch-bar"/>')
+            items.append(f'<text x="{x+sw+LEG_GAP:.1f}" y="{yy+3}" class="ch-legend">{_esc(names[si])}</text>')
             x += w + LEG_ITEM
     return ''.join(items)
 
@@ -472,7 +515,7 @@ def _line(spec: dict) -> str:
         x_lines = [_lines(x, max(step * show - 6, 36)) for x in xs]
     nl = max(len(L) for L in x_lines[::show])
     leg = len(snames) > 1 or (snames and snames[0])
-    leg_h = _legend_h(snames, W) if leg else 0
+    leg_h = _legend_h(snames, W, 'line') if leg else 0
     mt, plot_h = TOP, 250
     xl = XL_H if spec.get('xlabel') else 0
     mb = 34 + (nl - 1) * LH + (30 if leg else 0) + leg_h + 10 + xl
@@ -492,14 +535,15 @@ def _line(spec: dict) -> str:
             v = seriesvals[si][xi] if xi < len(seriesvals[si]) else vmin
             pts.append((plot_x0 + step * xi, mt + plot_h - plot_h * ((v - vmin) / span)))
         poly = ' '.join(f'{p[0]:.1f},{p[1]:.1f}' for p in pts)
-        parts.append(f'<polyline points="{poly}" class="ch-s{si} ch-line-path" fill="none"/>')
+        da = f' stroke-dasharray="{_DASHES[si % PALETTE_N]}"' if _DASHES[si % PALETTE_N] else ''
+        parts.append(f'<polyline points="{poly}" class="ch-s{si % PALETTE_N} ch-line-path" fill="none"{da}/>')
         for (px, py) in pts:
-            parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3" class="ch-s{si} ch-dot"/>')
+            parts.append(_marker(si, px, py, 3))
     parts.append(f'<line x1="{ml}" y1="{mt+plot_h}" x2="{W-20}" y2="{mt+plot_h}" class="ch-axis"/>')
     parts.append(f'<line x1="{ml}" y1="{mt}" x2="{ml}" y2="{mt+plot_h}" class="ch-axis"/>')
     parts.append(_xlabel_at(spec, (ml + W - 20) / 2, mt + plot_h + 24 + nl * LH + 6))
     if leg:
-        parts.append(_legend(snames, mt + plot_h + 24 + nl * LH + 12 + xl, W))
+        parts.append(_legend(snames, mt + plot_h + 24 + nl * LH + 12 + xl, W, 'line'))
     parts.append(_note(W, H, spec.get('note', '')))
     parts.append('</svg>')
     return ''.join(parts)
@@ -602,7 +646,7 @@ def _scatter(spec: dict) -> str:
                          f'class="ch-grid" stroke-dasharray="4 3"/>')
     for si, pts in enumerate(series):
         for (px, py) in pts:
-            parts.append(f'<circle cx="{X(px):.1f}" cy="{Y(py):.1f}" r="4" class="ch-s{si} ch-dot"/>')
+            parts.append(_marker(si, X(px), Y(py), 4))
         if spec.get('fit'):
             fit = _linfit(pts)
             if fit:
@@ -615,7 +659,7 @@ def _scatter(spec: dict) -> str:
     parts.append(f'<line x1="{ml}" y1="{mt+ph}" x2="{ml+pw}" y2="{mt+ph}" class="ch-axis"/>')
     parts.append(f'<line x1="{ml}" y1="{mt}" x2="{ml}" y2="{mt+ph}" class="ch-axis"/>')
     if leg:
-        parts.append(_legend(snames, mt + ph + 44 + (24 if spec.get('xlabel') else 0) + 8, W))
+        parts.append(_legend(snames, mt + ph + 44 + (24 if spec.get('xlabel') else 0) + 8, W, 'dot'))
     parts.append(_note(W, H, spec.get('note', '')))
     parts.append('</svg>')
     return ''.join(parts)
@@ -1035,6 +1079,8 @@ def _style_attrs(cls: str, attrs: str, pal: _Palette) -> str:
         out += [('fill', sc), ('fill-opacity', '0.25'), ('stroke', sc), ('stroke-width', '2')]
     elif 'ch-heat' in c:
         out += [('fill', pal.series[0])]
+    elif 'ch-dot' in c and 'data-ring=' in attrs:
+        out += [('fill', 'none'), ('stroke', sc), ('stroke-width', '2')]
     elif 'ch-bar' in c or 'ch-dot' in c:
         out += [('fill', sc)]
     have = set(re.findall(r'\s([\w-]+)=', ' ' + attrs))

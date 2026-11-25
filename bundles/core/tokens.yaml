@@ -181,35 +181,35 @@ tokens:
     class: readability
     why: 차트 글자는 한 크기 — 제목·항목·눈금·값·각주를 크기가 아니라 굵기·색으로 가른다. 하한(web.size.diagram_min) 아래로는 못 내림
   - name: color.chart.s0
-    value: '#0072B2'
+    value: '#0067AF'
     unit: hex
     class: readability
-    why: 차트 계열 1 — 색각 이상 안전 팔레트(Okabe-Ito) 기반 — 모든 계열이 흰 시트 위에서 그래픽 대비 3:1 이상. 청색
+    why: 차트 계열 1 — 청색. 흰 시트 대비 3:1 이상, 정상·제1/제2색약 시뮬레이션에서 계열 사이 ΔE76 15 이상이 되도록 명도·색상을 함께 달리 고른 6색(Okabe-Ito 출발, 회색 없음)
   - name: color.chart.s1
-    value: '#D55E00'
+    value: '#B24C2E'
     unit: hex
     class: readability
-    why: 차트 계열 2 — 주황빛 적색. 청색과 명도·색상이 모두 달라 구분된다
+    why: 차트 계열 2 — 적갈색. 흰 시트 대비 3:1 이상, 정상·제1/제2색약 시뮬레이션에서 계열 사이 ΔE76 15 이상이 되도록 명도·색상을 함께 달리 고른 6색(Okabe-Ito 출발, 회색 없음)
   - name: color.chart.s2
     value: '#009E73'
     unit: hex
     class: readability
-    why: 차트 계열 3 — 청록 녹색
+    why: 차트 계열 3 — 청록 녹색. 흰 시트 대비 3:1 이상, 정상·제1/제2색약 시뮬레이션에서 계열 사이 ΔE76 15 이상이 되도록 명도·색상을 함께 달리 고른 6색(Okabe-Ito 출발, 회색 없음)
   - name: color.chart.s3
-    value: '#B04A86'
+    value: '#B04987'
     unit: hex
     class: readability
-    why: 차트 계열 4 — 자주(흰 바탕 5:1)
+    why: 차트 계열 4 — 자주. 흰 시트 대비 3:1 이상, 정상·제1/제2색약 시뮬레이션에서 계열 사이 ΔE76 15 이상이 되도록 명도·색상을 함께 달리 고른 6색(Okabe-Ito 출발, 회색 없음)
   - name: color.chart.s4
-    value: '#946B00'
+    value: '#A57C00'
     unit: hex
     class: readability
-    why: 차트 계열 5 — 어두운 황갈색(흰 바탕 4.8:1 — 밝은 황색은 2.2:1이라 그래픽 3:1 미달)
+    why: 차트 계열 5 — 황갈색. 흰 시트 대비 3:1 이상, 정상·제1/제2색약 시뮬레이션에서 계열 사이 ΔE76 15 이상이 되도록 명도·색상을 함께 달리 고른 6색(Okabe-Ito 출발, 회색 없음)
   - name: color.chart.s5
-    value: '#666666'
+    value: '#5393ED'
     unit: hex
     class: readability
-    why: 차트 계열 6 — 회색(흰 바탕 5.7:1). 계열은 최대 6종 — 하늘색은 2.3:1이라 뺌
+    why: 차트 계열 6 — 밝은 청색. 흰 시트 대비 3:1 이상, 정상·제1/제2색약 시뮬레이션에서 계열 사이 ΔE76 15 이상이 되도록 명도·색상을 함께 달리 고른 6색(Okabe-Ito 출발, 회색 없음)
 
   # ── 의미색·먹색 ──
   - name: color.semantic.risk
