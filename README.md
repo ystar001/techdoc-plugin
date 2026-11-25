@@ -228,7 +228,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── routing_config.py  formal_blocks.py  localize.py   # F21·F32·F29
 │   ├── card_id.py  keyref_normalize.py                    # v1.10.2 (F101·F78)
 │   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
-│   ├── text/     currency · fence                         # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83)
+│   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
 │   ├── qc/       config · model · adapters · card_text · registry · engine · numbering · prose · dicts · math_hangul   # v1.11 게이트 엔진
 │   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan   # 게이트 98종
 │   │   └── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)

@@ -25,4 +25,8 @@ extra:
   # 함, 테스트로 고정). 프로젝트의 allow_heads와 합쳐 세지 않는다.
   repeat:
     block_heads: [정의·범위, 원리·구조, 국내외 동향, 구성요소·방법론, 한계·도전, 전망]
+  # 시각 밀도 하한(F71⑤ · 요구 R6-1) — 기술보고서는 천 자당 표·그림·차트·상자 1개 이상을 기대한다.
+  # PLG-FG-visual_density가 이 기준으로 판정하고 수준은 경고 그대로(하한 경고는 E18이 허용, 자르지 않음).
+  readability:
+    min_visual_per_1000: 1.0
 expects: {}

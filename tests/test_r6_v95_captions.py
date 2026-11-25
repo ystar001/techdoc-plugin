@@ -4,6 +4,7 @@
 이뤄지고 해석 표지(수치 비교·「보여 준다」「뜻한다」·「따라서」)가 한 문장도 없으면 지적한다.
 배치 언급 자체는 막지 않는다 — 해석 문장이 같이 있으면 통과.
 """
+
 import json
 import re
 from pathlib import Path
@@ -19,7 +20,7 @@ PLUGIN = Path(__file__).resolve().parents[1]
 PROMPTS = PLUGIN / "prompts"
 DICT = PLUGIN / "bundles" / "core" / "dicts" / "caption_layout_words.json"
 
-FIG = '```mermaid\nflowchart LR\nA --> B\n```\n\n'
+FIG = "```mermaid\nflowchart LR\nA --> B\n```\n\n"
 
 
 def _card(body: str) -> dict:
@@ -32,12 +33,23 @@ def _v95(model):
 
 def test_r6_writer_prompts_have_caption_meaning_rule():
     """R6-2 — 작성 지시문 셋과 별첨 지시문 둘이 「결론과 읽는 법」 규칙을 싣는다."""
-    for name in ("tech_card.md", "project_card.md", "product_card.md",
-                 "appendix_tech.md", "appendix_project.md"):
+    for name in (
+        "tech_card.md",
+        "project_card.md",
+        "product_card.md",
+        "appendix_tech.md",
+        "appendix_project.md",
+    ):
         text = (PROMPTS / name).read_text(encoding="utf-8")
         assert "말하는 결론과 읽는 법" in text, name
-        for must in ("무엇을 비교하라", "어느 값이 핵심인가", "그래서 무엇을 뜻하나",
-                     "왼쪽·오른쪽·위·아래 배치", "구성 요소 나열", "흐름은 ~로 이어진다"):
+        for must in (
+            "무엇을 비교하라",
+            "어느 값이 핵심인가",
+            "그래서 무엇을 뜻하나",
+            "왼쪽·오른쪽·위·아래 배치",
+            "구성 요소 나열",
+            "흐름은 ~로 이어진다",
+        ):
             assert must in text, (name, must)
 
 
@@ -49,20 +61,27 @@ def test_r6_v95_layout_only_caption_flagged():
 
 
 def test_r6_v95_layout_variants_flagged():
-    for desc in ("시스템은 센서, 게이트웨이, 서버로 구성된다.",
-                 "흐름은 수집에서 저장을 거쳐 제어로 이어진다.",
-                 "구성은 다음과 같다."):
+    for desc in (
+        "시스템은 센서, 게이트웨이, 서버로 구성된다.",
+        "흐름은 수집에서 저장을 거쳐 제어로 이어진다.",
+        "구성은 다음과 같다.",
+    ):
         body = FIG + f"**그림 1-1.** 관수 제어 구성\n\n{desc}\n"
         assert len(_v95(sample_model(cards={"1.1": _card(body)})).findings) == 1, desc
 
 
 def test_r6_v95_layout_plus_interpretation_ok():
-    body = (FIG + "**그림 1-1.** 관수 제어 구성\n\n왼쪽에는 A, 오른쪽에는 B가 있다. "
-            "따라서 B 쪽 지연이 A보다 2배 길어 병목은 B다.\n")
+    body = (
+        FIG + "**그림 1-1.** 관수 제어 구성\n\n왼쪽에는 A, 오른쪽에는 B가 있다. "
+        "따라서 B 쪽 지연이 A보다 2배 길어 병목은 B다.\n"
+    )
     assert _v95(sample_model(cards={"1.1": _card(body)})).findings == []
     # 해석이 앞 문단에 있어도 통과(캡션 바로 앞뒤 문단을 함께 본다)
-    body2 = ("이 그림은 센서 수가 늘수록 지연이 커진다는 점을 보여 준다.\n\n" + FIG
-             + "**그림 1-1.** 관수 제어 구성\n\n왼쪽에는 A, 오른쪽에는 B가 있다.\n")
+    body2 = (
+        "이 그림은 센서 수가 늘수록 지연이 커진다는 점을 보여 준다.\n\n"
+        + FIG
+        + "**그림 1-1.** 관수 제어 구성\n\n왼쪽에는 A, 오른쪽에는 B가 있다.\n"
+    )
     assert _v95(sample_model(cards={"1.1": _card(body2)})).findings == []
 
 
@@ -80,19 +99,24 @@ def test_r6_v95_on_prose_tree():
 
 
 def _page(main: str) -> str:
-    return (f'<!doctype html><html><head><title>쪽</title></head><body><main class="article">'
-            f"{main}</main></body></html>")
+    return (
+        f'<!doctype html><html><head><title>쪽</title></head><body><main class="article">'
+        f"{main}</main></body></html>"
+    )
 
 
 def test_r6_v95_on_webbook_figcaption(tmp_path):
     """웹북 출력 모델의 `<figcaption>`·`<p class="caption">`에도 같은 판정."""
-    (tmp_path / "a.html").write_text(_page(
-        '<figure><img src="x.png"><figcaption>그림 3-1. 장치 배치</figcaption></figure>'
-        "<p>왼쪽에는 센서, 오른쪽에는 제어기가 있다.</p>"
-        '<div class="table-wrap"><table><tr><td>1</td></tr></table></div>'
-        '<p class="caption"><em>표 3-2. 사양 비교</em></p>'
-        "<p>위쪽은 센서 사양, 아래쪽은 제어기 사양이다. 제어기 소비전력이 30% 낮다.</p>"),
-        encoding="utf-8")
+    (tmp_path / "a.html").write_text(
+        _page(
+            '<figure><img src="x.png"><figcaption>그림 3-1. 장치 배치</figcaption></figure>'
+            "<p>왼쪽에는 센서, 오른쪽에는 제어기가 있다.</p>"
+            '<div class="table-wrap"><table><tr><td>1</td></tr></table></div>'
+            '<p class="caption"><em>표 3-2. 사양 비교</em></p>'
+            "<p>위쪽은 센서 사양, 아래쪽은 제어기 사양이다. 제어기 소비전력이 30% 낮다.</p>"
+        ),
+        encoding="utf-8",
+    )
     model = sample_model(root=tmp_path)
     model.output = build_output_model(tmp_path)
     out = _v95(model)
@@ -103,9 +127,13 @@ def test_r6_v95_on_webbook_figcaption(tmp_path):
 def test_r6_v95_webbook_caption_already_judged_in_manuscript_not_doubled(tmp_path):
     """원고에서 이미 본 캡션은 웹북에서 다시 세지 않는다(같은 결함 한 번 — F111)."""
     body = FIG + "**그림 1-1.** 관수 제어 구성\n\n왼쪽에는 A, 오른쪽에는 B가 있다.\n"
-    (tmp_path / "a.html").write_text(_page(
-        '<pre class="mermaid">A</pre><p class="caption"><strong>그림 1-1.</strong> 관수 제어 구성</p>'
-        "<p>왼쪽에는 A, 오른쪽에는 B가 있다.</p>"), encoding="utf-8")
+    (tmp_path / "a.html").write_text(
+        _page(
+            '<pre class="mermaid">A</pre><p class="caption"><strong>그림 1-1.</strong> 관수 제어 구성</p>'
+            "<p>왼쪽에는 A, 오른쪽에는 B가 있다.</p>"
+        ),
+        encoding="utf-8",
+    )
     model = sample_model(root=tmp_path, cards={"1.1": _card(body)})
     model.output = build_output_model(tmp_path)
     assert len(_v95(model).findings) == 1
@@ -129,10 +157,60 @@ def test_r6_v95_dict_generic_words():
     """표지어 목록은 사전 파일(범용 한국어만 — 분야 낱말 없음)."""
     d = json.loads(DICT.read_text(encoding="utf-8"))
     assert d["layout"] and d["interpretive"]
-    for w in ("왼쪽에는 ", "오른쪽에는 ", "위쪽은 ", "아래쪽은 ", "구성은 다음과 같다",
-              "센서와 서버로 구성된다", "흐름은 수집에서 제어로 이어진다"):
+    for w in (
+        "왼쪽에는 ",
+        "오른쪽에는 ",
+        "위쪽은 ",
+        "아래쪽은 ",
+        "구성은 다음과 같다",
+        "센서와 서버로 구성된다",
+        "흐름은 수집에서 제어로 이어진다",
+    ):
         assert any(re.search(p, w) for p in d["layout"]), w
     for w in ("따라서 ", "값의 차이를 보여 준다", "B가 A보다 30% 높다"):
         assert any(re.search(p, w) for p in d["interpretive"]), w
     for w in ("센서 값이 서버에 모인다.", "왼쪽 바퀴를 고친다."):  # 배치 표지어 아님
         assert not any(re.search(p, w) for p in d["layout"]), w
+
+
+# ── 리뷰 1차: 배치만 적은 설명이 흔한 낱말 하나로 통과하던 것 (R6-2) ──
+_MISSED = {
+    "보인다 단독": ("관수 장치", "왼쪽에는 센서가 보인다."),
+    "캡션 핵심": ("핵심 구성", "왼쪽에는 A, 오른쪽에는 B가 있다."),
+    "캡션 차이": ("두 방식의 차이", "왼쪽에는 점적 방식, 오른쪽에는 살수 방식이 있다."),
+    "필요한 장치": ("관수 장치", "관수에 필요한 장치는 센서, 밸브, 제어기로 구성된다."),
+    "캡션 이유": ("고장 이유 목록", "왼쪽에는 기계 고장, 오른쪽에는 통신 고장이 있다."),
+    "특히 가운데": ("제어 구성", "특히 가운데에는 제어기가 있다."),
+}
+
+
+def test_r6_v95_review1_layout_only_with_common_words_flagged():
+    """R6-2 리뷰 1차 — 해석 표지는 서술어 꼴로만 본다. 캡션 글은 해석 판정에 넣지 않는다."""
+    for name, (cap, desc) in _MISSED.items():
+        body = FIG + f"**그림 1-1.** {cap}\n\n{desc}\n"
+        assert len(_v95(sample_model(cards={"1.1": _card(body)})).findings) == 1, name
+
+
+def test_r6_v95_review1_predicate_interpretation_still_ok():
+    for desc in (
+        "핵심은 B가 A보다 먼저 막힌다는 점이다.",
+        "그래서 제어기가 둘 필요하다.",
+        "두 방식은 물 사용량 차이가 크다.",
+        "이 배치는 센서가 병목이라는 것을 뜻한다.",
+        "센서가 가까우므로 지연이 짧다.",
+    ):
+        body = FIG + f"**그림 1-1.** 구성\n\n왼쪽에는 A, 오른쪽에는 B가 있다. {desc}\n"
+        assert _v95(sample_model(cards={"1.1": _card(body)})).findings == [], desc
+
+
+def test_r6_v95_shares_caption_rule_with_renderer():
+    """F71③·R6-2 — 렌더러 캡션 태깅과 V95가 같은 판정 함수를 쓴다(본문 문장은 캡션 아님)."""
+    from techdoc_core.text.caption import is_caption_line
+
+    assert is_caption_line("**그림 1-1.** 관수 흐름")
+    assert is_caption_line("**표 II.3-1 관측 항목**")
+    assert is_caption_line("<strong>그림 1-1.</strong> 관수 흐름")
+    assert not is_caption_line("**그림 1**에서 보듯 증가한다.")
+    assert not is_caption_line("*그림 2* 참고하라는 문장이다.")
+    body = FIG + "**그림 1**에서 보듯 왼쪽에는 A가 있다.\n"
+    assert _v95(sample_model(cards={"1.1": _card(body)})).findings == []  # 캡션이 아니다

@@ -17,6 +17,7 @@
 수준은 모두 본체 「경고」(E18 ④ — 가독성은 품질 규칙이지만 처음 쓰는 문서를 멈추지 않는다). 문서 종류·
 시리즈 설정(`gates.level`)이 올린다. 분량을 자르라는 지적은 없다 — 글 덩어리는 표·그림·상자로 나누라는 안내다.
 """
+
 from __future__ import annotations
 
 import re
@@ -25,6 +26,7 @@ from techdoc_core.card_id import parse_card_id_parts
 from techdoc_core.qc.card_text import card_level_fields, sections_of
 from techdoc_core.qc.model import DocModel
 from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.text.tables import table_gaps
 
 READABILITY_INDICATORS: dict[str, tuple[str, ...]] = {
     "visual_density": ("PLG-FG-visual_density",),
@@ -38,7 +40,6 @@ DEFAULT_MAX_TEXT_RUN = 1000  # 표·그림·상자 없이 이어지는 글의 �
 
 _FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 _ROW = re.compile(r"^\s*\|.*\|\s*$")
-_SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$")
 _IMG = re.compile(r"^\s*!\[[^\]]*\]\([^)]*\)")
 _CALLOUT = re.compile(r"^(\s*)!!!\s+\S+")
 # 카드 블록이 HTML 조각(standard 모드)일 때의 시각 요소
@@ -57,6 +58,7 @@ def _card(body: str, **kw) -> dict:
 
 
 # ── 측정 ────────────────────────────────────────────────────────────────
+
 
 def text_runs(body: str) -> list[tuple[int, str]]:
     """시각 요소(펜스 도표·코드·표·이미지·상자·HTML 표·그림)로 나눈 글 덩어리 → [(글자 수, 첫머리)].
@@ -126,8 +128,10 @@ def visual_density_issue(body: str, per_1000: float) -> str | None:
     density = vis / (chars / 1000)
     if density + 1e-9 >= per_1000:
         return None
-    return (f"본문 {chars}자에 시각 요소(표·그림·차트·상자) {vis}개 — 천 자당 {density:.2f}개"
-            f"(기준 {per_1000:g}개 이상), 가독성을 위해 표·그림·차트·상자를 더한다")
+    return (
+        f"본문 {chars}자에 시각 요소(표·그림·차트·상자) {vis}개 — 천 자당 {density:.2f}개"
+        f"(기준 {per_1000:g}개 이상), 가독성을 위해 표·그림·차트·상자를 더한다"
+    )
 
 
 def _body_card(cid: str, card: dict, model: DocModel) -> bool:
@@ -138,11 +142,19 @@ def _body_card(cid: str, card: dict, model: DocModel) -> bool:
 
 # ── 게이트 ──────────────────────────────────────────────────────────────
 
-@gate("PLG-RD-text_wall", samples=[
-    Sample(sample_model(cards={"1.1": _card("가" * 1200)}), expect=1),
-    Sample(sample_model(cards={"1.1": _card("가" * 600 + "\n\n| a | b |\n|---|---|\n\n" + "나" * 600)}),
-           expect=0),
-])
+
+@gate(
+    "PLG-RD-text_wall",
+    samples=[
+        Sample(sample_model(cards={"1.1": _card("가" * 1200)}), expect=1),
+        Sample(
+            sample_model(
+                cards={"1.1": _card("가" * 600 + "\n\n| a | b |\n|---|---|\n\n" + "나" * 600)}
+            ),
+            expect=0,
+        ),
+    ],
+)
 def text_wall(model: DocModel) -> GateOutput:
     """표·그림·차트·상자 없이 이어지는 글 덩어리가 상한(기본 1,000자)을 넘는다 — 나눠 시각 요소를 넣는다."""
     limit = int(_cfg(model).get("max_text_run") or DEFAULT_MAX_TEXT_RUN)
@@ -151,17 +163,33 @@ def text_wall(model: DocModel) -> GateOutput:
         for key, _title, body in sections_of(card):
             for n, head in text_runs(body):
                 if n > limit:
-                    out.append(Finding(f"{cid}|{key}: 글 덩어리",
-                                       f"{cid}·{key} 시각 요소 없이 이어진 글 {n}자(> {limit}) — "
-                                       f"「{head}…」 표·그림·상자로 나눈다"))
+                    out.append(
+                        Finding(
+                            f"{cid}|{key}: 글 덩어리",
+                            f"{cid}·{key} 시각 요소 없이 이어진 글 {n}자(> {limit}) — "
+                            f"「{head}…」 표·그림·상자로 나눈다",
+                        )
+                    )
     return GateOutput(len(model.cards), out)
 
 
-@gate("PLG-RD-quick_summary_missing", samples=[
-    Sample(sample_model(cards={"1.1": _card("본문이다.")}), expect=1),
-    Sample(sample_model(cards={"1.1": _card("본문이다.", quick_summary={
-        "summary": "토양 수분 센서는 관수량을 18% 줄였다."})}), expect=0),
-])
+@gate(
+    "PLG-RD-quick_summary_missing",
+    samples=[
+        Sample(sample_model(cards={"1.1": _card("본문이다.")}), expect=1),
+        Sample(
+            sample_model(
+                cards={
+                    "1.1": _card(
+                        "본문이다.",
+                        quick_summary={"summary": "토양 수분 센서는 관수량을 18% 줄였다."},
+                    )
+                }
+            ),
+            expect=0,
+        ),
+    ],
+)
 def quick_summary_missing(model: DocModel) -> GateOutput:
     """본문·별첨 카드에 핵심요약(`quick_summary`)이 없다 — 앞붙이(0.x)는 요약을 두지 않는다."""
     out: list[Finding] = []
@@ -175,11 +203,18 @@ def quick_summary_missing(model: DocModel) -> GateOutput:
     return GateOutput(targets, out)
 
 
-@gate("PLG-RD-quick_summary_ref", samples=[
-    Sample(sample_model(cards={"1.1": _card("x", quick_summary={"summary": "18% 줄였다 [REF-012]."})}),
-           expect=1),
-    Sample(sample_model(cards={"1.1": _card("x", quick_summary="18% 줄였다.")}), expect=0),
-])
+@gate(
+    "PLG-RD-quick_summary_ref",
+    samples=[
+        Sample(
+            sample_model(
+                cards={"1.1": _card("x", quick_summary={"summary": "18% 줄였다 [REF-012]."})}
+            ),
+            expect=1,
+        ),
+        Sample(sample_model(cards={"1.1": _card("x", quick_summary="18% 줄였다.")}), expect=0),
+    ],
+)
 def quick_summary_ref(model: DocModel) -> GateOutput:
     """핵심요약 안 REF 토큰 — 요약은 독자가 먼저 읽는 요점이라 근거 표기는 본문이 단다."""
     out: list[Finding] = []
@@ -191,48 +226,38 @@ def quick_summary_ref(model: DocModel) -> GateOutput:
         targets += 1
         refs = sorted(set(_REF.findall("\n".join(qs))))
         if refs:
-            out.append(Finding(f"{cid}|-: 핵심요약",
-                               f"{cid} 핵심요약에 근거 번호 {', '.join(refs[:5])} — 본문으로 옮긴다"))
+            out.append(
+                Finding(
+                    f"{cid}|-: 핵심요약",
+                    f"{cid} 핵심요약에 근거 번호 {', '.join(refs[:5])} — 본문으로 옮긴다",
+                )
+            )
     return GateOutput(targets, out)
 
 
 def table_splits(body: str) -> list[tuple[int, str]]:
-    """빈 줄로 끊긴 표 — (줄 번호, 끊긴 뒤 행). 빈 줄 뒤 행이 새 표의 머리행(다음 줄이 구분선)이면 아님."""
+    """빈 줄로 끊긴 표 — (줄 번호, 끊긴 뒤 행). 렌더러 표 정규화가 잇는 자리와 같은 판정(`table_gaps`)."""
     lines = (body or "").split("\n")
-    out: list[tuple[int, str]] = []
-    fence: str | None = None
-    for i, ln in enumerate(lines):
-        fm = _FENCE.match(ln)
-        if fence is not None:
-            if fm and fm.group(1)[0] == fence[0] and len(fm.group(1)) >= len(fence):
-                fence = None
-            continue
-        if fm:
-            fence = fm.group(1)
-            continue
-        if not _ROW.match(ln):
-            continue
-        j = i + 1
-        while j < len(lines) and not lines[j].strip():
-            j += 1
-        if j == i + 1 or j >= len(lines) or not _ROW.match(lines[j]):
-            continue
-        new_table = (not _SEP.match(lines[j]) and j + 1 < len(lines) and _SEP.match(lines[j + 1]))
-        if not new_table:
-            out.append((j + 1, lines[j].strip()[:40]))
-    return out
+    return [(nxt + 1, lines[nxt].strip()[:40]) for _gap, nxt in table_gaps(lines)]
 
 
-@gate("PLG-RD-table_split", samples=[
-    Sample(sample_model(cards={"1.1": _card("| a | b |\n\n|---|---|\n| 1 | 2 |")}), expect=1),
-    Sample(sample_model(cards={"1.1": _card("| a | b |\n|---|---|\n| 1 | 2 |")}), expect=0),
-])
+@gate(
+    "PLG-RD-table_split",
+    samples=[
+        Sample(sample_model(cards={"1.1": _card("| a | b |\n\n|---|---|\n| 1 | 2 |")}), expect=1),
+        Sample(sample_model(cards={"1.1": _card("| a | b |\n|---|---|\n| 1 | 2 |")}), expect=0),
+    ],
+)
 def table_split(model: DocModel) -> GateOutput:
     """표 행 사이 빈 줄 — 마크다운이 표를 둘로 끊어 머리행·구분선이 원시 파이프 글로 남는다."""
     out: list[Finding] = []
     for cid, card in model.cards.items():
         for key, _title, body in sections_of(card):
             for line, row in table_splits(body):
-                out.append(Finding(f"{cid}|{key}: 표 끊김",
-                                   f"{cid}·{key} {line}번째 줄 표가 빈 줄로 끊김 — 「{row}」"))
+                out.append(
+                    Finding(
+                        f"{cid}|{key}: 표 끊김",
+                        f"{cid}·{key} {line}번째 줄 표가 빈 줄로 끊김 — 「{row}」",
+                    )
+                )
     return GateOutput(len(model.cards), out)

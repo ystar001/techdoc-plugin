@@ -30,6 +30,7 @@ from techdoc_core.qc.model import DocModel, OutputModel, OutputPage
 from techdoc_core.qc.numbering import ROMAN, appendix_letters, normalize_captions
 from techdoc_core.qc.prose import strip_en_gloss
 from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.text.caption import is_caption_line
 
 
 def _style(model: DocModel) -> str:
@@ -844,12 +845,11 @@ def plg_fig_web_min_text(model: DocModel) -> GateOutput:
 # 표지어 목록은 사전 `dicts/caption_layout_words.json`(layout·interpretive, 층이 덮음). 배치 언급 자체는
 # 막지 않는다 — 해석 문장이 같이 있으면 통과. 원고(카드, 없으면 산문 원고)와 웹북 출력 모델(`<figcaption>`·
 # `<p class="caption">`)을 같은 판정으로 보되, 원고에서 이미 본 캡션은 웹북에서 다시 세지 않는다(F111).
+# 캡션 줄 판정은 렌더러 캡션 태깅과 같은 함수(`techdoc_core.text.caption.is_caption_line`).
+# V36(「표는 왼쪽에 … 붙인다」 같은 기계 배치 문구 자체)과는 결함이 다르다 — V95는 문구가 아니라 설명 묶음에
+# 해석이 하나도 없음을 본다. 같은 문단이 둘 다 걸릴 수 있다.
 
 _V95_KIND = r"(그림|표|차트|사진|다이어그램)"
-# 굵게·기울임으로 연 캡션 줄(번호 뒤 마침표 없어도) · 맨 글 캡션 줄(번호 뒤 마침표 필수)
-_V95_CAP_MARK = re.compile(rf"^(?:\*\*|\*|_)\s*{_V95_KIND}\s*([\dA-Za-z][0-9A-Za-z.\-]*?)\.?"
-                           r"(?:\*\*|\*|_)?(?=\s|$)")
-_V95_CAP_PLAIN = re.compile(rf"^{_V95_KIND}\s([\dA-Za-z][0-9A-Za-z.\-]*?)\.(?=\s|$)")
 _V95_CAP_TEXT = re.compile(rf"^\s*{_V95_KIND}\s*([\dA-Za-z][0-9A-Za-z.\-]*?)\.?(?=\s|$)")
 _V95_FIG_LINE = re.compile(r"^\s*(?:\||!\[|<figure|<img|<table|<svg)")
 _V95_P = re.compile(r"<p\b([^>]*)>(.*?)</p\s*>", re.S | re.I)
@@ -873,11 +873,6 @@ def _v95_norm(s: str) -> str:
     """캡션 글 비교용 — 강조 표지·태그·공백을 걷는다(원고 `**그림 1-1.** 가` = 웹북 `그림 1-1. 가`)."""
     s = _V95_TAGS.sub("", s)
     return re.sub(r"\s+", " ", re.sub(r"[*_]", "", s)).strip()
-
-
-def _v95_cap_line(line: str) -> bool:
-    s = line.strip()
-    return bool(_V95_CAP_MARK.match(s) or _V95_CAP_PLAIN.match(s))
 
 
 def v95_md_blocks(text: str) -> list[tuple[int, str, str]]:
@@ -918,7 +913,7 @@ def v95_md_blocks(text: str) -> list[tuple[int, str, str]]:
             box = len(ln) - len(ln.lstrip())
             cur = [n, "box", [ln]]
             continue
-        if _v95_cap_line(ln):
+        if is_caption_line(ln):
             close()
             blocks.append((n, "cap", ln.strip()))
             continue
@@ -952,10 +947,12 @@ def _v95_group(seq: list[tuple[str, str]], i: int) -> list[str]:
 
 
 def _v95_judge(group: list[str], layout: re.Pattern, interp: re.Pattern | None) -> str | None:
-    """배치 표지어가 있고 해석 표지가 없으면 그 표지어, 아니면 None."""
-    text = "\n".join(group)
-    m = layout.search(text)
-    if not m or (interp is not None and interp.search(text)):
+    """배치 표지어가 있고 해석 표지가 없으면 그 표지어, 아니면 None.
+
+    캡션 글(group[0])은 제목이라 해석 판정에 넣지 않는다 — 「두 방식의 차이」라는 제목이 설명을 대신하지 않는다.
+    """
+    m = layout.search("\n".join(group))
+    if not m or (interp is not None and interp.search("\n".join(group[1:]))):
         return None
     return m.group(0).strip()
 

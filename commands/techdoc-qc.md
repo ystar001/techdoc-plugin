@@ -77,7 +77,7 @@ extra:
     plan_docs: [PRD, case_plan.md]    # 프로젝트 계획 문서 — 「PRD §1.2」·「PRD REQ-003」·파일 이름을 V87이 잡음
   readability:
     max_text_run: 1000           # PLG-RD-text_wall 글 덩어리 상한(자)
-    min_visual_per_1000: 1.0     # 실으면 PLG-FG-visual_density가 천 자당 기준으로(기본은 format_gate 기준)
+    min_visual_per_1000: 1.0     # 실으면 PLG-FG-visual_density가 천 자당 기준으로(tech_report 묶음 기본 1.0)
 ```
 
 설정이 부르는 게이트 id가 없는 id면 경고가 나온다(조용히 무시하지 않음). `domain`·`series` 경로가 없거나 `kind`가 모르는 이름이어도 경고한다. `gates.exempt`의 카드 id는 **따옴표로 감싼다**(`"1.10"` — YAML은 따옴표 없는 1.10을 숫자 1.1로 읽는다, 그러면 오류로 멈춘다).
@@ -87,7 +87,7 @@ extra:
 **문서 종류 묶음과 겹침 규칙**(v1.11-c): 설정은 **본체 기본 → 문서 종류 묶음(`bundles/kinds/<kind>/kind.yaml`, 또는 `kind_dir`) → 이 파일** 순서로 겹친다. 뒤가 이긴다.
 - 표(dict) — `extra`·`gates.level`·`expects` — 는 키마다 재귀로 겹친다. 이 파일이 적은 키만 바뀐다.
 - 값·목록 — `gates.off`, `extra.*`의 목록 — 은 **통째로 교체**한다(이어 붙이지 않음). 예: 이 파일에 `gates.off`를 적으면 문서 종류 묶음의 `off`는 버려진다.
-- 문서 종류 묶음 꼴: `schema: techdoc-kind/1`, `gates: {level, off}`, `extra`, `expects`. 플러그인은 `tech_report`(분량 하한 800자 경고·V88 카드 블록 표제 `extra.repeat.block_heads`·출처 비율 `PLG-CQ-academic_ratio`·`rd_ratio` 막음)와 `methodology`(분량 하한 경고)를 싣는다. 알려진 종류는 플러그인 디자인 종류(`tech_report`·`policy_report`·`business_plan`·`research_report`·`education_material`)와 `methodology`. 묶음이 없는 종류(`policy_report` 등)는 본체 기본으로 돌고 경고 한 줄을 남긴다(출처 비율은 본체에서 경고). 그 밖의 종류는 `kind_dir`로 비공개 묶음을 가리키면 모르는 종류로 보지 않는다.
+- 문서 종류 묶음 꼴: `schema: techdoc-kind/1`, `gates: {level, off}`, `extra`, `expects`. 플러그인은 `tech_report`(분량 하한 800자 경고·V88 카드 블록 표제 `extra.repeat.block_heads`·시각 밀도 천 자당 1.0 경고 `extra.readability.min_visual_per_1000`·출처 비율 `PLG-CQ-academic_ratio`·`rd_ratio` 막음)와 `methodology`(분량 하한 경고)를 싣는다. 알려진 종류는 플러그인 디자인 종류(`tech_report`·`policy_report`·`business_plan`·`research_report`·`education_material`)와 `methodology`. 묶음이 없는 종류(`policy_report` 등)는 본체 기본으로 돌고 경고 한 줄을 남긴다(출처 비율은 본체에서 경고). 그 밖의 종류는 `kind_dir`로 비공개 묶음을 가리키면 모르는 종류로 보지 않는다.
 - 분량 하한은 경고뿐이다(E18). 시리즈 고유 분량(예: 절 1만 자대)은 시리즈 설정 `extra.check_quality.size_thresholds`·`extra.verify_cards.thresholds`에 둔다. 아무 층도 표를 싣지 않으면(묶음 없는 종류) qc는 범용 바닥 800자(카드 규칙의 가장 낮은 하한)로 본다 — 기존 CLI(`check_quality`·`verify_cards`)의 기본표는 그대로다.
 - 상한은 없다. 지시문의 상한은 안내값이고, 넘치면 별첨으로 옮긴다(내용 보존, 줄이거나 압축하지 않음).
 
@@ -232,9 +232,9 @@ V91(F74 ②③): 카드가 옳아도 렌더가 틀릴 수 있다 — 웹북 HTML
 | PLG-RD-table_split | 빈 줄로 끊긴 표 | 본체 | 경고 |
 | PLG-FIG-web_min_text | 웹 그림 글자 실측 하한 미달 (V80 계열 화면 측, `figure_report.json`) | 본체 | 경고 |
 
-V95(요구 R6-2): 그림·표 캡션과 그 바로 앞뒤 문단(그림·표 블록은 건너뛰고 다른 캡션·표제에서 멈춤)에 배치·구성 표지어(「왼쪽에는」「위쪽은」「구성은 다음과 같다」「~로 구성된다」「흐름은 ~로 이어진다」)가 있고 해석 표지(수치 비교·「보여 준다」「뜻한다」·「따라서」·「때문」 등)가 한 문장도 없으면 지적한다. 배치 언급 자체는 막지 않는다. 표지어는 사전 `dicts/caption_layout_words.json`(`layout`·`interpretive`, 아래 층이 통째로 덮음). 원고는 카드(없으면 산문 원고), 웹북이 있으면 출력 모델의 `<figcaption>`·`<p class="caption">`도 같은 판정으로 보되 원고에서 이미 본 캡션은 다시 세지 않는다.
+V95(요구 R6-2): 그림·표 캡션과 그 바로 앞뒤 문단(그림·표 블록은 건너뛰고 다른 캡션·표제에서 멈춤)에 배치·구성 표지어(「왼쪽에는」「위쪽은」「구성은 다음과 같다」「~로 구성된다」「흐름은 ~로 이어진다」)가 있고 해석 표지(수치 비교·「보여 준다」「뜻한다」·「따라서」·「…때문이다」「…이므로」「핵심은 …이다」 같은 서술어·연결 꼴)가 한 문장도 없으면 지적한다. 「핵심」「필요」「차이」「특히」 낱말 하나나 「보인다」는 해석으로 치지 않고, 캡션 글(제목)은 해석 판정에 넣지 않는다. 캡션 줄 판정은 웹북 캡션 태깅과 같은 함수(`techdoc_core.text.caption`). 배치 언급 자체는 막지 않는다. 표지어는 사전 `dicts/caption_layout_words.json`(`layout`·`interpretive`, 아래 층이 통째로 덮음). 원고는 카드(없으면 산문 원고), 웹북이 있으면 출력 모델의 `<figcaption>`·`<p class="caption">`도 같은 판정으로 보되 원고에서 이미 본 캡션은 다시 세지 않는다.
 
-가독성(F71⑤): 지표 다섯 — 시각 밀도·무시각 글 덩어리·핵심요약 존재·핵심요약 속 REF·표 결함 — 중 이미 있는 게이트가 재는 것은 새로 만들지 않았다. 시각 밀도는 `PLG-FG-visual_density`(아래), 표 결함은 V15(표 뒤 빈 줄)·V91(렌더 뒤 원시 파이프)·`PLG-RD-table_split`(행 사이 빈 줄 — 웹북은 렌더 때 이어 붙이지만 원고 결함으로 알림). 설정 `extra.readability.max_text_run`(글 덩어리 상한, 기본 1000)·`extra.readability.min_visual_per_1000`(실으면 `PLG-FG-visual_density`가 천 자당 기준으로 표·mermaid·차트·이미지·상자를 셈, 천 자 미만 카드는 보지 않음 — 본체 기본은 format_gate 기준 그대로). 핵심요약은 본문·별첨 카드만(앞붙이 0.x 제외), 칸은 `quick_summary.summary`(작성 지시문과 같은 이름).
+가독성(F71⑤): 지표 다섯 — 시각 밀도·무시각 글 덩어리·핵심요약 존재·핵심요약 속 REF·표 결함 — 중 이미 있는 게이트가 재는 것은 새로 만들지 않았다. 시각 밀도는 `PLG-FG-visual_density`(아래), 표 결함은 V15(표 뒤 빈 줄)·V91(렌더 뒤 원시 파이프)·`PLG-RD-table_split`(머리행·구분선을 가진 표 안의 빈 줄 하나 — 웹북 표 정규화가 잇는 자리와 같은 판정 `techdoc_core.text.tables`, 원고 결함으로 알림). 설정 `extra.readability.max_text_run`(글 덩어리 상한, 기본 1000)·`extra.readability.min_visual_per_1000`(실으면 `PLG-FG-visual_density`가 천 자당 기준으로 표·mermaid·차트·이미지·상자를 셈, 천 자 미만 카드는 보지 않음 — 문서 종류 `tech_report`가 1.0을 싣고, 설정이 없는 종류는 format_gate 기준 그대로). 핵심요약은 본문·별첨 카드만(앞붙이 0.x 제외), 칸은 `quick_summary.summary`(작성 지시문과 같은 이름).
 
 PLG-FIG-web_min_text(F91): `render --webbook --measure`가 웹북 폴더에 쓴 `figure_report.json`을 출력 어댑터가 읽는다. 하한 미달 그림마다 (쪽·그림·화면 폭) 지적 하나 — 글자를 줄이지 말고 그림을 돌리거나 나눈다. 보고서가 없으면 「대상 없음」(실측은 선택 단계), 깨졌으면 지적 1건.
 
