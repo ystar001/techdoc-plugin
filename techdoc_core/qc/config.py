@@ -51,7 +51,7 @@ EXTRA_SHAPES: dict[str, dict[str, str]] = {
              "plan_docs": _STR_LIST},
     "check_quality": {"size_thresholds": _INT_MAP},
     "verify_cards": {"thresholds": _INT_MAP},
-    "terms": {"abbr_rule_sentence": _STR},
+    "terms": {"abbr_rule_sentence": _STR, "extra_texts": _STR_LIST, "cover": _STR},
     "repeat": {"allow_heads": _STR_LIST, "block_heads": _STR_LIST, "max_repeats": _POS_INT,
                "frame_heads": _POS_INT, "frame_chapters": _POS_INT},
     "prose": {"meta_words": _STR_LIST, "guide_words": _STR_LIST,

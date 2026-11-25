@@ -5,6 +5,8 @@
 결정론적 — 쪽은 상대 경로 순으로 정렬한다.
 웹북 폴더에 웹 그림 글자 실측 보고(`figure_report.json`, `render --webbook --measure`)가 있으면 같이
 싣는다(v1.12-c5 — 게이트 PLG-FIG-web_min_text, V80 계열의 화면 측).
+웹북 밖 출력 글도 싣는다(v1.12-e3, F94 — V93·V94): 표지 설계 파일(`cover.json`)의 글 필드와
+추가 출력 글(`extra.terms.extra_texts` 글롭 — 텍스트로 내보낸 덱 글 등). 웹북이 없어도 실린다.
 """
 from __future__ import annotations
 
@@ -15,9 +17,10 @@ import re
 from pathlib import Path
 from urllib.parse import unquote
 
-from techdoc_core.qc.model import OutputModel, OutputPage
+from techdoc_core.qc.model import OutputModel, OutputPage, TreeFile
 
-__all__ = ["OutputModel", "OutputPage", "build_output_model", "html_to_text"]
+__all__ = ["OutputModel", "OutputPage", "build_output_model", "glob_extra_texts", "html_to_text",
+           "read_cover_texts"]
 
 _MAIN = re.compile(r"<main\b[^>]*>(.*)</main>", re.S | re.I)
 _BODY = re.compile(r"<body\b[^>]*>(.*)</body>", re.S | re.I)
@@ -68,12 +71,66 @@ def _reachable(root: Path, files: frozenset) -> set:
     return seen
 
 
-def build_output_model(webbook_dir: Path, reachable: bool = False) -> OutputModel:
+# 표지 설계(`webbook_cover.SPEC_KEYS`)에서 독자에게 보이는 글 필드 — 순서 고정(결정성)
+COVER_TEXT_KEYS = ("title", "eyebrow", "subtitle", "tagline", "authors", "institutions", "date",
+                   "edition", "version")
+
+
+def read_cover_texts(path: Path | None) -> tuple[tuple[str, str], ...]:
+    """표지 설계 파일(JSON·YAML)의 글 필드 [(필드, 글)] — 목록 값은 항목마다(`authors[0]`).
+    파일이 없거나 읽지 못하면 빈 튜플(표지 검사는 렌더 쪽 `webbook_cover`가 한다)."""
+    if path is None or not Path(path).is_file():
+        return ()
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+        if Path(path).suffix.lower() in (".yaml", ".yml"):
+            import yaml
+
+            data = yaml.safe_load(text) or {}
+        else:
+            data = json.loads(text)
+    except Exception:  # 깨진 설계 파일은 렌더가 알린다 — 여기서는 글만 못 읽는다
+        return ()
+    if not isinstance(data, dict):
+        return ()
+    out: list[tuple[str, str]] = []
+    for k in COVER_TEXT_KEYS:
+        v = data.get(k)
+        if isinstance(v, str) and v.strip():
+            out.append((k, v))
+        elif isinstance(v, list):
+            out += [(f"{k}[{i}]", str(x)) for i, x in enumerate(v) if str(x).strip()]
+    return tuple(out)
+
+
+def glob_extra_texts(root: Path, patterns) -> tuple[TreeFile, ...]:
+    """프로젝트 루트 기준 글롭들에 걸린 글 파일 — 상대 경로 순(결정성), 같은 파일은 한 번."""
+    seen: dict[str, Path] = {}
+    for pat in patterns or ():
+        for p in Path(root).glob(str(pat)):
+            if p.is_file():
+                rel = p.relative_to(root).as_posix() if p.is_relative_to(root) else p.as_posix()
+                seen.setdefault(rel, p)
+    out = []
+    for rel in sorted(seen):
+        try:
+            out.append(TreeFile(rel, seen[rel].read_text(encoding="utf-8")))
+        except (UnicodeDecodeError, OSError):
+            continue
+    return tuple(out)
+
+
+def build_output_model(webbook_dir: Path | None, reachable: bool = False, *,
+                       cover: Path | None = None, extra_texts: tuple = ()) -> OutputModel:
     """reachable=True면 표지·목차에서 링크로 닿는 쪽만 읽는다(웹북이 다른 산출물과 한 폴더에 있을 때).
-    표지(index.html)가 없으면 폴더의 html 전부."""
-    root = Path(webbook_dir)
-    if not root.is_dir():
-        return OutputModel()
+    표지(index.html)가 없으면 폴더의 html 전부. `cover`(표지 설계 파일)·`extra_texts`(TreeFile)는
+    웹북이 없어도 싣는다(V93·V94, F94)."""
+    cover_texts = read_cover_texts(cover)
+    cover_name = Path(cover).name if cover is not None else "cover.json"
+    root = Path(webbook_dir) if webbook_dir is not None else None
+    if root is None or not root.is_dir():
+        return OutputModel(cover_texts=cover_texts, cover_name=cover_name,
+                           extra_texts=tuple(extra_texts))
     files = frozenset(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
     pages: list[OutputPage] = []
     only = _reachable(root, files) if reachable and "index.html" in files else None
@@ -93,7 +150,9 @@ def build_output_model(webbook_dir: Path, reachable: bool = False) -> OutputMode
             main_text=html_to_text(main),
             ids=frozenset(_ID.findall(raw)),
         ))
-    return OutputModel(pages=tuple(pages), files=files, figure_report=_figure_report(root))
+    return OutputModel(pages=tuple(pages), files=files, figure_report=_figure_report(root),
+                       cover_texts=cover_texts, cover_name=cover_name,
+                       extra_texts=tuple(extra_texts))
 
 
 def _figure_report(root: Path) -> dict | None:

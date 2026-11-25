@@ -20,6 +20,9 @@ class Finding:
 
 
 ADVISORY_KIND = "advisory"  # 알림 지적 — 이것만 있는 게이트 행은 경고로 낮춘다(엔진, c7 리뷰 I2)
+# 기록만 지적 — 게이트 수준과 무관하게 건수·판정에 들지 않고 행의 `records`(확인 목록)에만 실린다
+# (v1.12-e3, PD-06: 용어 대장의 뜻 한정 버린 말 `only_in_sense`는 사람이 뜻을 보고 가른다)
+RECORD_KIND = "record"
 
 
 @dataclass(frozen=True)

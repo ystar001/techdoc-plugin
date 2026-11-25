@@ -223,15 +223,45 @@ def find_webbook(cfg: ProjectConfig) -> tuple[Path | None, bool]:
     return None, False
 
 
+def find_cover_spec(cfg: ProjectConfig) -> Path | None:
+    """표지 설계 파일 — `extra.terms.cover`(프로젝트 루트 기준) 지정이 있으면 그것, 없으면 문서 폴더의
+    `cover.json`(`/techdoc-render --webbook`이 Claude에게 쓰게 하는 자리)."""
+    given = ((cfg.extra or {}).get("terms") or {}).get("cover")
+    if given:
+        p = Path(given)
+        return p if p.is_absolute() else cfg.root / p
+    p = cfg.paths.cards.parent / "cover.json"
+    return p if p.is_file() else None
+
+
 def _load_output(cfg: ProjectConfig):
-    """웹북 폴더에 html이 있으면 출력 모델, 없으면 None(V91 대상 0)."""
-    from techdoc_core.qc.adapters_output import build_output_model
+    """웹북 쪽·표지 설계 글·추가 출력 글 중 하나라도 있으면 출력 모델, 없으면 None(V91 대상 0)."""
+    from techdoc_core.qc.adapters_output import build_output_model, glob_extra_texts
 
     webbook, reachable = find_webbook(cfg)
-    if webbook is None or not webbook.is_dir():
-        return None
-    model = build_output_model(webbook, reachable)
-    return model if model.pages else None
+    extras = glob_extra_texts(cfg.root, ((cfg.extra or {}).get("terms") or {}).get("extra_texts"))
+    model = build_output_model(webbook, reachable, cover=find_cover_spec(cfg), extra_texts=extras)
+    return model if (model.pages or model.cover_texts or model.extra_texts) else None
+
+
+def _load_terms(cfg: ProjectConfig):
+    """(용어 대장 또는 None, 문체 규칙 목록, 오류) — 대장이 비면 None(V93 대상 없음)."""
+    from techdoc_core.terms import TermsError, load_style, load_terms
+
+    errors: list[str] = []
+    book = None
+    rules = None
+    try:
+        book = load_terms(cfg)
+        if not book.terms and not book.units:
+            book = None
+    except TermsError as e:
+        errors.append(f"용어 대장을 읽지 못함 — {e}")
+    try:
+        rules = load_style(cfg)
+    except TermsError as e:
+        errors.append(f"문체 금지 목록을 읽지 못함 — {e}")
+    return book, rules, errors
 
 
 def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
@@ -244,6 +274,7 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         cards, raw_doc = _load_standard_cards(out_dir, errors)
         if raw_doc is not None:
             standard = _standard_inputs(out_dir, cfg.paths.references, raw_doc)
+    termbook, style_rules, terms_errors = _load_terms(cfg)
     return DocModel(
         root=Path(root),
         kind=cfg.kind,
@@ -261,4 +292,7 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         layers=layer_dirs(cfg),
         standard=standard,
         output=_load_output(cfg),
+        termbook=termbook,
+        style_rules=style_rules,
+        terms_errors=terms_errors,
     )

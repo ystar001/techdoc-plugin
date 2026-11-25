@@ -6,6 +6,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-e3 — 원고·출력물 대조 게이트 V93·V94)
+
+- **V93 용어 대장 대조**(본체·경고) — 버린 동의어(뒤에 조사까지만), `kind: code` 핵심어의 정의가 대장 `meaning`과 다른 자리(V90과 같은 정의 찾기), 단위 변이 꼴(숫자 바로 뒤)을 정본 꼴로. 뜻 한정 버린 말(`only_in_sense`)은 **기록만** — 결과 행의 `records`(확인 목록)에 싣고 건수·판정 밖(PD-06, 엔진의 새 지적 종류 `record`, 합계는 기록만에). 대장이 없으면 대상 없음, 문서 종류가 `expects`로 요구하면 실패.
+- **V94 문체 금지 목록**(본체·경고) — `load_style` 층(본체 `style.yaml` + 아래 층·설정 `style:`·`narration`)으로 대조, 지적 글에 규칙 id·묶음 이름(`translationese`·`noun_chain`·`loanword`·`notation`)·`replace_hint`. 규칙 필드 `skip_blocks`(heading·caption) — 명사 5연속 NC-02는 표제·캡션에서 끈다.
+- **원고와 출력물을 같은 판정으로** — 원고(카드, 없으면 산문 원고) → 웹북 `<main>`(목차·참고문헌 쪽 밖) → 표지 설계 글(설정 `extra.terms.cover`, 없으면 문서 폴더 `cover.json`) → 추가 출력 글(`extra.terms.extra_texts` 글롭 — 텍스트로 내보낸 덱 글). 지적 위치에 층(`(원고)`·`웹북:`·`표지:`·`추가:`). 원고에서 잡은 같은 글은 출력 층에서 다시 세지 않는다. 코드(펜스·들여쓰기·인라인)·수식·인용·인용 표지·발췌·대장 핵심어는 가리고 보며, V94는 표도 건너뛴다. 출력 어댑터 `build_output_model(…, cover=, extra_texts=)`·`read_cover_texts`·`glob_extra_texts`, 문서 모델 `termbook`·`style_rules`.
+- **겹침 정리(F111 원칙)** — 대장의 code 핵심어는 V90이 세지 않고 V93이 대장 뜻과 대조, 대장이 버린 말로 적은 낱말은 V94 글자 그대로 규칙이 세지 않음, standard 모드 외래어 변형 사전 낱말은 `PLG-CQ-terminology_inconsistencies`만.
+- **TR-01 놓침 수정(e1 리뷰 이월)** — 주어 짐작에서 동사 관형형(「적용하는 과정에 있어서」)과 관형절 안 주어(「방법이 가진 한계에 있어서」)를 빼 잡고, 「출장 중에 있어」「두 기관 모두 서울에 있어서」(서술어 「있다」)는 놓아 준다 — 표본에 추가.
+- **NC-02(명사 5연속) 오탐 줄임** — 시리즈 측정 표본에서 나온 꼴: 조사처럼 쓰는 낱말(대비·대신·위해·통해 …)·「~뿐」·「~적」 꾸밈말이 사슬을 끊는다(표본 `ok`에 추가).
+- 게이트 98 → 100종.
+- F94 — 용어 대장 형식·층 로더(e1)·대장 초안(e2)에 원고·웹북·표지·덱 글(텍스트로 내보낸 덱 글은 `extra_texts`) 대조 게이트로 기대 전부 충족. 덱 출력 모델을 어댑터가 직접 읽는 것은 h4(E23-1 — 덱이 플러그인에 들어옴) (findings F94)
+- 테스트 `tests/test_f94_terms_gates.py` 17종(`test_f94_rejected_synonym_in_manuscript`·`test_f94_rejected_synonym_in_webbook_only`·`test_f94_only_in_sense_is_record_only`·`test_f94_extra_texts_checked`·`test_v94_style_rule_hit`·`test_terms_absent_is_no_target`·`test_r5_translationese_patterns`·`test_r5_noun_chain_flagged`·`test_r5_style_skips_tables_code_quotes_terms`(오탐 표본 20문 0건) 등).
+
 ### Added (v1.12-e1 — 용어 대장·문체 금지 목록 형식과 층 로더)
 
 - **용어 대장 형식** — 새 `bundles/core/terms.schema.yaml`(`techdoc-terms/1`): 핵심어 `term`·뜻 `meaning`·정의 자리 `defined_at`·버린 동의어 `rejected`(낱말 또는 `{word, only_in_sense}`)·종류 `kind`(word·code)·단위 `units`(`canonical`·`variants`). 본체에는 형식만, 값은 문서 종류·분야·시리즈·프로젝트 층 `terms.yaml`(경계 규칙: 둘 이상 시리즈가 쓰면 분야, 하나면 시리즈).

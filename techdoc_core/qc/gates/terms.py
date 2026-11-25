@@ -1,0 +1,404 @@
+"""용어·문체 게이트 — V93 용어 대장 대조 · V94 문체 금지 목록 (v1.12-e3, F94·PD-03·PD-06, 요구 R5).
+
+원고만 보면 원고 밖에서 생긴 말(표지 설계 글·웹북 치환 결과·덱 글)을 놓친다(PD-03). 두 게이트는 같은 글
+덩이를 층마다 읽는다 — **원고**(카드, 없으면 산문 파일) → **웹북**(쪽마다 `<main>`, 목차·참고문헌 쪽 밖) →
+**표지**(표지 설계 `cover.json`의 글 필드) → **추가**(`extra.terms.extra_texts` 글롭 — 텍스트로 내보낸 덱 글
+등). 덱 출력 모델은 h4가 어댑터에 더한다(E23-1). 지적 위치에 층을 단다: 원고 `<카드>|<섹션>:<줄> (원고)`
+(면제 키와 같은 머리), 출력 `웹북:<쪽>:<줄>`·`표지:<파일>:<필드>`·`추가:<파일>:<줄>`.
+
+- **같은 결함은 한 번**(F111): 원고에서 잡은 것과 같은 글(규칙·낱말과 앞뒤 글자)은 출력 층에서 다시 세지
+  않는다 — 웹북은 원고를 렌더한 것이므로 원고에 없는 글(치환·표지·덱)만 출력 층 지적으로 남는다.
+- **건너뛰는 글**: 코드(펜스·물결 펜스·들여쓰기·인라인·웹북 `<pre>`·`<code>`)·수식(`$…$`·`$$`)·인용(`>`·
+  `<blockquote>`)·인용 표지(`[REF-…]`)·참고문헌 쪽·발췌, 용어 대장 핵심어(고유 이름 — 가린 뒤 본다).
+  V94는 표도 건너뛰고(표 칸은 명사구가 정상), 규칙의 `skip_blocks`(표제·캡션)를 따른다. V93은 표 칸도 본다
+  (표에 쓴 버린 말·단위도 독자에게 보인다).
+
+**V93 용어 대장 대조** (`DocModel.termbook` — 설정 층 `terms.yaml`, 없으면 대상 없음. 문서 종류가 `expects`로
+요구하면 엔진이 실패로):
+  ① 버린 동의어 — 낱말 머리 고정, 뒤는 조사까지만(「섹션을」은 잡고 「섹션화」는 안 잡음). 경고.
+  ② 뜻 한정 버린 말(`only_in_sense`) — 사람이 뜻을 보고 가를 일이라 **기록만**(행의 `records`, PD-06).
+  ③ `kind: code` 핵심어 — 표 첫 칸·줄머리 정의(V90 `definitions`)의 뜻이 대장 `meaning`과 다르면 경고.
+     같은 토큰을 V90이 다시 세지 않게 V90은 대장 code 핵심어를 뺀다(F111).
+  ④ 단위 — 숫자 바로 뒤 변이 꼴(「25도씨」)을 정본 꼴로(PD-04).
+**V94 문체 금지 목록** (`DocModel.style_rules` — `load_style` 층, 없으면 본체 `style.yaml`): 규칙마다 찾은 글에
+규칙 id·이름·묶음(`translationese`·`noun_chain`·`loanword`·`notation`)·`replace_hint`를 단다.
+
+겹침 지도(F111 — 같은 결함을 두 게이트가 세지 않는다):
+  · V94 LW-01·LW-02(데이타·알고리듬) ↔ PLG-CQ-terminology_inconsistencies(standard 모드 외래어 변형 사전) —
+    standard 모드에서는 그 사전에 있는 글자 그대로 규칙을 V94가 세지 않는다.
+  · V94 글자 그대로 규칙 ↔ V93 버린 말 — 대장이 버린 말로 적은 낱말이면 V93만 센다.
+  · V93 code 핵심어 ↔ V90 — 위 ③.
+  · V35(낯선 비유)·V36(구성 설명)·V43·V50·V23은 꼴이 겹치지 않는다(표본 대조로 확인).
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+
+from techdoc_core.qc.adapters_output import html_to_text
+from techdoc_core.qc.gates.codes import _same, definitions
+from techdoc_core.qc.gates.codes import norm as code_norm
+from techdoc_core.qc.model import DocModel
+from techdoc_core.qc.registry import RECORD_KIND, Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.text.caption import is_caption_line
+
+# ── 글 덩이 ──
+
+
+@dataclass(frozen=True)
+class Line:
+    loc: str
+    kind: str  # prose · heading · caption · table
+    text: str  # 인라인 표시를 걷고 가린 글
+
+
+@dataclass
+class Source:
+    layer: str  # 원고 · 웹북 · 표지 · 추가
+    lines: list[Line]
+    raw: str | None = None  # md 원문(코드 정의 찾기, V93 ③) — 웹북·표지는 None
+    loc_of: object = None  # 원문 줄 번호 → 위치
+
+
+MASK = "◇"  # 가린 자리 — 한글·영숫자·빈칸이 아니라 어느 꼴에도 이어 붙지 않는다
+_FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+_HEAD = re.compile(r"^\s{0,3}#{1,6}\s+")
+_BOX = re.compile(r"^\s*(?:!!!|\?\?\?\+?)\s")
+_TABLE = re.compile(r"^\s*\|")
+_QUOTE = re.compile(r"^\s{0,3}>")
+_LIST = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s")
+_INDENT = re.compile(r"^(?: {4}|\t)")
+_INLINE_CODE = re.compile(r"(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+_MATH = re.compile(r"\$\$.+?\$\$|(?<![\\$])\$(?!\s)[^$\n]+?(?<!\s)\$|\\\(.+?\\\)|\\\[.+?\\\]")
+_CITE = re.compile(r"\[REF-[^\]\n]*\]|\(REF-[^)\n]*\)")
+_IMAGE = re.compile(r"!\[[^\]\n]*\]\([^)\n]*\)")
+_LINK = re.compile(r"\[([^\]\n]+)\]\([^)\n]*\)")
+_TAGS = re.compile(r"<[A-Za-z/!][^>]*>")
+_EMPH = re.compile(r"\*\*|__")
+
+
+def _clean(s: str, terms_rx: re.Pattern | None) -> str:
+    """인라인 코드·수식·인용 표지·그림을 가리고, 링크는 글만, 태그·굵게 표시는 걷는다. 대장 핵심어도 가린다."""
+    s = _INLINE_CODE.sub(MASK, s)
+    s = _MATH.sub(MASK, s)
+    s = _CITE.sub(MASK, s)
+    s = _IMAGE.sub(MASK, s)
+    s = _LINK.sub(r"\1", s)
+    s = _TAGS.sub("", s)
+    s = _EMPH.sub("", s)
+    if terms_rx is not None:
+        s = terms_rx.sub(MASK, s)
+    return s
+
+
+def md_lines(text: str) -> list[tuple[int, str, str]]:
+    """md 글 → [(줄 번호, 종류, 줄)] — 종류 prose·heading·caption·table·quote. 코드(펜스·들여쓰기)·$$ 수식은
+    싣지 않는다. 들여쓰기 코드는 빈 줄 뒤 4칸 들여쓴 줄이되 목록·상자(`!!!`) 안 이어지는 줄은 글로 본다."""
+    out: list[tuple[int, str, str]] = []
+    fence: str | None = None
+    math = False
+    container = False  # 목록·상자 안 — 들여쓴 줄이 코드가 아니라 이어지는 글
+    prev_blank = True
+    in_code = False
+    for n, ln in enumerate(text.split("\n"), 1):
+        if fence is not None:
+            m = _FENCE.match(ln)
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
+                fence = None
+            continue
+        m = _FENCE.match(ln)
+        if m:
+            fence = m.group(1)
+            continue
+        if math:
+            if "$$" in ln:
+                math = False
+            continue
+        if ln.strip().startswith("$$"):
+            math = ln.strip().count("$$") == 1
+            continue
+        if not ln.strip():
+            prev_blank = True
+            continue
+        indented = bool(_INDENT.match(ln))
+        if in_code:
+            if indented:
+                continue
+            in_code = False
+        if indented and prev_blank and not container:
+            in_code = True
+            prev_blank = False
+            continue
+        prev_blank = False
+        if not indented:
+            container = bool(_LIST.match(ln) or _BOX.match(ln))
+        if _HEAD.match(ln):
+            out.append((n, "heading", _HEAD.sub("", ln)))
+        elif _BOX.match(ln):
+            out.append((n, "heading", ln))
+        elif _TABLE.match(ln):
+            out.append((n, "table", ln))
+        elif _QUOTE.match(ln):
+            out.append((n, "quote", ln))
+        elif is_caption_line(ln):
+            out.append((n, "caption", ln))
+        else:
+            out.append((n, "prose", ln))
+    return out
+
+
+_HTML_BLOCK_DROP = re.compile(
+    r"<(pre|table|blockquote|svg|math|script|style)\b.*?</\1\s*>"
+    r"|<details\b[^>]*ref-excerpt.*?</details\s*>", re.S | re.I)
+_HTML_INLINE_DROP = re.compile(r"<(code|kbd|samp)\b.*?</\1\s*>", re.S | re.I)
+_HTML_HEAD = re.compile(r"<h[1-6]\b[^>]*>(.*?)</h[1-6]\s*>", re.S | re.I)
+_HTML_CAP = re.compile(r"<figcaption\b[^>]*>(.*?)</figcaption\s*>"
+                       r"|<p\b[^>]*\bclass\s*=\s*[\"'][^\"']*\bcaption\b[^\"']*[\"'][^>]*>(.*?)</p\s*>",
+                       re.S | re.I)
+_HTML_LI = re.compile(r"<li\b[^>]*>", re.I)
+_H_MARK, _C_MARK = "\x01H", "\x01C"
+# 표제 모음(목차)·참고문헌 쪽은 원고 글이 아니다 — 표제는 각 쪽에서, 참고문헌은 문헌 제목·발췌(남의 글)
+SKIP_PAGES = ("contents.html", "references.html")
+
+
+def _flat(fragment: str) -> str:
+    return re.sub(r"\s+", " ", html_to_text(fragment))
+
+
+def html_lines(main_html: str) -> list[tuple[int, str, str]]:
+    """웹북 `<main>` → [(줄 번호, 종류, 줄)] — 코드·표·인용·도표·수식·발췌는 뺀다. 목록 항목은 「- 」를 앞에
+    붙여 md와 같은 판정(명사형 종결의 개조식 허용)을 받게 한다."""
+    s = _HTML_BLOCK_DROP.sub("\n", main_html)
+    s = _HTML_INLINE_DROP.sub(MASK, s)
+    s = _HTML_HEAD.sub(lambda m: f"\n{_H_MARK}{_flat(m.group(1))}\n", s)
+    s = _HTML_CAP.sub(lambda m: f"\n{_C_MARK}{_flat(m.group(1) or m.group(2) or '')}\n", s)
+    s = _HTML_LI.sub("\n- ", s)
+    out: list[tuple[int, str, str]] = []
+    for n, ln in enumerate(html_to_text(s).split("\n"), 1):
+        ln = ln.strip()
+        if not ln:
+            continue
+        if ln.startswith(_H_MARK):
+            out.append((n, "heading", ln[len(_H_MARK):]))
+        elif ln.startswith(_C_MARK):
+            out.append((n, "caption", ln[len(_C_MARK):]))
+        else:
+            out.append((n, "prose", ln))
+    return out
+
+
+_COVER_PROSE = ("tagline", "subtitle")
+
+
+def _terms_rx(model: DocModel) -> re.Pattern | None:
+    book = model.termbook
+    names = sorted({t for t in getattr(book, "terms", {}) or {}}, key=len, reverse=True)
+    names = [t for t in names if len(t) > 1 or not re.match(r"[가-힣]", t)]  # 한 글자 핵심어는 가리지 않음
+    return re.compile("|".join(re.escape(t) for t in names)) if names else None
+
+
+def sources(model: DocModel, *, keep_tables: bool) -> list[Source]:
+    """층마다 글 덩이 — 원고(카드 또는 산문 파일) → 웹북 → 표지 → 추가."""
+    trx = _terms_rx(model)
+    kinds = ("prose", "heading", "caption") + (("table",) if keep_tables else ())
+    out: list[Source] = []
+
+    def md_source(layer: str, base_loc, raw: str, title: str | None = None) -> Source:
+        lines = []
+        if title:
+            lines.append(Line(base_loc("표제"), "heading", _clean(title, trx)))
+        lines += [Line(base_loc(n), k, _clean(t, trx)) for n, k, t in md_lines(raw) if k in kinds]
+        return Source(layer, lines, raw, base_loc)
+
+    if model.cards:
+        for cid, key, title, body in model.card_items():
+            out.append(md_source("원고", lambda n, c=cid, k=key: f"{c}|{k}:{n} (원고)", body, title))
+    else:
+        for tf in model.prose():
+            if tf.rel.endswith("INDEX.md"):
+                continue
+            out.append(md_source("원고", lambda n, r=tf.rel: f"{r}:{n} (원고)", tf.text))
+    om = model.output
+    if om is not None:
+        for page in om.pages:
+            if page.url.rsplit("/", 1)[-1] in SKIP_PAGES:
+                continue
+            lines = [Line(f"웹북:{page.url}:{n}", k, _clean(t, trx))
+                     for n, k, t in html_lines(page.main_html) if k in kinds]
+            out.append(Source("웹북", lines))
+        if om.cover_texts:
+            lines = [Line(f"표지:{om.cover_name}:{f}",
+                          "prose" if f.split("[")[0] in _COVER_PROSE else "heading", _clean(t, trx))
+                     for f, t in om.cover_texts]
+            out.append(Source("표지", lines))
+        for tf in om.extra_texts:
+            out.append(md_source("추가", lambda n, r=tf.rel: f"추가:{r}:{n}", tf.text))
+    return out
+
+
+_KEEP = re.compile(r"[^가-힣A-Za-z0-9]+")
+
+
+def _key(s: str) -> str:
+    return _KEEP.sub("", s)
+
+
+class _Dedup:
+    """원고 지적은 모두 남기고 그 글을 기억, 출력 층 지적은 원고·앞 출력에 같은 글이 있으면 뺀다(F111)."""
+
+    def __init__(self):
+        self.seen: set = set()
+
+    def keep(self, layer: str, key: tuple) -> bool:
+        if layer == "원고":
+            self.seen.add(key)
+            return True
+        if key in self.seen:
+            return False
+        self.seen.add(key)
+        return True
+
+
+# ── V93 용어 대장 대조 ──
+
+_PARTICLES = ("은|는|이|가|을|를|의|에|에서|에게|에는|에도|에서는|에서도|에서의|에의|으로|로|으로는|로는|으로의|로의|"
+              "로서|로써|와|과|와의|과의|도|만|까지|부터|처럼|보다|이다|이며|이고|이나|나|이란|란|이라는|라는|"
+              "이라고|라고|들|들이|들을|들의|들은|들과|마다|별|인|입니다|이었다|였다|다|이므로|이면|면")
+
+
+def _word_rx(words) -> re.Pattern | None:
+    words = sorted(set(words), key=len, reverse=True)
+    if not words:
+        return None
+    alt = "|".join(re.escape(w) for w in words)
+    return re.compile(rf"(?<![가-힣A-Za-z0-9])({alt})(?=(?:{_PARTICLES})?(?![가-힣A-Za-z0-9]))")
+
+
+def _unit_rx(units) -> tuple[re.Pattern | None, dict[str, str]]:
+    canon = {v: u.canonical for u in units for v in u.variants if v and v != u.canonical}
+    if not canon:
+        return None, {}
+    alt = "|".join(re.escape(v) for v in sorted(canon, key=len, reverse=True))
+    return re.compile(rf"(?<=\d)\s?({alt})(?=(?:{_PARTICLES})?(?![A-Za-z가-힣0-9²³]))"), canon
+
+
+def _ledger_skip_words(model: DocModel) -> set[str]:
+    """standard 모드 외래어 변형 사전의 낱말 — PLG-CQ-terminology_inconsistencies가 센다(F111)."""
+    if model.standard is None:
+        return set()
+    from techdoc_core.qc.legacy.doc_metrics import _KNOWN_VARIANTS
+
+    return {v for vs in _KNOWN_VARIANTS.values() for v in vs}
+
+
+def _v93_sample_book():
+    from techdoc_core.terms import Rejected, Term, TermBook, Unit
+
+    return TermBook(terms={"절": Term(term="절", meaning="장 아래 번호 단위",
+                                     rejected=[Rejected(word="섹션")])},
+                    units=[Unit(canonical="°C", variants=["도씨"])])
+
+
+def _v93_sample(body: str) -> DocModel:
+    m = sample_model(cards={"1.1": {"sections": {"s": {"body": body}}}})
+    m.termbook = _v93_sample_book()
+    return m
+
+
+@gate("V93", samples=[
+    Sample(_v93_sample("이 섹션에서는 기온 25도씨를 다룬다."), 2),
+    Sample(_v93_sample("이 절에서는 기온 25°C와 섹션화 작업을 다룬다."), 0),
+])
+def v93_terms_ledger(model: DocModel) -> GateOutput:
+    """용어 대장 대조 — 버린 동의어(뜻 한정은 기록만)·code 핵심어의 다른 뜻 정의·단위 변이 꼴."""
+    errs = [e for e in model.terms_errors if e.startswith("용어 대장")]
+    if errs:
+        return GateOutput(1, [Finding("terms.yaml", e) for e in errs])
+    book = model.termbook
+    if book is None or not (book.terms or book.units):
+        return GateOutput(0, [])
+    std_skip = _ledger_skip_words(model)
+    plain = {r.word: (t, r) for t in book.terms.values() for r in t.rejected
+             if r.word not in std_skip}
+    word_rx = _word_rx(plain)
+    unit_rx, canon = _unit_rx(book.units)
+    codes = {t.term: t for t in book.terms.values() if t.kind == "code"}
+    code_tok = (re.compile(rf"(?<![A-Za-z0-9])(?:{'|'.join(re.escape(c) for c in codes)})(?![A-Za-z0-9])")
+                if codes else None)
+    dd = _Dedup()
+    items: list[Finding] = []
+    srcs = sources(model, keep_tables=True)
+    for src in srcs:
+        for ln in src.lines:
+            for m in (word_rx.finditer(ln.text) if word_rx else ()):
+                word = m.group(1)
+                term, rej = plain[word]
+                ctx = _key(ln.text[max(0, m.start() - 8):m.end() + 8])
+                if not dd.keep(src.layer, ("w", word, ctx)):
+                    continue
+                if rej.only_in_sense:
+                    items.append(Finding(ln.loc, f"뜻 한정 버린 말 「{word}」 — 「{rej.only_in_sense}」 뜻이면 "
+                                                 f"「{term.term}」로 쓴다(확인 목록, PD-06)", RECORD_KIND))
+                else:
+                    items.append(Finding(ln.loc, f"버린 말 「{word}」 — 대장 핵심어 「{term.term}」로 쓴다"
+                                                 f"(뜻: {term.meaning})"))
+            for m in (unit_rx.finditer(ln.text) if unit_rx else ()):
+                ctx = _key(ln.text[max(0, m.start() - 8):m.end() + 8])
+                if dd.keep(src.layer, ("u", m.group(1), ctx)):
+                    items.append(Finding(ln.loc, f"단위 「{m.group(1)}」 — 정본 꼴 「{canon[m.group(1)]}」로 쓴다"))
+        if code_tok is not None and src.raw is not None:
+            for line_no, token, defn in definitions(src.raw, code_tok):
+                term = codes[token]
+                if _same(code_norm(defn), code_norm(term.meaning)):
+                    continue
+                if dd.keep(src.layer, ("c", token, code_norm(defn))):
+                    items.append(Finding(src.loc_of(line_no),
+                                         f"코드 {token} — 대장의 뜻 「{term.meaning[:30]}」과 다른 정의 "
+                                         f"「{defn[:30]}」"))
+    return GateOutput(len(srcs), items)
+
+
+# ── V94 문체 금지 목록 ──
+
+
+@lru_cache(maxsize=1)
+def _core_style() -> tuple:
+    from techdoc_core.bundles.loader import core_bundle_dir
+    from techdoc_core.terms import STYLE_FILE, read_style_file
+
+    return tuple(r for r in read_style_file(core_bundle_dir() / STYLE_FILE, "core")
+                 if "서술형" not in r.off_in_narration)
+
+
+def _v94_sample(body: str) -> DocModel:
+    return sample_model(cards={"1.1": {"sections": {"s": {"body": body}}}})
+
+
+@gate("V94", samples=[
+    Sample(_v94_sample("설계에 있어서 중요한 점은 안전이다.\n\n시스템의 구조의 변화의 원인을 찾는다."), 2),
+    Sample(_v94_sample("설계에서 중요한 점은 안전이다.\n\n| 설계에 있어서 |\n\n> 설계에 있어서"), 0),
+])
+def v94_style_prohibitions(model: DocModel) -> GateOutput:
+    """문체 금지 목록(style.yaml) 대조 — 번역투·명사 나열·외래어·표기. 지적에 규칙 id·묶음·고쳐 쓰기."""
+    errs = [e for e in model.terms_errors if e.startswith("문체")]
+    if errs:
+        return GateOutput(1, [Finding("style.yaml", e) for e in errs])
+    rules = list(model.style_rules) if model.style_rules is not None else list(_core_style())
+    owned = _ledger_skip_words(model)  # standard 모드 — PLG-CQ가 센다
+    if model.termbook is not None:  # 대장이 버린 말로 적은 낱말 — V93이 센다
+        owned |= set(model.termbook.rejected_index())
+    rules = [r for r in rules if r.regex or r.pattern not in owned]
+    dd = _Dedup()
+    items: list[Finding] = []
+    srcs = sources(model, keep_tables=False)
+    for src in srcs:
+        for ln in src.lines:
+            for r in rules:
+                if ln.kind in r.skip_blocks:
+                    continue
+                for hit in r.find(ln.text):
+                    if dd.keep(src.layer, (r.id, _key(hit))):
+                        items.append(Finding(ln.loc, f"{r.id} {r.name} [{r.group}] 「{hit.strip()[:40]}」"
+                                                     f" — {r.replace_hint}"))
+    return GateOutput(len(srcs), items)

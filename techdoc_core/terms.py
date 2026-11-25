@@ -231,6 +231,9 @@ class StyleRule(BaseModel):
     examples: StyleExamples = Field(default_factory=StyleExamples)
     # 문서 서술 형식(설정 `narration`)이 이 목록에 있으면 규칙을 끈다 — 예: 개조식 문서의 명사형 종결
     off_in_narration: list[str] = Field(default_factory=list)
+    # 이 글 덩이에서는 규칙을 보지 않는다 — heading(표제)·caption(그림·표 캡션). 게이트 V94가 읽는다
+    # (예: 명사 5연속은 표제·캡션의 명사구가 정상 꼴이라 끈다). 표·코드·인용은 늘 건너뛴다
+    skip_blocks: list[Literal["heading", "caption"]] = Field(default_factory=list)
     override: bool = False
     layer: str = ""
     _rx: re.Pattern | None = PrivateAttr(default=None)

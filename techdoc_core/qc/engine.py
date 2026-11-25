@@ -16,7 +16,7 @@ from techdoc_core import __version__
 from techdoc_core.bundles.schema import GateSpec
 from techdoc_core.qc.config import ProjectConfig
 from techdoc_core.qc.model import DocModel
-from techdoc_core.qc.registry import ADVISORY_KIND
+from techdoc_core.qc.registry import ADVISORY_KIND, RECORD_KIND
 
 _TOTAL_KEY = {"막음": "blocking_total", "구조": "blocking_total", "경고": "warning_total",
               "기록만": "record_total", "시범": "pilot_total"}
@@ -120,6 +120,11 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
                     report["exempted"][gid] = len(out.findings) - len(items)
             else:
                 items = list(out.findings)
+            records = [f for f in items if f.kind == RECORD_KIND]
+            if records:  # 확인 목록 — 건수·판정 밖, 합계는 기록만에(PD-06)
+                items = [f for f in items if f.kind != RECORD_KIND]
+                row["records"] = [{"loc": f.loc, "msg": f.msg} for f in records]
+                summary["record_total"] += len(records)
             row["targets_read"] = out.targets_read
             row["count"] = len(items)
             # 같은 (위치, 글) 지적 — 건수는 원본 계약대로 두고 따로 알린다(F111, 게이트가 고칠 일)
@@ -182,4 +187,7 @@ def format_report(report: dict, top: int = 8) -> str:
     for r in report["results"]:
         if r["verdict"] == "fail":
             lines += [f"  {r['gate']}  {it['loc']}  {it['msg']}" for it in r["items"][:top]]
+    for r in report["results"]:
+        lines += [f"  {r['gate']}  {it['loc']}  [기록만] {it['msg']}"
+                  for it in r.get("records", [])[:top]]
     return "\n".join(lines)

@@ -468,6 +468,21 @@
   core: [품질]
   level: 경고   # 본체 기본은 첫 문서를 막지 않는다(E18) — 문서 종류 묶음(tech_report·methodology)이 막음으로
   inputs: [output]
+# ── v1.12-e3: 용어 대장·문체 금지 목록 — 원고와 웹북·표지·추가 출력 글(F94·PD-03·PD-06, 요구 R5) ──
+- id: V93
+  title: 용어 대장 대조 — 버린 동의어·code 핵심어 다른 뜻 정의·단위 변이 꼴 (원고·웹북·표지·추가 글)
+  rules: []   # 신규 게이트(F94) — 대장 terms.yaml은 문서 종류·분야·시리즈·프로젝트 층. 없으면 대상 없음
+  layer: 본체
+  core: [일관성]
+  level: 경고   # 본체 기본(E18) — 뜻 한정 버린 말(only_in_sense)은 수준과 무관하게 기록만(records, PD-06)
+  inputs: [cards, tree, output]
+- id: V94
+  title: 문체 금지 목록 — 번역투·명사 나열·외래어·표기 (style.yaml, 원고·웹북·표지·추가 글)
+  rules: []   # 신규 게이트(F94 PD-09·요구 R5) — 규칙은 bundles/core/style.yaml + 아래 층 style.yaml
+  layer: 본체
+  core: [쉬운 말]
+  level: 경고   # 가독성·문체 — 본체 기본은 첫 문서를 막지 않는다(E18 ④)
+  inputs: [cards, tree, output]
 # ── v1.12-c5: 그림 설명(요구 R6-2)·웹 그림 글자 실측(F91)·가독성(F71⑤) ──
 - id: V95
   title: 그림 설명 구성 나열 — 배치·구성만 적고 해석(결론·읽는 법)이 없음

@@ -28,6 +28,11 @@ class OutputModel:
     # 웹 그림 글자 실측 보고(`render --webbook --measure`의 figure_report.json, v1.12-c5 F91) —
     # 없으면 None(게이트 PLG-FIG-web_min_text 대상 없음), 읽지 못하면 {"_error": 까닭}
     figure_report: dict | None = None
+    # 웹북 밖 출력 글(v1.12-e3, F94 — V93·V94): 표지 설계 `cover.json`의 글 [(필드, 글)]과
+    # 추가 출력 글(`extra.terms.extra_texts` 글롭 — 텍스트로 내보낸 덱 글 등) [TreeFile]
+    cover_texts: tuple = ()
+    cover_name: str = "cover.json"
+    extra_texts: tuple = ()
 
 
 @dataclass
@@ -52,6 +57,11 @@ class DocModel:
     standard: dict | None = None
     # 웹북 산출물(렌더 결함 스캔 V91) — None이면 웹북 없음(대상 0)
     output: OutputModel | None = None
+    # 용어 대장(`techdoc_core.terms.TermBook`, V93)·문체 규칙 목록(V94) — 어댑터가 설정 층으로 읽는다.
+    # termbook None = 대장 없음(V93 대상 없음). style_rules None = 본체 style.yaml(표본·시험용 모델)
+    termbook: object | None = None
+    style_rules: list | None = None
+    terms_errors: list[str] = field(default_factory=list)  # 대장·문체 목록을 읽지 못한 까닭
 
     def is_empty(self) -> bool:
         return not self.cards and not self.tree and not self.draft

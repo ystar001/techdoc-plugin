@@ -11,5 +11,6 @@ from techdoc_core.qc.gates import (  # noqa: F401
     repeat,
     sentences,
     structure,
+    terms,
     visual_fields,
 )

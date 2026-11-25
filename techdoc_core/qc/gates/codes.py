@@ -41,8 +41,11 @@ def _token_re(model: DocModel) -> re.Pattern:
 
 
 def _allow(model: DocModel) -> set[str]:
+    """세지 않는 토큰 — 설정 allow + 용어 대장의 code 핵심어(V93이 대장 뜻과 대조한다, F111·v1.12-e3)."""
     allow = ((model.extra or {}).get("code_namespace") or {}).get("allow") or []
-    return {str(a) for a in allow}
+    book = getattr(model, "termbook", None)
+    ledger = {t.term for t in getattr(book, "terms", {}).values() if t.kind == "code"} if book else set()
+    return {str(a) for a in allow} | ledger
 
 
 def _line_def_re(tok: re.Pattern) -> re.Pattern:
