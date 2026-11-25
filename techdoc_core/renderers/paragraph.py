@@ -39,9 +39,32 @@ _PARAGRAPH_BREAK_HEAD = re.compile(
 MAX_PARAGRAPH_CHARS = 800
 
 
+_FENCE_LINE = re.compile(r"^\s*(```|~~~)")
+_PROTECTED_LINE = re.compile(
+    r"^\s*("
+    r"\|"  # 표 줄
+    r"|>"  # 인용
+    r"|[-*+]\s"  # 비순서 목록
+    r"|\d+[.)]\s"  # 순서 목록
+    r"|\$\$"  # 수식 블록
+    r"|</?[A-Za-z][^>]*>"  # HTML 블록
+    r"|<!--"  # HTML 주석
+    r")"
+)
+
+
+def _is_protected_block(block: str) -> bool:
+    """표·코드 펜스·인용·목록·수식·HTML 블록이면 True (F65).
+
+    길이 규범·키워드 break는 산문 전용이다. 블록의 어느 줄이든 보호 대상이면
+    블록 전체를 건드리지 않는다(내용 보존이 우선).
+    """
+    return any(_FENCE_LINE.match(ln) or _PROTECTED_LINE.match(ln) for ln in block.splitlines())
+
+
 def enforce_length(paragraph: str, max_chars: int = MAX_PARAGRAPH_CHARS) -> str:
-    """한 단락이 max_chars 초과 시 마침표/물음표/느낌표 후 강제 break."""
-    if len(paragraph) <= max_chars:
+    """한 단락이 max_chars 초과 시 마침표/물음표/느낌표 후 강제 break. 산문 전용(F65)."""
+    if len(paragraph) <= max_chars or _is_protected_block(paragraph):
         return paragraph
     out = []
     buf = ""
@@ -64,14 +87,29 @@ def format_paragraphs(text: str) -> str:
         return text
     if "\n\n" in text:
         paras = text.split("\n\n")
+    elif _is_protected_block(text):
+        paras = [text]
     else:
         text = _PARAGRAPH_BREAK_HEAD.sub(r"\1\n\n", text)
         paras = text.split("\n\n")
 
     cleaned = []
+    fence_buf: list[str] | None = None  # 펜스 안의 빈 줄로 쪼개진 조각을 원형 그대로 모은다
     for p in paras:
+        n_fence = sum(1 for ln in p.splitlines() if _FENCE_LINE.match(ln))
+        if fence_buf is not None:
+            fence_buf.append(p)
+            if n_fence % 2 == 1:
+                cleaned.append("\n\n".join(fence_buf))
+                fence_buf = None
+            continue
+        if n_fence % 2 == 1:
+            fence_buf = [p.rstrip("\n").lstrip("\n")]
+            continue
         p = p.strip()
         if not p:
             continue
         cleaned.append(enforce_length(p))
+    if fence_buf is not None:  # 닫히지 않은 펜스 — 그대로 보존
+        cleaned.append("\n\n".join(fence_buf))
     return "\n\n".join(cleaned)

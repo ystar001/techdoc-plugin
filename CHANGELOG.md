@@ -10,6 +10,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - 데이터 외부 반출 금지(P0) 공통 규칙 `prompts/_shared/data_boundary.md` — 로컬 문서·데이터는 사용자가 명시적으로 요청한 전송이 아니면 밖으로 내보내지 않는다. 대상·외부·금지 예·허용 범위·조사 검색어 규칙을 정하고, researcher·writer·reviewer 에이전트의 필수 참조로 걸었으며 `/techdoc-export-notion`·`/techdoc-autopilot`(`--push-notion`은 사용자가 준 때만)에 명시했다.
 
+### Fixed (v1.12-b1 — 길이 규범은 산문에만)
+
+- `paragraph.enforce_length`·`format_paragraphs`의 길이 ceiling·키워드 break는 산문에만 적용 — 표 줄·코드 펜스(```·~~~, 빈 줄 포함)·인용·목록·`$$` 수식·HTML 블록은 내용 그대로 보존(`_is_protected_block`). 800자 초과 표가 물음표·마침표에서 쪼개지던 결함 수정. render 규범은 플러그인 `paragraph.py` 한 곳이 소유하고 웹북·트리·IR이 같은 함수를 쓴다 (findings F65)
+
 ### Added (v1.12 — 웹북 책 표지)
 
 - **웹북 첫 페이지는 책 표지만** — `index.html`에 본문·목차·통계·사이드바를 두지 않고 화면 전체를 쓰는 표지(제목·부제·한 줄 문구·지은이·기관·판본·날짜·로고)만 둔다. 목차·분량 통계는 새 `contents.html`로 옮기고, 사이드바 맨 위와 첫 페이지의 「이전」이 목차로 이어진다. 표지에서 →·Enter 키로 목차.

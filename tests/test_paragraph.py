@@ -22,6 +22,64 @@ def test_already_broken_text_is_idempotent():
     assert format_paragraphs(format_paragraphs(text)) == format_paragraphs(text)
 
 
+def _long_question_table() -> str:
+    rows = ["| 코드 | 문서명 | 질문 |", "|---|---|---|"]
+    for i in range(15):
+        rows.append(f"| M{i} | 어떻게 쓰는가? 무엇인가? 어디에 쓰는가? | 왜 필요한가? 무엇을 하는가 어떻게 검증하는가 |")
+    text = "\n".join(rows)
+    assert len(text) > 800
+    return text
+
+
+def test_f65_long_table_with_question_marks_not_split():
+    table = _long_question_table()
+    for fn in (format_paragraphs, enforce_length):
+        out = fn(table)
+        assert out == table
+        lines = out.splitlines()
+        assert len(lines) == 17
+        assert all(ln.count("|") == 4 for ln in lines)
+
+
+def test_f65_table_inside_prose_survives():
+    table = _long_question_table()
+    text = f"앞 문단이다.\n\n{table}\n\n뒤 문단이다."
+    assert format_paragraphs(text) == text
+
+
+def test_f65_fence_not_split():
+    code = "```text\n" + "\n\n".join(f"line {i}? yes. no!" for i in range(80)) + "\n```"
+    assert len(code) > 800
+    text = f"앞.\n\n{code}\n\n뒤."
+    assert format_paragraphs(text) == text
+    tilde = "~~~\n" + ("문장이다. 또 문장이다? " * 80) + "\n~~~"
+    assert enforce_length(tilde) == tilde
+
+
+def test_f65_blockquote_not_split():
+    quote = "\n".join("> " + "인용 문장이다. 또 있다?" * 5 for _ in range(14))
+    assert len(quote) > 800
+    assert enforce_length(quote) == quote
+    assert format_paragraphs(quote) == quote
+
+
+def test_f65_list_and_math_and_html_not_split():
+    lst = "\n".join(f"- 항목 {i}이다. 설명이다? 그렇다. 또 있다. 마지막이다. 끝이다." * 2 for i in range(20))
+    math = "$$\n" + "a = b. " * 200 + "\n$$"
+    html = "<div>\n" + "내용이다. 그렇다? " * 100 + "\n</div>"
+    for block in (lst, math, html):
+        assert len(block) > 800
+        assert enforce_length(block) == block
+        assert format_paragraphs(block) == block
+
+
+def test_prose_still_split():
+    long_para = ("이것은 한 문장이다. " * 120).strip()
+    out = enforce_length(long_para)
+    assert out.count("\n\n") >= 1
+    assert all(len(p) <= 800 for p in out.split("\n\n"))
+
+
 def test_short_single_paragraph_unchanged():
     assert format_paragraphs("짧은 한 문장.") == "짧은 한 문장."
 
