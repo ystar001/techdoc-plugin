@@ -178,6 +178,13 @@ def test_f111_v45_v92_report_one_defect_once():
     assert _qc_counts(card) == {"V45": 0, "V92": 1}  # 카드는 V45가 읽지 않는다
 
 
+def test_f111_f80_underscore_draft_counted_by_v92():
+    """`_`로 시작하는 md는 V45(prose 규칙)가 안 읽는다 — V92가 세서 두 게이트 모두 0이 되지 않게."""
+    m = sample_model(draft={"_x.md": "참여 [REF-001](16.5절).", "a.md": "정상 [REF-001]."},
+                     references=REFS)
+    assert _qc_counts(m) == {"V45": 0, "V92": 1}
+
+
 def test_f89_v92_reads_escaped_newline_fence():
     """JSON에서 두 번 이스케이프된 `\\n` 줄바꿈 속 코드 펜스 안의 `[REF](`는 지적하지 않는다."""
     body = "앞 \\n```\\n예 [REF-001](x)\\n```\\n뒤 [REF-001]."

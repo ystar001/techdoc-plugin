@@ -323,7 +323,8 @@ def v92_render_citation(model: DocModel) -> GateOutput:
     have = {str(r.get("id")) for r in model.references if r.get("id")}
     out: list[Finding] = []
     units = list(_manuscript_units(model))
-    drafts = {tf.rel for tf in model.draft}
+    # V45가 실제로 읽는 원고만(prose 규칙: draft가 있으면 `_` 시작 파일 제외) — 나머지는 V92가 센다
+    drafts = {tf.rel for tf in model.prose()} if model.draft else set()
     for loc, body in units:
         body = body.replace("\\n", "\n")  # JSON에서 두 번 이스케이프된 줄바꿈도 줄로 읽는다(V8과 같음)
         prose = _REF_TICK.sub(" ", _FENCE_V92.sub(" ", body))
