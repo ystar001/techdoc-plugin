@@ -284,6 +284,38 @@ def _main_ir(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     return 0
 
 
+def _pregate(args: argparse.Namespace, *, cards: Path | None, refs: Path | None,
+             draft_dir: Path | None, anchor: Path) -> int | None:
+    """렌더 앞 서지 게이트 (v1.12-c2, F89) — 막음 수준 지적이 있으면 1(렌더 중단), 아니면 None.
+
+    경고는 표만 내고 계속한다. `--gate off`면 아무것도 하지 않는다. 참고문헌 목록이 없으면 인용 검사가
+    성립하지 않아(V8·V92 ③) 건너뛴다 — 목록 없음은 렌더가 이미 경고한다.
+    """
+    if args.gate == "off" or refs is None:
+        return None
+    from techdoc_core.render.pregate import run_pregate
+
+    try:
+        res = run_pregate(project=Path(args.project) if args.project else None, cards=cards,
+                          references=refs, draft_dir=draft_dir, anchor=anchor)
+    except (OSError, ValueError) as e:
+        print(f"경고: 서지 게이트를 돌리지 못함 — {e}", file=sys.stderr)
+        return None
+    if res.skipped:
+        print(f"알림: {res.skipped}", file=sys.stderr)
+        return None
+    if not (res.blocking or res.warning):
+        print("서지 게이트(V68·V8·V13·V92): 통과")
+        return None
+    print(f"서지 게이트(V68·V8·V13·V92): 막음 {res.blocking} · 경고 {res.warning}")
+    print(res.text)
+    if res.blocking:
+        print("오류: 서지 게이트 막음 수준 지적이 있어 렌더하지 않는다 — 원고·참고문헌을 고치거나 "
+              "`--gate off`로 건너뛴다.", file=sys.stderr)
+        return 1
+    return None
+
+
 def print_webbook_scan(out_dir: Path, top: int = 10) -> int:
     """웹북 생성 뒤 렌더 결함 스캔(V91, F74) 요약 — 결함 건수를 돌려준다(종료 코드는 바꾸지 않음)."""
     from techdoc_core.qc.adapters_output import build_output_model
@@ -342,6 +374,9 @@ def main() -> int:
     ap.add_argument("--cover", default="",
                     help="--webbook 책 표지 설계 파일(JSON·YAML: motif·layout·palette·eyebrow·tagline·"
                          "authors·date·image). 없으면 제목·목차 낱말로 표지를 제안 (v1.12)")
+    ap.add_argument("--gate", choices=["on", "off"], default="on",
+                    help="렌더 앞 서지 게이트(V68·V8·V13·V92) — 막음 수준 지적이 있으면 렌더하지 않고 "
+                         "종료 1, 경고는 표만 내고 진행 (기본 on, v1.12)")
     # ── D5.1: 중간 표현 IR 단독 생성 (opt-in) ──
     ap.add_argument("--ir", action="store_true",
                     help="카드(--cards-dir) 또는 편집된 md(--from-md)에서 중간 표현 IR만 만든다 — "
@@ -374,6 +409,11 @@ def main() -> int:
         institutions = [s.strip() for s in args.institutions.split(",") if s.strip()]
         cite_index, refs_path = _webbook_citation(
             ap, args, Path(args.from_md or args.cards_dir).resolve())
+        stop = _pregate(args, cards=None if args.from_md else Path(args.cards_dir), refs=refs_path,
+                        draft_dir=Path(args.from_md) if args.from_md else None,
+                        anchor=Path(args.from_md or args.cards_dir).resolve().parent)
+        if stop is not None:
+            return stop
         brand =dict(theme=args.theme or "light", logo=args.logo, subtitle=args.subtitle,
                      institutions=institutions, cover=args.cover or None, tokens=tokens,
                      attr_list=_project_attr_list(ap, args), refs=cite_index)
@@ -465,6 +505,13 @@ def main() -> int:
     base = f"{title_clean}_{timestamp}"
 
     formats = [f.strip() for f in args.formats.split(",") if f.strip()]
+    if {"html", "pdf", "docx"} & set(formats):  # md 출력은 이 앞 게이트 대상 밖(웹북·HTML·PDF·DOCX)
+        in_dir = Path(args.input).resolve().parent
+        stop = _pregate(args, cards=in_dir / "cards",
+                        refs=Path(args.refs) if args.refs and Path(args.refs).is_file() else None,
+                        draft_dir=None, anchor=in_dir)
+        if stop is not None:
+            return stop
     html_path = None
     if args.project and not {"html", "pdf", "docx"} & set(formats):
         print("경고: --project는 md 출력에 쓰이지 않는다 — 디자인 토큰은 HTML·PDF·DOCX에만 적용",

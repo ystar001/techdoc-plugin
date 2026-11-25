@@ -292,6 +292,21 @@ def cited_ids(md: str) -> list[str]:
     return list(dict.fromkeys(i for t in tokens for i in t.ids))
 
 
+def scan_text(md: str) -> tuple[list[str], list[str]]:
+    """원고 md의 인용 번호 → (수식 밖, 수식 속) 각각 등장 순·중복 없음 (v1.12-c2, 렌더 앞 게이트).
+
+    렌더가 읽는 규칙 그대로 — 코드 펜스·인라인 코드는 빼고, 수식은 웹북 변환과 같은 규칙
+    (`protect_math`: `$$…$$`·`$…$`, 통화 `$5`는 수식 아님)으로 가른다. 범위·줄여 쓴 목록은 펼친다.
+    """
+    from techdoc_core.renderers.webbook_md2html import protect_math
+
+    md = _FENCE.sub(" ", md or "")
+    masked, store = protect_math(md)
+    outside = cited_ids(masked)
+    inside = cited_ids("\n".join(store))
+    return outside, inside
+
+
 def _legacy_html(raw: str, href: str | None, rid_anchor) -> str:
     """번호 꼴 그대로 — href가 있으면 REF 번호마다 링크(괄호 유무 보존)."""
     text = _esc(raw)

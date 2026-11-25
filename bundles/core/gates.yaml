@@ -438,6 +438,14 @@
   core: [품질]
   level: 경고
   inputs: [tree]
+- id: V92
+  title: 렌더가 못 푸는 인용 — 인용 뒤 괄호·수식 속 번호·목록 밖 번호
+  rules: []   # 신규 게이트(F89·F80①) — 렌더 앞 서지 게이트가 V68·V8·V13과 함께 돈다
+  layer: 본체
+  core: [품질]
+  level: 막음   # 깨진 인용은 독자에게 그대로 보이는 품질 결함 — V8·V45와 같은 수준(E18은 비품질 규칙에 적용)
+  exemptable: false   # 지적이 카드 위치가 아닌 발췌(REF)도 있어 V8과 같이 면제 대상 밖
+  inputs: [cards, references]
 # ── v1.11-c Task 3: 시각 필드 캡션 번호(F82 ③)·코드 네임스페이스(F75) ──
 - id: V89
   title: 시각 필드 id에만 번호 — 캡션에 그림·표 번호 없음

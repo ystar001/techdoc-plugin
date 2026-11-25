@@ -269,3 +269,72 @@ def v68_reference_list(model: DocModel) -> GateOutput:
                                f"지은이 빈칸 — {r.get('id')} {str(r.get('title') or '')[:30]}"))
     targets = sum(_entries(tf) for tf in model.reference_md) + len(model.references)
     return GateOutput(targets, out)
+
+
+# ── V92 (v1.12-c2) ──
+
+# 인용 바로 뒤 `(`는 주소가 없어도 마크다운 링크로 읽힌다(F80) — 원고층 한 줄 검사.
+# V45(웹북 변환 전 가짜 링크)와 달리 http·경로 꼴도 가리지 않는다(인용 뒤에 주소를 붙일 일이 없다).
+_REF_PAREN = re.compile(r"\[(?:USER-)?REF-\d{3,4}\]\(")
+_FENCE_V92 = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[`~]*[ \t]*$", re.M | re.S)
+
+
+def _manuscript_units(model: DocModel):
+    """(위치, 글) — 카드 본문(self_check 제외)·md 원고(draft). 렌더 트리는 참고문헌이 붙어 뺀다."""
+    for cid, key, _title, body in model.card_items():
+        if key != "self_check":
+            yield f"{cid}:{key}", body
+    for tf in model.draft:
+        yield tf.rel, tf.text
+
+
+@gate("V92", samples=[
+    Sample(sample_model(cards={"1.1": {"sections": {"s": {"body": "합니다 [REF-001](16.5절)."}}}},
+                        references=[{"id": "REF-001"}]), expect=1),
+    Sample(sample_model(cards={"1.1": {"sections": {"s": {"body": "합니다 [REF-001] (16.5절)."}}}},
+                        references=[{"id": "REF-001"}]), expect=0),
+    Sample(sample_model(cards={"1.1": {"sections": {"s": {"body": "식 $a[REF-001]$ 다."}}}},
+                        references=[{"id": "REF-001"}]), expect=1),
+    Sample(sample_model(cards={"1.1": {"sections": {"s": {"body": "범위 [REF-001~003]."}}}},
+                        references=[{"id": "REF-001"}, {"id": "REF-002"}]), expect=1),
+])
+def v92_render_citation(model: DocModel) -> GateOutput:
+    """렌더가 독자 표기로 못 바꾸는 인용 — 렌더 앞 서지 게이트(F89)와 `[REF](` 검사(F80①).
+
+    ① 인용 뒤 괄호 `[REF-n](…)` — 마크다운이 링크로 삼켜 죽은 링크가 된다.
+    ② 수식 속 인용 번호 — 수식은 건드리지 않아 번호가 그대로 독자에게 보인다(수식 밖으로 옮길 것).
+    ③ 목록에 없는 번호 — 렌더 뒤 번호 대신 「[출처 미확인]」이 된다. 본문·발췌·범위(`REF-205~208`)를
+       모두 본다. 번호가 한 개로 적힌 본문 인용은 V8이 이미 잡으므로 그 밖(범위 속·발췌 속)만 센다.
+    인용 읽는 규칙은 렌더러(`renderers.cite.scan_text`)와 같다. 참고문헌 목록이 없으면 ③은 성립하지 않는다.
+    """
+    from techdoc_core.renderers.cite import scan_text
+
+    have = {str(r.get("id")) for r in model.references if r.get("id")}
+    out: list[Finding] = []
+    units = list(_manuscript_units(model))
+    for loc, body in units:
+        prose = _REF_TICK.sub(" ", _FENCE_V92.sub(" ", body.replace("\n", "\n")))
+        if _REF_PAREN.search(prose):
+            n = len(_REF_PAREN.findall(prose))
+            out.append(Finding(loc, f"인용 뒤 괄호가 링크로 읽힘 {n}곳 — `[REF-n] (…)`처럼 한 칸 띄우거나 "
+                                    f"문장으로 풀 것 (F80)"))
+        outside, inside = scan_text(body)
+        if inside:
+            out.append(Finding(loc, f"수식 속 인용 번호 — 렌더가 바꾸지 않아 독자에게 보임, 수식 밖으로: "
+                                    f"{', '.join(inside)}"))
+        if have:
+            plain = cited_refs(body)
+            missing = [r for r in outside if r not in have and r not in plain]
+            if missing:
+                out.append(Finding(loc, f"목록에 없는 인용(범위 속): {', '.join(missing)}"))
+    if have:
+        for r in model.references:
+            rid = str(r.get("id") or "?")
+            ex = str(r.get("excerpt") or "")
+            if not ex:
+                continue
+            outside, inside = scan_text(ex)
+            missing = [i for i in [*outside, *inside] if i not in have]
+            if missing:
+                out.append(Finding(rid, f"발췌 속 목록에 없는 인용: {', '.join(missing)}"))
+    return GateOutput(len(units) + len(model.references), out)
