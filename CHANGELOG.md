@@ -21,6 +21,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **V24 「보인다」** — 추정 표현(「…로 보인다」·「…어 보인다」·「…처럼/듯 보인다」)과 겹쳐 v1.11에서 넣지 않았던 「보인다」를, 주어가 자칭(「이 장·절·섹션·문서」 + 은·는·이·가·에서는)이고 같은 절 안(쉼표·마침표·연결 어미 「…고·며·지만·는데·으나·면서」로 끊기지 않음)에서 목적어 꼴(「…을/를·…지·…만·…도 보인다」)일 때만 잡는다. 낱말은 층 사전 `bundles/core/dicts/meta_self_reference.json`의 새 칸 `clause_nouns`·`clause_verbs`, 설정 `extra.prose.selfref_clause_verbs`(문자열 목록, `[]`이면 끔)가 통째로 바꾼다. 같은 자칭 주어에서 동사 꼴과 「보인다」 꼴이 함께 맞으면 지적 하나(F111).
 - **V56 사전화** — 자기 선언 꼴 `SELF_DECL`을 같은 사전의 `self_declaration`(정규식 조각 목록)으로 옮김. 아래 층 사전이 목록을 통째로 바꾼다. 본체 기본은 v1.11 꼴과 글자 그대로 같다(시험) — 시리즈 V56 건수 불변.
 - 측정(읽기 전용) — 추정 표현 오탐 표본 20문 0건. 시리즈 15편 게이트 입력에서 「보인다」 새 지적 0(시리즈 층 설정 추가 없음), 측정 문서도 0. 문체 금지 목록 V94(`style.yaml`)에는 자칭 서술 규칙이 없어 겹침 없음.
+- **리뷰 1차** — 「보인다」 목적어 꼴이 주어가 자칭인지 보지 않던 오탐(「이 절에서는 국내 사례가 높은 성장세를 보인다」·「이 문서가 다룬 품종은 높은 수량을 보인다」): 「…에서는」 장소 틀을 주어에서 빼고, 「…을/를·만·도 보인다」는 사이에 다른 주어·주제어(「…은·는·이·가 」)가 끼면 끊음(안긴 물음절 「…는지·…는가를 보인다」만 그 안의 주어를 허용). 연결 어미 「…고·며」는 용언 어간 뒤에서만 끊어 「최고·참고」에서 끊기던 놓침(「이 장은 최고 수준의 정확도를 보인다」)을 고침. 관형형 「높은·같은」 뒤 목적어는 받아들인 놓침. 시리즈 재측정 0건 그대로.
 - V24·V56 자칭 서술·자기 선언 꼴이 좁던 문제 — v1.11의 낱말·꼴 확장에 「보인다」 자칭 꼴과 V56 사전화를 더함 (findings F114)
 - 테스트 `tests/test_f114_self_reference.py`(`test_f114_boinda_self_reference_caught`·`test_f114_boinda_estimation_not_flagged`·`test_f114_boinda_same_clause_only`·`test_f114_boinda_list_from_dict_and_config`·`test_f114_v56_patterns_from_dict`·`test_f114_v56_dict_default_same_as_before`·`test_f114_self_decl_fallback_matches_dict_default`·`test_f114_two_selfref_forms_same_place_counted_once`).
 
@@ -35,6 +36,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **등록 단계에서 고유화** — `techdoc_core/qc/registry.unique_findings`: 같은 (위치, 글) 지적이 되풀이되면 두 번째부터 글 끝에 「(같은 자리 n번째)」를 단다(첫 지적·순서·`kind` 그대로, 건수는 줄지 않음 — 원본 「결손 수만큼 센다」). `@gate` 데코레이터가 모든 등록 게이트의 결과에 적용하므로 새 게이트도 따른다. 자기검사·「두 번 되풀이」 표본에서 중복이 나던 V2·V15·V17·V18·V22·V23이 고유해졌다. 엔진 `[중복]` 알림은 등록 밖 함수용 안전망으로 남김(결과 JSON 꼴 그대로).
 - **V7** — 한 카드가 같은 이미지를 여러 번 불러도 라이선스 대장에 빠진 항목은 하나로 센다(이미지 이름마다 1건, 대상 수는 그대로 이미지 참조 수). 시리즈 15편 V7·V2·V15·V17·V18·V22·V23 원본 건수는 모두 0이라 차분 회귀 건수는 바뀌지 않는다.
+- **리뷰 1차** — 시험이 등록(데코레이터) 출력만 봐 같은 결함을 두 번 세는 게이트를 못 잡던 문제: `test_f111_all_gates_unique_loc_msg`가 게이트 원 출력(`__wrapped__`)을 보고, 같은 자리 같은 결손이 정당하게 되풀이되는 게이트만 허용 목록(V2·V15·V17·V18·V22·V23 — 실제로 되풀이를 내는지도 시험)으로 둔다. 순번을 단 지적 수를 `GateOutput.renumbered`와 결과 행 `renumbered`(있을 때만)·보고 줄 `[순번] Vnn n건`으로 보인다(건수에는 듦). 순번 꼬리에 대상(표 번호·줄)을 담는 것은 하지 않음 — 지적마다 대상 칸이 달라 일반화가 싸지 않고, 산문 게이트의 위치에는 이미 줄 번호가 있다.
 - 같은 위치·같은 글의 지적이 여러 번 나와 건수가 부풀던 문제 — 모든 등록 게이트가 고유 지적만 낸다 (findings F111)
 - 테스트 `tests/test_qc_unique_findings.py`(`test_f111_all_gates_unique_loc_msg` 게이트별 파라미터화·`test_f111_counts_kept_when_defect_repeats`·`test_f111_unique_findings_helper`·`test_f111_v7_same_image_twice_one_finding`).
 

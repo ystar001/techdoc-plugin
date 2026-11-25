@@ -34,6 +34,8 @@ SIDE_LEVELS = {RECORD_KIND: "기록만", PILOT_KIND: "시범"}
 class GateOutput:
     targets_read: int
     findings: list[Finding] = field(default_factory=list)
+    # 같은 자리 같은 결손이 되풀이돼 등록 단계가 「(같은 자리 n번째)」를 단 지적 수(F111, 건수에는 듦)
+    renumbered: int = 0
 
 
 @dataclass(frozen=True)
@@ -85,7 +87,8 @@ def gate(gate_id: str, samples: list[Sample] | None = None):
             keys = {(f.loc, f.msg) for f in out.findings}
             if len(keys) == len(out.findings):
                 return out
-            return GateOutput(out.targets_read, unique_findings(out.findings))
+            return GateOutput(out.targets_read, unique_findings(out.findings),
+                              len(out.findings) - len(keys))
 
         run.gate_id = gate_id  # type: ignore[attr-defined]
         run.samples = list(samples or [])  # type: ignore[attr-defined]

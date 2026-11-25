@@ -56,18 +56,64 @@ def _dups(findings) -> list:
     return out
 
 
+# 같은 자리에 같은 결손이 정당하게 되풀이될 수 있는 게이트(꼴이 같은 표 두 개·같은 캡션 결함 두 번 등) —
+# 등록 단계가 순번을 단다. 이 밖의 게이트가 원 출력에서 같은 (위치, 글)을 내면 같은 결함을 두 번 센 것
+# (V7처럼)이라 게이트가 고칠 일이다(f11 리뷰 1차)
+REPEAT_OK = {"V2", "V15", "V17", "V18", "V22", "V23"}
+
+
 @pytest.mark.parametrize("gid", sorted(REGISTRY))
 def test_f111_all_gates_unique_loc_msg(gid):
-    """F111: 자기검사 표본·같은 결손을 두 번 가진 표본에서 지적 (loc, msg)가 고유."""
+    """F111: 자기검사 표본·같은 결손을 두 번 가진 표본에서 게이트 원 출력(`__wrapped__`)의 (loc, msg)가
+    고유 — 허용 목록 밖 게이트의 중복은 같은 결함을 두 번 센 것. 등록된 함수의 출력은 늘 고유."""
     fn = REGISTRY[gid]
+    raw = fn.__wrapped__
     bad = []
     for i, s in enumerate(fn.samples, 1):
         for tag, m in (("표본", s.model), ("두 번", _doubled(s.model))):
-            out = fn(m)
-            d = _dups(out.findings)
-            if d:
+            d = _dups(raw(m).findings)
+            if d and gid not in REPEAT_OK:
                 bad.append(f"{gid} {tag} {i}: {d[:2]}")
+            assert not _dups(fn(m).findings), f"{gid} {tag} {i} 등록 출력 중복"
     assert not bad, "\n".join(bad)
+
+
+def test_f111_repeat_ok_gates_really_repeat():
+    """허용 목록은 실제로 되풀이를 내는 게이트만 — 낡은 항목이 남지 않게."""
+    hit = set()
+    for gid in REPEAT_OK:
+        fn = REGISTRY[gid]
+        for s in fn.samples:
+            if _dups(fn.__wrapped__(_doubled(s.model)).findings):
+                hit.add(gid)
+    assert hit == REPEAT_OK
+
+
+def test_f111_v7_raw_output_unique_regression():
+    """V7 같은 이미지 두 번 — 원 출력에서도 하나(데코레이터에 기대지 않음)."""
+    body = "![가](a.png)\n\n![나](a.png)"
+    out = REGISTRY["V7"].__wrapped__(sample_model(cards={"1.1": {"sections": {"s1": {"body": body}}}}))
+    assert len(out.findings) == 1
+
+
+def test_f111_renumbered_reported_in_row():
+    """순번을 단 지적 수는 결과 행 `renumbered`와 보고 줄로 보인다(건수에는 듦)."""
+    from pathlib import Path
+
+    from techdoc_core.bundles.schema import GateSpec
+    from techdoc_core.qc.config import Paths, ProjectConfig
+    from techdoc_core.qc.engine import format_report, run_qc
+
+    body = "| 가 | 나 |\n|---|---|\n| 1 | 2 |\n다음 문단이다."
+    m = _doubled(sample_model(cards={"1.1": {"sections": {"s1": {"title": "t", "body": body}}}}))
+    spec = GateSpec(id="V15", title="표 뒤 빈 줄", layer="본체", core=["품질"], level="경고",
+                    inputs=["cards"])
+    p = Path(".")
+    rep = run_qc(m, {"V15": spec}, {"V15": REGISTRY["V15"]},
+                 ProjectConfig(root=p, paths=Paths(p, p, p, p, p, p)))
+    row = rep["results"][0]
+    assert row["count"] == 2 and row["renumbered"] == 1 and "duplicates" not in row
+    assert "[순번] V15 1건" in format_report(rep)
 
 
 def test_f111_counts_kept_when_defect_repeats():

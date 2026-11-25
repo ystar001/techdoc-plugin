@@ -132,6 +132,8 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
                 for f in records:
                     summary["record_items" if f.kind == RECORD_KIND else "pilot_items"] += 1
             row["targets_read"] = out.targets_read
+            if getattr(out, "renumbered", 0):  # 순번을 단 되풀이 지적 수 — 있을 때만 행에(F111)
+                row["renumbered"] = out.renumbered
             row["count"] = len(items)
             # 같은 (위치, 글) 지적 — 안전망(F111). 등록 게이트는 데코레이터가 되풀이에 순번을 달아
             # 늘 고유하다(건수 = 고유 지적 수). 등록 밖 함수가 내면 건수는 두고 따로 알린다
@@ -179,6 +181,8 @@ def format_report(report: dict, top: int = 8) -> str:
     lines += [f"  [면제] {g} {n}건" for g, n in sorted(report.get("exempted", {}).items())]
     lines += [f"  [중복] {g} {n}건 — 같은 위치·같은 글(건수에는 그대로 듦)"
               for g, n in sorted(report.get("duplicates", {}).items(), key=lambda x: _natural(x[0]))]
+    lines += [f"  [순번] {r['gate']} {r['renumbered']}건 — 같은 자리 같은 결손 되풀이(건수에 듦)"
+              for r in report["results"] if r.get("renumbered")]
     lines.append(f"{'ID':<8}{'검사':<34}{'대상':>6}{'건수':>7}  상태")
     for r in report["results"]:
         mark = _FAIL_MARK[r["level"]] if r["verdict"] == "fail" else _MARK[r["verdict"]]
