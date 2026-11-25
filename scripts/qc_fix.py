@@ -7,12 +7,17 @@
 교정기 입력:
 - FX-terms — 용어 대장 `terms.yaml`(층 겹침, `techdoc.project.yaml`의 `terms:`)
 - FX-abbr_origin — 약어 원어 사전 `dicts/abbr_origin.json`(층 겹침, `{"items": {약어: 원어}}`) 또는 `--abbr-dict`
-- FX-ledger — 치환 대장 `--ledger <json|yaml>`(행 `{id, card, before, after, field?, values_change?}`)
+- FX-ledger — 치환 대장 `--ledger <json|yaml>`(행 `{id, card, before, after, field?, values_change?, delete?}`)
 - FX-figure_call — 입력 없음(카드만)
+
+근거 원칙(P0-01): 문서 자체·확정 대장으로 뒷받침되는 바꿈만 `--apply`가 쓴다. 사전에만 있는 원어처럼
+근거 없는 바꿈은 「제안」으로 남고, dry-run 결과의 지적 id를 `--accept FIX-0003,FIX-0007`로 하나하나 승인한
+것만 적용한다(지적 id는 같은 입력이면 dry-run과 --apply에서 같다). 적용은 원자 쓰기, 옛 파일은 `<이름>.bak`.
 
 사용법:
     python -m scripts.qc_fix <project_root> [--config <yaml>] [--fixers FX-terms,FX-figure_call]
-                             [--apply] [--ledger <file>] [--abbr-dict <json>] [--json <out.json>] [--list]
+                             [--apply [--accept FIX-…]] [--ledger <file>] [--abbr-dict <json>]
+                             [--json <out.json>] [--list]
 
 종료 코드: 0 고칠 것 없음·적용함 · 1 dry-run에서 고칠 자리 있음(검사기로 쓸 때 실패, W-077)
 · 2 입력 없음 · 4 설정·입력 파일 오류.
@@ -86,7 +91,13 @@ def format_fix_report(rep: dict, top: int = 30) -> str:
     if len(rep["findings"]) > top:
         lines.append(f"  … 외 {len(rep['findings']) - top}건 (--json으로 전부)")
     if rep["mode"] == "dry-run" and any(f["decision"] == "제안" for f in rep["findings"]):
-        lines.append("dry-run — 파일을 고치지 않았다. 적용하려면 --apply")
+        lines.append("dry-run — 파일을 고치지 않았다. 적용하려면 --apply "
+                     "(「확인 필요」 제안은 --accept FIX-…로 하나하나 승인)")
+    unconfirmed = [f["id"] for f in rep["findings"]
+                   if f["decision"] == "제안" and "확인 필요" in f["msg"]]
+    if rep["mode"] == "apply" and unconfirmed:
+        lines.append(f"근거 없는 제안 {len(unconfirmed)}건은 쓰지 않음 — 승인하려면 --accept "
+                     f"{','.join(unconfirmed[:5])}{' …' if len(unconfirmed) > 5 else ''}")
     if rep["written"]:
         lines.append(f"고친 카드 {len(rep['written'])}개: {', '.join(rep['written'][:10])}")
     return "\n".join(lines)
@@ -103,6 +114,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--apply", action="store_true", help="카드를 실제로 고친다 (기본은 dry-run)")
     ap.add_argument("--ledger", help="치환 대장 json·yaml (FX-ledger)")
     ap.add_argument("--abbr-dict", help="약어 원어 사전 json {약어: 원어} (FX-abbr_origin, 층 사전 위에 덮음)")
+    ap.add_argument("--accept", help="근거 없는 제안 가운데 적용할 지적 id (쉼표 구분, 예 FIX-0003,FIX-0007 — "
+                                     "같은 입력의 dry-run 결과 id)")
     ap.add_argument("--json", help="결과 JSON 경로 (주지 않으면 쓰지 않음)")
     ap.add_argument("--list", action="store_true", help="교정기 목록만")
     args = ap.parse_args(argv)
@@ -141,7 +154,8 @@ def main(argv: list[str] | None = None) -> int:
                      render_fields=tuple(cfg.render_fields),
                      abbr_rule_sentence=str(((cfg.extra or {}).get("terms") or {})
                                             .get("abbr_rule_sentence") or ""))
-    rep = run_fixers(cfg.paths.cards, ids, ctx, apply=args.apply)
+    accept = {a.strip() for a in (args.accept or "").split(",") if a.strip()}
+    rep = run_fixers(cfg.paths.cards, ids, ctx, apply=args.apply, accept=accept)
     rep["warnings"] = warnings
     if args.json:
         out = Path(args.json)

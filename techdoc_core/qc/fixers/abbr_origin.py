@@ -1,16 +1,19 @@
 """FX-abbr_origin — 약어의 장 첫 풀이에 영문 원어를 덧붙인다 (Q3-010 · 게이트 V64).
 
 Q3-010 꼴: 본문 「한글 풀이(약어, 영문 원어)」, 「주:」 줄 「주: SOP(Standard Operating Procedure): …」.
-원어는 사전(`dicts/abbr_origin.json` 층 겹침 또는 `--abbr-dict`)에서만 가져온다 — 사전에 없는 약어와
-고유 이름은 건드리지 않는다. 사전 값은 원어 글 하나이거나, 같은 약어가 뜻마다 다를 때
-`[{ko: 한글 풀이, origin: 원어}, …]` 목록이다 — 목록이면 풀이 바로 앞 글이 `ko`와 맞는 원어만 달고,
-맞는 것이 없으면 보류한다(사람이 뜻을 가른다).
 
-- 장(카드 id 첫 마디)마다 약어의 **첫** 풀이 자리 하나만 본다. 원어가 이미 있는 풀이
-  (「(SOP, Standard …)」·「(standard operating procedure, SOP)」)도 그 장의 첫 풀이로 센다(멱등).
-- 약어표 카드(설정 `extra.terms.abbr_rule_sentence`가 든 카드 — V64와 같은 판정)는 정의 자리라 둔다.
-- 표 행(「|」로 시작)·코드 울타리(mermaid·chart) 안은 건드리지 않는다(Q3-011 표 속 약어는 「주:」 줄, W-088).
-- 덧붙이기만 한다 — 원문 글자는 모두 남는다.
+**근거 있는 원어만 적용한다(P0-01 — 근거 없는 사실을 넣지 않음).** 원어의 근거는 문서 자체다 — 다른
+자리에 이미 있는 정의 「풀이(약어, 원어)」·「풀이(원어, 약어)」·「주: 약어(원어): 풀이」·약어표 행. 장 첫 풀이의
+한글 풀이 말이 그 정의의 풀이 말과 같으면 `confirmed`(--apply로 적용), 아니면:
+
+- 사전(`dicts/abbr_origin.json` 층 겹침 또는 `--abbr-dict`)에만 있는 원어 → 「제안」(적용은 지적 id 승인만).
+  사전 값이 뜻 목록 `[{ko, origin}]`이면 풀이 앞 글이 `ko`와 맞는 원어만 고르고, 못 고르면 보류.
+- 문서 정의가 여럿이거나 사전 원어와 어긋남 · 괄호 앞이 한글 풀이가 아님(「회사 B(SOP)」) · 원어가 이미
+  풀이 앞에 있음 · 풀이 말이 문서 정의와 다름(같은 약어 다른 뜻일 수 있음) → 「보류」.
+
+장(카드 id 첫 마디)마다 약어의 **첫** 풀이 자리 하나만 본다(원어 있는 풀이도 첫 풀이로 셈 — 멱등).
+약어표 카드(설정 `extra.terms.abbr_rule_sentence`)·표 행·인용·코드·수식·링크·굵게 쓴 이름은 건드리지 않는다.
+덧붙이기만 한다 — 원문 글자는 모두 남는다.
 """
 from __future__ import annotations
 
@@ -22,15 +25,20 @@ from techdoc_core.qc.fixers import (
     FixContext,
     Fixer,
     Hold,
-    fence_spans,
     in_spans,
+    protected_spans,
     register,
     text_leaves,
 )
 
-_PAREN = re.compile(r"(?<=[가-힣A-Za-z)])\s?\(([^()\n]*)\)")
+_ABBR = r"[A-Z][A-Za-z0-9&/\-]{1,15}"
+_PAREN = re.compile(r"(?<=[^\s(])\s?\(([^()\n]*)\)")
 _NOTE_LINE = re.compile(r"(?m)^주:[^\n]*")
 _TABLE_ROW = re.compile(r"(?m)^\s*\|[^\n]*")
+_DEF_FWD = re.compile(rf"\(({_ABBR}),\s*([A-Za-z][^()\n가-힣]*?)\)")  # (약어, 원어)
+_DEF_REV = re.compile(rf"\(([A-Za-z][^()\n가-힣]*?),\s*({_ABBR})\)")  # (원어, 약어)
+_DEF_NOTE = re.compile(rf"(?:(?<=^주: )|(?<= · )|(?<=; ))({_ABBR})\(([A-Za-z][^()\n가-힣]*)\):\s*([^·;\n]*)")
+_KO_TAIL = re.compile(r"[가-힣][가-힣0-9·\s]*$")
 _CTX_CHARS = 8  # 풀이 앞에서 뜻을 가를 때 보는 글자 수(빈칸 제외)
 
 
@@ -52,8 +60,75 @@ def entries(value) -> list[tuple[str, str]]:
     return []
 
 
+def _key(s: str) -> str:
+    return re.sub(r"[^가-힣A-Za-z0-9]", "", s).casefold()
+
+
+def acronym_like(abbr: str, origin: str) -> bool:
+    """괄호 속 영문이 약어의 원어로 보이는가 — 첫 글자가 같고 약어의 글자(영숫자)가 원어 글자 안에
+    차례대로 들어 있다. 단위(「kg/m³」)·판 번호(「v1.4.0」)·인용(「Ayers & Westcot」)은 걸러진다."""
+    a = [c for c in abbr.casefold() if c.isalnum()]
+    o = [c for c in origin.casefold() if c.isalnum()]
+    if not a or not o or a[0] != o[0] or not re.search(r"[A-Za-z]{2}", origin):
+        return False
+    it = iter(o)
+    return all(c in it for c in a)
+
+
+def _ko_core(s: str) -> str:
+    """한글 풀이의 중심 말 — 빈칸으로 가른 마지막 토막(앞 꾸밈말·조사 차이는 넘음)."""
+    parts = s.split()
+    return _key(parts[-1]) if parts else ""
+
+
+def _same_ko(a: str, b: str) -> bool:
+    """두 한글 풀이가 같은 말인가 — 중심 말이 글자 그대로 같다(2자 이상). 같음 관계라야 적용한 풀이가
+    새 정의가 되어도 다시 돌릴 때 새로 맞는 자리가 생기지 않는다(멱등)."""
+    ca, cb = _ko_core(a), _ko_core(b)
+    return len(ca) >= 2 and ca == cb
+
+
+def _ko_before(text: str, pos: int) -> str:
+    """`pos` 앞 한글 풀이 말(빈칸·가운뎃점 포함 끝 토막, 30자 안)."""
+    m = _KO_TAIL.search(text[max(0, pos - 30):pos])
+    return m.group(0).strip() if m else ""
+
+
+def doc_definitions(cards: dict[str, dict], ctx: FixContext) -> dict[str, list[tuple[str, str]]]:
+    """문서 안 약어 정의 {약어: [(한글 풀이, 원어)]} — 본문 괄호 두 꼴·「주:」 줄·약어표 행."""
+    out: dict[str, list[tuple[str, str]]] = {}
+
+    def add(abbr: str, ko: str, origin: str) -> None:
+        origin = origin.strip()
+        if not acronym_like(abbr, origin):
+            return
+        if (ko, origin) not in out.setdefault(abbr, []):
+            out[abbr].append((ko.strip(), origin))
+
+    for card in cards.values():
+        for _, text in text_leaves(card, render_fields=ctx.render_fields):
+            for m in _DEF_FWD.finditer(text):
+                add(m.group(1), _ko_before(text, m.start()), m.group(2))
+            for m in _DEF_REV.finditer(text):
+                if " " in m.group(1).strip():  # 원어는 낱말 둘 이상(「(Kim, AI)」 같은 이름 쌍 제외)
+                    add(m.group(2), _ko_before(text, m.start()), m.group(1))
+            for line in _NOTE_LINE.finditer(text):
+                for m in _DEF_NOTE.finditer(line.group(0)):
+                    add(m.group(1), m.group(3).rstrip(". "), m.group(2))
+            for row in _TABLE_ROW.finditer(text):
+                cells = [c.strip() for c in row.group(0).strip().strip("|").split("|")]
+                abbrs = [c for c in cells if re.fullmatch(_ABBR, c)]
+                if len(abbrs) != 1:
+                    continue
+                for c in cells:
+                    m = re.search(r"([가-힣][^()|]*?)\s?\(([A-Za-z][^()가-힣]*)\)", c)
+                    if m:
+                        add(abbrs[0], m.group(1), m.group(2))
+    return out
+
+
 def _expansions(text: str, abbr: str) -> list[tuple[int, int, bool, str]]:
-    """풀이 자리 [(시작, 원어를 넣을 자리, 원어 있음, 꼴)] — 본문 괄호 꼴과 「주:」 줄 꼴."""
+    """풀이 자리 [(괄호 시작, 원어를 넣을 자리, 원어 있음, 꼴)] — 본문 괄호 꼴과 「주:」 줄 꼴."""
     out: list[tuple[int, int, bool, str]] = []
     rows = [m.span() for m in _TABLE_ROW.finditer(text)]
     for m in _PAREN.finditer(text):
@@ -61,10 +136,10 @@ def _expansions(text: str, abbr: str) -> list[tuple[int, int, bool, str]]:
             continue
         parts = [p.strip() for p in m.group(1).split(",")]
         if parts[0] == abbr:  # (약어) · (약어, 원어)
-            out.append((m.start(), m.start(1) + m.group(1).index(abbr) + len(abbr),
+            out.append((m.start(1) - 1, m.start(1) + m.group(1).index(abbr) + len(abbr),
                         len(parts) > 1, "paren"))
         elif len(parts) > 1 and parts[-1] == abbr:  # (원어, 약어) — 원어가 이미 있음
-            out.append((m.start(), m.end(1), True, "paren"))
+            out.append((m.start(1) - 1, m.end(1), True, "paren"))
     a = re.escape(abbr)
     for line in _NOTE_LINE.finditer(text):
         for m in re.finditer(rf"(?:(?<=^주: )|(?<= · )|(?<=; ))({a})(\([^)\n]*\))?:", line.group(0)):
@@ -73,26 +148,29 @@ def _expansions(text: str, abbr: str) -> list[tuple[int, int, bool, str]]:
     return sorted(out)
 
 
-def _key(s: str) -> str:
-    return re.sub(r"\s+", "", s)
+def _note_ko(text: str, at: int) -> str:
+    """「주: 약어: 풀이」의 풀이 말."""
+    m = re.match(r"(?:\([^)\n]*\))?:\s*([^·;\n]*)", text[at:])
+    return m.group(1).rstrip(". ").strip() if m else ""
 
 
 @register
 class AbbrOrigin(Fixer):
     id = "FX-abbr_origin"
-    title = "약어 장 첫 풀이에 영문 원어 — 「풀이(약어, 원어)」·「주: 약어(원어):」"
+    title = "약어 장 첫 풀이에 영문 원어 — 문서 안 정의가 근거, 사전만이면 제안"
     rules = ("Q3-010", "W-077")
     gates = ("V64",)
     nature = "규칙"
     additive = True
 
-    def ready(self, ctx: FixContext) -> str | None:
-        return None if ctx.abbr else "약어 원어 사전 없음(dicts/abbr_origin.json 또는 --abbr-dict)"
-
     def plan(self, cards: dict[str, dict], ctx: FixContext) -> list[Change | Hold]:
         book = {str(k): entries(v) for k, v in (ctx.abbr or {}).items() if not str(k).startswith("_")}
         book = {k: v for k, v in book.items() if v}
+        defs = doc_definitions(cards, ctx)
+        abbrs = sorted(set(book) | set(defs), key=lambda a: (-len(a), a))
         out: list[Change | Hold] = []
+        if not abbrs:
+            return out
         seen: set[tuple[str, str]] = set()  # (장, 약어)
         table_rx = re.compile(ctx.abbr_rule_sentence) if ctx.abbr_rule_sentence else None
         for cid, card in cards.items():
@@ -101,28 +179,60 @@ class AbbrOrigin(Fixer):
             if table_rx and any(table_rx.search(t) for _, t in leaves):
                 continue  # 약어표 카드(V64 규약 문장) — 정의 자리라 장 첫 풀이가 아니다
             for path, text in leaves:
-                fences = fence_spans(text)
+                guard = protected_spans(text)
                 found: list[tuple[int, int, bool, str, str]] = []
-                for abbr in book:
+                for abbr in abbrs:
                     if (chap, abbr) in seen or abbr not in text:
                         continue
-                    hits = [h for h in _expansions(text, abbr) if not in_spans(h[0], fences)]
+                    hits = [h for h in _expansions(text, abbr) if not in_spans(h[0], guard)]
                     if hits:
                         found.append((*hits[0], abbr))
                 for start, at, has, form, abbr in sorted(found):
                     seen.add((chap, abbr))
-                    if has:
-                        continue
-                    origin = self._pick(book[abbr], _key(text[:start])[-_CTX_CHARS:])
-                    if origin is None:
-                        kos = "·".join(k for k, _ in book[abbr])
-                        out.append(Hold(cid, path, start, f"약어 {abbr} — 풀이가 사전의 뜻({kos})과 "
-                                                          "맞지 않아 원어를 고르지 못함 — 사람이 가른다"))
-                        continue
-                    add = f", {origin}" if form == "paren" else f"({origin})"
-                    out.append(Change(cid, path, at, "", add,
-                                      f"약어 {abbr} 장 첫 풀이에 원어 「{origin}」 덧붙임"))
+                    if not has:
+                        out.append(self._decide(cid, path, text, start, at, form, abbr,
+                                                book.get(abbr, []), defs.get(abbr, [])))
         return out
+
+    def _decide(self, cid, path, text, start, at, form, abbr, options, doc_defs) -> Change | Hold:
+        ko = _note_ko(text, at) if form == "note" else _ko_before(text, start)
+        if form == "paren" and not re.search(r"[가-힣]\s?$", text[:start]):
+            return Hold(cid, path, start, f"약어 {abbr} — 괄호 앞이 한글 풀이가 아님(이름·기호 뒤 괄호) — 둔다")
+        dict_origin = self._pick(options, _key(text[:start])[-_CTX_CHARS:]) if options else ""
+        if dict_origin is None:
+            kos = "·".join(k for k, _ in options)
+            return Hold(cid, path, start, f"약어 {abbr} — 풀이가 사전의 뜻({kos})과 맞지 않아 원어를 "
+                                          "고르지 못함 — 사람이 가른다")
+        origins = {_key(o): o for _, o in doc_defs}
+        if len(origins) > 1:
+            return Hold(cid, path, start, f"약어 {abbr} — 문서 안 정의가 여럿({' · '.join(origins.values())})"
+                                          " — 사람이 가른다")
+        if origins and dict_origin and _key(dict_origin) not in origins:
+            return Hold(cid, path, start, f"약어 {abbr} — 사전 원어 「{dict_origin}」가 문서 정의 "
+                                          f"「{next(iter(origins.values()))}」와 어긋남 — 사람이 가른다")
+        origin = next(iter(origins.values())) if origins else dict_origin
+        if not origin:
+            return Hold(cid, path, start, f"약어 {abbr} — 원어 근거 없음")
+        # 같은 줄의 풀이 앞(덧붙임으로 밀려도 같은 줄에 남는다 — 판정이 다시 돌려도 같다), 「주:」 꼴은
+        # 그 항목의 풀이 글까지
+        line_start = text.rfind("\n", 0, start) + 1
+        near = text[line_start:start] + (_note_ko(text, at) if form == "note" else "")
+        if _key(origin) in _key(near):
+            return Hold(cid, path, start, f"약어 {abbr} — 원어 「{origin}」가 이미 풀이 곁(앞 또는 「주:」 "
+                                          "풀이)에 있음 — 둔다")
+        add = f", {origin}" if form == "paren" else f"({origin})"
+        msg = f"약어 {abbr} 장 첫 풀이에 원어 「{origin}」 덧붙임"
+        if origins:
+            same = [d for d, _ in doc_defs if _same_ko(ko, d)]
+            if same:
+                return Change(cid, path, at, "", add, msg + " (문서 안 정의와 같은 풀이)")
+            if dict_origin:
+                return Change(cid, path, at, "", add, msg + " (사전·문서 정의, 풀이 말이 다름)",
+                              confirmed=False)
+            return Hold(cid, path, start, f"약어 {abbr} — 풀이 「{ko}」가 문서 정의의 풀이 "
+                                          f"「{doc_defs[0][0]}」와 다름(다른 뜻일 수 있음) — 사람이 가른다",
+                        f"({abbr}, {origin})")
+        return Change(cid, path, at, "", add, msg + " (사전에만 있음)", confirmed=False)
 
     @staticmethod
     def _pick(options: list[tuple[str, str]], before: str) -> str | None:

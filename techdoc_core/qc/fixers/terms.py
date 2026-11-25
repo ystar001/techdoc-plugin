@@ -2,8 +2,9 @@
 
 찾는 자리는 V93과 같다(같은 정규식). 뜻 한정 버린 말(`only_in_sense`)은 문맥 판단이라 건드리지 않는다.
 바꾼 뒤 조사를 갈라야 하는 자리(받침이 달라지는데 뒤에 받침 따라 갈리는 조사 — 은/는·이/가·을/를·과/와·
-(으)로 등)는 W-008(조사 판단은 기계로 고치지 않음)대로 보류해 사람에게 넘긴다. 코드 울타리 안은 두고
-(W-088), 바꾸는 것은 대장 낱말 자리뿐이다.
+(으)로 등)는 W-008(조사 판단은 기계로 고치지 않음)대로 보류해 사람에게 넘긴다. V93이 가리는 자리 —
+인용(`>`)·코드·수식·인용 표지·저자-연도 괄호·링크·굵게 쓴 이름, 대장의 다른 핵심어(「섹션 구조」) — 는
+건드리지 않는다(`protected_spans`, 원문 왜곡 방지). 바꾸는 것은 대장 낱말 자리뿐이다.
 """
 from __future__ import annotations
 
@@ -14,8 +15,8 @@ from techdoc_core.qc.fixers import (
     FixContext,
     Fixer,
     Hold,
-    fence_spans,
-    in_spans,
+    overlaps,
+    protected_spans,
     register,
     text_leaves,
 )
@@ -72,13 +73,18 @@ class TermsFixer(Fixer):
                  if not r.only_in_sense}
         word_rx = _word_rx(plain)
         unit_rx, canon = _unit_rx(book.units)
+        # 대장의 핵심어(고유 이름) 자리는 가린다 — 「섹션 구조」가 핵심어면 그 안 「섹션」은 버린 말이 아니다
+        # (V93 `_terms_rx`와 같다: 한 글자 한글 핵심어는 가리지 않음)
+        names = sorted((t for t in book.terms if len(t) > 1 or not re.match(r"[가-힣]", t)),
+                       key=len, reverse=True)
+        keep = re.compile("|".join(re.escape(t) for t in names)) if names else None
         out: list[Change | Hold] = []
         for cid, card in cards.items():
             for path, text in text_leaves(card, render_fields=ctx.render_fields):
-                fences = fence_spans(text)
+                guard = protected_spans(text, keep)
                 found: list[Change | Hold] = []
                 for m in (word_rx.finditer(text) if word_rx else ()):
-                    if in_spans(m.start(), fences):
+                    if overlaps(m.start(1), m.end(1), guard):
                         continue
                     word, new = m.group(1), plain[m.group(1)]
                     particle = _PARTICLE_AT.match(text, m.end(1)).group(0)
@@ -90,7 +96,7 @@ class TermsFixer(Fixer):
                                           f"버린 말 「{word}」 — 핵심어 「{new}」로 바꾸면 조사 「{particle}」를 "
                                           "갈라야 함(W-008) — 사람이 고친다", f"{new}{particle}"))
                 for m in (unit_rx.finditer(text) if unit_rx else ()):
-                    if in_spans(m.start(), fences):
+                    if overlaps(m.start(1), m.end(1), guard):
                         continue
                     v = m.group(1)
                     found.append(Change(cid, path, m.start(1), v, canon[v],

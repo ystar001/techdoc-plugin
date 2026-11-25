@@ -1044,7 +1044,7 @@ techdoc_auto: true
 | `/techdoc-qc --json` | 카드 폴더의 부모/`qc_report.json` | 파일 경로 | 결과 JSON 위치 |
 | `/techdoc-qc --selftest` · `--all` | — | — | 게이트 자기검사만 · 지적을 게이트마다 전부 출력 |
 | `/techdoc-qc` 교정기 제안 | — | — | fail 게이트마다 맞는 본체 교정기를 `[교정기 제안]` 줄·`qc_report.json` `fix_suggestions`로 — 실행하지 않음 (v1.12-f2-2) |
-| `python -m scripts.qc_fix <root>` | dry-run | `--apply` | 본체 교정기 실행 — 기본은 파일을 쓰지 않고 지적만. `--fixers FX-…`(쉼표) · `--ledger <json·yaml>`(FX-ledger 대장) · `--abbr-dict <json>`(층 사전 위에 덮음) · `--json <out>` · `--list` (v1.12-f2-2) |
+| `python -m scripts.qc_fix <root>` | dry-run | `--apply` | 본체 교정기 실행 — 기본은 파일을 쓰지 않고 지적만. `--fixers FX-…`(쉼표) · `--ledger <json·yaml>`(FX-ledger 대장, 줄이는 행은 `delete: true`) · `--abbr-dict <json>`(층 사전 위에 덮음) · `--accept FIX-…`(근거 없는 제안 가운데 승인한 지적 id만 적용 — 문서 자체·확정 대장이 근거인 것만 `--apply`가 쓴다) · `--json <out>` · `--list`. 적용은 원자 쓰기·`<이름>.bak`·실패 시 되돌림 (v1.12-f2-2) |
 
 ### Wiki 옵션 (v1.1.0 신규)
 

@@ -313,10 +313,13 @@ fail 게이트의 규칙 id(규칙이 없는 신규 게이트는 게이트 id)�
 |---|---|---|---|
 | `FX-ledger` | W-021 | — | 사람이 쓴 치환 대장(`--ledger`) 적용 — 행마다 정확히 한 곳, 값·출처·도표 번호 불변 |
 | `FX-terms` | P-003 | V93 | 용어 대장 버린 말 → 핵심어, 단위 변이 꼴 → 정본 꼴(조사를 갈라야 하면 보류) |
-| `FX-abbr_origin` | Q3-010 | V64 | 약어 장 첫 풀이에 영문 원어(사전 `dicts/abbr_origin.json` 또는 `--abbr-dict`) |
+| `FX-abbr_origin` | Q3-010 | V64 | 약어 장 첫 풀이에 영문 원어 — 문서 안 정의가 근거(사전 `dicts/abbr_origin.json`·`--abbr-dict`에만 있으면 제안) |
 | `FX-figure_call` | Q7-006 | V6 | 본문이 부르지 않는 도표 — 아래 설명 문단 첫 문장 끝에 「(표 N)」 |
 
 실행은 사람이 한다. 기본은 dry-run(파일을 쓰지 않고 바꿀 자리만 지적 꼴로), `--apply`일 때만 카드를 고친다.
+`--apply`도 문서 자체(이미 있는 정의·캡션)나 확정 대장(terms.yaml·치환 대장)이 뒷받침하는 바꿈만 쓴다 — 사전에만
+있는 원어 같은 「확인 필요」 제안은 dry-run 지적 id를 `--accept FIX-0003,FIX-0007`로 하나하나 승인해야 적용된다.
+인용·코드·수식·인용 표지·링크·굵게 쓴 이름은 건드리지 않고, 바꾸기 전 카드는 `<이름>.bak`으로 남는다.
 
 ```bash
 python -m scripts.qc_fix "$PROJECT_ROOT" --fixers FX-figure_call            # dry-run

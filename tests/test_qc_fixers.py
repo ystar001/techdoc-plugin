@@ -51,12 +51,14 @@ CASES = {
     "FX-figure_call": (
         {"1.1": _card(f"**표 1.1-1.** 값 표\n\n{TABLE}\n\n이 표는 두 값을 견준다. 둘째 문장이다.")},
         FixContext()),
+    # 문서 안 정의(9장)가 근거 — 같은 한글 풀이의 다른 장 첫 풀이에 그 원어를 단다
     "FX-abbr_origin": (
         {"1.1": _card("표준 운영 절차(SOP)를 먼저 둔다. 다시 표준 운영 절차(SOP)라 한다."),
          "1.2": _card("SOP를 따른다.\n\n주: FAO: 식량농업기구"),
-         "2.1": _card("표준 운영 절차(SOP)는 장마다 처음에 푼다.")},
-        FixContext(abbr={"SOP": "Standard Operating Procedure",
-                         "FAO": "Food and Agriculture Organization"})),
+         "2.1": _card("표준 운영 절차(SOP)는 장마다 처음에 푼다."),
+         "9.1": _card("표준 운영 절차(SOP, Standard Operating Procedure)와 "
+                      "식량농업기구(FAO, Food and Agriculture Organization).")},
+        FixContext()),
     "FX-terms": (
         {"1.1": _card("이 섹션에서는 25℃를 다룬다. 다음 파트를 본다.")},
         FixContext(termbook=_book())),
@@ -235,52 +237,212 @@ def test_abbr_origin_first_expansion_per_chapter(tmp_path):
         assert not Counter(_body(cards[cid])) - Counter(_body(got[cid]))
 
 
+SOP_DEF = _card("표준 운영 절차(SOP, Standard Operating Procedure)를 정의한다.")
+
+
+def _decisions(rep: dict) -> list[tuple[str, str]]:
+    return [(f["loc"].split("|")[0], f["decision"]) for f in rep["findings"]]
+
+
 def test_abbr_origin_skips_code_fences(tmp_path):
     body = "```mermaid\nA[표준 운영 절차(SOP)]\n```\n\n표준 운영 절차(SOP)를 둔다."
-    _, got = _apply(tmp_path, "FX-abbr_origin", {"1.1": _card(body)},
-                    FixContext(abbr={"SOP": "Standard Operating Procedure"}))
+    _, got = _apply(tmp_path, "FX-abbr_origin", {"1.1": _card(body), "9.1": SOP_DEF}, FixContext())
     new = _body(got["1.1"])
     assert "A[표준 운영 절차(SOP)]" in new  # W-088 — 도해 마디는 건드리지 않음
     assert "절차(SOP, Standard Operating Procedure)를 둔다." in new
 
 
+def test_c1_abbr_dict_only_origin_is_suggestion_not_applied(tmp_path):
+    """C1(P0-01) — 사전에만 있고 문서가 정의하지 않은 원어는 --apply로도 넣지 않고 「제안」."""
+    cards = {"1.1": _card("표준 운영 절차(SOP)를 둔다.")}
+    rep, got = _apply(tmp_path, "FX-abbr_origin", cards,
+                      FixContext(abbr={"SOP": "Standard Operating Procedure"}))
+    assert _body(got["1.1"]) == "표준 운영 절차(SOP)를 둔다."
+    assert _decisions(rep) == [("1.1", "제안")] and rep["written"] == []
+    assert "확인 필요" in rep["findings"][0]["msg"]
+
+
+def test_c1_abbr_doc_defined_origin_applied_and_dict_conflict_held(tmp_path):
+    """문서 안 정의와 같은 한글 풀이면 적용, 사전 원어가 문서 정의와 어긋나면 보류."""
+    cards = {"1.1": _card("표준 운영 절차(SOP)를 둔다."), "9.1": SOP_DEF}
+    _, got = _apply(tmp_path, "FX-abbr_origin", cards, FixContext())
+    assert "절차(SOP, Standard Operating Procedure)를" in _body(got["1.1"])
+    rep2, got2 = _apply(tmp_path / "b", "FX-abbr_origin", cards,
+                        FixContext(abbr={"SOP": "Sales Order Process"}))
+    assert _body(got2["1.1"]) == "표준 운영 절차(SOP)를 둔다."
+    assert ("1.1", "보류") in _decisions(rep2)
+
+
+def test_c1_abbr_not_an_expansion_or_origin_already_present_held(tmp_path):
+    """괄호 앞이 한글 풀이가 아님(「회사 B(SOP)」)·원어가 이미 앞에 있음·풀이 말이 문서 정의와 다름 → 보류."""
+    cards = {"1.1": _card("회사 B(SOP)의 문서다."),
+             "2.1": _card("Standard Operating Procedure, 곧 표준 운영 절차(SOP)다."),
+             "3.1": _card("작업 지침(SOP)을 둔다."),
+             "9.1": SOP_DEF}
+    rep, got = _apply(tmp_path, "FX-abbr_origin", cards, FixContext())
+    for cid in ("1.1", "2.1", "3.1"):
+        assert _body(got[cid]) == _body(cards[cid])
+    assert sorted(d for d in _decisions(rep) if d[0] != "9.1") == [
+        ("1.1", "보류"), ("2.1", "보류"), ("3.1", "보류")]
+
+
+def test_c1_abbr_confirmation_does_not_grow_on_rerun(tmp_path):
+    """적용한 풀이가 새 문서 정의가 되어도, 다시 돌릴 때 처음엔 보류였던 자리가 적용으로 바뀌지 않는다."""
+    cards = {"1.1": _card("한국형 표준 연구개발(R&D)을 한다."),
+             "2.1": _card("정부 연구개발(R&D)을 늘린다."),
+             "9.1": _card("자사의 기술개발(R&D, Research and Development) 투자.")}
+    first, _ = _apply(tmp_path, "FX-abbr_origin", cards, FixContext())
+    d = tmp_path / "output" / "cards"
+    second = run_fixers(d, ["FX-abbr_origin"], FixContext(), apply=True)
+    assert [f for f in second["findings"] if f["decision"] == "적용"] == []
+    assert _decisions(first) == _decisions(second)
+
+
+def test_c1_abbr_origin_already_after_in_note_held(tmp_path):
+    """「주: NPV: net present value」처럼 풀이가 이미 원어면 원어를 또 달지 않고 보류."""
+    cards = {"1.1": _card("값이다.\n\n주: NPV: net present value")}
+    rep, got = _apply(tmp_path, "FX-abbr_origin", cards, FixContext(abbr={"NPV": "Net Present Value"}))
+    assert _body(got["1.1"]) == _body(cards["1.1"]) and _decisions(rep) == [("1.1", "보류")]
+
+
+def test_c1_accept_applies_only_listed_suggestions(tmp_path):
+    """항목별 승인 — `accept`에 든 지적 id만 적용(교정기 전부·전무가 아니게)."""
+    cards = {"1.1": _card("표준 운영 절차(SOP)를 둔다."), "2.1": _card("식량농업기구(FAO)가 있다.")}
+    ctx = FixContext(abbr={"SOP": "Standard Operating Procedure",
+                           "FAO": "Food and Agriculture Organization"})
+    d = _write_cards(tmp_path, cards)
+    dry = run_fixers(d, ["FX-abbr_origin"], ctx)
+    sop = next(f["id"] for f in dry["findings"] if f["loc"].startswith("1.1"))
+    rep = run_fixers(d, ["FX-abbr_origin"], ctx, apply=True, accept={sop})
+    body = lambda c: _body(json.loads((d / f"{c}_card.json").read_text(encoding="utf-8")))  # noqa: E731
+    assert "(SOP, Standard Operating Procedure)" in body("1.1")
+    assert body("2.1") == "식량농업기구(FAO)가 있다."
+    assert {f["id"]: f["decision"] for f in rep["findings"]}[sop] == "적용"
+
+
+def test_c1_accept_cli(tmp_path):
+    from scripts import qc_fix
+
+    d = _write_cards(tmp_path, {"1.1": _card("표준 운영 절차(SOP)를 둔다.")})
+    (tmp_path / "abbr.json").write_text('{"SOP": "Standard Operating Procedure"}', encoding="utf-8")
+    assert qc_fix.main([str(tmp_path), "--abbr-dict", str(tmp_path / "abbr.json"), "--apply"]) == 0
+    assert "(SOP)를" in (d / "1.1_card.json").read_text(encoding="utf-8")
+    assert qc_fix.main([str(tmp_path), "--abbr-dict", str(tmp_path / "abbr.json"), "--apply",
+                        "--accept", "FIX-0001"]) == 0
+    assert "(SOP, Standard Operating Procedure)를" in (d / "1.1_card.json").read_text(encoding="utf-8")
+
+
 def test_abbr_origin_meaning_by_context_reverse_form_and_table_rows(tmp_path):
-    """같은 약어가 뜻마다 다르면 풀이 앞 글로 고르고, 못 고르면 보류. 「(원어, 약어)」는 원어 있음으로
-    세고(그 장의 첫 풀이), 표 행 안 풀이는 두다(Q3-011)."""
+    """같은 약어가 뜻마다 다르면 풀이 앞 글로 고르고(문서 근거 없으면 제안), 못 고르면 보류. 「(원어, 약어)」는
+    원어 있음으로 세고(그 장의 첫 풀이), 표 행 안 풀이는 둔다(Q3-011)."""
     abbr = {"AI": [{"ko": "인공지능", "origin": "Artificial Intelligence"},
                    {"ko": "유효성분", "origin": "Active Ingredient"}],
             "SOP": "Standard Operating Procedure", "EIL": "Economic Injury Level"}
     cards = {"1.1": _card("인공지능(AI)을 쓴다. 피해수준(economic injury level, EIL)과 피해수준(EIL)."),
              "2.1": _card("| 절차(SOP) | 값 |\n|---|---|\n\n유효성분(AI)은 적다."),
              "3.1": _card("계산법(AI)을 쓴다.")}
-    rep, got = _apply(tmp_path, "FX-abbr_origin", cards, FixContext(abbr=abbr))
-    assert "인공지능(AI, Artificial Intelligence)을" in _body(got["1.1"])
-    assert _body(got["1.1"]).endswith("피해수준(EIL).")  # 첫 풀이는 원어 있는 꼴
-    assert "| 절차(SOP) | 값 |" in _body(got["2.1"])
-    assert "유효성분(AI, Active Ingredient)은" in _body(got["2.1"])
-    assert _body(got["3.1"]) == "계산법(AI)을 쓴다."
-    assert [f["loc"].split("|")[0] for f in rep["findings"] if f["decision"] == "보류"] == ["3.1"]
+    d = _write_cards(tmp_path, cards)
+    rep = run_fixers(d, ["FX-abbr_origin"], FixContext(abbr=abbr))
+    got = {f["loc"].split("|")[0]: (f["decision"], f["suggestion"]) for f in rep["findings"]}
+    assert got["1.1"][0] == "제안" and "Artificial Intelligence" in got["1.1"][1]
+    assert got["2.1"][0] == "제안" and "Active Ingredient" in got["2.1"][1]
+    assert got["3.1"][0] == "보류"
+    assert len(rep["findings"]) == 3  # EIL(원어 있는 꼴이 첫 풀이)·표 행 SOP는 대상 아님
 
 
 def test_fixers_touch_only_rendered_fields(tmp_path):
     """렌더에 실리지 않는 칸(작성 메모·인용 목적)은 고쳐도 독자에게 닿지 않아 두고, 설정
     `render.fields`가 더 싣는 칸은 고친다(F117)."""
-    card = _card("표준 운영 절차(SOP).", scope_note="범위 절차(SOP).",
-                 citations=[{"purpose": "목적 절차(SOP)."}])
-    abbr = {"SOP": "Standard Operating Procedure"}
-    _, got = _apply(tmp_path, "FX-abbr_origin", {"1.1": card}, FixContext(abbr=abbr))
-    assert got["1.1"]["scope_note"] == "범위 절차(SOP)."
-    assert got["1.1"]["citations"][0]["purpose"] == "목적 절차(SOP)."
-    card2 = _card("본문.", scope_note="범위 절차(SOP).")
-    _, got2 = _apply(tmp_path / "b", "FX-abbr_origin", {"1.1": card2},
-                     FixContext(abbr=abbr, render_fields=("scope_note",)))
-    assert got2["1.1"]["scope_note"] == "범위 절차(SOP, Standard Operating Procedure)."
+    card = _card("본문.", scope_note="표준 운영 절차(SOP).",
+                 citations=[{"purpose": "표준 운영 절차(SOP)."}])
+    _, got = _apply(tmp_path, "FX-abbr_origin", {"1.1": card, "9.1": SOP_DEF}, FixContext())
+    assert got["1.1"]["scope_note"] == "표준 운영 절차(SOP)."
+    assert got["1.1"]["citations"][0]["purpose"] == "표준 운영 절차(SOP)."
+    _, got2 = _apply(tmp_path / "b", "FX-abbr_origin", {"1.1": card, "9.1": SOP_DEF},
+                     FixContext(render_fields=("scope_note",)))
+    assert got2["1.1"]["scope_note"] == "표준 운영 절차(SOP, Standard Operating Procedure)."
+    assert got2["1.1"]["citations"][0]["purpose"] == "표준 운영 절차(SOP)."
 
 
-def test_abbr_origin_needs_dictionary(tmp_path):
+def test_abbr_origin_without_evidence_does_nothing(tmp_path):
     d = _write_cards(tmp_path, {"1.1": _card("표준 운영 절차(SOP)")})
     rep = run_fixers(d, ["FX-abbr_origin"], FixContext())
-    assert rep["fixers"][0]["status"] == "skip" and rep["findings"] == []
+    assert rep["findings"] == []
+
+
+# ── C2 — 용어 교정기는 V93이 가리는 자리를 건드리지 않는다 ──
+
+def test_c2_terms_leaves_quotes_code_bold_citations_and_other_core_terms(tmp_path):
+    book = TermBook(terms={"절": Term(term="절", meaning="장 아래 번호 단위",
+                                     rejected=[Rejected(word="섹션")]),
+                           "섹션 구조": Term(term="섹션 구조", meaning="문서 틀 이름")})
+    body = ("> 원문: 이 섹션에서는 값을 본다.\n\n"
+            "명령 `섹션` 을 쓴다. **섹션** 이라는 이름이다. 섹션 구조를 따른다. "
+            "(섹션연구회, 2020)도 있다. [REF-001](섹션) 이다. 이 섹션에서는 끝.")
+    rep, got = _apply(tmp_path, "FX-terms", {"1.1": _card(body)}, FixContext(termbook=book))
+    new = _body(got["1.1"])
+    assert new == body.replace("이 섹션에서는 끝.", "이 절에서는 끝.")
+    assert len(_proposed(rep)) == 1
+
+
+# ── I3 — 적용은 원자 쓰기·백업·중간 실패 되돌림 ──
+
+def test_i3_apply_backup_and_rollback_on_failure(tmp_path, monkeypatch):
+    import techdoc_core.qc.fixers as fx_mod
+
+    body = f"**표 1.1-1.** 값\n\n{TABLE}\n\n이 표는 값이다."
+    cards = {"1.1": _card(body), "1.2": _card(body.replace("1.1-1", "1.2-1"))}
+    d = _write_cards(tmp_path, cards)
+    before = {p.name: p.read_bytes() for p in d.glob("*_card.json")}
+    real = fx_mod.os.replace
+    calls = {"n": 0}
+
+    def flaky(src, dst):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError("디스크 가득")
+        return real(src, dst)
+
+    monkeypatch.setattr(fx_mod.os, "replace", flaky)
+    with pytest.raises(OSError):
+        run_fixers(d, ["FX-figure_call"], FixContext(), apply=True)
+    assert {p.name: p.read_bytes() for p in d.glob("*_card.json")} == before
+    assert not [p for p in d.iterdir() if p.name.endswith(".fixtmp")]
+    monkeypatch.setattr(fx_mod.os, "replace", real)
+    rep = run_fixers(d, ["FX-figure_call"], FixContext(), apply=True)
+    assert sorted(rep["backups"]) == ["1.1_card.json.bak", "1.2_card.json.bak"]
+    assert (d / "1.1_card.json.bak").read_bytes() == before["1.1_card.json"]
+
+
+# ── I4 — 대장 행이 글을 지우려면 delete: true ──
+
+def test_i4_ledger_shrinking_row_needs_explicit_delete(tmp_path):
+    cards = {"1.1": _card("첫 문장이다. 지울 문장이다. 끝 문장이다.")}
+    rows = [{"id": "L-1", "card": "1.1", "before": " 지울 문장이다.", "after": ""}]
+    rep, got = _apply(tmp_path, "FX-ledger", cards, FixContext(ledger=rows))
+    assert _body(got["1.1"]) == _body(cards["1.1"]) and _decisions(rep) == [("1.1", "보류")]
+    rows[0]["delete"] = True
+    _, got2 = _apply(tmp_path / "b", "FX-ledger", cards, FixContext(ledger=rows))
+    assert _body(got2["1.1"]) == "첫 문장이다. 끝 문장이다."
+    again = run_fixers(tmp_path / "b" / "output" / "cards", ["FX-ledger"], FixContext(ledger=rows))
+    assert again["findings"] == []  # 명시한 지움 행은 다시 돌려도 조용히 건너뜀
+
+
+def test_i4_already_applied_shrinking_row_is_silent(tmp_path):
+    """이미 적용된 줄이는 행(after가 있음)은 delete 표시가 없어도 보류로 떠들지 않는다(멱등)."""
+    rows = [{"id": "L-1", "card": "1.1", "before": "그 값은 목적유형이 정한다", "after": "목적유형이 낸다"}]
+    rep, _ = _apply(tmp_path, "FX-ledger", {"1.1": _card("목적유형이 낸다.")}, FixContext(ledger=rows))
+    assert rep["findings"] == []
+
+
+def test_c1_doc_definition_needs_acronym_like_origin(tmp_path):
+    """괄호 속 영문이 약어 머리글자와 맞지 않으면(단위·판 번호·인용) 정의로 보지 않는다."""
+    cards = {"1.1": _card("물 생산성(WP)과 시스템(ARS)을 본다."),
+             "9.1": _card("물 생산성(WP, kg/m³)과 시스템(ARS, v1.4.0) 그리고 지침(FAO, Ayers & Westcot)."),
+             "9.2": _card("주: RMSE(Root Mean Square Error): 평균제곱근오차")}
+    from techdoc_core.qc.fixers.abbr_origin import doc_definitions
+
+    assert set(doc_definitions(cards, FixContext())) == {"RMSE"}
 
 
 def test_terms_replaces_only_josa_safe_and_reports_rest(tmp_path):

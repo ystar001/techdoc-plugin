@@ -7,6 +7,7 @@ field?, values_change?}`으로 받아 적용하는 엔진이다(교정 내용은
 - 이미 적용된 행(그 자리에 `after`가 있음)은 건너뛴다 — 다시 돌려도 같다(멱등).
 - W-021: 값·출처 표시·도표 번호(숫자·`REF-…`)가 전후로 같아야 한다. 사실 정정처럼 값을 바꾸는 행은
   `values_change: true`를 명시해야 하고 지적 nature가 「사실」이 된다.
+- 내용 보존: `after`가 `before`보다 짧은 행(문장 지우기·줄이기)은 `delete: true`를 명시해야 적용한다.
 """
 from __future__ import annotations
 
@@ -63,19 +64,25 @@ class LedgerFixer(Fixer):
             if not before or before == after:
                 out.append(Hold(cid, (), 0, f"{rid} before가 비었거나 after와 같음"))
                 continue
+            deleting = row.get("delete") is True
             field = str(row.get("field") or "")
             leaves = [(p, t) for p, t in text_leaves(cards[cid], render_fields=ctx.render_fields)
                       if not field or path_str(p) == field]
             hits = [(p, i) for p, t in leaves for i in _occurrences(t, before, after)]
             if not hits:
-                if not any(after and after in t for _, t in leaves):
+                # 이미 적용됨(after가 있음, 또는 명시한 지움 행) — 건너뜀(멱등)
+                if not (deleting or any(after and after in t for _, t in leaves)):
                     out.append(Hold(cid, (), 0, f"{rid} before를 찾지 못함: {before[:30]}"))
-                continue  # 이미 적용됨
+                continue
             if len(hits) > 1:
                 out.append(Hold(cid, hits[0][0], hits[0][1],
                                 f"{rid} before가 {len(hits)}곳에서 맞음 — 한 곳이어야 함(문맥을 늘린다)"))
                 continue
             path, at = hits[0]
+            if len(after) < len(before) and not deleting:
+                out.append(Hold(cid, path, at, f"{rid} 글이 줄어드는 행 — 지우거나 줄이는 행은 "
+                                               "delete: true로 명시해야 적용한다(내용 보존)", after))
+                continue
             if values_of(before) != values_of(after) and not row.get("values_change"):
                 gone = sorted((values_of(before) - values_of(after)).elements())
                 new = sorted((values_of(after) - values_of(before)).elements())
