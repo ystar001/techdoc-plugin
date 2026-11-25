@@ -27,7 +27,14 @@ CONFIG_NAME = "techdoc.project.yaml"
 
 
 class ConfigError(ValueError):
-    """설정 파일 오류 — qc CLI는 종료 코드 4로 알린다(막음 실패 1과 구별). ValueError 하위라 기존 처리와 호환."""
+    """설정 파일 오류 — qc CLI는 종료 코드 4로 알린다(막음 실패 1과 구별). ValueError 하위라 기존 처리와 호환.
+
+    `file`이 있으면 오류가 난 파일(문서 종류 묶음 등) — 없으면 프로젝트 설정 파일 탓.
+    """
+
+    def __init__(self, message: str, file: Path | None = None):
+        super().__init__(message)
+        self.file = file
 
 SECTION_STYLES = ("arabic", "roman", "letter_middle")
 NARRATIONS = ("서술형", "개조식")
@@ -299,7 +306,10 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
     cfg.expects = {**kind["expects"],
                    **{str(k): str(v) for k, v in (data.get("expects") or {}).items()}}
     project_extra = data.get("extra") or {}
-    validate_extra(kind["extra"])
+    try:
+        validate_extra(kind["extra"])
+    except ConfigError as exc:
+        raise ConfigError(str(exc), kind_dir(cfg) / "kind.yaml") from exc
     validate_extra(project_extra)
     cfg.extra = deep_merge(kind["extra"], project_extra)
     for name in ("domain", "series"):

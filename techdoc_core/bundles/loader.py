@@ -32,15 +32,15 @@ def _read_gates(layer: str, directory: Path) -> list[GateSpec]:
     try:
         rows = yaml.safe_load(path.read_text(encoding="utf-8")) or []
     except yaml.YAMLError as e:
-        raise BundleError(f"{layer}/gates.yaml: YAML 오류 — {e}") from e
+        raise BundleError(f"{path}: YAML 오류 — {e}") from e
     if not isinstance(rows, list):
-        raise BundleError(f"{layer}/gates.yaml: 최상위는 리스트여야 함")
+        raise BundleError(f"{path}: 최상위는 리스트여야 함")
     out: list[GateSpec] = []
     for i, row in enumerate(rows):
         try:
             out.append(GateSpec(**row))
         except (ValidationError, TypeError) as e:
-            raise BundleError(f"{layer}/gates.yaml[{i}]: {e}") from e
+            raise BundleError(f"{path}[{i}]: {e}") from e
     return out
 
 
@@ -102,15 +102,15 @@ def _read_rules(layer: str, directory: Path) -> list[RuleSpec]:
     try:
         rows = yaml.safe_load(path.read_text(encoding="utf-8")) or []
     except yaml.YAMLError as e:
-        raise BundleError(f"{layer}/{RULES_FILE}: YAML 오류 — {e}") from e
+        raise BundleError(f"{path}: YAML 오류 — {e}") from e
     if not isinstance(rows, list):
-        raise BundleError(f"{layer}/{RULES_FILE}: 최상위는 리스트여야 함")
+        raise BundleError(f"{path}: 최상위는 리스트여야 함")
     out: list[RuleSpec] = []
     for i, row in enumerate(rows):
         try:
             out.append(RuleSpec(**row))
         except (ValidationError, TypeError) as e:
-            raise BundleError(f"{layer}/{RULES_FILE}[{i}]: {e}") from e
+            raise BundleError(f"{path}[{i}]: {e}") from e
     return out
 
 

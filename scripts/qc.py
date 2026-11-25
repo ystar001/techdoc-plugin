@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 import techdoc_core.qc.gates  # noqa: F401 — 게이트 등록
-from techdoc_core.bundles.loader import load_gate_specs
+from techdoc_core.bundles.loader import BundleError, load_gate_specs
 from techdoc_core.qc.adapters import build_model
 from techdoc_core.qc.config import ConfigError, layer_dirs, load_config, validate_gate_ids
 from techdoc_core.qc.engine import exit_code, format_report, run_qc, run_selftests
@@ -52,8 +52,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         cfg = load_config(root, Path(args.config) if args.config else None)
         specs = load_gate_specs(layer_dirs(cfg))
-    except ConfigError as exc:
-        print(f"[CONFIG ERROR] {cfg_file}: {' '.join(str(exc).split())} — 종료 코드 4")
+    except (ConfigError, BundleError) as exc:
+        # 오류가 난 실제 파일 — 문서 종류 묶음·묶음 파일은 예외가 알려주고, 아니면 프로젝트 설정 파일
+        where = getattr(exc, "file", None) or (None if isinstance(exc, BundleError) else cfg_file)
+        head = f"{where}: " if where else ""
+        print(f"[CONFIG ERROR] {head}{' '.join(str(exc).split())} — 종료 코드 4")
         return 4
     validate_gate_ids(cfg, specs)
     if args.gates:
