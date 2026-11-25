@@ -26,6 +26,11 @@ extra:
   verify_cards:
     thresholds: {S: 800, L1: 800, L2: 800, L3: 800, P0: 800,
                  XL1: 800, XL2: 800, XL3: 800, XL4: 800, XL5: 800}
+  # V87 계획 문서 인용(F115) — TechDoc 프로젝트 표준 계획 문서와 그 절·요구 번호 인용(「PRD §n」·「PRD REQ-n」).
+  # 본체에는 두지 않는다(분야 무관 문서의 「PRD」 일반어 오탐). 프로젝트가 plan_docs를 적으면 목록이 통째로
+  # 바뀌므로, 프로젝트 고유 계획 문서는 file_patterns로 더한다(commands/techdoc-qc.md 설정 예)
+  leak:
+    plan_docs: [PRD.md, progress.md, writing_plan.md, toc/toc.md, checkpoints/]
   # V88 — 플러그인 렌더러가 카드마다 내는 고정 블록 표제(constants.DEFAULT_SECTION_TITLES와 같아야
   # 함, 테스트로 고정). 프로젝트의 allow_heads와 합쳐 세지 않는다.
   repeat:

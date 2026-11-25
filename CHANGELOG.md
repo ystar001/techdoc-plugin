@@ -6,6 +6,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-f14 — V87 TechDoc 표준 계획 문서 인용을 문서 종류 기본 꼴로)
+
+- **문서 종류 기본** — `bundles/kinds/tech_report/kind.yaml`·`methodology/kind.yaml`에 `extra.leak.plan_docs: [PRD.md, progress.md, writing_plan.md, toc/toc.md, checkpoints/]`. 설정 없는 플러그인 프로젝트(기본 `tech_report`)에서 「PRD §1.2」·「PRD REQ-003」 같은 절·요구 번호 인용과 표준 계획 문서 이름이 독자 글에 새면 V87이 잡는다. 본체(문서 종류 묶음 없음)에는 두지 않아 분야 무관 문서의 「PRD」 일반어 오탐을 피한다.
+- **V87 `plan_docs` 꼴** — 경로가 든 이름(`toc/toc.md`)은 파일 이름 그대로만, `/`로 끝나는 이름(`checkpoints/`)은 폴더로 보고 그 글자로 시작하는 경로(`checkpoints/0001.json`)도 센다. 「PRD」 낱말만·괄호 속 영어 낱말(progress)·코드·링크 주소는 세지 않는다.
+- **명령 문서** — `commands/techdoc-qc.md`에 프로젝트 고유 계획 문서를 `extra.leak.file_patterns`로 더하는 `techdoc.project.yaml` 예(목록인 `plan_docs`를 적으면 문서 종류 기본이 통째로 바뀌므로).
+- 측정(읽기 전용) — 시리즈 15편 V87 0건 그대로(시리즈 층 설정 추가 없음), 측정 문서의 계획 문서 인용 13곳을 설정 없이 잡음.
+- 기존 시험 `test_defaults_without_config`를 의도적으로 고침(tech_report 묶음 extra 키에 `leak`).
+- V87 기본 작업 파일 목록에 TechDoc 계획 문서 인용이 없던 문제 — 표준 계획 문서와 「PRD §n」·「PRD REQ-n」을 문서 종류 기본 꼴로, 프로젝트 고유 문서는 `file_patterns` 설정 예 (findings F115)
+- 테스트 `tests/test_f115_plan_docs.py`(`test_f115_prd_section_ref_flagged_in_tech_report`(tech_report·methodology)·`test_f115_plan_doc_names_flagged`·`test_f115_project_plan_docs_via_file_patterns`·`test_f115_command_doc_has_example`).
+
 ### Fixed (v1.12-f13 — V24 「보인다」 자칭 꼴 · V56 자기 선언 사전화)
 
 - **V24 「보인다」** — 추정 표현(「…로 보인다」·「…어 보인다」·「…처럼/듯 보인다」)과 겹쳐 v1.11에서 넣지 않았던 「보인다」를, 주어가 자칭(「이 장·절·섹션·문서」 + 은·는·이·가·에서는)이고 같은 절 안(쉼표·마침표·연결 어미 「…고·며·지만·는데·으나·면서」로 끊기지 않음)에서 목적어 꼴(「…을/를·…지·…만·…도 보인다」)일 때만 잡는다. 낱말은 층 사전 `bundles/core/dicts/meta_self_reference.json`의 새 칸 `clause_nouns`·`clause_verbs`, 설정 `extra.prose.selfref_clause_verbs`(문자열 목록, `[]`이면 끔)가 통째로 바꾼다. 같은 자칭 주어에서 동사 꼴과 「보인다」 꼴이 함께 맞으면 지적 하나(F111).

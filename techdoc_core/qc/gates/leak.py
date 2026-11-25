@@ -25,9 +25,11 @@
 렌더러가 싣는 칸(`markdown_tree.RENDERED_CARD_FIELDS` + 설정 `render.fields`, V21과 같은 판정 — F117)이
 아니면 흔적은 기록만(확인 목록)이다.
 
-- `plan_doc` — 프로젝트 계획 문서 인용(F115): 설정 `extra.leak.plan_docs`(이름 목록, 기본 없음 —
-  플러그인 파이프라인은 계획 문서를 만들지 않는다)의 이름마다 그 문서의 절·요구 번호 인용
-  「PRD §1.2」·「PRD REQ-003」과, 확장자가 있는 이름이면 파일 이름 그대로(`case_plan.md`)를 센다.
+- `plan_doc` — 계획 문서 인용(F115): 설정 `extra.leak.plan_docs`(이름 목록)의 이름마다 그 문서의 절·요구
+  번호 인용 「PRD §1.2」·「PRD REQ-003」과, 확장자가 있는 이름이면 파일 이름 그대로를, `/`로 끝나면 그
+  폴더 경로를 센다. 본체 기본은 없음(「PRD」 일반어 오탐을 피함) — 문서 종류 묶음(`tech_report`·
+  `methodology`)이 TechDoc 표준 계획 문서(`PRD.md`·`progress.md`·`writing_plan.md`·`toc/toc.md`·
+  `checkpoints/`)를 기본으로 싣는다(v1.12-f14). 프로젝트 고유 계획 문서는 `extra.leak.file_patterns`로.
 
 같은 줄에서 같은 흔적이 두 번 나오면 글에 「(그 줄 n번째)」를 붙여 지적이 (위치, 글)로 고유하다(F111).
 """
@@ -77,18 +79,30 @@ def _cfg(model: DocModel) -> dict:
 
 
 def _plan_doc_re(model: DocModel) -> re.Pattern | None:
-    """계획 문서 인용 — 이름마다 「<이름> §n」·「<이름> REQ-n」, 확장자가 있으면 파일 이름도."""
-    alts = []
+    """계획 문서 인용 — 이름마다 「<이름> §n」·「<이름> REQ-n」, 확장자가 있으면 파일 이름도.
+
+    경로가 든 이름(`toc/toc.md`)은 파일 이름 그대로만, `/`로 끝나는 이름(`checkpoints/`)은 폴더 —
+    그 글자로 시작하는 경로(`checkpoints/0001.json`)도 잡는다(v1.12-f14, F115)."""
+    alts, dirs = [], []
     for name in (str(n).strip() for n in _cfg(model).get("plan_docs") or []):
         if not name:
             continue
-        stem = name.rsplit(".", 1)[0] if "." in name else name
-        alts.append(re.escape(stem) + r"\s*(?:§\s*\d+(?:\.\d+)*|REQ-[0-9A-Za-z\-]*\d)")
+        if name.endswith("/"):
+            dirs.append(re.escape(name))
+            continue
+        if "/" not in name:
+            stem = name.rsplit(".", 1)[0] if "." in name else name
+            alts.append(re.escape(stem) + r"\s*(?:§\s*\d+(?:\.\d+)*|REQ-[0-9A-Za-z\-]*\d)")
         if "." in name:
             alts.append(re.escape(name))
-    if not alts:
+    parts = []
+    if alts:
+        parts.append(r"(?:" + "|".join(alts) + r")(?![0-9A-Za-z_])")
+    if dirs:
+        parts.append(r"(?:" + "|".join(dirs) + r")" + _GLOB_CHAR + "*")
+    if not parts:
         return None
-    return re.compile(r"(?<![0-9A-Za-z_.\-])(?:" + "|".join(alts) + r")(?![0-9A-Za-z_])")
+    return re.compile(r"(?<![0-9A-Za-z_.\-])(?:" + "|".join(parts) + ")")
 
 
 def number_repeats(msgs: list[str], where: str = "그 줄") -> list[str]:

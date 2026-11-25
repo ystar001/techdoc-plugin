@@ -15,7 +15,7 @@ def test_defaults_without_config(tmp_path):
     # v1.11-c: 설정 파일이 없어도 기본 종류 tech_report 묶음이 겹친다(본체 기본만은 default_config)
     assert cfg.gates_off == [] and cfg.warnings == []
     assert set(cfg.extra) == {"check_quality", "verify_cards", "repeat", "readability",
-                              "structure"}  # F71⑤ · F117 핵심요약 규약
+                              "structure", "leak"}  # F71⑤ · F117 핵심요약 규약 · F115 계획 문서
     assert default_config(tmp_path).extra == {}
 
 

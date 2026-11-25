@@ -194,7 +194,16 @@ extra:
 |---|---|---|---|
 | V88 | 같은 틀 되풀이 — 한 장 안 같은 표제 머리 3회 초과 · 같은 머리 틀이 한 장 안에서 2번 이상 · 같은 머리 묶음이 여러 장에 걸침 | 본체 | 경고 |
 
-설정: V87 `extra.leak.file_patterns`(작업 파일 이름 글롭 — `allow`와 같은 `fnmatch` 꼴 `*.py`, 정규식은 `re:` 접두)·`extra.leak.allow`(글자 그대로 또는 글롭)·`extra.leak.plan_docs`(프로젝트 계획 문서 이름 — 기본 없음, 플러그인은 계획 문서를 만들지 않는다)·`extra.leak.card_fields`(독자 글이 없을 때만 읽는 카드 칸, 기본 `scope_note`·`split_continuation_note`). V87은 **독자 글(draft·렌더 트리)이 있으면 그것만** 본다 — 카드 칸은 렌더되지 않거나 이미 트리에 있다. V88 `extra.repeat.max_repeats`(1 이상, 기본 3)·`allow_heads`(프로젝트)·`block_heads`(문서 종류 묶음 — 둘을 합쳐 세지 않음)·`frame_heads`(틀 길이, 기본 3)·`frame_chapters`(틀이 걸친 장 수 기준, 기본 4)·`frame_repeats_in_chapter`(같은 틀이 한 장 안에서 나온 횟수 기준, 기본 2 — 분할 L1~L3마다 같은 블록 표제를 되풀이하는 꼴, `0`이면 끔, v1.12-f12 F113. 같은 장의 같은 틀은 장을 가로지르는 지적으로 다시 세지 않는다). V21 분야 전문어는 `extra.structure.qs_jargon`과 층 사전 `dicts/qs_jargon.json`(`{"items": [...]}`)을 합친다.
+설정: V87 `extra.leak.file_patterns`(작업 파일 이름 글롭 — `allow`와 같은 `fnmatch` 꼴 `*.py`, 정규식은 `re:` 접두)·`extra.leak.allow`(글자 그대로 또는 글롭)·`extra.leak.plan_docs`(계획 문서 이름 — 본체 기본 없음, 문서 종류 `tech_report`·`methodology` 묶음이 TechDoc 표준 계획 문서 `PRD.md`·`progress.md`·`writing_plan.md`·`toc/toc.md`·`checkpoints/`를 기본으로 싣는다. 이름마다 「PRD §1.2」·「PRD REQ-003」 같은 절·요구 번호 인용, 확장자가 있으면 파일 이름, `/`로 끝나면 그 폴더 경로를 센다 — v1.12-f14 F115)·`extra.leak.card_fields`(독자 글이 없을 때만 읽는 카드 칸, 기본 `scope_note`·`split_continuation_note`). V87은 **독자 글(draft·렌더 트리)이 있으면 그것만** 본다 — 카드 칸은 렌더되지 않거나 이미 트리에 있다. V88 `extra.repeat.max_repeats`(1 이상, 기본 3)·`allow_heads`(프로젝트)·`block_heads`(문서 종류 묶음 — 둘을 합쳐 세지 않음)·`frame_heads`(틀 길이, 기본 3)·`frame_chapters`(틀이 걸친 장 수 기준, 기본 4)·`frame_repeats_in_chapter`(같은 틀이 한 장 안에서 나온 횟수 기준, 기본 2 — 분할 L1~L3마다 같은 블록 표제를 되풀이하는 꼴, `0`이면 끔, v1.12-f12 F113. 같은 장의 같은 틀은 장을 가로지르는 지적으로 다시 세지 않는다). V21 분야 전문어는 `extra.structure.qs_jargon`과 층 사전 `dicts/qs_jargon.json`(`{"items": [...]}`)을 합친다.
+
+프로젝트 고유 계획 문서(V87, F115)는 `file_patterns`로 더한다 — `plan_docs`를 적으면 목록이 통째로 바뀌어 문서 종류의 표준 계획 문서 기본이 사라지기 때문이다. `techdoc.project.yaml` 예:
+
+```yaml
+extra:
+  leak:
+    file_patterns: [case_plan.md, tool_selection.md, "notes/*.md"]   # 프로젝트 고유 계획·메모 문서
+    allow: [PRD.md]          # 문서가 정당하게 다루는 이름은 허용(예: 요구 문서 작성법을 설명하는 글)
+```
 
 **실제 문서 검출 측정 반영(v1.11-c, F109~F117)** — 본체 기본을 넓히고, 원본 판정이 필요한 문서(시리즈)는 설정으로 되돌린다.
 
