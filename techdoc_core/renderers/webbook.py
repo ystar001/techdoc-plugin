@@ -505,6 +505,8 @@ class WebbookExporter:
     def __init__(self, routing_config: dict = DEFAULT_ROUTING) -> None:
         self.config = routing_config
         self._tree = MarkdownTreeExporter(routing_config)  # config 접근자·part 순서 재사용
+        self.last_book: IRBook | None = None  # 마지막 렌더의 IR (책 조판 PDF가 읽음, v1.12-d1)
+        self.last_page_urls: list[str] = []  # 그 IR 장 순서의 쪽 주소
 
     def _md_part(self, dirname: str) -> tuple[str, str]:
         """md 트리 첫 폴더 이름 → (부 키, 라벨). config `dir`에 맞으면 그 규칙 키·`label`(F83③).
@@ -690,6 +692,9 @@ class WebbookExporter:
                 })
                 pages_meta.append((url, page_title))
             nav.append((part_label, pages_meta))
+        # 책 조판 PDF(v1.12-d1 `pdf_book`)가 같은 IR·쪽 주소로 웹북 쪽을 잇는다 — 출력은 바꾸지 않음
+        self.last_book = book
+        self.last_page_urls = [r["url"] for r in records]
         if cite is not None and cite.by_id:
             # 참고문헌 쪽 — 쓰인 문헌만, APA 순서, 앵커 `#ref-<번호>`(F89). 사이드바·검색에도 실린다
             body = cite.references_html(cite.by_id)

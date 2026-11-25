@@ -56,6 +56,8 @@ dependencies = [
 # PDF 출력 (Chromium 기반)
 pdf = [
     "playwright>=1.40",
+    # 책 조판 PDF 후처리(책갈피·쪽 표지·메타) — v1.12-d1
+    "pypdf>=4",
 ]
 # DOCX 출력
 docx = [

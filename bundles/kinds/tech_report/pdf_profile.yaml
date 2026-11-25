@@ -1,0 +1,16 @@
+# 문서 종류 tech_report의 책 조판 PDF 프로필 (v1.12-d1, F90 · E18 8)
+#
+# 플러그인 기본 문서 종류 — 짧은 보고서에 빈 쪽·간지를 넣지 않는다(Review Focus 6).
+# 판면·글자 바닥(본문 10.5pt·여백·글 폭)은 이 파일이 아니라 디자인 토큰(bundles/core/tokens.yaml)이 정한다.
+# 겹침: 이 파일 → 분야·시리즈 층의 pdf_profile.yaml(있으면 키마다 덮음).
+schema: techdoc-pdf-profile/1
+# 장 시작 면: any(아무 쪽 — 새 쪽에서 시작만) | odd(홀수 = 오른쪽 쪽, 모자라면 앞에 빈 쪽)
+chapter_start: any
+# 부 간지 쪽(부 이름만 있는 쪽)
+dividers: false
+# 분권 쪽 수 — null이면 나누지 않는다. 상한으로 글을 자르지 않고 나눌 자리만 정한다(E18)
+volume_max_pages: null
+# 책 꼴 빈 쪽(반표제지 뒷면 등). false면 앞붙이도 빈 쪽 없이 표제지 → 차례
+blank_pages: false
+# 쪽 배치 규칙 번호(측정·보고) — 기본은 없음
+layout_rules: []

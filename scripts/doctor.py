@@ -154,7 +154,18 @@ def check_playwright_chromium(r: DoctorResult) -> None:
         with sync_playwright() as p:
             browser_path = p.chromium.executable_path
             if browser_path and Path(browser_path).exists():
-                r.add("playwright chromium", "OK")
+                # 책 조판 PDF(v1.12-d1)의 머리글·쪽번호는 CSS @page 여백 상자 — Chromium 131+ 필요
+                from techdoc_core.renderers.pdf_book import MIN_CHROMIUM
+                browser = p.chromium.launch()
+                version = browser.version
+                browser.close()
+                major = int(version.split(".")[0]) if version.split(".")[0].isdigit() else 0
+                if major >= MIN_CHROMIUM:
+                    r.add("playwright chromium", "OK", detail=f"{version} (책 PDF 가능)")
+                else:
+                    r.add("playwright chromium", "WARN", detail=f"{version} < {MIN_CHROMIUM}",
+                          fix=f"playwright install chromium — 책 조판 PDF(--pdf)는 Chromium "
+                              f"{MIN_CHROMIUM}+ 필요(@page 여백 상자 머리글·쪽번호)")
             else:
                 r.add("playwright chromium", "WARN",
                       detail="browser missing",

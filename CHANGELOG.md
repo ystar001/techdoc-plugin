@@ -6,6 +6,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-d1 — 책 조판 PDF: 토큰·문서 종류 프로필·책갈피 3단·TwoPageRight·조립 뒤 실측)
+
+- **책 조판 PDF** — 새 `techdoc_core/renderers/pdf_book.py`(`PdfBookExporter(tokens, profile).export(webbook_dir, ir, out, *, channel="chromium") -> PdfReport`)·`renderers/assets/print.css`(토큰 변수만). 웹북 쪽의 `<main>`을 IR 순서로 이어(쪽 접두 id·쪽 앵커 링크·절대 URI 자원) Playwright로 두 번 찍는다 — 1회차에 단위가 떨어진 쪽을 재고 장 시작 면 맞춤·차례 쪽번호·분권 지점을 정해 2회차. 판면·글자는 토큰(본문 10.5pt·표·캡션 9.5pt·주 8.5pt·최소 7pt·A4 거울 여백·글 폭 178mm·양끝 맞춤·어절 줄바꿈), 머리글·쪽번호는 CSS `@page` 여백 상자(Chromium 131 미만이면 대체 경로 없이 실패, doctor가 판을 알림).
+- **문서 종류 프로필** `bundles/kinds/{tech_report,methodology}/pdf_profile.yaml`(`techdoc-pdf-profile/1`: `chapter_start`·`dividers`·`volume_max_pages`·`blank_pages`·`layout_rules`·`fill_min`, 분야·시리즈 층이 덮을 수 있음). 기본 `tech_report` = 빈 쪽·간지·분권 없음, `methodology` = 장 홀수 시작·부 간지·반표제지·1,000쪽 분권(부 경계, 작은 쪽 30% 미만이면 장 경계 — 글은 자르지 않음)·Q8-061 판면 채움 측정(kind.yaml 주석이던 규칙이 실제로 읽힘).
+- **후처리(pypdf)** — 책갈피 3단(부·장·절, IR에서)·앞붙이 로마 숫자 PageLabels·`/PageLayout /TwoPageRight`·제목 메타·`DisplayDocTitle`·고정 시각(`SOURCE_DATE_EPOCH` 또는 IR 원천 해시)·고정 파일 식별자 — 같은 입력이면 같은 PDF 바이트. 차례 내부 링크는 Chromium이 낸다.
+- **조립 뒤 실측** `pdf_report.json`(`PdfReport`): 쪽 수·본문 pt 최빈값·비율·Type3 글꼴·제목 메타·책갈피·링크 수·장 시작 면 위반·빈 쪽·간지·합성 기울임(P21)·잘린 글자(P01 — 인쇄 매체에서 넘침을 숨기는 상자의 scrollWidth 초과를 인쇄 전 실측)·판면 채움 미만 쪽.
+- **`render --pdf [--pdf-channel NAME]`** — 웹북을 만든 뒤 `<출력>/pdf/<제목>.pdf`. 프로필은 `--project` 설정 `kind`(기본 tech_report), 색은 중립 `light` 토큰. 점검 지적이 있으면 종료 1, 인쇄 불가 2. 옛 단일파일 `--formats pdf` 경로는 그대로.
+- 토큰 `print.size.folio`(9pt)·`print.size.running_head`(7.5pt)·`quote.style`(normal — 한글 합성 기울임 금지, P21)·`quote.weight`(600). `WebbookExporter`가 마지막 렌더의 IR·쪽 주소를 `last_book`·`last_page_urls`로 남긴다(출력 무변경). 새 선택 의존성 `pypdf>=4`(`[pdf]` extra).
+- F90 부분 대응 — 기대 중 조판 값(토큰)·양면 홀수 시작(프로필)·차례 링크·책갈피 3단·TwoPageRight·양끝 맞춤·조립 뒤 재측정·판면은 본체/절 시작·간지·분권은 프로필·Type3·제목 메타·P01·P21; 남은 것: 원본·배포본 두 벌(d2). F84 부분 대응 — ② PDF 후처리 책갈피(태그 없이); 남은 것: ① DOCX 구조 변환(d4).
+
 ### Fixed (v1.12-c7 — 웹북 대조 회귀가 찾은 렌더 결함 10종)
 
 - **`--from-md` 장 순서** — 첫 헤딩이 `# <id> — <제목>` 꼴이 아니면(`# 머리말`) 장 id를 파일 이름 `<id>. <제목>`에서 읽는다(`ir._md_chapter_id`). 전에는 헤딩 글자가 장 id가 되어 부 안 순서가 제목 글자순(0.3 → 0.2 → 0.1)이었다. 헤딩 글은 장 제목(`label`)으로 남는다.

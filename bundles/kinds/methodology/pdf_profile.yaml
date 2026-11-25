@@ -1,0 +1,14 @@
+# 문서 종류 methodology의 책 조판 PDF 프로필 (v1.12-d1, F90 · E18 7·8 ⓒ)
+#
+# 책 꼴 문서의 조판 관례 — 장 홀수(오른쪽) 시작·부 간지·반표제지와 빈 쪽·분권. 본체 기본(tech_report)에는 없다.
+# 판면·글자 바닥은 디자인 토큰이 정하고, 이 파일은 쪽 구성만 정한다.
+# 분권 쪽 수는 제본 사정이라 시리즈 층 pdf_profile.yaml이 덮을 수 있다(나눌 자리만 정하고 글은 자르지 않음).
+schema: techdoc-pdf-profile/1
+chapter_start: odd
+dividers: true
+volume_max_pages: 1000
+blank_pages: true
+# 쪽 배치 규칙 — Q8-061(절 끝 묶음 · 판면 채움 미만 쪽). 규칙 본문은 비공개 묶음에 있고, 여기서는
+# 판면 채움 비율(fill_min) 미만인 쪽을 조립 뒤 PDF에서 재어 보고한다(PdfReport.underfilled_pages, 측정만).
+layout_rules: [Q8-061]
+fill_min: 0.15

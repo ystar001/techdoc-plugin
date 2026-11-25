@@ -162,6 +162,26 @@ tokens:
     unit: pt
     class: readability
     why: 표 행 사이 선
+  - name: print.size.folio
+    value: 9
+    unit: pt
+    class: readability
+    why: 쪽번호 — 판면 밖 바깥 아래 모서리. 8.5pt와 9pt 중 큰 쪽(a1 결정 print.folio)
+  - name: print.size.running_head
+    value: 7.5
+    unit: pt
+    class: readability
+    why: 머리글 — 판면 밖이라 본문 단계에 넣지 않는다. 하한 7pt 위(a1 결정 print.folio)
+  - name: quote.style
+    value: normal
+    unit: enum
+    class: readability
+    why: 한글 글꼴에는 기울임 꼴이 없어 기울임을 주면 브라우저가 글자를 비틀어 찍는다(합성 기울임, 판면을 넘기도 함). 강조·인용은 굵기·색으로(P21)
+  - name: quote.weight
+    value: 600
+    unit: weight
+    class: readability
+    why: 기울임 대신 쓰는 강조 굵기 — 본문(400)과 구분되고 제목(700)보다 가볍다
   - name: print.check.width_tolerance
     value: 0.01
     unit: px

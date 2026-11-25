@@ -332,6 +332,51 @@ def print_webbook_scan(out_dir: Path, top: int = 10) -> int:
     return len(hits)
 
 
+def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
+              out_dir: Path) -> int:
+    """웹북 → 책 조판 PDF(v1.12-d1, F90). 통과 0 · 점검 지적(잘린 글자·Type3·장 시작 면 등) 1 · 인쇄 불가 2.
+
+    색은 중립 light 토큰(웹북 테마와 무관, Review Focus 6), 설정 층(--project)은 그대로 겹친다.
+    """
+    from techdoc_core.design.tokens import TokenLayerError, load_tokens
+    from techdoc_core.renderers.markdown_tree import safe_dirname
+    from techdoc_core.renderers.pdf_book import PdfBookError, PdfBookExporter, load_pdf_profile
+
+    cfg = None
+    if args.project:
+        from techdoc_core.qc.config import load_config
+        try:
+            cfg = load_config(Path(args.project))
+        except (OSError, ValueError, yaml.YAMLError) as e:
+            ap.error(f"--project 설정을 읽지 못함 — {e}")
+    try:
+        tokens = load_tokens(cfg, theme="light")
+        profile = load_pdf_profile(config=cfg)
+    except (TokenLayerError, ValueError) as e:
+        ap.error(f"PDF 토큰·프로필을 읽지 못함 — {e}")
+    book = exporter.last_book
+    if book is None:
+        print("오류: 웹북 IR이 없어 PDF를 만들 수 없다", file=sys.stderr)
+        return 2
+    if not book.title:
+        book.title = args.title
+    out = out_dir / "pdf" / f"{safe_dirname(book.title) or 'book'}.pdf"
+    try:
+        rep = PdfBookExporter(tokens, profile).export(out_dir, book, out,
+                                                      channel=args.pdf_channel,
+                                                      page_urls=exporter.last_page_urls,
+                                                      subtitle=args.subtitle)
+    except PdfBookError as e:
+        print(f"오류: 책 조판 PDF — {e}", file=sys.stderr)
+        return 2
+    print(f"OK: {out} ({profile.kind} 프로필)")
+    for line in rep.lines():
+        print(line)
+    bad = rep.type3_fonts or rep.chapter_start_wrong or rep.overflow or rep.synthetic_italic \
+        or not rep.title_meta
+    return 1 if bad else 0
+
+
 def _measure_figures(out_dir: Path) -> int:
     """웹북 그림 글자 실측 → figure_report.json. 하한 미달 1, 브라우저 없음 2, 통과 0 (F91)."""
     from techdoc_core.render.measure import (
@@ -408,6 +453,14 @@ def main() -> int:
     ap.add_argument("--ir", action="store_true",
                     help="카드(--cards-dir) 또는 편집된 md(--from-md)에서 중간 표현 IR만 만든다 — "
                          "<출력>/render/ir/(book.json·md/·figs/manifest.json), 결정론적 (D5.1)")
+    # ── D5.4: 책 조판 PDF (웹북 HTML 인쇄, v1.12-d1) ──
+    ap.add_argument("--pdf", action="store_true",
+                    help="웹북(--cards-dir 또는 --from-md)을 만든 뒤 책 조판 PDF를 <출력>/pdf/에 찍는다 — "
+                         "판면은 토큰, 쪽 구성(장 시작 면·간지·빈 쪽·분권)은 문서 종류 프로필"
+                         "(--project의 kind, 기본 tech_report). 점검 보고 pdf_report.json (F90)")
+    ap.add_argument("--pdf-channel", default="chromium",
+                    help="--pdf 인쇄 브라우저 (기본 chromium, 예: msedge). @page 여백 상자 지원 판"
+                         "(Chromium 131+)이 아니면 실패")
     args = ap.parse_args()
 
     # ── IR 모드: 디자인 토큰을 쓰지 않으므로 토큰 로드보다 앞에 ──
@@ -416,6 +469,8 @@ def main() -> int:
         ap.error("--exclude-config는 --webbook --cards-dir(--from-md 아님)에서만 쓸 수 있다")
     if args.ir:
         return _main_ir(ap, args)
+    if args.pdf:
+        args.webbook = True  # 책 조판 PDF는 웹북 HTML을 인쇄한다(v1.12-d1) — 웹북을 먼저 만든다
 
     tokens = _project_tokens(ap, args)
 
@@ -492,9 +547,14 @@ def main() -> int:
                 print(f"경고: 수식 속 인용 번호 {len(cit['in_math'])}건 — 수식은 바꾸지 않아 번호가 "
                       f"보인다(수식 밖으로 옮길 것): {', '.join(cit['in_math'])}", file=sys.stderr)
         print_webbook_scan(out_dir)
+        code = 0
+        if args.pdf:
+            code = _book_pdf(ap, args, exporter, out_dir)
+            if code == 2:
+                return code
         if args.measure:
-            return _measure_figures(out_dir)
-        return 0
+            return max(code, _measure_figures(out_dir))
+        return code
 
     # ── 트리 모드: 단일파일 render 경로와 독립 (non-breaking) ──
     if args.tree:

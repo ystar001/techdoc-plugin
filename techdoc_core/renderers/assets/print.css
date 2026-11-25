@@ -1,0 +1,103 @@
+/* TechDoc 책 조판 인쇄 층 (v1.12-d1, F90 · 설계 D5.4)
+   `pdf_book.PdfBookExporter`가 인쇄용 HTML 한 벌에 웹북 기본 층(webbook.css)·읽기 층(webbook-reader.css)
+   뒤에 싣는다. 쪽 판면(@page 크기·거울 여백·머리글·쪽번호)은 렌더러가 토큰에서 만들어 따로 싣는다
+   (@page 안은 var()를 못 읽는다). 이 파일은 판면 안 글의 꼴만 — 값은 토큰 변수(--tok-*)만 쓰고
+   색·길이 리터럴이 없다(`scripts.check_design_literals`). 간격은 본문 글자 단위(em·rem)라 토큰을 따라간다.
+   한글 글꼴에는 기울임 꼴이 없어 기울임을 주면 합성 기울임이 찍힌다 — 강조·인용은 토큰 quote.*(P21). */
+
+/* ── 바탕: 화면 틀·색 칸·그림자를 걷는다 ── */
+html{font-size:var(--tok-print-size-body)}
+html,body{margin:0;padding:0;background:none}
+body{color:var(--tok-color-ink-print);font-family:var(--tok-font-body);font-size:var(--tok-print-size-body);
+  line-height:var(--tok-print-leading-body);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.unit{break-before:page}
+.unit:first-child{break-before:auto}
+.td-blank{break-before:page}
+.td-dests{position:absolute;width:0;height:0;overflow:hidden}
+.article{max-width:none;width:auto;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;
+  background:none;font-size:var(--tok-print-size-body)}
+
+/* ── 본문: 양끝 맞춤 · 어절 단위 줄바꿈(한국어 keep-all) · 금칙 ── */
+.article p,.article li{text-align:justify;word-break:keep-all;line-break:strict;overflow-wrap:anywhere;
+  orphans:2;widows:2}
+.article p{margin:0 0 .7em}
+.article ul,.article ol{margin:.3em 0 .8em;padding-left:1.6em}
+.article li{margin:.2em 0}
+.article a{color:inherit;text-decoration:none}
+.article a.ref.cite{white-space:nowrap}
+
+/* ── 제목 위계: h1 · h2 · h3 · h4 (토큰 print.size.h*) — 웹의 밑줄 막대·왼쪽 띠를 걷는다 ── */
+.article h1,.article h2,.article h3,.article h4{font-family:var(--tok-font-body);border:0;padding:0;
+  color:var(--tok-color-ink-print);word-break:keep-all;break-after:avoid;letter-spacing:0}
+.article h1{font-size:var(--tok-print-size-h1);line-height:1.35;font-weight:700;margin:0 0 1.1em}
+.article>h1::after{content:none}
+.article h2{font-size:var(--tok-print-size-h2);line-height:1.4;font-weight:700;margin:1.6em 0 .55em}
+.article h3{font-size:var(--tok-print-size-h3);line-height:1.45;font-weight:700;margin:1.2em 0 .4em}
+.article h4{font-size:var(--tok-print-size-h4);line-height:1.5;font-weight:700;margin:1em 0 .3em}
+.article strong{color:inherit}
+
+/* ── 강조·인용(P21): 기울임 대신 굵기·색 ── */
+.article em,.article i,.article cite,.article q,.article blockquote,.article .caption em,
+.title-page em{font-style:var(--tok-quote-style)}
+.article em,.article i{font-weight:var(--tok-quote-weight)}
+.article blockquote{margin:1em 0;padding:0 0 0 1.2em;background:none;border:0;
+  border-left:var(--tok-print-table-rule-head) solid var(--tok-color-print-rule);border-radius:0;
+  color:var(--tok-color-ink-print)}
+
+/* ── 표: 선 위주(위·아래 굵은 선, 머리 아래·행 사이 가는 선) · 글자 print.size.small ── */
+.article .table-wrap{overflow:visible;margin:.6em 0 1.2em;border:0;border-radius:0;box-shadow:none}
+.article table{width:100%;font-size:var(--tok-print-size-small);line-height:1.45;border-collapse:collapse;
+  border-top:var(--tok-print-table-rule-top-bottom) solid var(--tok-color-ink-print);
+  border-bottom:var(--tok-print-table-rule-top-bottom) solid var(--tok-color-ink-print);break-inside:auto}
+.article thead{display:table-header-group}
+.article thead th{background:none;color:var(--tok-color-ink-print);white-space:normal;
+  border-bottom:var(--tok-print-table-rule-head) solid var(--tok-color-ink-print)}
+.article th,.article td{padding:.35em .5em;word-break:keep-all;overflow-wrap:anywhere;
+  border-bottom:var(--tok-print-table-rule-row) solid var(--tok-color-print-hair)}
+.article tbody tr:nth-child(even),.article tbody tr:hover{background:none}
+.article tbody tr:last-child td{border-bottom:0}
+.article tr{break-inside:avoid}
+
+/* ── 캡션·그림·코드: 작은 글자 단계, 쪽 폭 안(인쇄는 가로 이동이 없다) ── */
+.article .caption,.article figcaption{font-size:var(--tok-print-size-small);color:var(--tok-color-print-grey);
+  text-align:center;word-break:keep-all;margin:.4em auto 1em;break-before:avoid}
+.article .caption+.table-wrap{break-before:avoid}
+.article pre.mermaid,.article figure,.article figure.chart-fig{overflow:visible;background:none;border:0;
+  font-size:var(--tok-print-size-small);break-inside:avoid;text-align:center}
+.article pre.mermaid svg,.article figure.chart-fig svg,.article img,.article svg{max-width:100%;height:auto;
+  max-height:var(--tok-print-figure-max-h)}
+/* 화면용 「좌우로 밀어」 안내는 인쇄에 없다(인쇄는 가로 이동이 없다) */
+.article pre.mermaid::after,.article figure.chart-fig::after{content:none;display:none}
+.article pre:not(.mermaid){white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible;
+  font-size:var(--tok-print-size-small);background:none;color:var(--tok-color-ink-print);
+  border:var(--tok-print-table-rule-row) solid var(--tok-color-print-rule);border-radius:0}
+.article :not(pre)>code{font-size:.9em;background:none;border:0;color:inherit;overflow-wrap:anywhere}
+.article .admonition{break-inside:avoid;border-radius:0;font-size:var(--tok-print-size-small)}
+.article .admonition>.admonition-title{font-size:var(--tok-print-size-small)}
+.article .ref-excerpt{font-size:var(--tok-print-size-note);color:var(--tok-color-print-grey)}
+.article .ref-excerpt>summary{list-style:none}
+.article ul.references{font-size:var(--tok-print-size-small)}
+.article sup,.article .fn{font-size:var(--tok-print-size-note)}
+.article .diagram-error,.article .chart-error{border-radius:0;font-size:var(--tok-print-size-small)}
+
+/* ── 앞붙이: 반표제지·표제지·차례 ── */
+.half-title,.title-page{display:flex;flex-direction:column;justify-content:center;min-height:60vh}
+.half-title .ht-title{font-size:var(--tok-print-size-h2);font-weight:700;text-align:center;word-break:keep-all}
+.title-page .tp-title{font-size:var(--tok-print-size-h1);line-height:1.35;font-weight:800;word-break:keep-all;
+  border-bottom:var(--tok-print-table-rule-top-bottom) solid var(--tok-color-ink-print);padding-bottom:.6em}
+.title-page .tp-sub{margin-top:.8em;font-size:var(--tok-print-size-h3);color:var(--tok-color-print-grey)}
+.toc-print h1{font-size:var(--tok-print-size-h1);font-weight:700;margin:0 0 1.2em}
+.toc-print ol{list-style:none;margin:0;padding:0}
+.toc-print li{margin:0}
+.toc-print a{display:flex;align-items:baseline;gap:.5em;color:inherit;text-decoration:none}
+.toc-print .t{word-break:keep-all}
+.toc-print .lead{flex:1;border-bottom:var(--tok-print-table-rule-row) dotted var(--tok-color-print-rule)}
+.toc-print .n{min-width:2em;text-align:right}
+.toc-print .toc-part{margin:1em 0 .3em;font-weight:700;font-size:var(--tok-print-size-h3)}
+.toc-print .toc-chap{margin:.25em 0 .25em 1em}
+.toc-print .toc-back{margin:1em 0 .3em;font-weight:700}
+
+/* ── 부 간지 ── */
+.part-page{display:flex;flex-direction:column;justify-content:center;min-height:60vh}
+.part-page .part-no{font-size:var(--tok-print-size-h3);color:var(--tok-color-print-grey);letter-spacing:.2em}
+.part-page .part-title{font-size:var(--tok-print-size-h1);font-weight:800;margin:.4em 0 0;word-break:keep-all}

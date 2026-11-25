@@ -222,7 +222,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 ├── bundles/                                     # v1.11.0 규칙·게이트 묶음 (배포 ZIP 포함)
 │   ├── core/     gates.yaml · rules.yaml · dicts/        # 본체 게이트 명세 98종 · 공개 본체 규칙 298건 · 사전
 │   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
-│   └── kinds/    tech_report/ · methodology/  (kind.yaml)  # 문서 종류 묶음 — 기본 설정·분량 프로필
+│   └── kinds/    tech_report/ · methodology/  (kind.yaml · pdf_profile.yaml)  # 문서 종류 묶음 — 기본 설정·분량 프로필·책 조판 PDF 쪽 구성
 ├── techdoc_core/                                # 데이터 모델·렌더러
 │   ├── __init__.py  constants.py  models.py  schemas.py
 │   ├── routing_config.py  formal_blocks.py  localize.py   # F21·F32·F29
@@ -245,6 +245,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │       assets/  webbook-reader.css  webbook.js  search.js  # v1.12 읽기 층 CSS(토큰 var만)·쪽 동작·전문 검색
 │   │       assets/vendor/  mermaid/  mathjax/  MANIFEST.sha256  # v1.12 동봉 mermaid 11.4.1·MathJax 3.2.2(tex-svg-full) + LICENSE
 │   │       webbook_cover.py                               # v1.12 책 표지(표지만·내용 맞춤 모티프 8종)
+│   │       pdf_book.py   assets/print.css                 # v1.12 책 조판 PDF(웹북 인쇄·책갈피 3단·TwoPageRight·조립 뒤 실측)
 │   │       cite.py                                        # v1.12 저자-연도 인용·참고문헌 쪽(APA 7, 렌더 때만 — F89·F80)
 │   │       charts.py                                      # v1.12 ```chart JSON → 인라인 SVG 9종(토큰 글꼴·색·하한 글자, 어절 줄바꿈 — F71·F91)
 │   └── design_templates/                        # 5종 디자인
@@ -1009,6 +1010,8 @@ techdoc_auto: true
 | `/techdoc-render --webbook --refs` | 설정 `paths.references` → 입력 폴더·그 위 두 단계의 `reference_list.json` | JSON 경로 | 참고문헌 목록. 있으면 본문 인용 `[REF-xxx]`를 저자-연도 `(지은이, 연도)` 링크로 바꾸고(2명 `&`·`·`, 3명 이상 `et al.`·`외`, 단체 지은이 `institution`, 연도 없음 `n.d.`·`연도 미상`, 같은 지은이·해 `a`·`b`, 범위 `REF-205~208`·목록 `REF-136·144` 펼침) 쓰인 문헌만 참고문헌 쪽 `references.html`(APA 7, 앵커 `#ref-<번호>`, 발췌는 접기)에 싣는다. 독자에게 REF 번호는 보이지 않는다. 원고·IR은 그대로. 설정 `render.citation: ref_number`면 옛 번호 꼴. `--from-md`도 같다 (v1.12 — F89·F80·F83) |
 | `/techdoc-render --gate` | `on` | `on`·`off` | 렌더 앞 서지 게이트(V68·V8·V13·V45·V92, v1.12-c2) — 웹북·HTML·PDF·DOCX를 만들기 전에 돈다. 막음 수준 지적이 있으면 렌더하지 않고 종료 1 + 지적 표, 경고는 표만 내고 진행. 수준은 `/techdoc-qc`와 같은 설정을 따르고, 안 쓰인 문헌(V8 고아 REF)은 렌더에 영향이 없어 뺀다. 참고문헌 목록이 없으면 건너뛴다 |
 | `/techdoc-render --measure` | 꺼짐 | 플래그 | `--webbook` 뒤 실제 브라우저(Playwright chromium)로 도표·차트 그림의 가장 작은 글자 크기를 화면 400·1280px에서 재어 `<출력>/figure_report.json`(게이트 `PLG-FIG-web_min_text`)에 쓴다. 하한(`web.size.diagram_min`, 11px) 미달은 실패(종료 1)로 보고하고 글자를 줄이거나 지우지 않는다. 브라우저가 없으면 종료 2. 웹북 HTML은 이 옵션과 무관하게 같다 (v1.12-c4, F91 부분 대응) |
+| `/techdoc-render --pdf` | 꺼짐 | 플래그 | 웹북(`--cards-dir`·`--from-md`)을 만든 뒤 그 HTML을 IR 순서로 이어 책 조판 PDF를 `<출력>/pdf/<제목>.pdf`로 찍는다(Playwright 2회 인쇄). 판면·글자(본문 10.5pt·표·캡션 9.5pt·주 8.5pt·최소 7pt·A4 거울 여백·글 폭 178mm·양끝 맞춤·어절 줄바꿈)는 토큰, 쪽 구성은 문서 종류 프로필 `bundles/kinds/<kind>/pdf_profile.yaml`(`chapter_start: any|odd`·`dividers`·`volume_max_pages`·`blank_pages`) — 기본 `tech_report`는 빈 쪽·간지 없음, `methodology`는 장 홀수 시작·부 간지·반표제지·1,000쪽 분권(부 경계, 작은 쪽이 30% 미만이면 장 경계 — 글은 자르지 않음). 후처리(pypdf): 책갈피 3단(부·장·절)·앞붙이 로마 숫자 PageLabels·`TwoPageRight`·제목 메타·고정 시각(`SOURCE_DATE_EPOCH` 또는 IR 원천 해시). 조립 뒤 다시 재어 `pdf_report.json`(본문 pt 최빈값·Type3·제목 메타·책갈피·링크·장 시작 면 위반·잘린 글자 P01·합성 기울임 P21)에 쓰고 지적이 있으면 종료 1, 인쇄 불가 2. 색은 웹북 테마와 무관하게 중립 `light` (v1.12-d1, F90 부분 대응 — 원본·배포본은 d2) |
+| `/techdoc-render --pdf-channel` | `chromium` | 브라우저 이름 | `--pdf` 인쇄 브라우저(예: `msedge`). `@page` 여백 상자를 지원하지 않는 판(Chromium 131 미만)이면 다른 길로 가지 않고 실패 (v1.12-d1) |
 | `/techdoc-render --webbook` 본문 쪽 (v1.12) | 켜짐 | (옵션 없음) | IR(`render/ir`)에서 렌더. **전문 검색**: 쪽마다 `{u, t, h: [소제목], x: 쪽 전문}`(글자 상한 없음), `assets/search/manifest.js` + 쪽 경계 조각 `NN.js`를 검색창을 처음 쓸 때 불러옴, 결과는 제목·소제목·문맥 한 줄, 누르면 그 쪽의 첫 자리 표시(`/`·Ctrl+K) · **경로** 부 › 장 › 절(장은 routing `chapters` 라벨이 있을 때) · 오른쪽 **「이 페이지」** 레일(h2·h3, 현재 절 표시·인쇄 단추) · **상자 5종** `!!! 정의|주의|수식|핵심|예시 "제목"` → class `definition`·`caution`·`formula`·`key`·`example`(영문 이름도 받음, 모르는 종류는 기본 상자) · **글자 단계** 본문(`web.size.body`) > 표 = 캡션 = 그림(`web.size.small`), 그림·표 옆 `*캡션*` 줄은 `p.caption` · mermaid·MathJax는 **동봉본**을 그 쪽에 필요할 때만 실음(CDN 없음, 오프라인·인쇄). 같은 입력 → 같은 바이트 (F93 부분 대응) |
 | `/techdoc-qc <root> --config` | `<root>/techdoc.project.yaml` | 파일 경로 | 층·번호 꼴·문서 종류(`kind`)·끄기·면제·수준·`extra` 설정 |
 | `/techdoc-qc --gates` | (전부) | `V8,V68,…` | 지정한 게이트만 실행 |
@@ -1162,7 +1165,7 @@ unzip techdoc-plugin-v1.11.0-wrapped.zip -d ~/.claude/plugins/
 
 ### 의존성
 
-Python 3.10+, pydantic, rapidfuzz, matplotlib, pyyaml, jinja2, rich, pymupdf, httpx. 선택: playwright (PDF), python-docx (DOCX).
+Python 3.10+, pydantic, rapidfuzz, matplotlib, pyyaml, jinja2, rich, pymupdf, httpx. 선택: playwright (PDF), pypdf ≥4 (책 조판 PDF 후처리 — 책갈피·쪽 표지·메타, `[pdf]` extra에 함께 설치, v1.12), python-docx (DOCX). 책 조판 PDF(`--pdf`)의 머리글·쪽번호는 CSS `@page` 여백 상자라 Chromium 131+ 필요(`/techdoc-doctor`가 판을 알린다).
 
 웹북 동봉 라이브러리(v1.12, 브라우저용 — 파이썬 의존성 아님): mermaid 11.4.1 (MIT, 2.57 MB)·MathJax 3.2.2 `tex-svg-full.js` (Apache-2.0, 2.28 MB, 모든 TeX 확장·글꼴 내장 한 파일). `techdoc_core/renderers/assets/vendor/`에 LICENSE·판(README)·무결성 목록 `MANIFEST.sha256`과 함께 들어 있어 **배포 ZIP이 약 4.9 MB(압축 약 1.5 MB) 커진다**. 공개 경계 검사·발행 앞단 점검은 목록과 맞는 동봉 파일만 건너뛰고 목록 밖·해시 다름은 막는다. 웹북 출력에는 쓰는 쪽이 있을 때만 `assets/vendor/`로 복사된다.
 
