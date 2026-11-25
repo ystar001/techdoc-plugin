@@ -226,7 +226,11 @@ def test_kind_without_bundle_uses_generic_floor_not_series_table(tmp_path, gid):
 
 
 def test_cli_size_tables_keep_series_contract():
-    """CLI 래퍼(check_quality·verify_cards)의 기본표는 옮기기 전 값 그대로(계약)."""
+    """모듈의 시리즈 표(SIZE_THRESHOLDS·THRESHOLDS)는 옮기기 전 값 그대로 — 시리즈 설정이 이 값을 싣는다.
+
+    v1.12-f6: 설정 없는 check_quality CLI는 이 표를 쓰지 않는다(범용 바닥·경고만) —
+    tests/test_check_quality_cli_size.py. verify_cards CLI 기본은 그대로.
+    """
     from scripts.check_quality import SIZE_THRESHOLDS
     from scripts.verify_cards import THRESHOLDS
     assert SIZE_THRESHOLDS["S"] == 14000 and THRESHOLDS["S"] == 14000

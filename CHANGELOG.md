@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (v1.12-f6 — CLI check_quality 분량표, 결정 D-2 · E18 1)
+
+- **계약 변경: 설정 없는 `check_quality` CLI는 카드 분량을 절대 값으로 FAIL 내지 않는다** — self-model 모드의 분량표를 시리즈 값(S 14,000·L1 7,000·L2 10,000·L3 5,000·P0 5,000, 절반 미만 FAIL)에서 범용 하한(카드 규칙의 가장 낮은 하한 800자)과 **경고만**으로 바꿨다. 글을 늘리라고 강요하지 않는다(분량 FAIL로 내용을 늘리거나 줄이게 하지 않음, E17·E18). 종료 코드 2·autopilot `quality_fail`은 진짜 FAIL(깨진 카드 JSON·서식 결함 `--strict` 등)에서 그대로 걸린다. **이전 동작이 필요하면(시리즈)** 프로젝트 `techdoc.project.yaml`에 `extra.check_quality.size_thresholds: {S: 14000, L1: 7000, L2: 10000, L3: 5000, P0: 5000, "?": 8000}`와 새 키 `size_fail_ratio: 0.5`를 적는다 — v1.10.2와 같은 판정(결과 지문까지 일치). CLI는 `<output>/../techdoc.project.yaml`이 있으면 문서 종류 묶음 값도 읽는다(없거나 깨졌으면 범용 기본). `self_model_size_issues(…, fail_ratio=0.5)`·`measure_self_model(…, size_thresholds, size_fail_ratio)` 인자 추가(기본 호출 호환), 모듈 `SIZE_THRESHOLDS`·`verify_cards` 기본표는 그대로. 계약 시험 `EXPECTED_CQ`의 self_model* 3건은 새 기본 값으로 바꾸고, v1.10.2 값은 `EXPECTED_CQ_SERIES`(시리즈 설정을 줄 때)로 옮김. 테스트 `tests/test_check_quality_cli_size.py`.
+
 ### Changed (v1.12-f — standard 모드)
 
 - **standard 모드: 별첨도 게이트 대상 — 건수 변화 가능** — 별첨(`tech_appendices`·`project_appendices`)이 카드로 읽혀 게이트 입력에 들어간다. 기존 standard 산출물의 게이트별 건수가 달라질 수 있다(V90은 별첨을 본문 카드와 같은 절로 셈).

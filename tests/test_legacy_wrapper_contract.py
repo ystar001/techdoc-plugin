@@ -141,11 +141,24 @@ def clean_self_model_fixture(root: Path) -> Path:
 
 # ── v1.10.2 측정값 (옮기기 전 코드로 잰 값 — 고치지 말 것) ───────────────────
 
-EXPECTED_CQ = {
-    # 이름: (total_fail, total_warning, CLI 종료 코드, 결과 전체 지문)
+#
+# v1.12-f6(결정 D-2·E18 1): 설정 없는 CLI의 self-model 분량표가 바뀌었다 — 시리즈 표(S 14,000 등)·
+# 「절반 미만 FAIL」은 시리즈 설정(`extra.check_quality`)으로 옮겼다. 그래서 self_model* 세 항목은
+# 두 벌이다: EXPECTED_CQ(설정 없음, 새 기본 — 범용 바닥 800자 경고만) · EXPECTED_CQ_SERIES(시리즈 설정을
+# 주면 v1.10.2 값 그대로 — 위 옮기기 전 측정값이므로 고치지 말 것). standard·clean은 분량표와
+# 무관해 그대로다.
+EXPECTED_CQ_SERIES = {
     "self_model": (2, 7, 2, "a39345a2be654ae8"),
     "self_model_strict": (2, 7, 2, "df2b8234da2e3b86"),
     "self_model_baseline": (2, 7, 2, "88072853f57c1c7e"),
+}
+EXPECTED_CQ = {
+    # 이름: (total_fail, total_warning, CLI 종료 코드, 결과 전체 지문)
+    # self_model* 세 줄은 v1.12-f6 새 기본 — 분량 FAIL이던 카드 1.2(2,500자)가 경고로 내려가
+    # (FAIL 2→1: 남은 하나는 깨진 JSON, strict는 서식 FAIL 1.2 포함 2), 경고는 지문이 달라졌다.
+    "self_model": (1, 6, 2, "5b82b17a227db9dc"),
+    "self_model_strict": (2, 5, 2, "9a2a3fc83dec37fa"),
+    "self_model_baseline": (1, 6, 2, "8293d731bfca54a0"),
     "standard": (5, 7, 2, "d10a193b6745b1ee"),
     "standard_no_glossary": (5, 6, 2, "80f54758891ac7bc"),
     "clean": (0, 0, 0, "fc0ce7a032e04c59"),

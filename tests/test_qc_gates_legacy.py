@@ -15,6 +15,7 @@ from techdoc_core.qc.config import default_config
 from techdoc_core.qc.engine import run_qc
 from techdoc_core.qc.gates.legacy_quality import CQ_GATES, FG_METRICS
 from techdoc_core.qc.registry import REGISTRY
+from tests.test_check_quality_cli_size import SERIES_YAML
 from tests.test_legacy_wrapper_contract import self_model_fixture, standard_fixture
 
 
@@ -23,7 +24,7 @@ def _model(root: Path):
 
 
 def _cli_table_model(root: Path):
-    """CLI 기본표(시리즈 값 14,000 등)를 extra로 실은 모델 — 같은 임계에서 측정 동치를 본다.
+    """시리즈 표(14,000 등)를 extra로 실은 모델 — 같은 임계에서 측정 동치를 본다.
 
     qc 기본은 범용 바닥(800자, v1.11-c Task 5)이라 기본끼리는 분량 지적 수가 일부러 다르다.
     """
@@ -44,6 +45,9 @@ def test_self_model_gates_match_check_quality_and_verify_cards(tmp_path):
 
     out = self_model_fixture(tmp_path)
     model, _cfg = _cli_table_model(tmp_path)
+    # v1.12-f6: CLI도 같은 임계에서 비교한다 — 시리즈 표·절반 FAIL을 프로젝트 설정으로 준다
+    (tmp_path / "techdoc.project.yaml").write_text(
+        SERIES_YAML, encoding="utf-8")
     cli = check_quality.run_quality_check(out)
     cards = [c for c in cli["cards"] if not c["path"].endswith("broken_card.json")]
     fmt = Counter(i["metric"] for c in cards for i in c["issues"] if i.get("metric"))

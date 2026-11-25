@@ -18,6 +18,7 @@ from pathlib import Path
 
 from techdoc_core.card_id import parse_card_id_parts
 from techdoc_core.constants import (
+    CARD_LENGTH_BY_IMPORTANCE,
     CARD_LENGTH_RULES,
     CARDS_PER_SECTION,
     MAX_AI_ESTIMATE_RATIO,
@@ -503,7 +504,16 @@ BODY_KEYS = {"body", "narrative", "content", "text", "summary"}
 
 # 사이즈별 본문 글자 임계 (verify_cards.py에서 흡수)
 # P0 = front-matter(발간사·목적범위·구조·용어·일러두기): 설계상 간결 → 하향 임계 (F45)
+#
+# v1.12-f6: 이 표는 **시리즈 값**(방법론 편 「12쪽 곱하기 약 1,200자」)이다. 설정 없는 CLI는 쓰지 않고
+# (GENERIC_SIZE_THRESHOLDS — 경고만), 시리즈가 `extra.check_quality.size_thresholds`·`size_fail_ratio`
+# 로 싣는다. 모듈 이름·값은 옮기기 전 계약이라 그대로 둔다(`SIZE_THRESHOLDS`를 import하는 코드·시험용).
 SIZE_THRESHOLDS = {"S": 14000, "L1": 7000, "L2": 10000, "L3": 5000, "P0": 5000, "?": 8000}
+
+# 설정 없는 CLI·qc 게이트의 범용 분량 하한 — 플러그인 카드 규칙의 가장 낮은 하한(기술 카드 low 800자).
+# 하한 미만은 경고일 뿐 FAIL이 아니다(E18 1 — 분량 상한·절대 FAIL로 글을 늘리거나 줄이게 하지 않음).
+GENERIC_SIZE_FLOOR = CARD_LENGTH_BY_IMPORTANCE["low"]["tech"][0]
+GENERIC_SIZE_THRESHOLDS = dict.fromkeys(SIZE_THRESHOLDS, GENERIC_SIZE_FLOOR)
 
 def _parse_call_id(stem: str) -> str:
     """파일명에서 사이즈 grade 추출 — 공용 파서 `techdoc_core.card_id` 사용 (v1.10.2).
@@ -576,17 +586,20 @@ def load_glossary(output_dir: Path) -> dict:
 
 
 def self_model_size_issues(data: dict, stem: str,
-                           thresholds: dict | None = None) -> tuple[str, int, list[dict]]:
+                           thresholds: dict | None = None,
+                           fail_ratio: float | None = 0.5) -> tuple[str, int, list[dict]]:
     """카드 dict 하나의 사이즈 임계 판정 → (사이즈 등급, 본문 글자 수, 지적).
 
-    임계 절반 미만 FAIL · 임계 미만 WARNING (CLI 계약). qc 게이트는 수준을 「경고」로 둔다(E18).
+    임계 미만 WARNING, 임계에 `fail_ratio`를 곱한 값 미만 FAIL(시리즈 계약, 기본 0.5). `fail_ratio=None`이면
+    FAIL 없이 경고만(v1.12 CLI 기본 — E18 1). `thresholds`를 안 주면 시리즈 표(`SIZE_THRESHOLDS`).
+    qc 게이트는 수준을 「경고」로 둔다(E18).
     """
     table = SIZE_THRESHOLDS if thresholds is None else thresholds
     size = _parse_call_id(stem)
     chars = _collect_body_chars(data)
     threshold = table.get(size, 8000)
     issues: list[dict] = []
-    if chars < threshold * 0.5:
+    if fail_ratio is not None and chars < threshold * fail_ratio:
         issues.append({
             "severity": "FAIL",
             "msg": f"본문 매우 부족: {chars}자 (임계 {threshold} 절반 미만)",
@@ -609,7 +622,8 @@ def self_model_section_text(data: dict) -> dict[str, str]:
 
 
 def _check_self_model_card(card_path: Path, baseline_path=None, strict=False, tolerance=0.15,
-                           thresholds: dict | None = None) -> dict:
+                           thresholds: dict | None = None,
+                           fail_ratio: float | None = 0.5) -> dict:
     """self-model 카드 1건 검사 (사이즈 임계 + 서식 게이트)."""
     from techdoc_core.qc.legacy.format_metrics import measure_format
 
@@ -625,7 +639,7 @@ def _check_self_model_card(card_path: Path, baseline_path=None, strict=False, to
             "format": {},
         }
 
-    size, chars, issues = self_model_size_issues(data, card_path.stem, thresholds)
+    size, chars, issues = self_model_size_issues(data, card_path.stem, thresholds, fail_ratio)
 
     # 서식 게이트 (format_gate)
     sec_text = self_model_section_text(data)

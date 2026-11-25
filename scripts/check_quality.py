@@ -29,6 +29,7 @@ from techdoc_core.qc.legacy.doc_metrics import (
     _KNOWN_VARIANTS,
     BODY_KEYS,
     CAPTION_RE,
+    GENERIC_SIZE_THRESHOLDS,
     SIZE_THRESHOLDS,
     TAG_RE,
     _check_self_model_card,
@@ -77,16 +78,46 @@ def _numbering_style(output_dir: Path) -> str | None:
         return None
 
 
+def _size_policy(output_dir: Path) -> tuple[dict | None, float | None]:
+    """`<output_dir>/../techdoc.project.yaml`의 분량표 — (임계 표, FAIL 비율).
+
+    설정이 없거나 못 읽으면 (None, None) = 범용 기본(하한 경고만, FAIL 없음 — v1.12 f6·E18 1).
+    문서 종류 묶음·시리즈가 `extra.check_quality.size_thresholds`·`size_fail_ratio`를 실으면 그 값을 쓴다
+    (시리즈가 S 14,000·0.5를 적으면 v1.10.2와 같은 판정).
+    """
+    cfg_file = output_dir.parent / "techdoc.project.yaml"
+    if not cfg_file.is_file():
+        return None, None
+    try:
+        from techdoc_core.qc.config import load_config
+
+        cq = load_config(output_dir.parent, cfg_file).extra.get("check_quality") or {}
+    except Exception:  # 설정 오류는 qc가 보고한다 — 여기서는 범용 기본으로 측정을 이어간다
+        return None, None
+    ov = {k: v for k, v in (cq.get("size_thresholds") or {}).items()
+          if isinstance(v, int) and not isinstance(v, bool)}
+    ratio = cq.get("size_fail_ratio")
+    ratio = float(ratio) if isinstance(ratio, int | float) and not isinstance(ratio, bool) else None
+    return ({**GENERIC_SIZE_THRESHOLDS, **ov} if ov else None), ratio
+
+
 def measure_self_model(output_dir: Path, baseline_dir=None, strict=False, tolerance=0.15,
-                       numbering_style: str | None = None) -> dict:
-    """self-model 모드 — cards/*_card.json 일괄 검사 (사이즈 + 서식 게이트)."""
+                       numbering_style: str | None = None,
+                       size_thresholds: dict | None = None,
+                       size_fail_ratio: float | None = None) -> dict:
+    """self-model 모드 — cards/*_card.json 일괄 검사 (사이즈 + 서식 게이트).
+
+    분량표를 안 주면 범용 하한(경고만) — 시리즈 표·「절반 미만 FAIL」은 `size_thresholds`·
+    `size_fail_ratio`(프로젝트 설정 `extra.check_quality`)로 준다(v1.12 f6).
+    """
+    table = GENERIC_SIZE_THRESHOLDS if size_thresholds is None else size_thresholds
     output_dir = Path(output_dir)
     cards_dir = output_dir / "cards"
     card_files = sorted(cards_dir.glob("*_card.json"))
     results = []
     for p in card_files:
         bpath = (Path(baseline_dir) / p.name) if baseline_dir else None
-        results.append(_check_self_model_card(p, bpath, strict, tolerance))
+        results.append(_check_self_model_card(p, bpath, strict, tolerance, table, size_fail_ratio))
 
     # 문서 단위 캡션 정합(F42) — 전 카드 본문 집계. _body_text는 리포트에서 제거.
     all_body = "\n".join(c.pop("_body_text", "") for c in results)
@@ -133,7 +164,8 @@ def run_quality_check(output_dir: Path, baseline_dir=None, strict=False, toleran
 
     standard 모드는 document_final.json·reference_list.json을 기대;
     self_model 모드는 cards/*_card.json을 기대. baseline/strict/tolerance는 self_model 전용.
-    `numbering_style`이 없으면 프로젝트 설정에서 읽는다(없으면 아라비아 — F82).
+    `numbering_style`이 없으면 프로젝트 설정에서 읽는다(없으면 아라비아 — F82). self-model 분량표도
+    프로젝트 설정(`extra.check_quality`)에서 읽는다 — 없으면 범용 하한 경고만(v1.12 f6).
     """
     from scripts.card_layout import detect_mode
 
@@ -142,7 +174,9 @@ def run_quality_check(output_dir: Path, baseline_dir=None, strict=False, toleran
         numbering_style = _numbering_style(output_dir)
     mode = detect_mode(output_dir)
     if mode == "self_model":
-        return measure_self_model(output_dir, baseline_dir, strict, tolerance, numbering_style)
+        table, ratio = _size_policy(output_dir)
+        return measure_self_model(output_dir, baseline_dir, strict, tolerance, numbering_style,
+                                  table, ratio)
     if mode == "standard":
         doc_path = output_dir / "document_final.json"
         if not doc_path.exists():
