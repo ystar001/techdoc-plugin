@@ -67,18 +67,71 @@ def test_release_volumes_all_or_nothing(tmp_path, owner_env):  # noqa: F811
     assert not (tmp_path / "out" / "원본").exists()
 
 
-def test_release_removes_stale_volume_files(tmp_path, owner_env):  # noqa: F811
-    """이전 빌드의 낡은 권 파일은 이번 목록 밖이면 두 폴더에서 치운다(다른 책 파일은 둔다)."""
-    a = _sample_pdf(tmp_path / "t.pdf")
+def test_release_removes_only_files_it_produced(tmp_path, owner_env):  # noqa: F811
+    """이전 빌드가 만든(매니페스트에 있는) 옛 권만 치운다 — 비슷한 이름의 사용자 파일은 둔다."""
+    out = tmp_path / "out"
+    v1 = [_sample_pdf(tmp_path / f"t_{n}권.pdf") for n in (1, 2, 3)]
+    pr.make_releases(v1, out, book="t")
+    for d in ("원본", "배포본"):
+        (out / d / "t_9권.pdf").write_bytes(b"user")  # 우리가 만들지 않은 파일
+    one = _sample_pdf(tmp_path / "t.pdf")
+    rs = pr.make_releases([one], out, book="t")
+    for d in ("원본", "배포본"):
+        assert not (out / d / "t_3권.pdf").exists() and not (out / d / "t_1권.pdf").exists()
+        assert (out / d / "t_9권.pdf").read_bytes() == b"user"
+        assert (out / d / "t.pdf").exists()
+    assert sorted(rs.removed) == sorted(f"{d}/t_{n}권.pdf" for d in ("원본", "배포본") for n in (1, 2, 3))
+    data = json.loads(pr.write_report(rs, out).read_text(encoding="utf-8"))
+    assert len(data["removed"]) == 6
+    assert any("치움" in ln for ln in rs.lines())
+    manifest = json.loads((out / pr.MANIFEST).read_text(encoding="utf-8"))
+    assert manifest["books"]["t"]["원본"] == ["t.pdf"]
+
+
+def test_release_without_manifest_deletes_nothing(tmp_path, owner_env):  # noqa: F811
     out = tmp_path / "out"
     for d in ("원본", "배포본"):
         (out / d).mkdir(parents=True)
-        (out / d / "t_3권.pdf").write_bytes(b"old")
-        (out / d / "다른책.pdf").write_bytes(b"keep")
-    pr.make_releases([a], out)
-    for d in ("원본", "배포본"):
-        assert not (out / d / "t_3권.pdf").exists()
-        assert (out / d / "다른책.pdf").exists()
+        (out / d / "t_3권.pdf").write_bytes(b"user")
+    rs = pr.make_releases([_sample_pdf(tmp_path / "t.pdf")], out, book="t")
+    assert rs.removed == []
+    assert (out / "원본" / "t_3권.pdf").read_bytes() == b"user"
+
+
+def test_release_other_book_manifest_untouched(tmp_path, owner_env):  # noqa: F811
+    out = tmp_path / "out"
+    pr.make_releases([_sample_pdf(tmp_path / "a.pdf")], out, book="a")
+    pr.make_releases([_sample_pdf(tmp_path / "b.pdf")], out, book="b")
+    assert (out / "원본" / "a.pdf").exists() and (out / "배포본" / "a.pdf").exists()
+
+
+def test_release_stale_kept_when_replace_fails_midway(tmp_path, owner_env, monkeypatch):  # noqa: F811
+    """옮기는 도중 실패하면 이전 산출물(낡은 권 포함)은 그대로 — 지우기는 전부 성공한 뒤에만."""
+    out = tmp_path / "out"
+    pr.make_releases([_sample_pdf(tmp_path / f"t_{n}권.pdf") for n in (1, 2)], out, book="t")
+    before = {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*.pdf")}
+    real = pr.os.replace
+    calls = {"n": 0}
+
+    def flaky(a, b):
+        if str(b).endswith("배포본" + os_sep + "t.pdf"):
+            raise OSError("옮기기 실패")
+        return real(a, b)
+    os_sep = __import__("os").sep
+    monkeypatch.setattr(pr.os, "replace", flaky)
+    with pytest.raises(OSError):
+        pr.make_releases([_sample_pdf(tmp_path / "t.pdf")], out, book="t")
+    monkeypatch.setattr(pr.os, "replace", real)
+    assert calls["n"] == 0
+    for rel, data in before.items():
+        assert (out / rel).read_bytes() == data  # 낡은 권은 남아 있다
+    manifest = json.loads((out / pr.MANIFEST).read_text(encoding="utf-8"))
+    assert manifest["books"]["t"]["원본"] == ["t_1권.pdf", "t_2권.pdf"]
+
+
+def test_cli_utf8_helper_is_shared():
+    from scripts import _cli_utf8, render
+    assert render.ensure_utf8_streams is _cli_utf8.ensure_utf8_streams
 
 
 def test_release_requires_crypto_provider(tmp_path, owner_env, monkeypatch):  # noqa: F811

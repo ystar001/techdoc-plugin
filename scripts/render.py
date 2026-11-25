@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import re
 import sys
 from datetime import datetime
@@ -18,6 +17,7 @@ from pathlib import Path
 
 import yaml
 
+from scripts._cli_utf8 import ensure_utf8_streams
 from techdoc_core.models import Document, ReferenceList
 from techdoc_core.renderers.card_renderer import (
     has_math_or_mermaid,
@@ -379,7 +379,8 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
               file=sys.stderr)
     elif args.release:
         names = [v["path"] for v in rep.volumes] if rep.volumes else [out.name]
-        release_bad = _release_editions(args, [out.parent / n for n in names], out_dir, cfg)
+        release_bad = _release_editions(args, [out.parent / n for n in names], out_dir, cfg,
+                                       out.stem)
     if rep.figure_errors:  # 원문 코드가 PDF에 그대로 찍혔다 — 조용히 넘기지 않는다
         where = ", ".join(f"{f.get('page') or '-'}#{f.get('index', '')}" for f in rep.figure_errors)
         print(f"오류: 못 그린 도표 {len(rep.figure_errors)}건 — PDF에 도표 원문이 그대로 찍혔다 "
@@ -388,13 +389,14 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
     return 1 if rep.problems() or release_bad else 0
 
 
-def _release_editions(args: argparse.Namespace, pdfs: list[Path], out_dir: Path, cfg) -> bool:
+def _release_editions(args: argparse.Namespace, pdfs: list[Path], out_dir: Path, cfg,
+                      book: str) -> bool:
     """원본·배포본 두 벌(d2). 점검 지적이 있으면 True. 암호 값은 어디에도 찍지 않는다."""
     from techdoc_core.renderers import pdf_release as pr
 
     dirs = cfg.render_release_dirs if cfg is not None else pr.DEFAULT_DIRS
     try:
-        rep = pr.make_releases(pdfs, out_dir, dirs=dirs, stamp_org=args.stamp_org)
+        rep = pr.make_releases(pdfs, out_dir, dirs=dirs, stamp_org=args.stamp_org, book=book)
     except (pr.OwnerPasswordError, pr.StampUnavailableError, pr.CryptoUnavailableError,
             pr.ReleaseInputError) as e:
         print(f"오류: {e}", file=sys.stderr)
@@ -430,9 +432,7 @@ def _measure_figures(out_dir: Path) -> int:
 
 
 def main() -> int:
-    for stream in (sys.stdout, sys.stderr):  # Windows cp949 콘솔에서 「—」·한글 메시지로 죽지 않게 (G14)
-        with contextlib.suppress(Exception):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+    ensure_utf8_streams()  # Windows cp949 콘솔에서 「—」·한글 메시지로 죽지 않게 (G14)
     ap = argparse.ArgumentParser(description="Render Document to HTML/PDF/DOCX/MD")
     ap.add_argument("-i", "--input", help="document_final.json")
     ap.add_argument("--refs", help="reference_list.json")

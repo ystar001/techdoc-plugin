@@ -47,6 +47,8 @@ PERMISSION_TABLE = (
 )
 
 _VOL_RE = re.compile(r"_\d+권$")
+MANIFEST = ".techdoc_release.json"  # 이 도구가 낸 파일 목록(책별) — 옛 권을 치울 때 출처 확인
+MANIFEST_SCHEMA = "techdoc-release-manifest/1"
 
 
 class OwnerPasswordError(RuntimeError):
@@ -230,6 +232,7 @@ class ReleaseReport:
 class ReleaseSet:
     """권마다 한 벌씩 — 분권이 아니면 한 개."""
     editions: list[ReleaseReport] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)  # 이번에 치운 옛 산출물(`<폴더>/<이름>`)
 
     @property
     def problems(self) -> list[str]:
@@ -237,18 +240,42 @@ class ReleaseSet:
 
     def to_dict(self) -> dict:
         return {"editions": [e.to_dict() for e in self.editions],
-                "pages": sum(e.pages for e in self.editions), "problems": self.problems}
+                "pages": sum(e.pages for e in self.editions), "problems": self.problems,
+                "removed": list(self.removed)}
 
     def lines(self) -> list[str]:
-        return [ln for e in self.editions for ln in e.lines()]
+        out = [ln for e in self.editions for ln in e.lines()]
+        if self.removed:
+            out.append(f"  이전 빌드의 옛 파일 {len(self.removed)}개 치움: {', '.join(self.removed)}")
+        return out
+
+
+def _read_manifest(out_dir: Path) -> dict:
+    try:
+        data = json.loads((out_dir / MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    books = data.get("books") if isinstance(data, dict) else None
+    return books if isinstance(books, dict) else {}
+
+
+def _write_manifest(out_dir: Path, books: dict) -> None:
+    path = out_dir / MANIFEST
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps({"schema": MANIFEST_SCHEMA, "books": books}, ensure_ascii=False,
+                              indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DEFAULT_DIRS,
-                  stamp_org: str = "") -> ReleaseSet:
+                  stamp_org: str = "", book: str | None = None) -> ReleaseSet:
     """이번 빌드의 PDF 목록으로만 `<out_dir>/<원본>/`·`<배포본>/`에 두 벌씩 만든다(분권이면 권마다).
 
     암호·암호 라이브러리·PyMuPDF·입력 파일을 먼저 확인하고, 작업 폴더에서 전부 만든 뒤에야 옮긴다 —
-    하나라도 실패하면 아무것도 내놓지 않는다. 같은 책의 목록 밖 옛 파일(이전 빌드의 권)은 치운다.
+    옮기다 실패하면 옮긴 것을 되돌려 이전 산출물을 그대로 둔다. 옛 권은 **출처 확인**으로만 치운다:
+    이 도구가 이전에 쓴 매니페스트(`.techdoc_release.json`, 책별 파일 목록)에 있고 이번 목록에 없는
+    파일만이며, 비슷한 이름이라도 사용자 파일·매니페스트에 없는 파일은 건드리지 않는다(지우기는 전부
+    옮긴 뒤). 치운 것은 `ReleaseSet.removed`. book: 매니페스트의 책 이름(기본은 첫 PDF 이름에서 `_<n>권`을 뗀 것).
     """
     out_dir = Path(out_dir)
     pdfs = [Path(p) for p in pdfs]
@@ -262,9 +289,11 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
     if missing:
         raise ReleaseInputError(
             f"이번 빌드의 PDF가 없습니다(낡은 파일로 대신하지 않음): {', '.join(missing)}")
+    book = book or _VOL_RE.sub("", pdfs[0].stem)
     created_out = not out_dir.exists()
     stage = out_dir / ".release_stage"
     pre_existing = {d: (out_dir / d).exists() for d in dirs}
+    placed: list[tuple[Path, Path | None]] = []  # (놓은 자리, 덮어쓰기 전 백업)
     try:
         stage.mkdir(parents=True, exist_ok=True)
         staged: list[tuple[Path, Path, ReleaseReport]] = []
@@ -277,16 +306,39 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
             rep = ReleaseReport(out_dir / dirs[0] / pdf.name, out_dir / dirs[1] / pdf.name, pages,
                                 bookmarks, links, stamp_org, encryption_info(sd), check_release(so, sd))
             staged.append((so, sd, rep))
-        keep = {p.name for p in pdfs}
-        books = {_VOL_RE.sub("", p.stem) for p in pdfs}
-        for idx, d in enumerate(dirs):
-            (out_dir / d).mkdir(parents=True, exist_ok=True)
-            for old in (out_dir / d).glob("*.pdf"):
-                if old.name not in keep and _VOL_RE.sub("", old.stem) in books:
-                    old.unlink()
-            for st in staged:
-                os.replace(st[idx], out_dir / d / st[idx].name)
-        return ReleaseSet([rep for _o, _d, rep in staged])
+        try:
+            for idx, d in enumerate(dirs):  # 먼저 전부 옮긴다 — 지우기는 그 뒤에
+                (out_dir / d).mkdir(parents=True, exist_ok=True)
+                for st in staged:
+                    target = out_dir / d / st[idx].name
+                    backup = None
+                    if target.exists():
+                        backup = stage / "bak" / d / target.name
+                        backup.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(target, backup)
+                    placed.append((target, backup))
+                    os.replace(st[idx], target)
+        except BaseException:
+            for target, backup in reversed(placed):  # 옮긴 것을 되돌린다
+                if backup is not None:
+                    shutil.copyfile(backup, target)
+                else:
+                    target.unlink(missing_ok=True)
+            raise
+        books = _read_manifest(out_dir)
+        old = books.get(book) if isinstance(books.get(book), dict) else {}
+        new_names = {d: sorted(st[idx].name for st in staged) for idx, d in enumerate(dirs)}
+        removed: list[str] = []
+        for d in dirs:
+            prev = old.get(d)
+            for name in prev if isinstance(prev, list) else []:
+                path = out_dir / d / name
+                if name not in new_names[d] and path.is_file():
+                    path.unlink()
+                    removed.append(f"{d}/{name}")
+        books[book] = new_names
+        _write_manifest(out_dir, books)
+        return ReleaseSet([rep for _o, _d, rep in staged], removed)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
         for d in dirs:  # 실패해 만들다 만 빈 폴더는 남기지 않는다
@@ -298,9 +350,9 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
 
 
 def make_release(pdf: Path, out_dir: Path, *, dirs: tuple[str, str] = DEFAULT_DIRS,
-                 stamp_org: str = "") -> ReleaseReport:
+                 stamp_org: str = "", book: str | None = None) -> ReleaseReport:
     """PDF 하나의 두 벌 — `make_releases`의 단일 꼴."""
-    return make_releases([pdf], out_dir, dirs=dirs, stamp_org=stamp_org).editions[0]
+    return make_releases([pdf], out_dir, dirs=dirs, stamp_org=stamp_org, book=book).editions[0]
 
 
 def write_report(rep: ReleaseReport | ReleaseSet, out_dir: Path) -> Path:
@@ -310,7 +362,7 @@ def write_report(rep: ReleaseReport | ReleaseSet, out_dir: Path) -> Path:
     return path
 
 
-__all__ = ["DEFAULT_DIRS", "ENV", "CryptoUnavailableError", "OwnerPasswordError", "ReleaseInputError",
+__all__ = ["DEFAULT_DIRS", "ENV", "MANIFEST", "CryptoUnavailableError", "OwnerPasswordError", "ReleaseInputError",
            "ReleaseReport", "ReleaseSet", "StampUnavailableError", "check_release", "crypto_provider",
            "encryption_info", "make_release", "make_releases", "owner_password", "protect",
            "require_crypto", "require_pymupdf", "write_report"]
