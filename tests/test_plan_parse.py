@@ -58,7 +58,7 @@ def test_r_plan_template_has_all_sections():
     with warnings.catch_warnings():
         warnings.simplefilter("error", PlanParseWarning)
         plan = parse_plan_md(PLAN_TEMPLATE.read_text(encoding="utf-8"))
-    assert plan.messages == [] and plan.chapters == []
+    assert plan.messages == [] and plan.chapters == [] and plan.parse_warnings == []
 
 
 def test_r_plan_parse_full_fixture():
@@ -147,6 +147,91 @@ def test_r_plan_deck_only_manuscript_and_visual_none():
     assert e.value.section_id == "header"
 
 
+_V1_ROW = "| C1-V1 | chart | 검색 방식별 재현율 | 키워드 검색이 놓치는 문서가 얼마나 많은지 안다 | Q1 조사 |"
+
+
+def _quiet_parse(text: str):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PlanParseWarning)
+        return parse_plan_md(text)
+
+
+def test_r_plan_row_fewer_cells_not_padded():
+    """리뷰 I1 — 칸이 모자란 행은 빈 칸으로 채워 읽지 않는다: 값 없이 남기고 malformed_row로 알림."""
+    row = "| C1-V1 | chart | 검색 방식별 재현율 | 키워드 검색이 놓치는 문서가 얼마나 많은지 안다 |"
+    with pytest.warns(PlanParseWarning, match="칸 수"):
+        plan = parse_plan_md(_full().replace(_V1_ROW, row))
+    v = plan.chapters[0].visuals[0]
+    assert (v.id, v.kind, v.shows, v.reader_understands, v.data_from) == ("", "", "", "", "")
+    bad = [n for n in plan.parse_warnings if n.code == "malformed_row"]
+    assert len(bad) == 1 and bad[0].line == _full().splitlines().index(_V1_ROW) + 1
+    assert bad[0].section == "장 구성"
+
+
+def test_r_plan_row_unescaped_pipe_not_shifted():
+    """리뷰 I2 — 칸 안의 이스케이프 안 한 `|`로 값이 밀리면(「Q1 조사」가 이해 칸에) 읽지 않는다. `\\|`는 한 칸."""
+    shifted = _V1_ROW.replace("검색 방식별 재현율", "재현율 | 정밀도")
+    plan = _quiet_parse(_full().replace(_V1_ROW, shifted))
+    v = plan.chapters[0].visuals[0]
+    assert v.reader_understands == "" and v.data_from == ""
+    assert [n.code for n in plan.parse_warnings] == ["malformed_row"]
+    escaped = _V1_ROW.replace("검색 방식별 재현율", "재현율 \\| 정밀도")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PlanParseWarning)
+        plan = parse_plan_md(_full().replace(_V1_ROW, escaped))
+    v = plan.chapters[0].visuals[0]
+    assert v.shows == "재현율 | 정밀도" and v.data_from == "Q1 조사"
+    assert plan.parse_warnings == []
+
+
+def test_r_plan_empty_none_why_not_counted():
+    """리뷰 I3 — 이유 없는 `시각 없음 이유:`는 시각 계획으로 세지 않는다."""
+    text = _full().replace("- 주장: 문서 정리가 먼저여야 검색 품질이 오른다.",
+                           "- 주장: 문서 정리가 먼저여야 검색 품질이 오른다.\n- 시각 없음 이유:")
+    with pytest.warns(PlanParseWarning, match="시각 없음"):
+        plan = parse_plan_md(text)
+    assert [v.kind for v in plan.chapters[2].visuals] == ["table"]
+    assert [n.code for n in plan.parse_warnings] == ["empty_value"]
+
+
+def test_r_plan_parse_warnings_structured_and_not_lost():
+    """알림은 PlanDoc.parse_warnings에 빠짐없이 — 경고 필터가 꺼져 있거나 같은 문구가 되풀이돼도."""
+    text = _full().replace("- 톤: 차분하고 믿음직한", "- 톤: 차분하고 믿음직한\n- 글꼴: 고딕")
+    text = text.replace("## 13. 개정 이력", "## 덧붙임\n\n## 13. 개정 이력")
+    first = _quiet_parse(text)
+    with warnings.catch_warnings(record=True):
+        warnings.simplefilter("default")
+        second = parse_plan_md(text)
+        third = parse_plan_md(text)
+    assert first.parse_warnings == second.parse_warnings == third.parse_warnings
+    codes = {(n.section, n.code) for n in first.parse_warnings}
+    assert codes == {("디자인 방향", "unknown_label"), ("덧붙임", "unknown_section")}
+    assert all(n.line and n.message for n in first.parse_warnings)
+    assert _quiet_parse(_full()).parse_warnings == []
+
+
+def test_r_plan_alt_title_requires_deck_kind():
+    """「원고 진단」은 종류 deck일 때 쓰는 제목 — 다른 종류면 알림(alt_when 집행)."""
+    head, rest = _full().split("## 6. 장 구성")
+    _, tail = rest.split("## 7. 조사 계획")
+    text = head + "## 6. 원고 진단\n\n- 원고 위치: ../원고/\n\n## 7. 조사 계획" + tail
+    with pytest.warns(PlanParseWarning, match="원고 진단"):
+        plan = parse_plan_md(text)
+    assert [n.code for n in plan.parse_warnings] == ["alt_title"]
+
+
+def test_r_plan_template_plain_korean_labels():
+    """틀은 영어 약칭(P0·게이트) 대신 쉬운 말 — 옛 라벨도 계속 읽는다."""
+    tpl = PLAN_TEMPLATE.read_text(encoding="utf-8")
+    assert "P0" not in tpl and "게이트" not in tpl
+    assert "- 최우선 규칙 확인:" in tpl and "- 검사 집행 수준:" in tpl
+    old = _full().replace("- 최우선 규칙 확인: 예", "- P0 확인: 예")
+    old = old.replace("- 검사 집행 수준: 기본", "- 게이트 집행 수준: 기본")
+    plan = _quiet_parse(old)
+    assert plan.quality.p0_ack is True and plan.quality.gate_level == "기본"
+    assert plan.parse_warnings == []
+
+
 def test_r_plan_hash_ignores_crlf_and_trailing_space(tmp_path):
     text = _full()
     a = tmp_path / "a.md"
@@ -158,6 +243,9 @@ def test_r_plan_hash_ignores_crlf_and_trailing_space(tmp_path):
     c = tmp_path / "c.md"
     c.write_bytes(text.replace("M4: 도입은", "M4: 도입은 반드시").encode("utf-8"))
     assert plan_sha256(c) != plan_sha256(a)
+    # 정규화 범위 밖 — 줄 앞 들여쓰기·파일 끝 줄바꿈은 내용으로 본다(hashing.py 머리말)
+    assert normalize_plan_text(" " + text) != normalize_plan_text(text)
+    assert normalize_plan_text(text + "\n") != normalize_plan_text(text)
     assert re.fullmatch(r"[0-9a-f]{64}", plan_sha256(a))
 
 

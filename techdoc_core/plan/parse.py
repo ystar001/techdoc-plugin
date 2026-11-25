@@ -38,6 +38,7 @@ from techdoc_core.plan.model import (
     Manuscript,
     Message,
     OpenQuestion,
+    ParseNote,
     PlanDoc,
     Prelim,
     Purpose,
@@ -113,7 +114,7 @@ class _Item:
 @dataclass
 class _Table:
     headers: list[str]
-    rows: list[list[str]]
+    rows: list[tuple[int, list[str]]]  # (행 번호, 칸들)
     line: int
 
 
@@ -162,11 +163,11 @@ def _body(lines: list[tuple[int, str]]) -> _Body:
                 block.append(lines[i][1])
                 i += 1
             headers = _cells(block[0])
-            rest = block[1:]
-            if rest and _SEP_ROW.match(rest[0].strip()):
-                rest = rest[1:]
-            rows = [_cells(r) for r in rest]
-            body.tables.append(_Table(headers, [r for r in rows if any(r)], no))
+            numbered = list(enumerate(block[1:], start=no + 1))
+            if numbered and _SEP_ROW.match(numbered[0][1].strip()):
+                numbered = numbered[1:]
+            rows = [(ln, _cells(r)) for ln, r in numbered]
+            body.tables.append(_Table(headers, [(ln, r) for ln, r in rows if any(r)], no))
             continue
         m = _BULLET.match(s)
         if m:
@@ -211,10 +212,15 @@ def _ids(s: str) -> list[str]:
 
 
 class _Ctx:
-    def __init__(self, where: str):
-        self.where = where
+    """한 절을 읽는 동안의 알림 창구 — 알림은 공유 목록(`PlanDoc.parse_warnings`)에 모두 남고,
+    파이썬 경고로도 낸다(경고 필터가 같은 문구를 한 번만 보여 줘도 목록에는 빠짐없이 남음)."""
 
-    def warn(self, msg: str, line: int | None = None) -> None:
+    def __init__(self, where: str, notes: list[ParseNote]):
+        self.where = where
+        self.notes = notes
+
+    def warn(self, msg: str, line: int | None = None, code: str = "unread") -> None:
+        self.notes.append(ParseNote(line=line, section=self.where, code=code, message=msg))
         at = f" {line}행" if line else ""
         warnings.warn(f"기획서 「{self.where}」{at}: {msg}", PlanParseWarning, stacklevel=4)
 
@@ -223,7 +229,7 @@ class _Ctx:
         if v in _TRUE:
             return True
         if v not in _FALSE and v not in _EMPTY:
-            self.warn(f"예/아니오로 읽지 못함 → 아니오로 둠: {s!r}", line)
+            self.warn(f"예/아니오로 읽지 못함 → 아니오로 둠: {s!r}", line, code="bad_value")
         return False
 
     def int(self, s: str, line: int) -> int | None:
@@ -232,7 +238,7 @@ class _Ctx:
             return None
         m = re.fullmatch(r"(?:rev\.?\s*)?(\d+)\s*(?:분|판|건|개)?", v, flags=re.I)
         if not m:
-            self.warn(f"숫자로 읽지 못함 → 빈 값으로 둠: {s!r}", line)
+            self.warn(f"숫자로 읽지 못함 → 빈 값으로 둠: {s!r}", line, code="bad_value")
             return None
         return int(m.group(1))
 
@@ -247,10 +253,10 @@ class _Ctx:
         for it in body.items:
             name = table.get(_key(it.label)) if it.label else None
             if name is None:
-                self.warn(f"모르는 줄: {(it.label or it.value)!r}", it.line)
+                self.warn(f"모르는 줄: {(it.label or it.value)!r}", it.line, code="unknown_label")
                 continue
             if name in out:
-                self.warn(f"「{it.label}」이 두 번 나옴 — 뒤의 것을 씀", it.line)
+                self.warn(f"「{it.label}」이 두 번 나옴 — 뒤의 것을 씀", it.line, code="duplicate")
             out[name] = it
         return out
 
@@ -262,7 +268,7 @@ class _Ctx:
         for t in body.tables:
             hit = table.get(_key(t.headers[0])) if t.headers else None
             if hit is None:
-                self.warn(f"모르는 표: 머리 {t.headers!r}", t.line)
+                self.warn(f"모르는 표: 머리 {t.headers!r}", t.line, code="unknown_table")
                 continue
             name, cols = hit
             colmap = {_key(k): v for k, v in cols.items()}
@@ -270,15 +276,19 @@ class _Ctx:
             for h in t.headers:
                 f = colmap.get(_key(h))
                 if f is None:
-                    self.warn(f"표 「{t.headers[0]}」의 모르는 칸: {h!r}", t.line)
+                    self.warn(f"표 「{t.headers[0]}」의 모르는 칸: {h!r}", t.line, code="unknown_column")
                 fields.append(f)
             rows = out.setdefault(name, [])
-            for r_i, row in enumerate(t.rows):
-                rec = {f: (row[j] if j < len(row) else "", t.line + 2 + r_i)
-                       for j, f in enumerate(fields) if f}
-                if len(row) > len(fields):
-                    self.warn(f"표 「{t.headers[0]}」의 칸 수가 머리보다 많음", t.line + 2 + r_i)
-                rows.append(rec)
+            for ln, row in t.rows:
+                if len(row) != len(fields):
+                    # 칸이 모자라거나 남으면(이스케이프 안 한 `|`·빠진 칸) 값이 옆 칸으로 밀렸을 수 있다 —
+                    # 어느 칸에도 넣지 않고 빈 행으로 남겨 완전성 검사가 빈 칸으로 막게 한다
+                    self.warn(f"표 「{t.headers[0]}」의 칸 수 {len(row)}개가 머리 {len(fields)}개와 "
+                              f"다름 — 이 행의 값을 읽지 않음(칸 안의 `|`는 `\\|`로 씀)", ln,
+                              code="malformed_row")
+                    rows.append({f: ("", ln) for f in fields if f})
+                    continue
+                rows.append({f: (row[j], ln) for j, f in enumerate(fields) if f})
         return out
 
 
@@ -320,7 +330,7 @@ def _messages(body: _Body, cx: _Ctx) -> dict:
         if it.label and re.fullmatch(r"M\d+", it.label.strip()):
             out.append(Message(id=it.label.strip(), text=" ".join(it.values())))
         else:
-            cx.warn(f"메시지는 `- M1: 문장` 꼴로 씀: {(it.label or it.value)!r}", it.line)
+            cx.warn(f"메시지는 `- M1: 문장` 꼴로 씀: {(it.label or it.value)!r}", it.line, code="unknown_label")
     cx.tables(body, {})
     return {"messages": out}
 
@@ -341,7 +351,7 @@ def _chapter(head: str, body: _Body, cx: _Ctx, line: int) -> Chapter:
     if m:
         cid, title = m.group(1), m.group(2).strip()
     else:
-        cx.warn(f"장 소제목은 `### C1. 장 제목` 꼴로 씀 — id 없음: {head!r}", line)
+        cx.warn(f"장 소제목은 `### C1. 장 제목` 꼴로 씀 — id 없음: {head!r}", line, code="bad_value")
         cid, title = "", head
     lb = cx.labels(body, {"메시지": "msg", "주장": "claim", "시각 없음 이유": "none"})
     tb = cx.tables(body, {
@@ -353,7 +363,13 @@ def _chapter(head: str, body: _Body, cx: _Ctx, line: int) -> Chapter:
                       reader_understands=_v(r, "understands"), data_from=_v(r, "data"))
                for r in tb.get("v", [])]
     if "none" in lb:
-        visuals.append(Visual(kind="none", none_why=" ".join(lb["none"].values())))
+        why = " ".join(lb["none"].values()).strip()
+        if why:
+            visuals.append(Visual(kind="none", none_why=why))
+        else:
+            # 이유 없는 「시각 없음」은 시각 계획으로 세지 않는다(빈 칸이 계획 1건으로 통과하지 않게)
+            cx.warn("`시각 없음 이유:`가 비어 있음 — 시각 계획으로 세지 않음", lb["none"].line,
+                    code="empty_value")
     return Chapter(
         id=cid, title=title,
         message_ids=_ids(" ".join(lb["msg"].values())) if "msg" in lb else [],
@@ -400,7 +416,10 @@ def _design(body: _Body, cx: _Ctx) -> dict:
 
 
 def _quality(body: _Body, cx: _Ctx) -> dict:
-    lb = cx.labels(body, {"P0 확인": "ack", "게이트 집행 수준": "gate", "완료 조건": "done"})
+    # 틀은 쉬운 말(「최우선 규칙」「검사」)로 쓰고, 옛 이름(P0·게이트)도 받는다
+    lb = cx.labels(body, {"최우선 규칙 확인": "ack", "P0 확인": "ack",
+                          "검사 집행 수준": "gate", "게이트 집행 수준": "gate",
+                          "완료 조건": "done"})
     cx.tables(body, {})
     ack = lb.get("ack")
     return {"quality": Quality(
@@ -527,23 +546,37 @@ def _match(head: str, specs: list[SectionSpec]) -> tuple[SectionSpec, bool] | No
     return None
 
 
+def _when_holds(cond: str | None, kind: str) -> bool:
+    """`alt_when` 조건(지금은 `kind=<값>` 꼴만) — 모르는 꼴은 거짓으로 보아 알린다."""
+    if not cond:
+        return True
+    key, _, val = cond.partition("=")
+    return key.strip() == "kind" and kind == val.strip()
+
+
 def parse_plan_md(text: str, specs: list[SectionSpec] | None = None) -> PlanDoc:
-    """기획서.md 글 → `PlanDoc`. 읽지 못한 것은 `PlanParseWarning`, 필수 절 누락은 `PlanParseError`."""
+    """기획서.md 글 → `PlanDoc`. 필수 절 누락은 `PlanParseError`.
+
+    읽지 못하고 넘긴 것은 모두 `PlanDoc.parse_warnings`(행·절·코드·문구)에 남고 `PlanParseWarning`으로도
+    낸다. 코드 `malformed_row`(칸 수가 머리와 다른 표 행 — 값을 읽지 않음)는 값이 밀렸을 수 있다는 뜻이라
+    완전성 검사가 막음으로 다루기를 권한다.
+    """
     specs = specs or load_section_specs()
     source_sha = text_sha256(text)
-    text = text.removeprefix("﻿").replace("\r\n", "\n").replace("\r", "\n")
+    text = text.removeprefix(chr(0xFEFF)).replace("\r\n", "\n").replace("\r", "\n")
     header, sections, title, _ = _split_sections(text)
     if not title:
         raise PlanParseError("title", "맨 앞에 `# 문서 제목` 줄이 없음")
 
-    hx = _Ctx("머리말")
+    notes: list[ParseNote] = []
+    hx = _Ctx("머리말", notes)
     hb = _body(header)
     hx.stray(hb)
     hl = hx.labels(hb, {"기획서 형식": "schema", "종류": "kind"})
     if "schema" in hl and hl["schema"].value != PLAN_SCHEMA:
         raise PlanParseError("header", f"기획서 형식은 {PLAN_SCHEMA}여야 함: {hl['schema'].value!r}")
     if "schema" not in hl:
-        hx.warn(f"`- 기획서 형식: {PLAN_SCHEMA}` 줄이 없음 — {PLAN_SCHEMA}로 읽음")
+        hx.warn(f"`- 기획서 형식: {PLAN_SCHEMA}` 줄이 없음 — {PLAN_SCHEMA}로 읽음", code="header")
     kind = hl["kind"].value if "kind" in hl else ""
     if kind not in KINDS:
         raise PlanParseError("header", f"`- 종류:`는 {'·'.join(KINDS)} 가운데 하나여야 함: {kind!r}")
@@ -555,16 +588,20 @@ def parse_plan_md(text: str, specs: list[SectionSpec] | None = None) -> PlanDoc:
     for sec in sections:
         hit = _match(sec.head, specs)
         if hit is None:
-            _Ctx(sec.head).warn("모르는 절 — 읽지 않음(절 제목은 sections.yaml을 따름)", sec.line)
+            _Ctx(sec.head, notes).warn("모르는 절 — 읽지 않음(절 제목은 sections.yaml을 따름)",
+                                       sec.line, code="unknown_section")
             continue
         spec, alt = hit
         if spec.id in seen:
             raise PlanParseError(spec.id, f"「{spec.title}」 절이 두 번 나옴({seen[spec.id]}행·{sec.line}행)")
         seen[spec.id] = sec.line
-        cx = _Ctx(spec.alt_title if alt else spec.title)
+        cx = _Ctx(spec.alt_title if alt else spec.title, notes)
+        if alt and not _when_holds(spec.alt_when, kind):
+            cx.warn(f"「{spec.alt_title}」은 {spec.alt_when}일 때 쓰는 제목 — 지금 종류는 {kind}",
+                    sec.line, code="alt_title")
         idx = order.index(spec.id)
         if idx < last:
-            cx.warn("절 순서가 sections.yaml과 다름", sec.line)
+            cx.warn("절 순서가 sections.yaml과 다름", sec.line, code="order")
         last = max(last, idx)
         body = _body(sec.lines)
         cx.stray(body)
@@ -594,7 +631,7 @@ def parse_plan_md(text: str, specs: list[SectionSpec] | None = None) -> PlanDoc:
                 cx.stray(sb)
                 level = sub.head.strip()
                 if level in editions:
-                    cx.warn(f"판 「{level}」이 두 번 나옴 — 뒤의 것을 씀", sub.line)
+                    cx.warn(f"판 「{level}」이 두 번 나옴 — 뒤의 것을 씀", sub.line, code="duplicate")
                 editions[level] = _edition(sb, cx)
             data["editions"] = editions
         else:
@@ -608,6 +645,7 @@ def parse_plan_md(text: str, specs: list[SectionSpec] | None = None) -> PlanDoc:
 
     revs = [h.rev for h in data.get("history", []) if h.rev is not None]
     data["revision"] = max(revs) if revs else 0
+    data["parse_warnings"] = notes
     return PlanDoc.model_validate(data)
 
 

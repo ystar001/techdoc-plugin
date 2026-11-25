@@ -192,6 +192,20 @@ class HistoryEntry(_M):
     why: str = ""
 
 
+class ParseNote(_M):
+    """파서가 읽지 못하고 넘긴 것 한 건 — 완전성 검사·명령이 사람에게 보여 줄 수 있게 남긴다.
+
+    code: unknown_section · unknown_label · unknown_table · unknown_column · unread(읽지 않은 줄) ·
+    malformed_row(칸 수가 머리와 달라 값을 읽지 않은 표 행) · bad_value · empty_value · duplicate ·
+    order · alt_title · header
+    """
+
+    line: int | None = None
+    section: str = ""
+    code: str = "unread"
+    message: str = ""
+
+
 class PlanDoc(_M):
     """`plan/plan.json` — 기획서.md의 결정적 파생. `source_sha256` = `plan_sha256(기획서.md)`."""
 
@@ -217,6 +231,8 @@ class PlanDoc(_M):
     reviews: list[Review] = Field(default_factory=list)
     history: list[HistoryEntry] = Field(default_factory=list)
     source_sha256: str = ""
+    # 파서 알림(문서 순서) — 같은 기획서면 같은 목록이라 plan.json 결정성을 해치지 않는다
+    parse_warnings: list[ParseNote] = Field(default_factory=list)
 
     def deck_formats(self) -> list[str]:
         """3절에 있는 덱 형식(web_deck·pptx) — 덱 절이 필수인지(V103) 판정용."""

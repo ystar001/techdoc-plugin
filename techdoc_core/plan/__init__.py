@@ -15,6 +15,7 @@ from techdoc_core.plan.model import (
     PLAN_SCHEMA,
     STYLE_FORMS,
     VISUAL_KINDS,
+    ParseNote,
     PlanDoc,
 )
 from techdoc_core.plan.parse import (
@@ -41,6 +42,7 @@ __all__ = [
     "SECTIONS_FILE",
     "STYLE_FORMS",
     "VISUAL_KINDS",
+    "ParseNote",
     "PlanDoc",
     "PlanParseError",
     "PlanParseWarning",
