@@ -153,10 +153,16 @@ def test_prompts_reference_style_yaml():
     for name in ("edit_rules.md", "terminology_rules.md"):
         text = (PLUGIN / "prompts" / name).read_text(encoding="utf-8")
         assert "bundles/core/style.yaml" in text, name
+        # 작성·교정 전에 style.yaml의 replace_hint를 따르라는 한 줄
+        assert "replace_hint" in text, name
     edit = (PLUGIN / "prompts" / "edit_rules.md").read_text(encoding="utf-8")
-    # 옛 인라인 목록은 데이터로 옮겼다 — 두 벌로 갈라지지 않게
-    assert '"가지고 있다" → "있다"' not in edit
-    assert '"~되어지다" → "~되다"' not in edit
+    term = (PLUGIN / "prompts" / "terminology_rules.md").read_text(encoding="utf-8")
+    # 옛 인라인 목록은 데이터로 옮겼다 — 두 벌로 갈라지지 않게(PD-09 한 벌, 리뷰 1차)
+    for dup in ('"가지고 있다" → "있다"', '"~되어지다" → "~되다"', "「~에 있어서」", "「~되어지다」",
+                "데이타→데이터", "알고리듬→알고리즘", "「~의 ~의 ~의」"):
+        assert dup not in edit, dup
+    for dup in ("`데이타`(✗)", "`알고리듬`(✗)", "`94.3 %`(✗)"):
+        assert dup not in term, dup
     # 옛 목록의 꼴은 style.yaml이 모두 잡는다
     rules = load_style(load_config(PLUGIN / "tests"))
     for sample in ("설계에 있어서 중요한 점", "측정함에 있어 오차를", "특징을 가지고 있다",
@@ -168,7 +174,8 @@ def test_prompts_reference_style_yaml():
 
 R5_TRANSLATIONESE = ("에 있어서", "함에 있어", "하는 데 있어", "를 가지다", "되어지다",
                      "에 의해 ~되다", "하는 것이 가능하다", "를 필요로 하다", "에 다름 아니다",
-                     "로부터 기인하다", "을 통해 남용", "에 대한 반복")
+                     "로부터 기인하다", "을 통해 남용", "에 대한 반복",
+                     "가장 ~한 것 중 하나", "이루어지고 있다")  # 리뷰 1차(R5 대표 꼴 보탬)
 R5_NOUN_CHAIN = ("의 3연속", "명사 5연속", "적 연쇄", "명사형 종결")
 
 
@@ -242,6 +249,35 @@ def test_style_layers_override_and_project_path(tmp_path):
     _write(root / "my_style.yaml",
            "schema: techdoc-style/1\nrules:\n  - {id: Q, group: x, name: y, pattern: z}\n")
     with pytest.raises(TermsError, match="replace_hint"):
+        load_style(load_config(root))
+
+
+def test_r5_nc04_off_when_narration_is_gaejosik(tmp_path):
+    """요구 R5·리뷰 1차: 개조식 문서(`narration: 개조식`)는 명사형 종결(NC-04)을 끈다."""
+    ids = {r.id for r in load_style(load_config(tmp_path))}
+    assert "NC-04" in ids
+    _write(tmp_path / "techdoc.project.yaml", "narration: 개조식\n")
+    cfg = load_config(tmp_path)
+    assert cfg.narration == "개조식"
+    assert "NC-04" not in {r.id for r in load_style(cfg)}
+    _write(tmp_path / "techdoc.project.yaml", "narration: 시조\n")
+    with pytest.raises(ValueError, match="narration"):
+        load_config(tmp_path)
+
+
+def test_style_levels_aliases_and_errors(tmp_path):
+    """리뷰 1차: 수준 별칭(warn 등)·문체 규칙에 「구조」 불허·오류에 규칙 id와 한국어 안내."""
+    root = _project(tmp_path, "style: my_style.yaml\n")
+    body = "schema: techdoc-style/1\nrules:\n  - {{id: S-1, group: x, name: y, pattern: z, " \
+           "replace_hint: w, level: {lv}}}\n"
+    _write(root / "my_style.yaml", body.format(lv="warn"))
+    assert load_style(load_config(root))[-1].level == "경고"
+    _write(root / "my_style.yaml", body.format(lv="구조"))
+    with pytest.raises(TermsError, match=r"rules\[0\]\(S-1\).*level"):
+        load_style(load_config(root))
+    _write(root / "my_style.yaml",
+           "schema: techdoc-style/1\nrules:\n  - {id: S-2, group: x, name: y, pattern: z}\n")
+    with pytest.raises(TermsError, match=r"rules\[0\]\(S-2\).*replace_hint.*빠짐"):
         load_style(load_config(root))
 
 

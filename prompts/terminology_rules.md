@@ -2,7 +2,7 @@
 
 writer가 카드·별첨을 작성할 때 **처음부터 지켜야 하는 표기 표준**. 사후 교정(`edit_rules.md`)·검토(`review_consistency.md`)·측정(`check_quality.py`)이 모두 본 7항을 기준으로 한다. 약어 풀이 정책은 `abbreviation_rules.md`, 참고문헌 양식은 `reference_format.md`를 함께 참조한다.
 
-문체 금지 꼴(번역투·명사 나열·외래어 변형·표현 부호)의 정본 목록은 `bundles/core/style.yaml`이고, 용어 대장 형식(핵심어·뜻·정의 자리·버린 동의어·단위 정본 꼴)은 `bundles/core/terms.schema.yaml`이다 — 값은 분야·시리즈·프로젝트 층의 `terms.yaml`.
+문체 금지 꼴(번역투·명사 나열·외래어 변형·표현 부호)의 정본 목록은 `bundles/core/style.yaml`이고, 용어 대장 형식(핵심어·뜻·정의 자리·버린 동의어·단위 정본 꼴)은 `bundles/core/terms.schema.yaml`이다 — 값은 분야·시리즈·프로젝트 층의 `terms.yaml`. **작성 전에 `style.yaml`을 읽고, 금지 꼴은 규칙의 `replace_hint`대로 쓴다** — 이 문서에 금지 꼴 목록을 다시 적지 않는다(한 벌 원칙, PD-09).
 
 표준 용어는 `outline.glossary`에 정의되며, `extract_glossary`가 KeyRef·카드에서 자동 추출해 채운다. glossary에 정의된 표준형이 있으면 그것을 우선한다.
 
@@ -56,7 +56,7 @@ writer가 카드·별첨을 작성할 때 **처음부터 지켜야 하는 표기
 ## 5. 외래어 — 국립국어원 외래어 표기법
 
 - 국립국어원 외래어 표기법을 기준으로 흔한 변형을 표준화한다.
-- `데이터`(✓) / `데이타`(✗) · `알고리즘`(✓) / `알고리듬`(✗) · `프레임워크`(✓) / `framework 단독`(✗).
+- 흔한 변형(금지 꼴)은 `style.yaml` `loanword` 묶음. 영문 단독 대신 표준 한국어 표기: `프레임워크`(✓) / `framework 단독`(✗).
 - 영문 slug는 한국어화: `framework → 프레임워크` · `baseline → 기준선` · `roadmap → 로드맵` · `pipeline → 파이프라인`.
 - 단, 고유명사·제품명·기술 용어는 영문 보존(`attention mechanism`, `Foundation Model`).
 
@@ -68,7 +68,7 @@ writer가 카드·별첨을 작성할 때 **처음부터 지켜야 하는 표기
 ## 6. 단위 — SI 단위·기호 일관
 
 - 단위·기호는 영문 그대로: `km` · `ha` · `°C` · `%` · `GHz` · `kg/ha` · `m²`.
-- 백분율·온도 등은 숫자와 단위 사이 **공백 없음**: `94.3%`(✓) / `94.3 %`(✗), `25°C`(✓).
+- 백분율·온도 등은 숫자와 단위 사이 **공백 없음**: `94.3%`·`25°C` (띄어 쓴 꼴은 `style.yaml` `notation` 묶음이 잡는다).
 - 통화: `1,200만 원` · `USD 5,000`. 정량 환산 일관: `1ha = 10,000m²`.
 
 | | 예 |

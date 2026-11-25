@@ -30,19 +30,38 @@ STYLE_FILE = "style.yaml"
 # 본체 style.yaml의 묶음 — 번역투·명사 나열(요구 R5)·외래어 표기·표현 부호(옛 프롬프트 목록)
 STYLE_GROUPS = ("translationese", "noun_chain", "loanword", "notation")
 # 영어 수준 이름도 받는다(설정 파일 편의) — 저장은 게이트 수준 낱말로
-LEVEL_ALIASES = {"warning": "경고", "block": "막음", "record": "기록만", "trial": "시범"}
+LEVEL_ALIASES = {"warning": "경고", "warn": "경고", "block": "막음", "record": "기록만",
+                 "trial": "시범", "structure": "구조"}
 _LEVELS = get_args(Level)
+# 문체 규칙은 글 조각을 잡는 규칙이라 「구조」(문서 구조 점검) 수준을 쓰지 않는다
+STYLE_LEVELS = tuple(v for v in _LEVELS if v != "구조")
 
 
 class TermsError(ValueError):
     """용어 대장·문체 목록 파일의 형식·겹침 오류."""
 
 
-def _level(v) -> str:
+def _level(v, allowed: tuple[str, ...] = _LEVELS) -> str:
     v = LEVEL_ALIASES.get(str(v), str(v))
-    if v not in _LEVELS:
-        raise ValueError(f"level은 {_LEVELS} 중 하나(또는 {tuple(LEVEL_ALIASES)}): {v!r}")
+    if v not in allowed:
+        raise ValueError(f"level은 {'·'.join(allowed)} 중 하나여야 함"
+                         f"(영어 별칭 {'·'.join(LEVEL_ALIASES)}): {v!r}")
     return v
+
+
+def _explain(e: ValidationError) -> str:
+    """pydantic 오류 → 한국어 안내(필드마다 한 줄)."""
+    parts = []
+    for err in e.errors():
+        loc = ".".join(str(x) for x in err.get("loc", ())) or "(전체)"
+        if err.get("type") == "missing":
+            msg = "빠짐(필수)"
+        elif err.get("type") == "extra_forbidden":
+            msg = "모르는 필드"
+        else:
+            msg = str(err.get("msg", "")).removeprefix("Value error, ")
+        parts.append(f"{loc}: {msg}")
+    return "; ".join(parts)
 
 
 # ── 용어 대장 ──
@@ -137,11 +156,17 @@ def _models(rows, model, path: Path, what: str, layer: str) -> list:
         raise TermsError(f"{path}: {what}는 목록이어야 함")
     out = []
     for i, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise TermsError(f"{path}: {what}[{i}]: 표(dict)여야 함 — {row!r}")
+        ident = row.get("id") or row.get("term") or row.get("canonical") or "?"
+        where = f"{path}: {what}[{i}]({ident})"
         try:
             # 파일에 적은 layer(설계 D6 예시)는 읽은 층 이름으로 바꾼다 — 층은 위치가 정한다
-            out.append(model(**{**row, "layer": layer}) if isinstance(row, dict) else model(row))
-        except (ValidationError, TypeError, ValueError) as e:
-            raise TermsError(f"{path}: {what}[{i}]: {e}") from e
+            out.append(model(**{**row, "layer": layer}))
+        except ValidationError as e:
+            raise TermsError(f"{where}: {_explain(e)}") from e
+        except (TypeError, ValueError) as e:
+            raise TermsError(f"{where}: {e}") from e
     return out
 
 
@@ -204,6 +229,8 @@ class StyleRule(BaseModel):
     level: str = "경고"
     unless: str | None = None  # 찾은 글이 이 정규식에 걸리면 놓아 준다(오탐 방지)
     examples: StyleExamples = Field(default_factory=StyleExamples)
+    # 문서 서술 형식(설정 `narration`)이 이 목록에 있으면 규칙을 끈다 — 예: 개조식 문서의 명사형 종결
+    off_in_narration: list[str] = Field(default_factory=list)
     override: bool = False
     layer: str = ""
     _rx: re.Pattern | None = PrivateAttr(default=None)
@@ -212,7 +239,7 @@ class StyleRule(BaseModel):
     @field_validator("level", mode="before")
     @classmethod
     def _norm_level(cls, v):
-        return _level(v)
+        return _level(v, STYLE_LEVELS)
 
     def model_post_init(self, __context) -> None:
         try:
@@ -246,4 +273,5 @@ def load_style(config: ProjectConfig) -> list[StyleRule]:
                 raise TermsError(f"{path}: 문체 규칙 {r.id!r}를 {rules[r.id].layer} 층이 이미 정의함 "
                                  "— 바꾸려면 override: true")
             rules[r.id] = r
-    return list(rules.values())
+    narration = getattr(config, "narration", None)
+    return [r for r in rules.values() if narration not in r.off_in_narration]

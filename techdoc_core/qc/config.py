@@ -25,6 +25,7 @@ from techdoc_core.bundles.schema import GateSpec, Level
 
 CONFIG_NAME = "techdoc.project.yaml"
 SECTION_STYLES = ("arabic", "roman", "letter_middle")
+NARRATIONS = ("서술형", "개조식")
 # 문서 종류 이름(설계 D7) — 오타를 잡으려는 목록. 플러그인 디자인 종류(design_templates/ 폴더 이름,
 # 시험으로 고정) + methodology. 이 밖의 종류는 프로젝트 `kind_dir`(비공개 묶음)를 적으면 모르는 종류로
 # 보지 않는다. 묶음이 아직 없는 종류도 이름은 정해져 있다.
@@ -103,6 +104,8 @@ class ProjectConfig:
     # `terms:`·`style:` — 프로젝트 층 용어 대장·문체 목록 파일(설계 D6, v1.12-e1). 층 겹침은 techdoc_core.terms
     terms: Path | None = None
     style: Path | None = None
+    # `narration` — 서술 형식 서술형(기본)·개조식(CLAUDE.md 「택1」). 개조식이면 명사형 종결 문체 규칙을 끈다
+    narration: str = "서술형"
     warnings: list[str] = field(default_factory=list)
 
 
@@ -216,6 +219,9 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
     cfg.series = _opt_path(root, data.get("series"))
     cfg.terms = _opt_path(root, data.get("terms"))
     cfg.style = _opt_path(root, data.get("style"))
+    cfg.narration = str(data.get("narration") or cfg.narration)
+    if cfg.narration not in NARRATIONS:
+        raise ValueError(f"narration은 {'·'.join(NARRATIONS)} 중 하나여야 함: {cfg.narration!r}")
     design = data.get("design") or {}
     if not isinstance(design, dict):
         raise ValueError(f"design은 표(dict)여야 함: {design!r}")
