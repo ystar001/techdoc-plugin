@@ -39,7 +39,7 @@ from __future__ import annotations
 import html as _html
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from markdown.extensions.toc import slugify
@@ -75,8 +75,17 @@ _BRACKET_ONE = rf"\[{_ITEM}(?:{_SEP}{_ITEM})*\]"
 _BRACKET_RUN = rf"{_BRACKET_ONE}(?:[ \t]*[,;·]?[ \t]*{_BRACKET_ONE})*"
 # 맨 번호 — 속성값(data-ref="…", #REF-…)·다른 문서 번호(「편:REF-162」)·낱말 속은 뺀다.
 # 경계는 ASCII로만 본다 — \w는 한글도 받아 「REF-109는」 같은 서술형을 놓친다
-_BARE_RUN = rf"(?<![A-Za-z0-9_\[#=\"'/:\-]){_ITEM}(?:{_SEP}{_ITEM})*(?![A-Za-z0-9_\]])"
+# 대괄호 바로 안·뒤도 받는다 — 링크 글자 `[보기 REF-012](url)` 속 번호(리뷰 1차). `[REF-001]`
+# 꼴은 앞선 대괄호 갈래(br)가 먼저 잡는다.
+_BARE_RUN = rf"(?<![A-Za-z0-9_#=\"'/:\-]){_ITEM}(?:{_SEP}{_ITEM})*(?![A-Za-z0-9_])"
 _PAREN = r"\((?:[^()\n]|\([^()\n]*\))*\)"
+# 괄호 안 맨 번호 뒤 쪽 위치 — `(REF-001, p. 3)` → `(Kim, 2020, p. 3)` (APA 8.13)
+_LOCATOR = re.compile(r"[ \t]*,[^()\n]*\)")
+MISSING_MARK = "[출처 미확인]"  # 참고문헌 목록에 없는 번호 — 번호 대신 보이는 표지(F89 리뷰 1차)
+_MISSING_HTML = f'<span class="cite-missing">{MISSING_MARK}</span>'
+# markdown이 만든 코드·링크 안의 자리표시 — 코드는 원고 글자 그대로, 링크 글자는 링크 없는 표기
+_CODE_CTX = re.compile(r"<pre\b[^>]*>.*?</pre>|<code\b[^>]*>.*?</code>", re.S)
+_LINK_CTX = re.compile(r"<a\b[^>]*>.*?</a>", re.S)
 _CITE_RE = re.compile(rf"(?P<br>{_BRACKET_RUN})|(?P<bare>{_BARE_RUN})(?P<par>{_PAREN})?")
 _ITEM_RE = re.compile(
     r"REF-(\d{3,})(?:[ \t]*[~∼][ \t]*(?:REF-)?(\d{3,})|((?:·\d{3,4})+))?")  # noqa: RUF001
@@ -230,13 +239,14 @@ def _scan(s: str, tokens: list[CiteToken]) -> str:
             run, par = m.group("bare"), m.group("par") or ""
             ids = _ids_in(run)
             a, b = m.start(), m.start() + len(run)
-            if not par and a > 0 and s[a - 1] == "(" and b < len(s) and s[b] == ")":
+            if (not par and a > 0 and s[a - 1] == "("
+                    and (s[b:b + 1] == ")" or _LOCATOR.match(s, b))):
                 tok = CiteToken("inner", ids, run)
             elif par and len(ids) == 1 and "~" not in run and "∼" not in run:  # noqa: RUF001
                 tok = CiteToken("label", ids, run + par, par=par)
             else:
                 seps = re.findall(r"[ \t]*[,·][ \t]*", re.sub(_ITEM, "", run)) if len(ids) > 1 else []
-                tok = CiteToken("narr", ids, run, par=par, seps=seps)
+                tok = CiteToken("narr", ids, run + par, par=par, seps=seps)  # raw = 원고 글자 전부
         last = m.end()
         if tok.kind in ("narr", "label") and not (tok.kind == "narr" and tok.par):
             pm = _PARTICLE.match(s, last)
@@ -321,6 +331,16 @@ def restore_refs(html: str, tokens: list[CiteToken], cite: CiteIndex | None,
 
     html = re.sub(r"<[^<>]*(?i:citetok)\d+(?i:citeend)[^<>]*>", in_tag, html)
 
+    def raw(m: re.Match) -> str:  # 코드 안 — 원고 글자 그대로(4칸 들여쓴 코드 블록 등)
+        return _esc(tokens[int(m.group(1))].raw)
+
+    def no_link(m: re.Match) -> str:  # 다른 링크의 글자 안 — 중첩 <a> 없이 표기만
+        t = tokens[int(m.group(1))]
+        return cite.render_html(t, None) if cite is not None else _esc(t.raw)
+
+    html = _CODE_CTX.sub(lambda c: _TOKEN_RE.sub(raw, c.group(0)), html)
+    html = _LINK_CTX.sub(lambda c: _TOKEN_RE.sub(no_link, c.group(0)), html)
+
     def body(m: re.Match) -> str:
         t = tokens[int(m.group(1))]
         if cite is not None:
@@ -356,7 +376,8 @@ class CiteIndex:
             if rid and rid not in by_id:  # 같은 id 중복 등록은 첫 것(중복 게이트 V13이 따로 잡는다)
                 by_id[rid] = dict(r)
         self.by_id = dict(sorted(by_id.items()))
-        self.missing: list[str] = []
+        self.missing: list[str] = []  # 목록에 없는 번호(본문·발췌) — 렌더하며 쌓는다
+        self.in_math: list[str] = []  # 수식 속 번호 — 바꾸지 않고 보고만
         self._author: dict[str, str] = {}
         self._narr: dict[str, str] = {}
         self._ko: dict[str, bool] = {}
@@ -584,19 +605,46 @@ class CiteIndex:
                 self.missing.append(b)
         return bool(t.ids) and not bad
 
+    def note_in_math(self, ids) -> None:
+        """수식 속 번호 — 수식은 건드리지 않고(수식 보호) 보고만 한다(리뷰 1차)."""
+        for i in ids:
+            if i not in self.in_math:
+                self.in_math.append(i)
+
     def render_html(self, t: CiteToken, href: str | None) -> str:
-        """토큰 하나 → 독자 표기 HTML (href가 None이면 링크 없이)."""
-        if not self._known(t):
-            return _esc(t.raw)  # 모르는 번호 — 지어내지 않는다(렌더 앞 게이트가 잡음)
-        if self.style == "ref_number":
+        """토큰 하나 → 독자 표기 HTML (href가 None이면 링크 없이).
+
+        목록에 없는 번호는 지어내지 않고 번호도 보이지 않는 「[출처 미확인]」 표지로(`missing`에
+        기록 — 렌더 앞 게이트 c2가 잡는다). 아는 번호와 섞이면 아는 것만 인용하고 표지를 붙인다.
+        """
+        if self.style == "ref_number":  # 번호를 보이기로 한 꼴 — 모르는 번호는 링크 없이 글로
+            self._known(t)
             return _legacy_html(t.raw, href, lambda rid: anchor(rid) if rid in self.by_id else None)
-        return self._render(t, href)
+        return self._render_checked(t, href)
 
     def render_text(self, t: CiteToken) -> str:
         """토큰 하나 → 독자 표기 평문 (태그 속성·목차 이름 자리)."""
-        if not self._known(t) or self.style == "ref_number":
+        if self.style == "ref_number":
+            self._known(t)
             return t.raw
-        return self._render(t, _TEXT)
+        return self._render_checked(t, _TEXT)
+
+    def _render_checked(self, t: CiteToken, href: str | None) -> str:
+        if self._known(t):
+            return self._render(t, href)
+        mark = MISSING_MARK if href == _TEXT else _MISSING_HTML
+        esc = (lambda s: s) if href == _TEXT else _esc
+        known = [i for i in t.ids if i in self.by_id]
+        if not known:
+            tail = esc(t.par) if t.kind in ("label", "narr") else ""
+            return mark + tail + (t.particle if t.kind in ("label", "narr") else "")
+        sub = replace(t, ids=known, seps=[], particle="" if t.kind != "narr" else t.particle)
+        out = self._render(sub, href)
+        if t.kind == "paren":
+            return out + mark
+        if t.kind == "inner":
+            return out + "; " + mark
+        return out + mark
 
     def _render(self, t: CiteToken, href: str | None) -> str:
         esc = (lambda s: s) if href == _TEXT else _esc
@@ -677,17 +725,17 @@ class CiteIndex:
 
     def _excerpt_html(self, text: str) -> str:
         """발췌 글(평문) — 속의 다른 문헌 번호도 독자 표기로. 이 쪽에 실린 문헌은 쪽 안 링크
-        (`#ref-<번호>`), 전체 목록에만 있는 문헌은 링크 없이 표기, 어디에도 없으면 원문 그대로."""
+        (`#ref-<번호>`), 전체 목록에만 있는 문헌은 링크 없이 표기, 어디에도 없으면 「[출처 미확인]」
+        표지(`missing`에 기록)."""
         protected, tokens = protect_refs(text)
         full = self.parent or self
 
         def one(m: re.Match) -> str:
             t = tokens[int(m.group(1))]
-            if t.ids and all(i in self.by_id for i in t.ids):
-                return self.render_html(t, "")
-            if full is not self and t.ids and all(i in full.by_id for i in t.ids):
+            if (full is not self and t.ids and not all(i in self.by_id for i in t.ids)
+                    and all(i in full.by_id for i in t.ids)):
                 return full.render_html(t, None)
-            return _esc(t.raw)
+            return self.render_html(t, "")
 
         return _TOKEN_RE.sub(one, _esc(protected))
 

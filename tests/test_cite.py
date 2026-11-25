@@ -201,9 +201,11 @@ def test_heading_with_ref_keeps_heading_id(cite):
 
 
 def test_unknown_ref_kept_and_reported(cite):
-    """목록에 없는 번호는 지어내지 않고 원고 표기 그대로(링크 없음) — 렌더 앞 게이트(c2)가 잡는다."""
+    """목록에 없는 번호는 지어내지 않고(링크 없음) 번호도 보이지 않는 「[출처 미확인]」 표지 —
+    missing에 기록해 보고하고, 렌더 앞 게이트(c2)가 잡는다 (리뷰 1차)."""
     html, _ = md_to_html("없는 문헌 [REF-999](1.2절).", refs_href="r.html", cite=cite)
-    assert "[REF-999]" in _visible_text(html) and 'href="1.2절"' not in html
+    text = _visible_text(html)
+    assert "[출처 미확인](1.2절)" in text and "REF-" not in text and 'href="1.2절"' not in html
     assert "REF-999" in cite.missing
 
 
@@ -374,6 +376,135 @@ def test_render_cli_project_citation_settings(tmp_path, monkeypatch):
     assert main() == 0
     page = _visible_text((out / "Part-A" / "2.1.html").read_text(encoding="utf-8"))
     assert "(“스마트팜 기술 보고서”, 2021)" in page
+
+
+# ── c1 리뷰 1차 ───────────────────────────────────────────────────
+def test_f89_orphan_ref_marked_not_visible(tmp_path):
+    """F89 리뷰 1차 — 목록에 없는 번호(본문·발췌)는 번호를 보이지 않고 「[출처 미확인]」 표지로,
+    둘 다 통계 missing에 든다(조용히 감추지 않음)."""
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    _card(cards, "1.1", "장", "근거 [REF-001]. 고아 [REF-999](1.2절).")
+    refs = [dict(r) for r in REFS]
+    refs[0]["excerpt"] = "다른 문헌 REF-777과 비교."
+    reflist = _write_reflist(tmp_path / "reference_list.json", refs)
+    out = tmp_path / "wb"
+    stats = WebbookExporter().export(cards, out, refs=reflist)
+    assert stats["citations"]["missing"] == ["REF-777", "REF-999"]
+    for rel, html in _html_pages(out).items():
+        assert not re.search(r"REF-\d", _visible_text(html)), rel
+        assert 'title="REF' not in html
+    for js in sorted((out / "assets" / "search").glob("*.js")):
+        assert not re.search(r"REF-\d", js.read_text(encoding="utf-8")), js.name
+    page = next(v for k, v in _html_pages(out).items() if k.endswith("1.1.html"))
+    assert '<span class="cite-missing">[출처 미확인]</span>(1.2절)' in page
+    refs_html = (out / "references.html").read_text(encoding="utf-8")
+    assert 'class="cite-missing"' in refs_html
+
+
+def test_f89_orphan_partial_run_keeps_known(cite):
+    """한 덩이에 아는 번호와 모르는 번호가 섞이면 아는 것은 인용, 모르는 것은 표지."""
+    html, _ = md_to_html("근거 [REF-001][REF-999].", refs_href="r.html", cite=cite)
+    text = _visible_text(html)
+    assert "(Kim, 2020)[출처 미확인]" in text and "REF-" not in text
+    assert "REF-999" in cite.missing
+
+
+def test_f89_ref_inside_link_text(cite):
+    """F89 리뷰 1차 — 링크 글자 안 REF도 저자-연도 글로, 링크 대상은 그대로, 중첩 <a> 없음."""
+    html, _ = md_to_html("[보기 REF-012](http://e.com) 끝.", refs_href="r.html", cite=cite)
+    assert 'href="http://e.com"' in html
+    assert not re.search(r"<a\b[^>]*>(?:(?!</a>).)*<a\b", html, re.S)
+    text = _visible_text(html)
+    assert "보기 Lee(2021)" in text and "REF-" not in text
+
+
+def test_f89_ref_in_math_untouched_but_reported(cite):
+    """수식 속 REF는 건드리지 않되(수식 보호) 색인에 기록해 보고한다."""
+    html, _ = md_to_html("식 $x_{REF-012}$ 끝 [REF-001].", refs_href="r.html", cite=cite)
+    assert "$x_{REF-012}$" in html
+    assert cite.in_math == ["REF-012"]
+
+
+def test_indented_code_block_no_cite_link(cite):
+    """4칸 들여쓴 코드 블록 안에는 인용 링크를 넣지 않는다(원고 글자 그대로)."""
+    html, _ = md_to_html("본문 [REF-001].\n\n    code REF-001 here [REF-012]\n", refs_href="r.html",
+                         cite=cite)
+    pre = re.search(r"<pre>.*?</pre>", html, re.S).group(0)
+    assert "<a" not in pre and "code REF-001 here [REF-012]" in pre
+    assert "(Kim, 2020)" in _visible_text(html)
+
+
+def test_f89_paren_with_locator(cite):
+    """APA 쪽 위치 — `(REF-001, p. 3)` → `(Kim, 2020, p. 3)`."""
+    html, _ = md_to_html("측정했다(REF-001, p. 3).", refs_href="r.html", cite=cite)
+    assert "측정했다(Kim, 2020, p. 3)." in _visible_text(html)
+
+
+def test_narrative_with_paren_raw_kept_for_legacy():
+    """번호 꼴(cite 없음)에서 서술형 뒤 괄호 글이 사라지지 않는다."""
+    html, _ = md_to_html("REF-001, REF-012(2020) 참조.", refs_href="r.html")
+    assert "(2020)" in _visible_text(html)
+
+
+def _doc_json(tmp_path: Path) -> Path:
+    from techdoc_core.models import Document, DocumentSection
+
+    doc = Document(title="T", sections=[DocumentSection(
+        section_id="1", title="섹션", html_content="<p>지침이 있다 [REF-006].</p>")])
+    p = tmp_path / "document_final.json"
+    doc.save(p)
+    return p
+
+
+def test_render_cli_md_refs_missing_warns(tmp_path, monkeypatch, capsys):
+    """단일파일 `--formats md --refs 없는경로` — 조용히 넘기지 않고 경고."""
+    import sys
+
+    from scripts.render import main
+
+    monkeypatch.setattr(sys, "argv", ["render", "-i", str(_doc_json(tmp_path)), "--formats", "md",
+                                      "--refs", str(tmp_path / "없음.json"), "-o",
+                                      str(tmp_path / "out")])
+    assert main() == 0
+    assert "없음.json" in capsys.readouterr().err
+
+
+def test_render_cli_md_uses_project_citation(tmp_path, monkeypatch):
+    """단일파일 MD 참고문헌 절도 --project 설정(group_author_fields)을 웹북과 같게 따른다."""
+    import sys
+
+    from scripts.render import main
+
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    reflist = _write_reflist(proj / "refs.json")
+    (proj / "techdoc.project.yaml").write_text(
+        "extra:\n  citation:\n    group_author_fields: []\n", encoding="utf-8")
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", ["render", "-i", str(_doc_json(tmp_path)), "--formats", "md",
+                                      "--refs", str(reflist), "--project", str(proj),
+                                      "-o", str(out)])
+    assert main() == 0
+    md = next(out.glob("*.md")).read_text(encoding="utf-8")
+    refs_part = md[md.index("## 참고문헌"):]
+    assert refs_part.startswith("## 참고문헌") and "스마트팜 기술 보고서. (2021)." in refs_part
+
+
+def test_render_cli_autofind_reports_level(tmp_path, monkeypatch, capsys):
+    """자동 찾기 — 찾은 목록이 입력 폴더 기준 몇 단계 위인지 알린다."""
+    import sys
+
+    from scripts.render import main
+
+    md_dir = tmp_path / "doc" / "md"
+    (md_dir / "Part-A").mkdir(parents=True)
+    (md_dir / "Part-A" / "2.1.md").write_text("# 2.1 제목\n\n근거 [REF-012].\n", encoding="utf-8")
+    _write_reflist(tmp_path / "doc" / "reference_list.json")
+    monkeypatch.setattr(sys, "argv", ["render", "--webbook", "--from-md", str(md_dir),
+                                      "-o", str(tmp_path / "wb")])
+    assert main() == 0
+    assert "1단계 위" in capsys.readouterr().err
 
 
 def test_cite_deterministic(tmp_path):

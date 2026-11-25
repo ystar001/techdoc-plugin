@@ -25,7 +25,13 @@ import re
 
 import markdown
 
-from techdoc_core.renderers.cite import CiteIndex, protect_refs, restore_plain, restore_refs
+from techdoc_core.renderers.cite import (
+    CiteIndex,
+    cited_ids,
+    protect_refs,
+    restore_plain,
+    restore_refs,
+)
 from techdoc_core.text.currency import is_currency
 
 # [REF-001] 또는 bare REF-001 (3~4자리). 앞에 #, =, ", 영숫자·/·- 가 오면 제외
@@ -220,6 +226,8 @@ def md_to_html(
     """
     protected, mm_codes = _protect_mermaid(md or "")
     protected, math_store = _protect_math(protected)
+    if cite is not None:  # 수식 속 번호는 수식 보호가 먼저라 바꾸지 않는다 — 보고만(리뷰 1차)
+        cite.note_in_math(i for raw in math_store for i in cited_ids(raw))
     protected, cite_tokens = protect_refs(protected)
     exts = ["tables", "sane_lists", "admonition", "toc", "fenced_code"]
     if attr_list:

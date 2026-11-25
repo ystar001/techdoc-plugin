@@ -698,7 +698,10 @@ class WebbookExporter:
         stale = output_dir / REFERENCES_PAGE
         if (cite is None or not cite.by_id) and stale.is_file():
             stale.unlink()  # 같은 폴더에 다시 렌더 — 이 렌더러가 만든 묵은 참고문헌 쪽을 남기지 않는다
-        if cite_stats is not None:
+        if cite_stats is not None and cite is not None:
+            # 목록에 없는 번호는 본문(첫 훑기)과 렌더 중 발췌·제목에서 만난 것을 모두 — 조용히 감추지 않는다
+            cite_stats["missing"] = sorted(set(cite_stats["missing"]) | set(cite.missing))
+            cite_stats["in_math"] = sorted(cite.in_math)  # 수식 속 번호 — 바꾸지 않고 보고만
             stats["citations"] = cite_stats
         return stats
 

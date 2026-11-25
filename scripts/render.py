@@ -194,13 +194,15 @@ def _project_attr_list(ap: argparse.ArgumentParser, args: argparse.Namespace) ->
 
 
 def _webbook_citation(ap: argparse.ArgumentParser, args: argparse.Namespace,
-                      src: Path):
-    """웹북 인용 설정 (v1.12-c1, F89·F83④) → (`CiteIndex` 또는 None, 참고문헌 목록 경로 또는 None).
+                      src: Path | None, *, strict: bool = True):
+    """인용 설정 (v1.12-c1, F89·F83④) → (`CiteIndex` 또는 None, 참고문헌 목록 경로 또는 None).
 
-    참고문헌 목록: --refs → --project 설정 `paths.references` → 입력 폴더·그 위 두 단계의
-    `reference_list.json`(카드 `output/<문서>/cards` → `output/<문서>/`) 순. 표기 꼴은 설정
+    웹북과 단일파일 MD가 같이 쓴다. 참고문헌 목록: --refs → --project 설정 `paths.references` →
+    (src가 있으면) 입력 폴더·그 위 두 단계의 `reference_list.json`(카드 `output/<문서>/cards` →
+    `output/<문서>/`) 순 — 자동으로 찾으면 몇 단계 위에서 찾았는지 stderr로 알린다. 표기 꼴은 설정
     `render.citation`(기본 author_year), 단체 지은이 칸은 qc V68과 같은 설정
     `extra.citation.group_author_fields`(기본 institution).
+    strict: --refs 경로가 없으면 오류(웹북). False면 경고하고 목록 없이 계속(단일파일 — 옛 동작 보존).
     """
     from techdoc_core.renderers.cite import GROUP_AUTHOR_FIELDS, CiteIndex
 
@@ -218,13 +220,25 @@ def _webbook_citation(ap: argparse.ArgumentParser, args: argparse.Namespace,
         if gf is not None:
             group_fields = tuple(gf)
     if args.refs:
-        if not Path(args.refs).is_file():
-            ap.error(f"--refs 파일이 없음: {args.refs}")
         path = Path(args.refs)
+        if not path.is_file():
+            if strict:
+                ap.error(f"--refs 파일이 없음: {args.refs}")
+            print(f"경고: --refs 파일이 없음 — {args.refs} (참고문헌 절을 APA로 만들지 못함, F89)",
+                  file=sys.stderr)
+            return None, None
     else:
-        candidates = ([project_refs] if project_refs else []) + [
-            d / "reference_list.json" for d in (src, src.parent, src.parent.parent)]
-        path = next((c for c in candidates if c.is_file()), None)
+        path = None
+        if project_refs and project_refs.is_file():
+            path = project_refs
+        elif src is not None:
+            for level, d in enumerate((src, src.parent, src.parent.parent)):
+                if (d / "reference_list.json").is_file():
+                    path = d / "reference_list.json"
+                    where = "입력 폴더 안" if level == 0 else f"입력 폴더 {level}단계 위"
+                    print(f"알림: 참고문헌 목록 자동 찾기 — {path} ({where}; 다른 목록이면 --refs로 "
+                          f"지정)", file=sys.stderr)
+                    break
     if path is None:
         return None, None
     try:
@@ -402,8 +416,11 @@ def main() -> int:
         else:
             print(f"인용: {cit['style']} · 참고문헌 {cit['cited']}건 ({refs_path})")
             if cit["missing"]:
-                print(f"경고: 참고문헌 목록에 없는 인용 {len(cit['missing'])}건 — 원고 번호 그대로 둠: "
-                      f"{', '.join(cit['missing'][:10])}", file=sys.stderr)
+                print(f"경고: 참고문헌 목록에 없는 인용 {len(cit['missing'])}건(본문·발췌) — "
+                      f"「[출처 미확인]」로 표시함: {', '.join(cit['missing'])}", file=sys.stderr)
+            if cit.get("in_math"):
+                print(f"경고: 수식 속 인용 번호 {len(cit['in_math'])}건 — 수식은 바꾸지 않아 번호가 "
+                      f"보인다(수식 밖으로 옮길 것): {', '.join(cit['in_math'])}", file=sys.stderr)
         print_webbook_scan(out_dir)
         return 0
 
@@ -469,10 +486,9 @@ def main() -> int:
             print(f"OK: {docx_path}")
 
     if "md" in formats:
-        cite = None
-        if args.refs and Path(args.refs).exists():  # 원본 KeyRef 필드(authors·institution)로 APA
-            from techdoc_core.renderers.cite import CiteIndex
-            cite = CiteIndex.from_reference_list(Path(args.refs))
+        # 원본 KeyRef 필드(authors·institution)로 APA — 설정(render.citation·group_author_fields)은
+        # 웹북과 같게, --refs 경로가 없으면 경고(옛 동작대로 계속)
+        cite, _refs_path = _webbook_citation(ap, args, None, strict=False)
         md_path = render_md(doc, output_dir, f"{base}.md", ref_list=ref_list, cite=cite)
         print(f"OK: {md_path}")
 

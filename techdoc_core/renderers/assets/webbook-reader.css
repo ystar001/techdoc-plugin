@@ -111,6 +111,7 @@
 .article .ref-excerpt{text-indent:0;margin:.3rem 0 0;font-size:var(--tok-web-size-small);color:var(--mut)}
 .article .ref-excerpt>summary{cursor:pointer}
 .article :target.ref-entry{background:var(--accent-soft)}
+.article .cite-missing{color:var(--mut);font-style:normal}
 
 /* ── 좁은 화면 ── */
 @media (max-width:$tok(web.layout.rail_breakpoint)){
