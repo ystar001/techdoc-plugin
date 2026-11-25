@@ -139,11 +139,11 @@ def render_docx(html_path: Path, output_dir: Path, title: str, filename: str,
 
 
 def render_md(document: Document, output_dir: Path, filename: str,
-              ref_list: ReferenceList | None = None) -> Path:
-    """Markdown 생성."""
+              ref_list: ReferenceList | None = None, cite=None) -> Path:
+    """Markdown 생성. cite(`CiteIndex`)가 있으면 참고문헌 절을 APA로(F89)."""
     from techdoc_core.renderers.md_export import MarkdownExporter
     exporter = MarkdownExporter()
-    return exporter.export(document, output_dir, filename, ref_list=ref_list)
+    return exporter.export(document, output_dir, filename, ref_list=ref_list, cite=cite)
 
 
 def render_md_tree(
@@ -191,6 +191,47 @@ def _project_attr_list(ap: argparse.ArgumentParser, args: argparse.Namespace) ->
         return load_config(Path(args.project)).render_markdown_attr_list
     except (OSError, ValueError) as e:
         ap.error(f"--project 설정을 읽지 못함 — {e}")
+
+
+def _webbook_citation(ap: argparse.ArgumentParser, args: argparse.Namespace,
+                      src: Path):
+    """웹북 인용 설정 (v1.12-c1, F89·F83④) → (`CiteIndex` 또는 None, 참고문헌 목록 경로 또는 None).
+
+    참고문헌 목록: --refs → --project 설정 `paths.references` → 입력 폴더·그 위 두 단계의
+    `reference_list.json`(카드 `output/<문서>/cards` → `output/<문서>/`) 순. 표기 꼴은 설정
+    `render.citation`(기본 author_year), 단체 지은이 칸은 qc V68과 같은 설정
+    `extra.citation.group_author_fields`(기본 institution).
+    """
+    from techdoc_core.renderers.cite import GROUP_AUTHOR_FIELDS, CiteIndex
+
+    citation, group_fields = "author_year", GROUP_AUTHOR_FIELDS
+    project_refs: Path | None = None
+    if args.project:
+        from techdoc_core.qc.config import load_config
+        try:
+            cfg = load_config(Path(args.project))
+        except (OSError, ValueError) as e:
+            ap.error(f"--project 설정을 읽지 못함 — {e}")
+        citation = cfg.render_citation
+        project_refs = cfg.paths.references
+        gf = ((cfg.extra or {}).get("citation") or {}).get("group_author_fields")
+        if gf is not None:
+            group_fields = tuple(gf)
+    if args.refs:
+        if not Path(args.refs).is_file():
+            ap.error(f"--refs 파일이 없음: {args.refs}")
+        path = Path(args.refs)
+    else:
+        candidates = ([project_refs] if project_refs else []) + [
+            d / "reference_list.json" for d in (src, src.parent, src.parent.parent)]
+        path = next((c for c in candidates if c.is_file()), None)
+    if path is None:
+        return None, None
+    try:
+        return CiteIndex.from_reference_list(path, citation,
+                                             group_author_fields=group_fields), path
+    except (OSError, ValueError) as e:
+        ap.error(f"참고문헌 목록을 읽지 못함 — {path}: {e}")
 
 
 def _main_ir(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
@@ -317,9 +358,11 @@ def main() -> int:
             import json as _json
             term_map = _json.loads(Path(args.term_map).read_text(encoding="utf-8"))
         institutions = [s.strip() for s in args.institutions.split(",") if s.strip()]
+        cite_index, refs_path = _webbook_citation(
+            ap, args, Path(args.from_md or args.cards_dir).resolve())
         brand =dict(theme=args.theme or "light", logo=args.logo, subtitle=args.subtitle,
                      institutions=institutions, cover=args.cover or None, tokens=tokens,
-                     attr_list=_project_attr_list(ap, args))
+                     attr_list=_project_attr_list(ap, args), refs=cite_index)
         if args.from_md:
             try:  # IR 경로(v1.12-b6) — 같은 부에 같은 장 id md가 둘이면 내용을 버리지 않고 멈춘다
                 stats = exporter.export_md_dir(
@@ -352,6 +395,15 @@ def main() -> int:
                     print(f"경고: {w}", file=sys.stderr)
         print(f"OK: {out_dir / 'index.html'} ({stats['pages']} 페이지, {stats['parts']} Part, "
               f"{src}, {stats['theme']} 테마, 표지 {stats['cover']['motif']}/{stats['cover']['layout']})")
+        cit = stats.get("citations")
+        if cit is None:
+            print("경고: 참고문헌 목록(reference_list.json)을 찾지 못함 — 인용이 원고 번호 꼴로 보이고 "
+                  "참고문헌 쪽이 없다 (--refs로 지정, F89)", file=sys.stderr)
+        else:
+            print(f"인용: {cit['style']} · 참고문헌 {cit['cited']}건 ({refs_path})")
+            if cit["missing"]:
+                print(f"경고: 참고문헌 목록에 없는 인용 {len(cit['missing'])}건 — 원고 번호 그대로 둠: "
+                      f"{', '.join(cit['missing'][:10])}", file=sys.stderr)
         print_webbook_scan(out_dir)
         return 0
 
@@ -417,7 +469,11 @@ def main() -> int:
             print(f"OK: {docx_path}")
 
     if "md" in formats:
-        md_path = render_md(doc, output_dir, f"{base}.md", ref_list=ref_list)
+        cite = None
+        if args.refs and Path(args.refs).exists():  # 원본 KeyRef 필드(authors·institution)로 APA
+            from techdoc_core.renderers.cite import CiteIndex
+            cite = CiteIndex.from_reference_list(Path(args.refs))
+        md_path = render_md(doc, output_dir, f"{base}.md", ref_list=ref_list, cite=cite)
         print(f"OK: {md_path}")
 
     return 0

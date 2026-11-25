@@ -38,6 +38,7 @@ from techdoc_core.design.tokens import Tokens, load_tokens, themes_dir
 from techdoc_core.localize import localize_terms
 from techdoc_core.render.ir import IRBook, assemble_ir_from_cards, assemble_ir_from_md
 from techdoc_core.render.variant import ExcludeConfig, apply_variant
+from techdoc_core.renderers.cite import DEFAULT_CITATION, REFERENCES_PAGE, CiteIndex, cited_ids
 from techdoc_core.renderers.markdown_tree import (
     MarkdownTreeExporter,
     card_id_of,
@@ -622,12 +623,28 @@ class WebbookExporter:
 
     def _write_book_from_ir(self, output_dir: Path, book: IRBook, *, title: str,
                             term_map: dict | None, attr_list: bool, md_path: bool,
-                            **book_kw) -> dict:
+                            refs: Path | str | CiteIndex | None = None,
+                            citation: str = DEFAULT_CITATION, **book_kw) -> dict:
         """IR(`techdoc_core.render.ir`) → 사이드바 nav·쪽 기록 → `_write_book` (v1.12-b6, F93 부분 대응).
 
         md_path: 편집된 md에서 온 IR이면 쪽 주소·제목·부 라벨을 원래 트리대로(F51·F83③),
             카드에서 온 IR이면 `<부 폴더>/<장 id>.html`·`<장 id> <제목>`(이전과 같음).
+        refs: `reference_list.json`. 주면 인용을 독자 표기로 바꾸고 참고문헌 쪽(`references.html`)을
+            맨 끝에 싣는다(v1.12-c1, F89·F83④). 원고·IR의 `[REF-xxx]`는 바꾸지 않는다.
+        citation: author_year(기본) | ref_number (설정 `render.citation`).
         """
+        mds = {id(ch): (localize_terms(ch.md, term_map) if term_map else ch.md)  # F29
+               for ch in book.chapters()}
+        cite: CiteIndex | None = None
+        cite_stats: dict | None = None
+        if refs is not None:
+            full = (refs if isinstance(refs, CiteIndex)
+                    else CiteIndex.from_reference_list(refs, style=citation))
+            citation = full.style
+            used = list(dict.fromkeys(i for md in mds.values() for i in cited_ids(md)))
+            cite = full.subset(i for i in used if i in full)  # a·b 꼬리는 실린 문헌끼리
+            cite_stats = {"style": citation, "cited": sum(1 for i in used if i in full),
+                          "missing": sorted({i for i in used if i not in full})}
         nav: list = []
         records: list = []
         for part_no, part in enumerate(book.parts, start=1):
@@ -639,9 +656,7 @@ class WebbookExporter:
             pages_meta: list = []
             last_chapter = None
             for ch in part.chapters:
-                md = localize_terms(ch.md, term_map) if term_map else ch.md  # F29
-                body_html, _toc = md_to_html(md, refs_href="", attr_list=attr_list)
-                body_html = _mark_captions(body_html)
+                md = mds[id(ch)]
                 if md_path:
                     url = Path(ch.source).with_suffix(".html").as_posix()
                     page_title = _first_heading(md) or Path(ch.source).stem
@@ -649,6 +664,12 @@ class WebbookExporter:
                     label = localize_terms(ch.label, term_map) if term_map else ch.label
                     url = f"{self._tree._part_dir_name(part.id)}/{safe_dirname(ch.id)}.html"
                     page_title = f"{ch.id} {label}".strip()
+                refs_href = ("../" * url.count("/") + REFERENCES_PAGE) if cite is not None else ""
+                body_html, _toc = md_to_html(md, refs_href=refs_href, attr_list=attr_list,
+                                             cite=cite)
+                body_html = _mark_captions(body_html)
+                if cite is not None and "REF-" in page_title:  # 쪽 제목의 원고 표기도 독자 표기로
+                    page_title = _plain(md_to_html(page_title, cite=cite)[0])
                 chapter = series_key_of(ch.id, 1)
                 chap_label = chapter_label(self.config, chapter)
                 if chapter != last_chapter:  # 장 층 라벨(F62④) — 라벨이 있는 장만 머리글 행
@@ -663,7 +684,23 @@ class WebbookExporter:
                 })
                 pages_meta.append((url, page_title))
             nav.append((part_label, pages_meta))
-        return self._write_book(output_dir, title, nav, records, **book_kw)
+        if cite is not None and cite.by_id:
+            # 참고문헌 쪽 — 쓰인 문헌만, APA 순서, 앵커 `#ref-<번호>`(F89). 사이드바·검색에도 실린다
+            body = cite.references_html(cite.by_id)
+            records.append({
+                "url": REFERENCES_PAGE, "title": "참고문헌", "body": body,
+                "heads": _headings(body), "needs": (False, False),
+                "part_label": "참고문헌", "part_anchor": _part_anchor(len(nav) + 1),
+                "chapter_label": "",
+            })
+            nav.append(("참고문헌", [(REFERENCES_PAGE, "참고문헌")]))
+        stats = self._write_book(output_dir, title, nav, records, **book_kw)
+        stale = output_dir / REFERENCES_PAGE
+        if (cite is None or not cite.by_id) and stale.is_file():
+            stale.unlink()  # 같은 폴더에 다시 렌더 — 이 렌더러가 만든 묵은 참고문헌 쪽을 남기지 않는다
+        if cite_stats is not None:
+            stats["citations"] = cite_stats
+        return stats
 
     def export(self, cards_dir: Path | str, output_dir: Path | str,
                title: str = "기술보고서", variant: str = "full",
@@ -671,7 +708,9 @@ class WebbookExporter:
                theme: str = _DEFAULT_THEME, logo: str = "", subtitle: str = "",
                institutions: list | None = None, cover: dict | str | Path | None = None,
                tokens: Tokens | None = None, attr_list: bool = False,
-               exclude_config: ExcludeConfig | None = None) -> dict:
+               exclude_config: ExcludeConfig | None = None, *,
+               refs: Path | str | CiteIndex | None = None,
+               citation: str = DEFAULT_CITATION) -> dict:
         """cards_dir의 `*_card.json` → output_dir 웹북. 통계 dict 반환.
 
         variant: "full"(전체) | "general"(일반용 — formal_section 카드 제외, F36·F43).
@@ -683,6 +722,10 @@ class WebbookExporter:
         attr_list: md2html attr_list 확장 opt-in(설정 render.markdown.attr_list, F68). 기본 꺼짐.
         exclude_config: 판본 제외 규칙(`load_exclude_config`, F62). variant="general"에서만 적용
             — 카드·절·별첨 글자 제외와 문장 패치, 배지. 뺀 것·고친 것·경고는 통계 `variant`에 담긴다.
+        refs: `reference_list.json` 경로 또는 만들어 둔 `CiteIndex`(설정의 단체 지은이 칸 등을 반영,
+            그 표기 꼴이 citation보다 앞선다)(v1.12-c1, F89). 주면 본문 인용을 `(지은이, 연도)` 링크로,
+            쓰인 문헌만 참고문헌 쪽 `references.html`에 싣는다. 통계 `citations`(cited·missing).
+        citation: 독자 인용 표기 author_year(기본) | ref_number(설정 `render.citation`).
         """
         cards_dir = Path(cards_dir)
         output_dir = Path(output_dir)
@@ -704,7 +747,8 @@ class WebbookExporter:
         stats = self._write_book_from_ir(
             output_dir, book, title=title, term_map=term_map, attr_list=attr_list, md_path=False,
             version=version, edition=edition, theme=theme, logo=logo, subtitle=subtitle,
-            institutions=institutions, cover=cover, tokens=tokens, badge=badge)
+            institutions=institutions, cover=cover, tokens=tokens, badge=badge,
+            refs=refs, citation=citation)
         if report is not None:
             stats["variant"] = report.to_dict()
         return stats
@@ -714,7 +758,9 @@ class WebbookExporter:
                       term_map: dict | None = None, theme: str = _DEFAULT_THEME,
                       logo: str = "", subtitle: str = "", institutions: list | None = None,
                       cover: dict | str | Path | None = None,
-                      tokens: Tokens | None = None, attr_list: bool = False) -> dict:
+                      tokens: Tokens | None = None, attr_list: bool = False, *,
+                      refs: Path | str | CiteIndex | None = None,
+                      citation: str = DEFAULT_CITATION) -> dict:
         """편집된 md 디렉토리(--tree 중간물) → 웹북 재렌더 (md 왕복 편집, F51).
 
         md_dir 하위 `*.md`(INDEX.md 제외)를 트리 구조 그대로 병렬 `.html` 페이지로 변환.
@@ -723,9 +769,11 @@ class WebbookExporter:
         `numbering: "roman"`일 때만). 부 라벨은 config `label`, 없으면 폴더 이름.
         v1.12-b6부터 IR(`assemble_ir_from_md`)을 거친다 — 같은 부에 같은 장 id의 md가 둘이면
         내용을 버리지 않고 ValueError로 멈춘다(IR 규칙).
+        refs·citation: `export`와 같다 — md 왕복에도 참고문헌 쪽과 인용 링크(F83④).
         """
         book = assemble_ir_from_md(Path(md_dir), routing_config=self.config)
         return self._write_book_from_ir(
             Path(output_dir), book, title=title, term_map=term_map, attr_list=attr_list,
             md_path=True, version=version, edition=edition, theme=theme, logo=logo,
-            subtitle=subtitle, institutions=institutions, cover=cover, tokens=tokens)
+            subtitle=subtitle, institutions=institutions, cover=cover, tokens=tokens,
+            refs=refs, citation=citation)

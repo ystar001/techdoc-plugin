@@ -8,6 +8,7 @@ from pathlib import Path
 from rich.console import Console
 
 from techdoc_core.models import Document, ReferenceList
+from techdoc_core.renderers.cite import CiteIndex, cited_ids
 from techdoc_core.renderers.paragraph import format_paragraphs
 
 console = Console()
@@ -22,6 +23,8 @@ class MarkdownExporter:
         output_dir: Path,
         filename: str = "document.md",
         ref_list: ReferenceList | None = None,
+        *,
+        cite: CiteIndex | None = None,
     ) -> Path:
         """Document -> Markdown 변환.
 
@@ -30,6 +33,8 @@ class MarkdownExporter:
             output_dir: 출력 디렉토리
             filename: 출력 파일명
             ref_list: 레퍼런스 목록 (각주용)
+            cite: 인용 색인(v1.12-c1, F89). 주면 참고문헌 절을 본문에 쓰인 문헌만 APA 순서로 싣는다
+                (편집용 원고라 본문 `[REF-xxx]`는 그대로, 항목 끝 대조 번호는 한 번만).
 
         Returns:
             Path: 생성된 Markdown 파일 경로
@@ -52,7 +57,11 @@ class MarkdownExporter:
                 parts.append("")  # 섹션 구분
 
         # 참고문헌
-        parts.append(self._build_references(ref_list))
+        if cite is not None:
+            used = cited_ids("\n\n".join(parts))
+            parts.append(cite.references_md(used, with_ids=True))
+        else:
+            parts.append(self._build_references(ref_list))
 
         # 저장
         content = "\n\n".join(p for p in parts if p)

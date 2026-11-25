@@ -1,7 +1,7 @@
 ---
 description: Step 12 - document_final.json → HTML + PDF + DOCX + MD 렌더링 (카드·별첨 포함)
 allowed-tools: Bash, Read, Write, Glob
-argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,docx,md] [--project ROOT] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE] [--project ROOT]"
+argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,docx,md] [--project ROOT] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE] [--refs FILE] [--project ROOT]"
 ---
 
 # /techdoc-render — 4종 출력 생성
@@ -38,6 +38,7 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 - `--logo FILE` · `--subtitle TEXT` · `--institutions "a,b,c"` — 표지 브랜딩(로고 이미지·영문 부제·기관 배지), 전 테마 공통
 - `--cover FILE` — **책 표지 설계**(JSON·YAML, v1.12). 모티프·배치·팔레트·머리말·한 줄 문구·지은이·날짜·그림. 없으면 제목·목차 낱말로 표지를 제안한다
 - `--project ROOT` — 디자인 토큰 층(v1.12 F92). 시리즈·프로젝트 토큰이 웹북 치수·테마 색·표지 팔레트(`cover.*`)를 덮는다. `--theme`이 없으면 설정 `design.theme`, 그것도 없으면 `light`
+- `--refs FILE` — 참고문헌 목록 `reference_list.json`(v1.12-c1, F89·F83④). 없으면 설정 `paths.references` → 입력 폴더·그 위 두 단계의 `reference_list.json` 순으로 찾는다. 찾으면 본문 인용 `[REF-xxx]`를 **저자-연도 `(지은이, 연도)` 링크**로 바꾸고 맨 끝에 **참고문헌 쪽 `references.html`**(쓰인 문헌만, APA 7 순서 영문 → 국문, 앵커 `#ref-<번호>`, 발췌는 접은 상자)을 싣는다. 독자에게 REF 번호는 보이지 않는다. 옛 번호 꼴이 필요한 프로젝트는 설정 `render.citation: ref_number`. 못 찾으면 경고하고 원고 번호 꼴 그대로 둔다
 
 출력: `index.html`(**책 표지만** — 본문·목차·통계·사이드바 없음) + `contents.html`(목차·분량 통계) + `Part-*/<card_id>.html`(Part별 카드/병합 페이지) + `assets/`(`webbook.css` 기본 층·`webbook-reader.css` 읽기 층·`webbook.js`·`search.js`·`search/{manifest.js,NN.js}` 전문 색인·쓰는 쪽이 있을 때 `vendor/{mermaid,mathjax}`). 수식 `$$…$$`·`$…$` 보호 후 MathJax 렌더(F38), fenced ```mermaid → `<pre class="mermaid">` `<br/>` 보존(F48), 2단 중첩 리스트(F26). 단일파일 render와 독립(opt-in).
 
@@ -48,6 +49,7 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 - **글자 단계** — 본문 > 표 = 캡션 = 그림(토큰 `web.size.body` > `web.size.small`). 그림·표 옆 `*캡션*` 줄이 캡션.
 - **오프라인** — mermaid·MathJax는 플러그인 동봉본(`techdoc_core/renderers/assets/vendor/`)을 복사해 쓴다. CDN을 부르지 않는다.
 - `--from-md`에서 같은 부에 같은 장 id md가 둘이면 내용을 버리지 않고 오류(종료 2)로 멈춘다.
+- **인용(v1.12-c1)** — 원고·IR의 `[REF-xxx]`는 그대로 두고 렌더 때만 바꾼다: `[REF-001]` → `(Kim, 2020)`, 2명 `(Kim & Lee, 2020)`·`(김철수·이영희, 2020)`, 3명 이상 `(Kim et al., 2020)`·`(김철수 외, 2020)`, 지은이 없으면 단체 지은이(`institution`) → 제목 앞부분, 연도 없으면 `n.d.`·`연도 미상`, 같은 지은이·해는 `2020a`·`2020b`, 여러 건은 `;`. 범위 `REF-205~208`·줄여 쓴 목록 `REF-136·144`도 펼친다. markdown 변환 전에 자리표시로 바꾸므로 `[REF-852](16.5절)`이 링크로 삼켜지지 않는다(F80②). `--from-md`도 같다. 참고문헌 목록에 없는 번호는 번호 그대로 두고 건수를 경고한다.
 
 #### 책 표지 설계 (v1.12) — `--webbook`이면 렌더 전에 먼저 한다
 
@@ -66,7 +68,7 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 
 ```bash
 # 웹북 (표지 설계 cover.json을 먼저 쓴 뒤)
-python -m scripts.render --webbook --cards-dir "$CARDS_DIR" -o "$OUTPUT_DIR/webbook"   --title "$TITLE" --cover "$DOC_DIR/cover.json" ${THEME:+--theme "$THEME"} ${PROJECT:+--project "$PROJECT"}
+python -m scripts.render --webbook --cards-dir "$CARDS_DIR" -o "$OUTPUT_DIR/webbook"   --title "$TITLE" --cover "$DOC_DIR/cover.json" ${THEME:+--theme "$THEME"} ${PROJECT:+--project "$PROJECT"} ${REFS:+--refs "$REFS"}
 
 # 단일 파일 4종
 python -m scripts.render \

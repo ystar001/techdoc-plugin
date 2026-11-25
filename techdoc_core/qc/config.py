@@ -93,6 +93,8 @@ class ProjectConfig:
     design_theme: str | None = None  # `design.theme` — 웹북·인쇄 테마(없으면 light)
     design_tokens: Path | None = None  # `design.tokens` — 프로젝트 층 토큰 파일(v1.12-a2)
     render_markdown_attr_list: bool = False  # `render.markdown.attr_list` — 웹북 md2html opt-in(F68)
+    # `render.citation` — 독자 인용 표기: author_year(기본, APA 저자-연도) | ref_number(옛 번호 꼴, F89)
+    render_citation: str = "author_year"
     warnings: list[str] = field(default_factory=list)
 
 
@@ -216,6 +218,10 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
     if not isinstance(attr, bool):
         raise ValueError(f"render.markdown.attr_list는 참·거짓이어야 함: {attr!r}")
     cfg.render_markdown_attr_list = attr
+    citation = render.get("citation", "author_year") if isinstance(render, dict) else "author_year"
+    if citation not in ("author_year", "ref_number"):
+        raise ValueError(f"render.citation은 author_year·ref_number 중 하나여야 함: {citation!r}")
+    cfg.render_citation = citation
 
     numbering = {**cfg.numbering, **(data.get("numbering") or {})}
     if numbering["section"] not in SECTION_STYLES:

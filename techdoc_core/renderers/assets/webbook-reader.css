@@ -104,6 +104,14 @@
 .search-panel mark,.article mark.hit{background:color-mix(in srgb,var(--gold) 32%,transparent);
   color:inherit;border-radius:var(--tok-web-radius-code);padding:0 .08em}
 
+/* ── 인용·참고문헌 (v1.12-c1, F89) — 저자-연도 인용은 본문 글자 그대로(번호용 위첨자 꼴 아님) ── */
+.article a.ref.cite{font-size:inherit;vertical-align:baseline;font-weight:inherit;padding:0}
+.article ul.references{list-style:none;padding-left:0}
+.article ul.references>li{margin:.7rem 0;padding-left:1.6rem;text-indent:-1.6rem;overflow-wrap:anywhere}
+.article .ref-excerpt{text-indent:0;margin:.3rem 0 0;font-size:var(--tok-web-size-small);color:var(--mut)}
+.article .ref-excerpt>summary{cursor:pointer}
+.article :target.ref-entry{background:var(--accent-soft)}
+
 /* ── 좁은 화면 ── */
 @media (max-width:$tok(web.layout.rail_breakpoint)){
   .toc-rail{display:none}

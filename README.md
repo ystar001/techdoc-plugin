@@ -244,6 +244,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │       assets/  webbook-reader.css  webbook.js  search.js  # v1.12 읽기 층 CSS(토큰 var만)·쪽 동작·전문 검색
 │   │       assets/vendor/  mermaid/  mathjax/  MANIFEST.sha256  # v1.12 동봉 mermaid 11.4.1·MathJax 3.2.2(tex-svg-full) + LICENSE
 │   │       webbook_cover.py                               # v1.12 책 표지(표지만·내용 맞춤 모티프 8종)
+│   │       cite.py                                        # v1.12 저자-연도 인용·참고문헌 쪽(APA 7, 렌더 때만 — F89·F80)
 │   └── design_templates/                        # 5종 디자인
 │       ├── _shared/                             # 공통 CSS (cards·appendix)
 │       ├── tech_report/      business_plan/
@@ -423,7 +424,7 @@ tech · market · policy · **consistency**(표기 일관성 — 약어·기관�
 
 ### 📑 기능 7 — 4종 문서 동시 생성 (`/techdoc-render`)
 
-HTML (마스터) + PDF + DOCX + MD. 카드·별첨·MathJax 수식·Mermaid 다이어그램·matplotlib 차트 자동 포함. MD 출력은 단락 break(`renderers/paragraph`, 키워드+800자 ceiling, F10)·섹션 헤딩은 카드 절 제목 원문, 없을 때만 섹션 키 한글 헤딩(`renderers/section_heading`, F12·F83) 적용. Part 라우팅은 `routing_config`로 외부화(F21, 프로젝트별 config 교체). `--tree`로 config 기반 트리 디렉토리 출력(`renderers/markdown_tree`, F15) — Part/시리즈 + 계층 INDEX, split 카드 병합, 단일 시리즈 INDEX 생략(F17). `--webbook`으로 file:// 다중 페이지 HTML 웹북 출력(`renderers/webbook`+`webbook_md2html`, F52) — 책 표지(`index.html`, 본문·목차·사이드바 없음, `renderers/webbook_cover` v1.12) + 목차(`contents.html`) + Part별 페이지 + assets, 수식 `$…$` 보호(F38)·fenced mermaid `<br/>` 보존(F48).
+HTML (마스터) + PDF + DOCX + MD. 카드·별첨·MathJax 수식·Mermaid 다이어그램·matplotlib 차트 자동 포함. MD 출력은 단락 break(`renderers/paragraph`, 키워드+800자 ceiling, F10)·섹션 헤딩은 카드 절 제목 원문, 없을 때만 섹션 키 한글 헤딩(`renderers/section_heading`, F12·F83) 적용. Part 라우팅은 `routing_config`로 외부화(F21, 프로젝트별 config 교체). `--tree`로 config 기반 트리 디렉토리 출력(`renderers/markdown_tree`, F15) — Part/시리즈 + 계층 INDEX, split 카드 병합, 단일 시리즈 INDEX 생략(F17). `--webbook`으로 file:// 다중 페이지 HTML 웹북 출력(`renderers/webbook`+`webbook_md2html`, F52) — 책 표지(`index.html`, 본문·목차·사이드바 없음, `renderers/webbook_cover` v1.12) + 목차(`contents.html`) + Part별 페이지 + assets, 수식 `$…$` 보호(F38)·fenced mermaid `<br/>` 보존(F48). v1.12부터 인용은 렌더 때만 `(지은이, 연도)` 링크로 바꾸고 참고문헌 쪽 `references.html`(쓰인 문헌만, APA 7)을 싣는다(`renderers/cite`, F89·F80 — 원고 `[REF-xxx]`는 그대로).
 
 ### 🌐 기능 8 — LLM Wiki 누적 (`/techdoc-export-wiki`) ⭐ v1.1.0
 
@@ -1003,6 +1004,7 @@ techdoc_auto: true
 | `/techdoc-render --ir` | (없음) | 플래그 + `--cards-dir` 또는 `--from-md` | 중간 표현 IR만 만든다 — `<출력>/render/ir/`에 `book.json`(`techdoc-ir/1`: Part·장·절 트리, 쓰인 REF, 그림 목록, 원천 해시)·`md/<NN>_<장>.md`(원고 표기 `[REF-xxx]` 그대로)·`figs/manifest.json`. 카드와 편집된 md 두 경로가 같은 IR을 내고, 순서는 routing config → 자연 정렬(2 < 10, 로마 숫자 값은 설정 `numbering: roman`일 때만), 정형 블록(F32) 포함, md 장 id 중복은 오류. 같은 입력이면 같은 해시. `--refs`·`--routing-config`·`--project`(개요 제목·앞붙이·로마 번호, 두 경로 공통) 사용 (v1.12 — D5.1) |
 | `/techdoc-render --webbook --cover` | (없음 — 낱말로 제안) | JSON·YAML 경로 | 책 표지 설계: 모티프 8종(`blueprint`·`contour`·`network`·`wave`·`orbit`·`lattice`·`circuit`·`strata`)·배치 4종(`classic`·`centered`·`split`·`band`)·팔레트·머리말·한 줄 문구·지은이·그림. `/techdoc-render`가 렌더 전에 `prompts/webbook_cover.md`로 내용에 맞춰 쓴다 (v1.12) |
 | `/techdoc-render --webbook --exclude-config` | (없음 — `--variant general`은 `formal_section` 카드만 제외) | JSON 경로(`techdoc-exclude/1`) | 판본 제외 규칙: `cards`(카드 통째)·`sections`(`{카드: [절 키]}`)·`appendix_letters_excluded`(별첨 글자)·`text_patches`(`{find, replace, regex?, scope?}` 문장 패치)·`badge`(`{label, color_token}` 표지 판본 배지와 토큰 색). `--variant general`에서만 적용(full은 무시하고 경고), 뺀 카드·절·패치 건수를 표준출력에 보고하고 아무것도 안 빠지면 경고한다. routing config의 `chapters`(`{장 id: 라벨}`)는 트리 폴더·웹북 사이드바·목차·IR `front_matter.chapter_labels`에 장 층 라벨로 쓰인다 (v1.12 — F62) |
+| `/techdoc-render --webbook --refs` | 설정 `paths.references` → 입력 폴더·그 위 두 단계의 `reference_list.json` | JSON 경로 | 참고문헌 목록. 있으면 본문 인용 `[REF-xxx]`를 저자-연도 `(지은이, 연도)` 링크로 바꾸고(2명 `&`·`·`, 3명 이상 `et al.`·`외`, 단체 지은이 `institution`, 연도 없음 `n.d.`·`연도 미상`, 같은 지은이·해 `a`·`b`, 범위 `REF-205~208`·목록 `REF-136·144` 펼침) 쓰인 문헌만 참고문헌 쪽 `references.html`(APA 7, 앵커 `#ref-<번호>`, 발췌는 접기)에 싣는다. 독자에게 REF 번호는 보이지 않는다. 원고·IR은 그대로. 설정 `render.citation: ref_number`면 옛 번호 꼴. `--from-md`도 같다 (v1.12 — F89·F80·F83) |
 | `/techdoc-render --webbook` 본문 쪽 (v1.12) | 켜짐 | (옵션 없음) | IR(`render/ir`)에서 렌더. **전문 검색**: 쪽마다 `{u, t, h: [소제목], x: 쪽 전문}`(글자 상한 없음), `assets/search/manifest.js` + 쪽 경계 조각 `NN.js`를 검색창을 처음 쓸 때 불러옴, 결과는 제목·소제목·문맥 한 줄, 누르면 그 쪽의 첫 자리 표시(`/`·Ctrl+K) · **경로** 부 › 장 › 절(장은 routing `chapters` 라벨이 있을 때) · 오른쪽 **「이 페이지」** 레일(h2·h3, 현재 절 표시·인쇄 단추) · **상자 5종** `!!! 정의|주의|수식|핵심|예시 "제목"` → class `definition`·`caution`·`formula`·`key`·`example`(영문 이름도 받음, 모르는 종류는 기본 상자) · **글자 단계** 본문(`web.size.body`) > 표 = 캡션 = 그림(`web.size.small`), 그림·표 옆 `*캡션*` 줄은 `p.caption` · mermaid·MathJax는 **동봉본**을 그 쪽에 필요할 때만 실음(CDN 없음, 오프라인·인쇄). 같은 입력 → 같은 바이트 (F93 부분 대응) |
 | `/techdoc-qc <root> --config` | `<root>/techdoc.project.yaml` | 파일 경로 | 층·번호 꼴·문서 종류(`kind`)·끄기·면제·수준·`extra` 설정 |
 | `/techdoc-qc --gates` | (전부) | `V8,V68,…` | 지정한 게이트만 실행 |

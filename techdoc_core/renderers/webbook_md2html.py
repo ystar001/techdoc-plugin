@@ -14,7 +14,8 @@
     - 표를 <div class="table-wrap">로 감싸 모바일 가로 스크롤 지원.
     - 상자 `!!! 핵심 "제목"`의 종류를 범용 class로(정의 definition·주의 caution·수식 formula·
       핵심 key·예시 example — `ADMONITION_KINDS`, v1.12-b6). 모르는 종류는 그대로 둔다.
-    - [REF-NNNN]·bare REF-NNNN(3~4자리)를 참고문헌 페이지 앵커로 치환.
+    - 인용은 markdown 변환 전에 자리표시로 보호(F80②) → 변환 뒤 `cite`가 있으면 저자-연도 링크,
+      없으면 옛 번호 꼴 링크(`refs_href`가 있을 때만)로 되살린다 (v1.12-c1, `renderers/cite.py`).
     - H2 헤딩 목록을 (id, name)로 추출 → 페이지 내 TOC.
 """
 from __future__ import annotations
@@ -24,6 +25,7 @@ import re
 
 import markdown
 
+from techdoc_core.renderers.cite import CiteIndex, protect_refs, restore_plain, restore_refs
 from techdoc_core.text.currency import is_currency
 
 # [REF-001] 또는 bare REF-001 (3~4자리). 앞에 #, =, ", 영숫자·/·- 가 오면 제외
@@ -203,27 +205,31 @@ def _map_admonitions(html: str) -> str:
 
 
 def md_to_html(
-    md: str, refs_href: str = "", *, attr_list: bool = False
+    md: str, refs_href: str = "", *, attr_list: bool = False, cite: CiteIndex | None = None
 ) -> tuple[str, list[tuple[str, str]]]:
     """markdown → (html_body, h2_toc).
 
     attr_list: 설정 `render.markdown.attr_list: true`일 때만 켠다(기본 꺼짐 — F68).
 
     refs_href: 페이지에서 참고문헌 페이지까지의 상대 경로
-               (예: '../참고문헌/index.html').
+               (예: '../references.html'). 비면 인용에 링크를 달지 않는다.
+    cite: 인용 색인(`techdoc_core.renderers.cite.CiteIndex`, v1.12-c1 F89). 주면 원고 `[REF-xxx]`를
+        독자 표기 `(지은이, 연도)` 링크(`refs_href#ref-<번호>`)로 바꾼다. 없으면 옛 번호 꼴
+        (`refs_href#REF-xxx`). 어느 쪽이든 인용은 markdown 변환 **전에** 자리표시로 바꿔 두므로
+        `[REF-852](16.5절)`이 인라인 링크로 삼켜지지 않는다(F80②).
     """
     protected, mm_codes = _protect_mermaid(md or "")
     protected, math_store = _protect_math(protected)
+    protected, cite_tokens = protect_refs(protected)
     exts = ["tables", "sane_lists", "admonition", "toc", "fenced_code"]
     if attr_list:
         exts.insert(2, "attr_list")
     md_obj = markdown.Markdown(extensions=exts, output_format="html5")
     html = _unescape_pipe_in_code_spans(md_obj.convert(protected))
-    if refs_href:
-        html = linkify_refs(html, refs_href)
+    html = restore_refs(html, cite_tokens, cite, refs_href or None)
     html = _restore_math(html, math_store)
     html = _restore_mermaid(html, mm_codes)
     html = _wrap_tables(html)
     html = _map_admonitions(html)
-    toc = _extract_h2_toc(md_obj)
+    toc = [(hid, restore_plain(name, cite_tokens, cite)) for hid, name in _extract_h2_toc(md_obj)]
     return html, toc

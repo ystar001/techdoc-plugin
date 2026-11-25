@@ -6,6 +6,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-c1 — 저자-연도 인용·참고문헌 쪽)
+
+- **저자-연도 인용(APA 7)** — 새 `techdoc_core/renderers/cite.py`(`CiteIndex.from_reference_list`·`label`·`references_html`·`references_md`·`protect_refs`·`restore_refs`·`cited_ids`). 원고 표기 `[REF-xxx]`는 카드·KeyRef·IR md에 그대로 두고 **렌더 때만** 독자 표기 `(지은이, 연도)` 링크로 바꾼다(설계 D5.2): 1명 `(Kim, 2020)` · 2명 `(Kim & Lee, 2020)`·`(김철수·이영희, 2020)` · 3명 이상 `(Kim et al., 2020)`·`(김철수 외, 2020)` · 지은이가 없거나 자리표시면 단체 지은이(KeyRef `institution` — qc V68과 같은 설정 `extra.citation.group_author_fields`, `[]`면 끔) → 그것도 없으면 제목 앞부분 · 연도 없음 `n.d.`·`연도 미상` · 「et al.」 꼴이 겹치는 다른 지은이 목록은 갈라질 때까지 이름을 더 적고(APA 8.18, `Wang, Yang, et al., 2024`) 같은 표기·같은 해는 참고문헌 정렬 순서(제목 순)로 `2020a`·`2020b` · 여러 건은 APA 순서로 `;`, 같은 지은이는 연도만 잇는다. 시리즈 15편 참고문헌 목록(시리즈 층 설정 `group_author_fields: []`)으로 측정한 본문 인용 표기가 시리즈 렌더와 글자 그대로 같다(측정 — 통과 조건 아님). 맨 번호 서술형(`REF-006은` → `농촌진흥청(2021)은`, 조사는 이름 끝 받침에 맞춤)·괄호 안 맨 번호·번호 뒤 출처 설명(`REF-012(…, 18쪽)`)·범위 `REF-205~208`·줄여 쓴 목록 `REF-136·144`·대괄호 목록 `[REF-001, REF-002]`도 읽는다. 시리즈 `apa_cite`를 플러그인 KeyRef 스키마(`authors`·`institution`)에 맞게 옮겼다. 입력 목록 순서와 무관하게 같은 표기(결정론). 목록에 없는 번호는 지어내지 않고 원고 표기 그대로 두며 건수를 보고한다(렌더 앞 서지 게이트는 c2).
+- **참고문헌 쪽 `references.html`** — 웹북 맨 끝(사이드바·목차·검색 색인에도 실림). 쓰인 문헌만, APA 순서(영문 묶음 → 국문 묶음, 첫 지은이·지은이 줄·연도·제목), 앵커 `#ref-<번호>`, 항목에 REF 꼬리표 없음(꼬리표 두 번 찍기 제거). 발췌는 접은 상자(`details.ref-excerpt`) 안에 전문 — 화면에서만 접고 글은 자르지 않는다. 발췌 속 다른 문헌 번호도 독자 표기로(쪽에 실린 문헌은 쪽 안 링크, 목록에만 있는 문헌은 표기만, 목록에 없는 번호는 원문 그대로). 같은 폴더에 참고문헌 없이 다시 렌더하면 묵은 쪽을 지운다.
+- **웹북 연결** — `WebbookExporter.export`·`export_md_dir`에 키워드 인자 `refs`·`citation`(기존 인자 그대로), 통계 `citations{style, cited, missing}`. `refs`는 경로 또는 만들어 둔 `CiteIndex`. `render --webbook`의 `--refs`(없으면 설정 `paths.references` → 입력 폴더·그 위 두 단계의 `reference_list.json`), 못 찾으면 경고, 목록에 없는 인용은 건수 경고. `--from-md`(md 왕복)에도 참고문헌 쪽과 인용 링크 (findings F83)
+- **설정 `render.citation: author_year | ref_number`** (기본 author_year) — 옛 번호 꼴이 필요한 프로젝트만 `ref_number`(번호는 보이되 링크·앵커·F80 보호는 같다). 다른 값은 설정 오류.
+- `md_to_html(md, refs_href="", *, attr_list=False, cite=None)` — 인용을 markdown 변환 **전에** 자리표시로 바꾸고 변환 뒤 되살린다. `[REF-852](16.5절)`이 인라인 링크로 삼켜져 죽은 링크·중첩 `<a>`가 되던 것을 구조적으로 막는다(cite 없는 옛 번호 꼴도 같다). 헤딩 속 인용은 헤딩 id를 바꾸지 않는다. 저자-연도 링크(`a.ref.cite`)는 번호용 위첨자 꼴 대신 본문 글자로(읽기 층 CSS). F80 부분 대응 — ② 렌더 단계 순서; 남은 것 ① `\[REF-\d+\]\(` 오식 검사(c2)
+- 단일파일 MD(`MarkdownExporter.export(..., cite=)`, `render --formats md --refs`) 참고문헌 절도 쓰인 문헌만 APA 순서로(편집용 원고라 항목 끝 대조 번호 한 번).
+- F89 부분 대응 — 본문 저자-연도 인용·REF 번호 숨김·참고문헌 앵커 링크·꼬리표 중복 제거; 남은 것 렌더 앞 서지 게이트(V68 지은이 자리표시 — 「… Team」 단체 지은이 구멍 포함·V8 고아 REF·V13 중복, c2)
+
+### Changed (v1.12-c1)
+
+- 인용 규칙 문구(`prompts/_shared/citation_rules.md`·루트 `CLAUDE.md`): 「원고 표기 `[REF-xxx]` 마침표 앞 / 독자 표기: 렌더러가 (지은이, 연도)로」. 원고에 저자·연도를 `[REF-xxx]`와 병기하지 않는다(독자 표기에서 두 번 찍힘), 인용 바로 뒤에 괄호를 붙이지 않는다.
+
 ### Added (v1.12-b6 — IR 기반 웹북: 전문 검색·경로·「이 페이지」·상자·글자 단계)
 
 - **웹북이 IR에서 렌더** — `WebbookExporter.export`·`export_md_dir`(인자 그대로)가 안에서 IR을 만들고(`render.ir.assemble_ir_from_cards`·`assemble_ir_from_md` — 디스크에 쓰지 않는 새 조립 함수, `build_ir_*`는 이것 + 쓰기) `_write_book_from_ir`로 쓴다. 쪽 순서는 IR의 자연 정렬, 도표·그림·정형 블록 위치는 `render_group_md` 그대로. 판본 제외·문장 패치(`--variant general`·`--exclude-config`)는 IR을 만들기 **전에** 카드에 적용해 뺀 카드가 쪽·사이드바·검색 색인 어디에도 없다. `--from-md`도 IR 규칙을 따라 같은 부에 같은 장 id md가 둘이면 오류(종료 2)로 멈춘다(예전에는 둘 다 렌더). 분할 카드 쪽 제목은 IR 장 제목(분할 미주를 뺀 부모 제목). `IRChapter.source`(md 원래 경로, `book.json`에는 없음).
