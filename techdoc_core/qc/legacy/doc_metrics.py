@@ -242,8 +242,12 @@ def measure_document(
     reference_list: dict | None = None,
     glossary: dict | None = None,
     numbering_style: str | None = None,
+    card_min_chars: int | None = None,
 ) -> dict:
     """Phase A 23개 지표 + 표기 일관성 2개 측정.
+
+    `card_min_chars`(v1.12-f4)는 카드 최소 분량 하나 — qc가 유효 설정 값(`extra.check_quality.card_min_chars`)을
+    넘기면 기술·프로젝트 카드 판정과 안내 문구가 같은 값을 쓴다. 없으면(CLI) `CARD_LENGTH_RULES`의 종류별 하한.
 
     glossary 미제공 시 표기 일관성 지표는 0(기존 흐름 무변경).
     `numbering_style`은 캡션 번호 꼴(F82) — 없으면 아라비아(원본과 같음).
@@ -434,8 +438,10 @@ def measure_document(
         return sum(len(strip_html(getattr(c, f, ""))) for f in
                    ("background", "organization", "methodology", "results", "implications", "followup"))
 
-    undersized_tech = sum(1 for c in document.tech_cards if tech_card_len(c) < CARD_LENGTH_RULES["tech"]["min"])
-    undersized_project = sum(1 for c in document.project_cards if project_card_len(c) < CARD_LENGTH_RULES["project"]["min"])
+    tech_floor = card_min_chars or CARD_LENGTH_RULES["tech"]["min"]
+    project_floor = card_min_chars or CARD_LENGTH_RULES["project"]["min"]
+    undersized_tech = sum(1 for c in document.tech_cards if tech_card_len(c) < tech_floor)
+    undersized_project = sum(1 for c in document.project_cards if project_card_len(c) < project_floor)
     metrics["undersized_tech_cards"] = undersized_tech
     metrics["undersized_project_cards"] = undersized_project
 
@@ -445,7 +451,7 @@ def measure_document(
             severity="FAIL",
             expected="0",
             actual=str(undersized_tech),
-            action=f"기술 카드 {undersized_tech}개 분량 확대 (최소 {CARD_LENGTH_RULES['tech']['min']}자)",
+            action=f"기술 카드 {undersized_tech}개 분량 확대 (최소 {tech_floor}자)",
         ))
 
     # 종합 분석 블록 존재 여부

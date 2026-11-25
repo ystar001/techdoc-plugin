@@ -130,7 +130,8 @@ def _std_result(model: DocModel) -> dict | None:
 
     def build():
         return measure_document(Document.from_dict(st["doc"]), st.get("reference_list"),
-                                st.get("glossary") or {}, _style(model))
+                                st.get("glossary") or {}, _style(model),
+                                _extra(model, "check_quality").get("card_min_chars"))
 
     return _memo(model, "std", build)
 

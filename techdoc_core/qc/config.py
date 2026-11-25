@@ -54,7 +54,7 @@ EXTRA_SHAPES: dict[str, dict[str, str]] = {
     "code_namespace": {"pattern": _STR, "allow": _STR_LIST},
     "leak": {"file_patterns": _STR_LIST, "allow": _STR_LIST, "card_fields": _STR_LIST,
              "plan_docs": _STR_LIST},
-    "check_quality": {"size_thresholds": _INT_MAP},
+    "check_quality": {"size_thresholds": _INT_MAP, "card_min_chars": _POS_INT},
     "verify_cards": {"thresholds": _INT_MAP},
     "terms": {"abbr_rule_sentence": _STR, "extra_texts": _STR_LIST, "cover": _STR},
     # V94 규칙별 수준 덮어쓰기 {규칙 id: 경고|막음|기록만|시범} — 문서 종류가 NC-02를 경고로 올린다(e3 리뷰)

@@ -256,7 +256,7 @@ V94(문체 금지 목록 — 본체 `bundles/core/style.yaml` + 아래 층·설�
 
 ### 기존 품질 도구 흡수 (29)
 
-`check_quality`·`format_gate`·`verify_cards`의 지표가 게이트가 됐다(지표 이름·판정 그대로, 측정 함수를 CLI와 함께 씀). 기존 CLI는 같은 결과 계약(`total_fail`·`total_warning`·종료 코드 2)을 내는 래퍼로 남는다. 수준은 도구의 FAIL → 막음, WARNING → 경고 — 단 **절대 분량 하한은 본체 기본 경고**(E18, 문서 종류 프로필이 막음으로 올림; CLI는 FAIL 그대로). PLG-CQ 문서 지표는 standard 모드에서, self-model 지표·PLG-FG·VC는 self-model 카드에서만 돈다(다른 모드면 「대상 없음」). `--strict` 승격·baseline 회귀는 CLI 전용. 임계 덮어쓰기: `extra.check_quality.size_thresholds`·`extra.verify_cards.thresholds`(예 `{S: 3000}`). 캡션 번호 꼴은 `numbering.section`을 따른다(F82 — CLI도 프로젝트 설정을 읽는다).
+`check_quality`·`format_gate`·`verify_cards`의 지표가 게이트가 됐다(지표 이름·판정 그대로, 측정 함수를 CLI와 함께 씀). 기존 CLI는 같은 결과 계약(`total_fail`·`total_warning`·종료 코드 2)을 내는 래퍼로 남는다. 수준은 도구의 FAIL → 막음, WARNING → 경고 — 단 **절대 분량 하한은 본체 기본 경고**(E18, 문서 종류 프로필이 막음으로 올림; CLI는 FAIL 그대로). PLG-CQ 문서 지표는 standard 모드에서, self-model 지표·PLG-FG·VC는 self-model 카드에서만 돈다(다른 모드면 「대상 없음」). `--strict` 승격·baseline 회귀는 CLI 전용. 임계 덮어쓰기: `extra.check_quality.size_thresholds`·`extra.verify_cards.thresholds`(예 `{S: 3000}`). standard 모드 카드 최소 분량(PLG-CQ-undersized_cards)은 `extra.check_quality.card_min_chars` **하나**를 판정과 안내 문구에 같이 쓴다 — `tech_report` 800(= `card_length_rules.md`의 가장 낮은 하한). 설정이 없으면(CLI `check_quality` 기본) 종류별 `CARD_LENGTH_RULES` 하한(기술 1500·프로젝트 1800) 그대로. 캡션 번호 꼴은 `numbering.section`을 따른다(F82 — CLI도 프로젝트 설정을 읽는다).
 
 | id | 검사 | 층 | 수준 |
 |---|---|---|---|
