@@ -23,6 +23,10 @@ ADVISORY_KIND = "advisory"  # 알림 지적 — 이것만 있는 게이트 행�
 # 기록만 지적 — 게이트 수준과 무관하게 건수·판정에 들지 않고 행의 `records`(확인 목록)에만 실린다
 # (v1.12-e3, PD-06: 용어 대장의 뜻 한정 버린 말 `only_in_sense`는 사람이 뜻을 보고 가른다)
 RECORD_KIND = "record"
+# 시범 지적 — 같은 확인 목록에 「시범」으로 실린다(규칙 하나가 게이트보다 낮은 수준일 때, 예: V94 NC-02 본체 시범).
+# 합계는 summary의 record_items·pilot_items — 기록만·시범 수준 게이트의 fail 건수(record_total·pilot_total)와 따로
+PILOT_KIND = "pilot"
+SIDE_LEVELS = {RECORD_KIND: "기록만", PILOT_KIND: "시범"}
 
 
 @dataclass(frozen=True)

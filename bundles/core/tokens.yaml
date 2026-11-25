@@ -2,7 +2,7 @@
 # 값의 출처와 충돌 결정: docs/superpowers/notes/2026-11-25-v1.12-token-conflicts.md (a1).
 # 겹침: 본체 → 테마 → 문서 종류 → 분야 → 시리즈 → 프로젝트. 아래 층이 값을 바꾸려면 `override: true`.
 # 정체성 값(편 색·CI)은 여기에 없다 — 테마 파일(bundles/core/themes/)·시리즈 층에만 둔다.
-# 덱 토큰은 두지 않는다(E2 — message-deck 몫).
+# 덱 토큰은 아직 없다 — E23-1로 발표자료가 플러그인에 들어오면(v1.12-h) 덱도 이 정본에서 값을 읽는다.
 schema: techdoc-tokens/1
 tokens:
   # ── 글꼴 ──

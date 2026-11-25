@@ -26,4 +26,7 @@ extra:
   verify_cards:
     thresholds: {S: 800, L1: 800, L2: 800, L3: 800, P0: 800,
                  XL1: 800, XL2: 800, XL3: 800, XL4: 800, XL5: 800}
+  # V94 명사 5연속(NC-02)은 본체 시범 — 방법론 문서는 쉬운 말 기준을 지키므로 경고로 올린다(e3 리뷰, E18)
+  style:
+    levels: {NC-02: 경고}
 expects: {}

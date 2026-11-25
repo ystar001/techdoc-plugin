@@ -16,7 +16,7 @@ from techdoc_core import __version__
 from techdoc_core.bundles.schema import GateSpec
 from techdoc_core.qc.config import ProjectConfig
 from techdoc_core.qc.model import DocModel
-from techdoc_core.qc.registry import ADVISORY_KIND, RECORD_KIND
+from techdoc_core.qc.registry import ADVISORY_KIND, RECORD_KIND, SIDE_LEVELS
 
 _TOTAL_KEY = {"막음": "blocking_total", "구조": "blocking_total", "경고": "warning_total",
               "기록만": "record_total", "시범": "pilot_total"}
@@ -70,7 +70,8 @@ def _exempted(gid: str, loc: str, exempt: dict[str, dict]) -> bool:
 def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callable],
            cfg: ProjectConfig) -> dict:
     summary = {"pass": 0, "fail": 0, "no-target": 0, "skip": 0, "blocking_total": 0,
-               "warning_total": 0, "record_total": 0, "pilot_total": 0}
+               "warning_total": 0, "record_total": 0, "pilot_total": 0,
+               "record_items": 0, "pilot_items": 0}
     report = {"schema": "techdoc-qc/1", "plugin": __version__, "root": str(model.root),
               "kind": model.kind, "config_hash": _config_hash(cfg),
               "warnings": list(cfg.warnings) + list(model.load_errors),
@@ -120,11 +121,13 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
                     report["exempted"][gid] = len(out.findings) - len(items)
             else:
                 items = list(out.findings)
-            records = [f for f in items if f.kind == RECORD_KIND]
-            if records:  # 확인 목록 — 건수·판정 밖, 합계는 기록만에(PD-06)
-                items = [f for f in items if f.kind != RECORD_KIND]
-                row["records"] = [{"loc": f.loc, "msg": f.msg} for f in records]
-                summary["record_total"] += len(records)
+            records = [f for f in items if f.kind in SIDE_LEVELS]
+            if records:  # 확인 목록(기록만·시범 항목) — 건수·판정 밖, 합계는 record_items·pilot_items(PD-06)
+                items = [f for f in items if f.kind not in SIDE_LEVELS]
+                row["records"] = [{"loc": f.loc, "msg": f.msg, "level": SIDE_LEVELS[f.kind]}
+                                  for f in records]
+                for f in records:
+                    summary["record_items" if f.kind == RECORD_KIND else "pilot_items"] += 1
             row["targets_read"] = out.targets_read
             row["count"] = len(items)
             # 같은 (위치, 글) 지적 — 건수는 원본 계약대로 두고 따로 알린다(F111, 게이트가 고칠 일)
@@ -183,11 +186,13 @@ def format_report(report: dict, top: int = 8) -> str:
     lines.append(f"막음 {s['blocking_total']} · 경고 {s['warning_total']} · "
                  f"기록만 {s['record_total']} · 시범 {s['pilot_total']} "
                  f"(pass {s['pass']} / fail {s['fail']} / 대상 없음 {s['no-target']} / "
-                 f"skip {s['skip']})")
+                 f"skip {s['skip']})"
+                 + (f" · 확인 목록 기록만 {s.get('record_items', 0)}·시범 {s.get('pilot_items', 0)}"
+                    if s.get("record_items") or s.get("pilot_items") else ""))
     for r in report["results"]:
         if r["verdict"] == "fail":
             lines += [f"  {r['gate']}  {it['loc']}  {it['msg']}" for it in r["items"][:top]]
     for r in report["results"]:
-        lines += [f"  {r['gate']}  {it['loc']}  [기록만] {it['msg']}"
+        lines += [f"  {r['gate']}  {it['loc']}  [{it.get('level', '기록만')}] {it['msg']}"
                   for it in r.get("records", [])[:top]]
     return "\n".join(lines)

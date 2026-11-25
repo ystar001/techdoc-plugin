@@ -124,7 +124,9 @@ def test_f94_only_in_sense_is_record_only(tmp_path):
     assert row["count"] == 0 and row["verdict"] == "pass"
     assert len(row["records"]) == 1 and "결정" in row["records"][0]["msg"]
     assert "사람 확정" in row["records"][0]["msg"]
-    assert rep["summary"]["warning_total"] == 0 and rep["summary"]["record_total"] == 1
+    assert rep["summary"]["warning_total"] == 0
+    # 확인 목록 항목은 「기록만 수준 게이트의 fail 건수」(record_total)와 따로 센다 — e3 리뷰
+    assert rep["summary"]["record_items"] == 1 and rep["summary"]["record_total"] == 0
     assert "기록만" in format_report(rep)
 
 
@@ -313,3 +315,123 @@ def test_v93_v94_selftests_and_specs():
         assert {"cards", "tree", "output"} <= set(s.inputs)
     assert len(specs) == 100
     assert load_style(default_config(Path(".")))  # 본체 문체 목록은 늘 있다
+
+
+# ── e3 리뷰 1차 ──
+
+_RAIL = ('<div class="toc-rail"><div class="toc-sticky"><div class="toc-head">이 페이지</div>'
+         '<a href="#1">설계에 있어서 원칙</a><div class="toc-actions"><button>인쇄</button></div>'
+         '</div></div>')
+_CITES = ('<details class="cite-list"><summary>이 절에서 인용한 문헌 (1건)</summary>'
+          '<ol class="cite-list-items"><li><a class="cite-entry" href="r.html#REF-1">Kim (2020). '
+          '결과가 정리되어진다는 보고</a></li></ol></details>')
+
+
+def test_f94_webbook_skips_toc_rail_cite_lists_and_reference_pages(tmp_path):
+    """e3 리뷰 1: 웹북 층은 남의 글(절 끝 인용 목록·참고문헌 목록·참고문헌 쪽)·쪽 안 목차·탐색 줄을 보지 않는다."""
+    root = _project(tmp_path, terms=None)
+    _card_file(root, "1.1", "측정 방법을 다룬다.")
+    _webbook(root, {
+        "index.html": "<h1>표지</h1>",
+        "p/a.html": ('<div class="breadcrumb"><a>표지</a><span>설계에 있어서 장</span></div>'
+                     "<p>측정 방법을 다룬다.</p>" + _CITES +
+                     '<nav class="pager"><a>이 작업은 많은 시간을 필요로 한다</a></nav>'
+                     '<footer class="page-foot">두 값을 비교하는 것이 가능하다</footer>' + _RAIL),
+        "참고문헌/index.html": '<h1>참고문헌</h1><ol class="ref-list"><li>Lee (2021). 설계에 있어서의 원칙.</li></ol>',
+        "r.html": '<ul class="references"><li class="ref-entry">Park (2019). 결과가 정리되어진다.</li></ul>',
+    })
+    row = _run(root, "V94")
+    assert row["count"] == 0 and not row.get("records"), row
+
+
+def test_f94_v93_webbook_table_cells_checked(tmp_path):
+    """e3 리뷰 3: V93은 렌더된 표에만 생긴 버린 말도 본다(V94만 표를 건너뜀)."""
+    root = _project(tmp_path)
+    _card_file(root, "1.1", "이 절에서는 측정을 다룬다.")
+    _webbook(root, {"index.html": "<h1>표지</h1>",
+                    "p/a.html": "<table><tr><th>구분</th></tr><tr><td>섹션 번호</td></tr></table>"})
+    row = _run(root, "V93")
+    assert row["count"] == 1 and row["items"][0]["loc"].startswith("웹북:p/a.html")
+
+
+def test_f94_v93_dedup_ignores_citation_rendering(tmp_path):
+    """e3 리뷰 3: 원고 [REF-001]이 웹북에서 저자·연도로 렌더돼도 같은 결함은 한 번."""
+    root = _project(tmp_path)
+    _card_file(root, "1.1", "이 섹션은 [REF-001] 중요하다.\n\n다음 섹션 [REF-002]에서 본다.")
+    _webbook(root, {"index.html": "<h1>표지</h1>",
+                    "p/a.html": '<p>이 섹션은 <a class="ref cite" href="r.html#ref-1">(Kim, 2020)</a> 중요하다.</p>'
+                                "<p>다음 섹션 (Lee &amp; Park, 2021)에서 본다.</p>"})
+    row = _run(root, "V93")
+    assert row["count"] == 2 and all("원고" in loc for loc in _locs(row)), row["items"]
+
+
+def test_f94_cover_spec_errors_reported(tmp_path):
+    """e3 리뷰 3: 표지 설계 파일이 깨졌거나 지정 경로에 없으면 load_errors 경고(조용히 건너뛰지 않음)."""
+    root = _project(tmp_path, "extra:\n  terms:\n    cover: nowhere/cover.json\n")
+    _card_file(root, "1.1", "측정을 다룬다.")
+    model = build_model(root, load_config(root))
+    assert any("nowhere/cover.json" in e.replace("\\", "/") for e in model.load_errors)
+    root2 = _project(tmp_path / "b")
+    _card_file(root2, "1.1", "측정을 다룬다.")
+    _write(root2 / "output" / "cover.json", "{깨진")
+    model2 = build_model(root2, load_config(root2))
+    assert any("cover.json" in e for e in model2.load_errors)
+
+
+def test_r5_nc02_core_pilot_kind_raises_to_warning(tmp_path):
+    """e3 리뷰 2: NC-02는 본체 수준 시범(확인 목록·합계 밖) — tech_report·methodology 종류가 경고로 올린다."""
+    rule = {r.id: r for r in read_style_file(STYLE, "core")}["NC-02"]
+    assert rule.level == "시범"
+    body = "공공 데이터 품질 관리 체계 구축 방안을 제시한다."
+    model = sample_model(cards={"1.1": {"sections": {"s": {"body": body}}}})
+    specs = {"V94": load_gate_specs([("core", core_bundle_dir())])["V94"]}
+    rep = run_qc(model, specs, {"V94": REGISTRY["V94"]}, default_config(tmp_path))
+    row = rep["results"][0]
+    assert row["count"] == 0 and row["records"][0]["level"] == "시범"
+    assert rep["summary"]["pilot_items"] == 1 and rep["summary"]["warning_total"] == 0
+    for kind in ("tech_report", "methodology"):
+        root = _project(tmp_path / kind, f"kind: {kind}\n", terms=None)
+        _card_file(root, "1.1", body)
+        assert _run(root, "V94")["count"] == 1, kind
+
+
+def test_r5_nc02_part_of_speech_false_positives_gone():
+    """e3 리뷰 2: 리뷰어 표본의 품사 오탐 6꼴(모두·아니라·숫자 뒤 년대·후반/이래·증폭시켜·다룬·아래) — 지적 0,
+    진짜 명사 나열은 그대로."""
+    rule = {r.id: r for r in read_style_file(STYLE, "core")}["NC-02"]
+    fps = ["표본 모두 판단 근거 종류를 적는다.",
+           "지역별이 아니라 한국 품목별 분광 보정식을 쓴다.",
+           "1990년대 후반 이래 위성 기반 관측이 늘었다.",
+           "신호를 증폭시켜 격자 단위 기상 데이터 생산에 쓴다.",
+           "앞 절에서 다룬 이질 무인기 작업 분배 문제를 본다.",
+           "구조 안정성 가정 아래 파종 시기를 정한다."]
+    for s in fps:
+        assert not rule.find(s), (s, rule.find(s))
+    assert rule.find("공공 데이터 품질 관리 체계 구축 방안을 제시한다.")
+
+
+def test_r5_nc02_masks_bold_and_reference_titles():
+    """e3 리뷰 2③: 고유 이름 후보 — 굵게 쓴 말·참고문헌 제목은 가리고 명사 나열을 본다."""
+    def run(body, refs=None):
+        m = sample_model(cards={"1.1": {"sections": {"s": {"body": body}}}}, references=refs,
+                         extra={"style": {"levels": {"NC-02": "경고"}}})
+        return [f for f in REGISTRY["V94"](m).findings if "NC-02" in f.msg]
+
+    assert run("공공 데이터 품질 관리 체계 구축 방안을 제시한다.")
+    assert not run("**공공 데이터 품질 관리 체계 구축 방안**을 제시한다.")
+    assert not run("공공 데이터 품질 관리 체계 구축 방안을 제시한다.",
+                   refs=[{"ref_id": "REF-001", "title": "공공 데이터 품질 관리 체계 구축 방안"}])
+
+
+def test_r5_tr04_spaced_gajyeo_oda_is_verb():
+    """e3 리뷰 3: 「효과를 가져 온다」(띄어 쓴 가져오다)는 소유 동사가 아니다."""
+    rule = {r.id: r for r in read_style_file(STYLE, "core")}["TR-04"]
+    assert not rule.find("새 제도는 큰 효과를 가져 온다.")
+    assert not rule.find("새 제도는 큰 효과를 가져 왔다.")
+    assert rule.find("이 방법은 큰 장점을 가져 비용이 준다.")
+
+
+def test_tokens_deck_note_follows_e23():
+    """e3 리뷰 3: 토큰 정본의 덱 안내가 E23-1(덱 흡수, v1.12-h)을 따른다."""
+    text = (core_bundle_dir() / "tokens.yaml").read_text(encoding="utf-8")
+    assert "message-deck 몫" not in text and "E23-1" in text

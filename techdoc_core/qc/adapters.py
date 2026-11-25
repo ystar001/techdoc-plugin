@@ -234,13 +234,14 @@ def find_cover_spec(cfg: ProjectConfig) -> Path | None:
     return p if p.is_file() else None
 
 
-def _load_output(cfg: ProjectConfig):
+def _load_output(cfg: ProjectConfig, errors: list[str] | None = None):
     """웹북 쪽·표지 설계 글·추가 출력 글 중 하나라도 있으면 출력 모델, 없으면 None(V91 대상 0)."""
     from techdoc_core.qc.adapters_output import build_output_model, glob_extra_texts
 
     webbook, reachable = find_webbook(cfg)
     extras = glob_extra_texts(cfg.root, ((cfg.extra or {}).get("terms") or {}).get("extra_texts"))
-    model = build_output_model(webbook, reachable, cover=find_cover_spec(cfg), extra_texts=extras)
+    model = build_output_model(webbook, reachable, cover=find_cover_spec(cfg), extra_texts=extras,
+                               errors=errors)
     return model if (model.pages or model.cover_texts or model.extra_texts) else None
 
 
@@ -291,7 +292,7 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         load_errors=errors,
         layers=layer_dirs(cfg),
         standard=standard,
-        output=_load_output(cfg),
+        output=_load_output(cfg, errors),
         termbook=termbook,
         style_rules=style_rules,
         terms_errors=terms_errors,

@@ -196,7 +196,8 @@ def test_r5_style_has_translationese_and_noun_chain_groups():
     assert set(R5_NOUN_CHAIN) <= names["noun_chain"]
     for r in by_group["translationese"] + by_group["noun_chain"]:
         assert r.replace_hint.strip(), r.id
-        assert r.level == "경고", r.id  # 본체 기본은 경고(E18)
+        # 본체 기본은 경고(E18) — NC-02(명사 5연속)만 시범: 정밀도가 낮아 문서 종류가 경고로 올린다(e3 리뷰)
+        assert r.level == ("시범" if r.id == "NC-02" else "경고"), r.id
     assert len({r.id for r in rules}) == len(rules)
 
 

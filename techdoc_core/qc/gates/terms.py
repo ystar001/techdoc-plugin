@@ -6,12 +6,16 @@
 등). 덱 출력 모델은 h4가 어댑터에 더한다(E23-1). 지적 위치에 층을 단다: 원고 `<카드>|<섹션>:<줄> (원고)`
 (면제 키와 같은 머리), 출력 `웹북:<쪽>:<줄>`·`표지:<파일>:<필드>`·`추가:<파일>:<줄>`.
 
-- **같은 결함은 한 번**(F111): 원고에서 잡은 것과 같은 글(규칙·낱말과 앞뒤 글자)은 출력 층에서 다시 세지
-  않는다 — 웹북은 원고를 렌더한 것이므로 원고에 없는 글(치환·표지·덱)만 출력 층 지적으로 남는다.
+- **같은 결함은 한 번**(F111): 원고에서 잡은 것과 같은 글(규칙·낱말과 앞뒤 한글·영숫자 6자 — 인용 표기·
+  문장부호 차이는 넘는다)은 출력 층에서 다시 세지 않는다 — 웹북은 원고를 렌더한 것이므로 원고에 없는 글
+  (치환·표지·덱)만 출력 층 지적으로 남는다.
 - **건너뛰는 글**: 코드(펜스·물결 펜스·들여쓰기·인라인·웹북 `<pre>`·`<code>`)·수식(`$…$`·`$$`)·인용(`>`·
-  `<blockquote>`)·인용 표지(`[REF-…]`)·참고문헌 쪽·발췌, 용어 대장 핵심어(고유 이름 — 가린 뒤 본다).
-  V94는 표도 건너뛰고(표 칸은 명사구가 정상), 규칙의 `skip_blocks`(표제·캡션)를 따른다. V93은 표 칸도 본다
-  (표에 쓴 버린 말·단위도 독자에게 보인다).
+  `<blockquote>`)·인용 표지(`[REF-…]`, 웹북 인용 링크 `a.ref`·`a.cite`, 저자-연도 괄호)·참고문헌 쪽,
+  웹북의 본문 밖 블록(`nav`·`aside`·`footer`·경로 `breadcrumb`·쪽 넘김 `pager`·쪽 안 목차 `toc-rail`·
+  절 끝 인용 목록 `cite-list`·참고문헌 목록 `ref-list`/`references`·발췌 `ref-excerpt` — 남의 글·목차),
+  용어 대장 핵심어(고유 이름 — 가린 뒤 본다). V94는 표도 건너뛰고(표 칸은 명사구가 정상), 규칙의
+  `skip_blocks`(표제·캡션)·`mask_names`(굵게 쓴 말·참고문헌 제목도 가림)를 따른다. V93은 원고·웹북 표 칸도
+  본다(표에 쓴 버린 말·단위도 독자에게 보인다).
 
 **V93 용어 대장 대조** (`DocModel.termbook` — 설정 층 `terms.yaml`, 없으면 대상 없음. 문서 종류가 `expects`로
 요구하면 엔진이 실패로):
@@ -21,7 +25,10 @@
      같은 토큰을 V90이 다시 세지 않게 V90은 대장 code 핵심어를 뺀다(F111).
   ④ 단위 — 숫자 바로 뒤 변이 꼴(「25도씨」)을 정본 꼴로(PD-04).
 **V94 문체 금지 목록** (`DocModel.style_rules` — `load_style` 층, 없으면 본체 `style.yaml`): 규칙마다 찾은 글에
-규칙 id·이름·묶음(`translationese`·`noun_chain`·`loanword`·`notation`)·`replace_hint`를 단다.
+규칙 id·이름·묶음(`translationese`·`noun_chain`·`loanword`·`notation`)·`replace_hint`를 단다. 규칙별 수준은
+규칙 `level`을 `extra.style.levels`(문서 종류·설정)가 덮는다 — 시범·기록만 규칙의 지적은 확인 목록(엔진
+`records`, 합계 `pilot_items`·`record_items`)으로, 경고·막음 규칙은 게이트 수준으로 센다. NC-02(명사 5연속)는
+본체 시범, `tech_report`·`methodology`가 경고로 올린다(e3 리뷰 — 표본 정밀도 ≈53%).
 
 겹침 지도(F111 — 같은 결함을 두 게이트가 세지 않는다):
   · V94 LW-01·LW-02(데이타·알고리듬) ↔ PLG-CQ-terminology_inconsistencies(standard 모드 외래어 변형 사전) —
@@ -40,7 +47,15 @@ from techdoc_core.qc.adapters_output import html_to_text
 from techdoc_core.qc.gates.codes import _same, definitions
 from techdoc_core.qc.gates.codes import norm as code_norm
 from techdoc_core.qc.model import DocModel
-from techdoc_core.qc.registry import RECORD_KIND, Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.qc.registry import (
+    PILOT_KIND,
+    RECORD_KIND,
+    Finding,
+    GateOutput,
+    Sample,
+    gate,
+    sample_model,
+)
 from techdoc_core.text.caption import is_caption_line
 
 # ── 글 덩이 ──
@@ -51,6 +66,7 @@ class Line:
     loc: str
     kind: str  # prose · heading · caption · table
     text: str  # 인라인 표시를 걷고 가린 글
+    named: str = ""  # text에서 고유 이름 후보(굵게 쓴 말·참고문헌 제목)까지 가린 글 — 규칙 mask_names
 
 
 @dataclass
@@ -76,20 +92,29 @@ _IMAGE = re.compile(r"!\[[^\]\n]*\]\([^)\n]*\)")
 _LINK = re.compile(r"\[([^\]\n]+)\]\([^)\n]*\)")
 _TAGS = re.compile(r"<[A-Za-z/!][^>]*>")
 _EMPH = re.compile(r"\*\*|__")
+_BOLD = re.compile(r"\*\*(?!\s)(.+?)(?<!\s)\*\*|__(?!\s)(.+?)(?<!\s)__")
+# 렌더된 저자·연도 인용 「(Kim, 2020)」「(Lee & Park, 2021a; …)」 — 원고 [REF-…]와 같은 자리로 가린다
+_AUTHOR_YEAR = re.compile(r"\([^()\n]{0,120}?[A-Za-z가-힣.][^()\n]{0,40}?,\s*(?:\d{4}[a-z]?|n\.d\.)"
+                          r"(?:[;,][^()\n]{0,120})?\)")
 
 
-def _clean(s: str, terms_rx: re.Pattern | None) -> str:
-    """인라인 코드·수식·인용 표지·그림을 가리고, 링크는 글만, 태그·굵게 표시는 걷는다. 대장 핵심어도 가린다."""
+def _clean(s: str, terms_rx: re.Pattern | None, names_rx: re.Pattern | None = None
+           ) -> tuple[str, str]:
+    """(글, 이름까지 가린 글) — 인라인 코드·수식·인용 표지(번호·저자-연도)·그림을 가리고, 링크는 글만,
+    태그·굵게 표시는 걷는다. 대장 핵심어는 둘 다에서, 굵게 쓴 말·참고문헌 제목은 둘째 글에서만 가린다."""
     s = _INLINE_CODE.sub(MASK, s)
     s = _MATH.sub(MASK, s)
     s = _CITE.sub(MASK, s)
+    s = _AUTHOR_YEAR.sub(MASK, s)
     s = _IMAGE.sub(MASK, s)
     s = _LINK.sub(r"\1", s)
     s = _TAGS.sub("", s)
-    s = _EMPH.sub("", s)
     if terms_rx is not None:
         s = terms_rx.sub(MASK, s)
-    return s
+    named = _BOLD.sub(MASK, s)
+    if names_rx is not None:
+        named = names_rx.sub(MASK, named)
+    return _EMPH.sub("", s), _EMPH.sub("", named)
 
 
 def md_lines(text: str) -> list[tuple[int, str, str]]:
@@ -148,17 +173,62 @@ def md_lines(text: str) -> list[tuple[int, str, str]]:
     return out
 
 
-_HTML_BLOCK_DROP = re.compile(
-    r"<(pre|table|blockquote|svg|math|script|style)\b.*?</\1\s*>"
-    r"|<details\b[^>]*ref-excerpt.*?</details\s*>", re.S | re.I)
+_HTML_BLOCK_DROP = re.compile(r"<(pre|blockquote|svg|math|script|style)\b.*?</\1\s*>", re.S | re.I)
+# 본문이 아닌 블록 — 탐색(nav·aside·footer·경로·쪽 넘김)·쪽 안 목차(toc-rail)·남의 글(절 끝 인용 목록
+# cite-list·참고문헌 목록 ref-list/references·발췌 ref-excerpt). 중첩 div가 있어 깊이를 세며 들어낸다
+_NONBODY_CLASSES = ("toc-rail", "toc-sticky", "breadcrumb", "pager", "page-foot", "cite-list",
+                    "ref-list", "references", "ref-excerpt")
+_NONBODY_OPEN = re.compile(
+    r"<(nav|aside|footer)\b[^>]*>"
+    r"|<(div|details|ol|ul|section)\b[^>]*\bclass\s*=\s*[\"'][^\"']*(?<![\w-])(?:"
+    + "|".join(_NONBODY_CLASSES) + r")(?![\w])[^\"']*[\"'][^>]*>", re.I)
+_CITE_ANCHOR = re.compile(r"<a\b[^>]*\bclass\s*=\s*[\"'][^\"']*(?<![\w-])(?:ref|cite|cite-entry)"
+                          r"(?![\w-])[^\"']*[\"'][^>]*>.*?</a\s*>", re.S | re.I)
+_HTML_BOLD = re.compile(r"<(strong|b)\b[^>]*>(.*?)</\1\s*>", re.S | re.I)
+_HTML_TABLE = re.compile(r"<table\b.*?</table\s*>", re.S | re.I)
+_HTML_TR = re.compile(r"<tr\b[^>]*>(.*?)</tr\s*>", re.S | re.I)
+_HTML_CELL = re.compile(r"<t[hd]\b[^>]*>(.*?)</t[hd]\s*>", re.S | re.I)
 _HTML_INLINE_DROP = re.compile(r"<(code|kbd|samp)\b.*?</\1\s*>", re.S | re.I)
+
+
+def _drop_nonbody(html: str) -> str:
+    """_NONBODY_OPEN으로 여는 요소를 짝 닫는 태그까지(같은 태그 깊이를 세어) 들어낸다."""
+    out: list[str] = []
+    i = 0
+    while True:
+        m = _NONBODY_OPEN.search(html, i)
+        if m is None:
+            out.append(html[i:])
+            return "".join(out)
+        out.append(html[i:m.start()])
+        tag = (m.group(1) or m.group(2)).lower()
+        rx = re.compile(rf"<(/?){tag}\b[^>]*>", re.I)
+        depth, j = 1, m.end()
+        while depth:
+            t = rx.search(html, j)
+            if t is None:
+                j = len(html)
+                break
+            depth += -1 if t.group(1) else 1
+            j = t.end()
+        out.append("\n")
+        i = j
+
+
+def _table_rows(m: re.Match) -> str:
+    rows = []
+    for tr in _HTML_TR.finditer(m.group(0)):
+        cells = [_flat(c) for c in _HTML_CELL.findall(tr.group(1))]
+        rows.append(f"\n{_T_MARK}| " + " | ".join(cells) + " |\n")
+    return "".join(rows) or "\n"
 _HTML_HEAD = re.compile(r"<h[1-6]\b[^>]*>(.*?)</h[1-6]\s*>", re.S | re.I)
 _HTML_CAP = re.compile(r"<figcaption\b[^>]*>(.*?)</figcaption\s*>"
                        r"|<p\b[^>]*\bclass\s*=\s*[\"'][^\"']*\bcaption\b[^\"']*[\"'][^>]*>(.*?)</p\s*>",
                        re.S | re.I)
 _HTML_LI = re.compile(r"<li\b[^>]*>", re.I)
-_H_MARK, _C_MARK = "\x01H", "\x01C"
-# 표제 모음(목차)·참고문헌 쪽은 원고 글이 아니다 — 표제는 각 쪽에서, 참고문헌은 문헌 제목·발췌(남의 글)
+_H_MARK, _C_MARK, _T_MARK = "\x01H", "\x01C", "\x01T"
+# 표제 모음(목차)·참고문헌 쪽은 원고 글이 아니다 — 표제는 각 쪽에서, 참고문헌은 문헌 제목·발췌(남의 글).
+# 다른 이름의 참고문헌 쪽(편 웹북 `참고문헌/index.html` 등)은 목록 블록(ref-list·references)째 빠진다
 SKIP_PAGES = ("contents.html", "references.html")
 
 
@@ -167,10 +237,16 @@ def _flat(fragment: str) -> str:
 
 
 def html_lines(main_html: str) -> list[tuple[int, str, str]]:
-    """웹북 `<main>` → [(줄 번호, 종류, 줄)] — 코드·표·인용·도표·수식·발췌는 뺀다. 목록 항목은 「- 」를 앞에
-    붙여 md와 같은 판정(명사형 종결의 개조식 허용)을 받게 한다."""
-    s = _HTML_BLOCK_DROP.sub("\n", main_html)
+    """웹북 `<main>` → [(줄 번호, 종류, 줄)] — 종류 prose·heading·caption·table. 코드·인용·도표·수식과
+    본문 밖 블록(탐색·쪽 안 목차·인용 목록·참고문헌 목록·발췌)은 뺀다. 표는 행마다 table 줄(V93만 본다).
+    인용 링크는 가리고, 굵게는 `**`로 남겨 이름 가리기에 쓴다. 목록 항목은 「- 」를 앞에 붙여 md와 같은
+    판정(명사형 종결의 개조식 허용)을 받게 한다."""
+    s = _drop_nonbody(main_html)
+    s = _HTML_BLOCK_DROP.sub("\n", s)
     s = _HTML_INLINE_DROP.sub(MASK, s)
+    s = _CITE_ANCHOR.sub(MASK, s)
+    s = _HTML_BOLD.sub(lambda m: f"**{m.group(2)}**", s)
+    s = _HTML_TABLE.sub(_table_rows, s)
     s = _HTML_HEAD.sub(lambda m: f"\n{_H_MARK}{_flat(m.group(1))}\n", s)
     s = _HTML_CAP.sub(lambda m: f"\n{_C_MARK}{_flat(m.group(1) or m.group(2) or '')}\n", s)
     s = _HTML_LI.sub("\n- ", s)
@@ -183,6 +259,8 @@ def html_lines(main_html: str) -> list[tuple[int, str, str]]:
             out.append((n, "heading", ln[len(_H_MARK):]))
         elif ln.startswith(_C_MARK):
             out.append((n, "caption", ln[len(_C_MARK):]))
+        elif ln.startswith(_T_MARK):
+            out.append((n, "table", ln[len(_T_MARK):]))
         else:
             out.append((n, "prose", ln))
     return out
@@ -198,17 +276,28 @@ def _terms_rx(model: DocModel) -> re.Pattern | None:
     return re.compile("|".join(re.escape(t) for t in names)) if names else None
 
 
+def _names_rx(model: DocModel) -> re.Pattern | None:
+    """참고문헌 제목(한글이 든 4자 이상) — 본문에 제목을 그대로 옮겨 쓴 자리는 고유 이름으로 본다."""
+    titles = {str(r.get("title") or "").strip() for r in model.references or [] if isinstance(r, dict)}
+    titles = sorted((t for t in titles if len(t) >= 4 and re.search(r"[가-힣]", t)), key=len, reverse=True)
+    return re.compile("|".join(re.escape(t) for t in titles)) if titles else None
+
+
 def sources(model: DocModel, *, keep_tables: bool) -> list[Source]:
     """층마다 글 덩이 — 원고(카드 또는 산문 파일) → 웹북 → 표지 → 추가."""
-    trx = _terms_rx(model)
+    trx, nrx = _terms_rx(model), _names_rx(model)
     kinds = ("prose", "heading", "caption") + (("table",) if keep_tables else ())
     out: list[Source] = []
+
+    def mk(loc: str, kind: str, raw: str) -> Line:
+        text, named = _clean(raw, trx, nrx)
+        return Line(loc, kind, text, named)
 
     def md_source(layer: str, base_loc, raw: str, title: str | None = None) -> Source:
         lines = []
         if title:
-            lines.append(Line(base_loc("표제"), "heading", _clean(title, trx)))
-        lines += [Line(base_loc(n), k, _clean(t, trx)) for n, k, t in md_lines(raw) if k in kinds]
+            lines.append(mk(base_loc("표제"), "heading", title))
+        lines += [mk(base_loc(n), k, t) for n, k, t in md_lines(raw) if k in kinds]
         return Source(layer, lines, raw, base_loc)
 
     if model.cards:
@@ -224,12 +313,12 @@ def sources(model: DocModel, *, keep_tables: bool) -> list[Source]:
         for page in om.pages:
             if page.url.rsplit("/", 1)[-1] in SKIP_PAGES:
                 continue
-            lines = [Line(f"웹북:{page.url}:{n}", k, _clean(t, trx))
+            lines = [mk(f"웹북:{page.url}:{n}", k, t)
                      for n, k, t in html_lines(page.main_html) if k in kinds]
             out.append(Source("웹북", lines))
         if om.cover_texts:
-            lines = [Line(f"표지:{om.cover_name}:{f}",
-                          "prose" if f.split("[")[0] in _COVER_PROSE else "heading", _clean(t, trx))
+            lines = [mk(f"표지:{om.cover_name}:{f}",
+                        "prose" if f.split("[")[0] in _COVER_PROSE else "heading", t)
                      for f, t in om.cover_texts]
             out.append(Source("표지", lines))
         for tf in om.extra_texts:
@@ -242,6 +331,11 @@ _KEEP = re.compile(r"[^가-힣A-Za-z0-9]+")
 
 def _key(s: str) -> str:
     return _KEEP.sub("", s)
+
+
+def _ctx(line: str, m: re.Match, width: int = 6) -> tuple[str, str]:
+    """찾은 자리 앞뒤 글자(한글·영숫자만 세어 width자) — 인용 표기·문장부호·빈칸 차이를 넘어 같은 자리를 잇는다."""
+    return _key(line[:m.start()])[-width:], _key(line[m.end():])[:width]
 
 
 class _Dedup:
@@ -334,8 +428,7 @@ def v93_terms_ledger(model: DocModel) -> GateOutput:
             for m in (word_rx.finditer(ln.text) if word_rx else ()):
                 word = m.group(1)
                 term, rej = plain[word]
-                ctx = _key(ln.text[max(0, m.start() - 8):m.end() + 8])
-                if not dd.keep(src.layer, ("w", word, ctx)):
+                if not dd.keep(src.layer, ("w", word, _ctx(ln.text, m))):
                     continue
                 if rej.only_in_sense:
                     items.append(Finding(ln.loc, f"뜻 한정 버린 말 「{word}」 — 「{rej.only_in_sense}」 뜻이면 "
@@ -344,8 +437,7 @@ def v93_terms_ledger(model: DocModel) -> GateOutput:
                     items.append(Finding(ln.loc, f"버린 말 「{word}」 — 대장 핵심어 「{term.term}」로 쓴다"
                                                  f"(뜻: {term.meaning})"))
             for m in (unit_rx.finditer(ln.text) if unit_rx else ()):
-                ctx = _key(ln.text[max(0, m.start() - 8):m.end() + 8])
-                if dd.keep(src.layer, ("u", m.group(1), ctx)):
+                if dd.keep(src.layer, ("u", m.group(1), _ctx(ln.text, m))):
                     items.append(Finding(ln.loc, f"단위 「{m.group(1)}」 — 정본 꼴 「{canon[m.group(1)]}」로 쓴다"))
         if code_tok is not None and src.raw is not None:
             for line_no, token, defn in definitions(src.raw, code_tok):
@@ -389,6 +481,11 @@ def v94_style_prohibitions(model: DocModel) -> GateOutput:
     if model.termbook is not None:  # 대장이 버린 말로 적은 낱말 — V93이 센다
         owned |= set(model.termbook.rejected_index())
     rules = [r for r in rules if r.regex or r.pattern not in owned]
+    # 규칙별 수준 — 문서 종류·설정 `extra.style.levels`가 규칙 level을 덮는다. 시범·기록만 규칙의 지적은
+    # 확인 목록(엔진 records, 합계 밖)으로, 경고·막음 규칙의 지적은 게이트 수준으로 센다
+    levels = ((model.extra or {}).get("style") or {}).get("levels") or {}
+    side = {"시범": PILOT_KIND, "기록만": RECORD_KIND}
+    kinds = {r.id: side.get(str(levels.get(r.id, r.level)), "") for r in rules}
     dd = _Dedup()
     items: list[Finding] = []
     srcs = sources(model, keep_tables=False)
@@ -397,8 +494,8 @@ def v94_style_prohibitions(model: DocModel) -> GateOutput:
             for r in rules:
                 if ln.kind in r.skip_blocks:
                     continue
-                for hit in r.find(ln.text):
+                for hit in r.find(ln.named if r.mask_names else ln.text):
                     if dd.keep(src.layer, (r.id, _key(hit))):
                         items.append(Finding(ln.loc, f"{r.id} {r.name} [{r.group}] 「{hit.strip()[:40]}」"
-                                                     f" — {r.replace_hint}"))
+                                                     f" — {r.replace_hint}", kinds[r.id]))
     return GateOutput(len(srcs), items)

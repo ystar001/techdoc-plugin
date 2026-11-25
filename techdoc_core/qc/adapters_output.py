@@ -76,10 +76,14 @@ COVER_TEXT_KEYS = ("title", "eyebrow", "subtitle", "tagline", "authors", "instit
                    "edition", "version")
 
 
-def read_cover_texts(path: Path | None) -> tuple[tuple[str, str], ...]:
+def read_cover_texts(path: Path | None, errors: list[str] | None = None) -> tuple[tuple[str, str], ...]:
     """표지 설계 파일(JSON·YAML)의 글 필드 [(필드, 글)] — 목록 값은 항목마다(`authors[0]`).
-    파일이 없거나 읽지 못하면 빈 튜플(표지 검사는 렌더 쪽 `webbook_cover`가 한다)."""
-    if path is None or not Path(path).is_file():
+    path가 None이면 빈 튜플. 지정한 파일이 없거나 깨졌으면 빈 튜플 + `errors`에 한 줄(조용히 건너뛰지 않음)."""
+    if path is None:
+        return ()
+    if not Path(path).is_file():
+        if errors is not None:
+            errors.append(f"표지 설계 파일이 없음 — {path} (V93·V94 표지 글 대조 못 함)")
         return ()
     try:
         text = Path(path).read_text(encoding="utf-8")
@@ -89,9 +93,13 @@ def read_cover_texts(path: Path | None) -> tuple[tuple[str, str], ...]:
             data = yaml.safe_load(text) or {}
         else:
             data = json.loads(text)
-    except Exception:  # 깨진 설계 파일은 렌더가 알린다 — 여기서는 글만 못 읽는다
+    except Exception as e:  # JSON·YAML·인코딩 오류 모두 같은 안내
+        if errors is not None:
+            errors.append(f"표지 설계 파일을 읽지 못함 — {path}: {type(e).__name__} (V93·V94 표지 글 대조 못 함)")
         return ()
     if not isinstance(data, dict):
+        if errors is not None:
+            errors.append(f"표지 설계 파일이 표(dict)가 아님 — {path}")
         return ()
     out: list[tuple[str, str]] = []
     for k in COVER_TEXT_KEYS:
@@ -121,11 +129,12 @@ def glob_extra_texts(root: Path, patterns) -> tuple[TreeFile, ...]:
 
 
 def build_output_model(webbook_dir: Path | None, reachable: bool = False, *,
-                       cover: Path | None = None, extra_texts: tuple = ()) -> OutputModel:
+                       cover: Path | None = None, extra_texts: tuple = (),
+                       errors: list[str] | None = None) -> OutputModel:
     """reachable=True면 표지·목차에서 링크로 닿는 쪽만 읽는다(웹북이 다른 산출물과 한 폴더에 있을 때).
     표지(index.html)가 없으면 폴더의 html 전부. `cover`(표지 설계 파일)·`extra_texts`(TreeFile)는
-    웹북이 없어도 싣는다(V93·V94, F94)."""
-    cover_texts = read_cover_texts(cover)
+    웹북이 없어도 싣는다(V93·V94, F94). 표지 설계 파일 오류는 `errors`에."""
+    cover_texts = read_cover_texts(cover, errors)
     cover_name = Path(cover).name if cover is not None else "cover.json"
     root = Path(webbook_dir) if webbook_dir is not None else None
     if root is None or not root.is_dir():

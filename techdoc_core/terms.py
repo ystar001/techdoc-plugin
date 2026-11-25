@@ -234,6 +234,8 @@ class StyleRule(BaseModel):
     # 이 글 덩이에서는 규칙을 보지 않는다 — heading(표제)·caption(그림·표 캡션). 게이트 V94가 읽는다
     # (예: 명사 5연속은 표제·캡션의 명사구가 정상 꼴이라 끈다). 표·코드·인용은 늘 건너뛴다
     skip_blocks: list[Literal["heading", "caption"]] = Field(default_factory=list)
+    # 참이면 고유 이름 후보(굵게 쓴 말·참고문헌 제목)를 가린 글에서 찾는다(V94) — 대장 핵심어는 늘 가린다
+    mask_names: bool = False
     override: bool = False
     layer: str = ""
     _rx: re.Pattern | None = PrivateAttr(default=None)
