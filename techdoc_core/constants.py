@@ -209,6 +209,10 @@ DEFAULT_SECTION_TITLES = {
     "sec6": "전망",
 }
 
+# 캡션 정의줄의 도표 종류 — qc 게이트(numbering·prose·structure·V89)와 렌더러(markdown_tree,
+# 시각 필드 캡션 번호 F83①)가 같은 문자열을 쓴다. qc.numbering이 이 값을 다시 내보낸다.
+CAPTION_KINDS = r"(?:그림|표|차트|사진|다이어그램)"
+
 # ── Researcher 섹션 범위 분할 (v1.3) ──
 RESEARCHER_SECTION_GROUPS = {
     "A": (1, 4),  # 섹션 1~4

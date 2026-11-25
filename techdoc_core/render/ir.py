@@ -31,6 +31,13 @@ from typing import TYPE_CHECKING
 
 from markdown.extensions.toc import slugify_unicode
 
+from techdoc_core.ordering import (
+    chapter_heading,
+    natural_key,
+    ordered_part_keys,
+    roman_part,
+    sort_ids,
+)
 from techdoc_core.renderers.markdown_tree import (
     MarkdownTreeExporter,
     bucket_cards,
@@ -40,65 +47,13 @@ from techdoc_core.renderers.markdown_tree import (
     safe_dirname,
 )
 from techdoc_core.routing_config import DEFAULT_ROUTING
+from techdoc_core.text.fence import fence_open, is_fence_close
 
 if TYPE_CHECKING:
     from techdoc_core.qc.config import ProjectConfig
 
 IR_SCHEMA = "techdoc-ir/1"
 IR_SUBDIR = Path("render") / "ir"
-
-# ── 자연 정렬 ────────────────────────────────────────────────────
-_TOKEN_RE = re.compile(r"\d+|[A-Za-z]+")
-_ROMAN_RE = re.compile(r"^M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$")
-_ROMAN_VAL = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
-
-
-def _is_roman(tok: str) -> bool:
-    return bool(tok) and bool(_ROMAN_RE.match(tok))
-
-
-def roman_value(tok: str) -> int:
-    """로마 숫자 → 값 (`IX` → 9). 유효성은 호출자가 `_is_roman`으로 본다."""
-    total = 0
-    for i, ch in enumerate(tok):
-        v = _ROMAN_VAL[ch]
-        nxt = _ROMAN_VAL[tok[i + 1]] if i + 1 < len(tok) else 0
-        total += -v if v < nxt else v
-    return total
-
-
-def natural_key(cid: str, roman: bool = False) -> tuple:
-    """id → 자연 정렬 키. 숫자는 값으로(`2 < 10`), roman이면 로마 숫자 마디도 값으로.
-
-    roman이 거짓이면 글자 마디는 글자 그대로 비교한다(별첨 `A`·`C`·`D`를 숫자로 읽지 않음).
-    """
-    key: list[tuple] = []
-    for tok in _TOKEN_RE.findall(cid or ""):
-        if tok.isdigit():
-            key.append((0, int(tok), ""))
-        elif roman and _is_roman(tok):
-            key.append((0, roman_value(tok), ""))
-        else:
-            key.append((1, 0, tok))
-    return (tuple(key), cid or "")
-
-
-def _roman_part(part_key: str, config: dict, project_roman: bool) -> bool:
-    """로마 숫자 값 정렬은 설정으로만 켠다 — 추정하지 않는다(CI·CC·MD 같은 약어 오판 방지).
-
-    켜는 곳: 설정 `numbering.section: roman`(project) 또는 routing rule `numbering: "roman"`.
-    """
-    if project_roman:
-        return True
-    for rule in config.get("parts", []):
-        if rule.get("key") == part_key:
-            return rule.get("numbering") == "roman"
-    return False
-
-
-def _sort_ids(ids: list[str], roman: bool = False) -> list[str]:
-    return sorted(ids, key=lambda c: natural_key(c, roman))
-
 
 # ── 모델 ─────────────────────────────────────────────────────────
 @dataclass
@@ -238,7 +193,7 @@ def load_ir(ir_dir: Path | str) -> IRBook:
 
 
 # ── md 해석 (두 경로 공통) ───────────────────────────────────────
-_FENCE_RE = re.compile(r"^\s*```\s*([\w-]*)")
+_CAPTION_ESCAPE_RE = re.compile(r"\\([\\*_])")  # 렌더러가 캡션에 단 `\*`·`\_`·`\\` 풀기
 _IMAGE_RE = re.compile(r'!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)')
 _ITALIC_CAPTION_RE = re.compile(r"^\*([^*].*?)\*$")
 _REF_RE = re.compile(r"(?<![\w-])REF-(\d+)(?:\s*[~∼]\s*(?:REF-)?(\d+))?")  # noqa: RUF001
@@ -246,29 +201,21 @@ _FIG_FENCE_KINDS = {"mermaid": "mermaid", "chart": "chart"}
 _MAX_REF_RANGE = 500  # 오타(REF-001~999)로 수백 건이 생기지 않게 — 그 이상이면 양 끝만
 
 
-def _heading(md: str) -> tuple[str, str]:
-    """첫 `# ` 헤딩 → (id, 제목). `# <id> — <제목>` 꼴, 제목이 없으면 (id, "")."""
-    for line in md.splitlines():
-        s = line.strip()
-        if s.startswith("# "):
-            text = s[2:].strip()
-            if " — " in text:
-                cid, title = text.split(" — ", 1)
-                return cid.strip(), title.strip()
-            return text, ""
-    return "", ""
-
-
 def _sections(chapter_id: str, md: str) -> list[IRSection]:
     """코드 펜스 밖 `## ` 헤딩 → 절. anchor는 유니코드 slug(중복은 `_n`)."""
     out: list[IRSection] = []
     seen: dict[str, int] = {}
-    in_fence = False
+    fence = 0  # 열린 펜스의 백틱 수(0 = 펜스 밖)
     for line in md.splitlines():
-        if _FENCE_RE.match(line):
-            in_fence = not in_fence
+        if fence:
+            if is_fence_close(line, fence):
+                fence = 0
             continue
-        if in_fence or not line.startswith("## "):
+        opened = fence_open(line)
+        if opened:
+            fence = opened[0]
+            continue
+        if not line.startswith("## "):
             continue
         title = line[3:].strip()
         base = slugify_unicode(title, "-") or "section"
@@ -285,11 +232,11 @@ def _figures(chapter_id: str, md: str) -> list[IRFigure]:
     figs: list[IRFigure] = []
     i = 0
     while i < len(lines):
-        m = _FENCE_RE.match(lines[i])
-        if m:
-            lang = m.group(1).lower()
+        opened = fence_open(lines[i])
+        if opened:
+            width, lang = opened[0], opened[1].lower()
             j = i + 1
-            while j < len(lines) and not _FENCE_RE.match(lines[j]):
+            while j < len(lines) and not is_fence_close(lines[j], width):
                 j += 1
             if lang in _FIG_FENCE_KINDS:
                 source = "\n".join(lines[i + 1:j]).strip("\n")
@@ -298,7 +245,8 @@ def _figures(chapter_id: str, md: str) -> list[IRFigure]:
                     k += 1
                 cap = _ITALIC_CAPTION_RE.match(lines[k].strip()) if k < len(lines) else None
                 figs.append(IRFigure(f"{chapter_id}-fig{len(figs) + 1}", chapter_id,
-                                     cap.group(1).strip() if cap else "",
+                                     _CAPTION_ESCAPE_RE.sub(r"\1", cap.group(1).strip())
+                                     if cap else "",
                                      _FIG_FENCE_KINDS[lang], source))
             i = j + 1
             continue
@@ -354,26 +302,19 @@ def _common_inputs(routing_config: dict | None, refs: Path | None) -> list[tuple
 
 
 # ── 조립 ─────────────────────────────────────────────────────────
-def _ordered_part_keys(keys: set[str], config: dict) -> list[str]:
-    """config Part 순서 우선, 나머지는 자연 정렬."""
-    ordered = [r["key"] for r in config.get("parts", []) if r.get("key") in keys]
-    rest = sorted((k for k in keys if k not in ordered), key=natural_key)
-    return ordered + rest
-
-
 def _assemble(parts_in: dict[str, dict[str, str]], config: dict, *, title: str,
               front_matter: dict, source_hash: str, forced_roman: bool) -> IRBook:
     """parts_in: part_key → {장 id: 장 md}. 정렬·파일 이름·절·그림·REF를 한 곳에서 정한다."""
     tree = MarkdownTreeExporter(config)
-    order = _ordered_part_keys(set(parts_in), config)
+    order = ordered_part_keys(set(parts_in), config)
     sequence = [(pk, cid) for pk in order
-                for cid in _sort_ids(list(parts_in[pk]), _roman_part(pk, config, forced_roman))]
+                for cid in sort_ids(list(parts_in[pk]), roman_part(pk, config, forced_roman))]
     width = max(2, len(str(len(sequence))))
     parts: dict[str, IRPart] = {}
     figures: list[IRFigure] = []
     for n, (pk, cid) in enumerate(sequence, start=1):
         md = _normalize_newlines(parts_in[pk][cid])
-        _, label = _heading(md)
+        _, label = chapter_heading(md)
         ch = IRChapter(cid, label, f"md/{n:0{width}d}_{safe_dirname(cid)}.md",
                        _sections(cid, md), md)
         parts.setdefault(pk, IRPart(pk, tree._part_label(pk))).chapters.append(ch)
@@ -454,7 +395,7 @@ def build_ir_from_md(md_dir: Path, out_dir: Path, *, routing_config=None,
         raw = f.read_bytes()
         entries.append((f"md/{rel.as_posix()}", raw))
         md = _normalize_newlines(raw.decode("utf-8"))
-        cid = _heading(md)[0] or f.stem.split(". ", 1)[0]
+        cid = chapter_heading(md)[0] or f.stem.split(". ", 1)[0]
         pk = _part_key_for_dir(rel.parts[0], config) if len(rel.parts) > 1 else "body"
         if (pk, cid) in origin:
             raise ValueError(

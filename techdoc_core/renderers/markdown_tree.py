@@ -20,8 +20,8 @@ import json
 import re
 from pathlib import Path
 
+from techdoc_core.constants import CAPTION_KINDS
 from techdoc_core.formal_blocks import render_formal_blocks
-from techdoc_core.qc.numbering import CAPTION_KINDS
 from techdoc_core.renderers.paragraph import format_paragraphs
 from techdoc_core.renderers.section_heading import section_key_to_heading
 from techdoc_core.routing_config import (
@@ -29,6 +29,7 @@ from techdoc_core.routing_config import (
     _sort_key,
     parse_card_id,
 )
+from techdoc_core.text.fence import fence_for, fence_open, is_fence_close
 
 # split marker(L1/L2/L3·XL1~XL5) 정리 — parent_id 도출용.
 _SPLIT_MARKER_RE = re.compile(r"\.(?:L|XL)\d+$")
@@ -197,24 +198,48 @@ def visual_caption(item: dict) -> str:
     return cap
 
 
+_MD_EMPHASIS_RE = re.compile(r"([\\*_])")
+# 원본(그림 경로·mermaid 본문)이 빈 항목의 표식 — 캡션은 지우지 않고 이 줄을 붙인다(내용 보존)
+MISSING_SOURCE_NOTE = {"figures": "(그림 원본 없음 — 카드 `path`가 비어 있음)",
+                       "diagrams": "(도표 원본 없음 — 카드 `mermaid`가 비어 있음)"}
+
+
+def _caption_line(cap: str) -> str:
+    """`*캡션*` 줄 — 캡션 안의 `\\`·`*`·`_`는 이스케이프해 강조로 읽히지 않게 한다."""
+    escaped = _MD_EMPHASIS_RE.sub(r"\\\1", cap)
+    return "*" + escaped + "*"
+
+
 def _visual_block(field: str, item: dict) -> str:
+    """시각 항목 → md. 원본이 비면 캡션 줄 + 「원본 없음」 표식(조용히 사라지지 않음)."""
     cap = visual_caption(item)
+    source = str(item.get("path" if field == "figures" else "mermaid") or "").strip()
+    if not source:
+        return "\n\n".join(x for x in (_caption_line(cap) if cap else "",
+                                       MISSING_SOURCE_NOTE[field]) if x)
     if field == "figures":
         alt = cap.replace("[", "").replace("]", "")
-        block = f"![{alt}]({item['path']})"
+        block = f"![{alt}]({source})"
     else:
-        block = f"```mermaid\n{str(item['mermaid']).strip()}\n```"
-    return block + (f"\n\n*{cap}*" if cap else "")
+        fence = fence_for(source)  # 본문에 ```가 있으면 더 긴 펜스로
+        block = f"{fence}mermaid\n{source}\n{fence}"
+    return block + (f"\n\n{_caption_line(cap)}" if cap else "")
 
 
 def _card_visuals(card: dict) -> list[tuple[tuple[str, str] | None, str]]:
-    """카드 `figures`→`diagrams` 순서의 (캡션 번호, md 블록). 경로·mermaid 없는 항목은 건너뛴다."""
+    """카드 `figures`→`diagrams` 순서의 (캡션 번호, md 블록).
+
+    원본이 빈 항목도 캡션이 있으면 남긴다(표식과 함께). 원본·캡션·id가 모두 비면 실을 것이 없다.
+    """
     out: list[tuple[tuple[str, str] | None, str]] = []
     for field, need in (("figures", "path"), ("diagrams", "mermaid")):
         items = card.get(field)
         for item in items if isinstance(items, list) else []:
-            if isinstance(item, dict) and item.get(need):
-                out.append((_caption_number(visual_caption(item)), _visual_block(field, item)))
+            if not isinstance(item, dict):
+                continue
+            if not (str(item.get(need) or "").strip() or visual_caption(item)):
+                continue
+            out.append((_caption_number(visual_caption(item)), _visual_block(field, item)))
     return out
 
 
@@ -222,11 +247,16 @@ def _paragraphs(text: str) -> list[str]:
     """빈 줄로 나눈 문단 — 코드 펜스 안의 빈 줄에서는 나누지 않는다."""
     paras: list[str] = []
     cur: list[str] = []
-    in_fence = False
+    fence = 0  # 열린 펜스의 백틱 수(0 = 펜스 밖)
     for line in text.split("\n"):
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-        if not line.strip() and not in_fence:
+        if fence:
+            if is_fence_close(line, fence):
+                fence = 0
+        else:
+            opened = fence_open(line)
+            if opened:
+                fence = opened[0]
+        if not line.strip() and not fence:
             if cur:
                 paras.append("\n".join(cur))
                 cur = []
@@ -238,7 +268,7 @@ def _paragraphs(text: str) -> list[str]:
 
 
 def _mentions(para: str, number: tuple[str, str]) -> bool:
-    if para.lstrip().startswith("```"):
+    if fence_open(para.splitlines()[0]):
         return False
     kind, num = number
     rx = rf"{re.escape(kind)}\s*{re.escape(num)}(?![0-9]|[.\-][0-9A-Za-z])"

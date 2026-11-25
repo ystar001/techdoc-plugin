@@ -12,6 +12,10 @@ from __future__ import annotations
 
 import re
 
+from techdoc_core.constants import (
+    CAPTION_KINDS as CAPTION_KINDS,  # 재노출 — qc 게이트들이 여기서 import
+)
+
 # 로마 숫자 부 번호 — card_id._ROMAN_RE와 같은 글자 집합(I·V·X·L·C, 부 100개까지)
 ROMAN = r"[IVXLC]+"
 
@@ -60,7 +64,7 @@ def caption_num_re(style: str | None) -> re.Pattern:
 
 # 캡션 정의줄의 도표 종류와 번호 조각 — 카드 게이트(check_v2 CAP_PLAIN_AHEAD)와 산문 게이트(prose_gates
 # CAP_PLAIN)가 같은 문자열을 따로 적던 것을 한 곳에(F82). 번호는 ASCII만 받는다(한글을 먹지 않게)
-CAPTION_KINDS = r"(?:그림|표|차트|사진|다이어그램)"
+# CAPTION_KINDS는 렌더러도 쓰므로 하위 층 constants에 두고 여기서 다시 내보낸다(기존 import 유지).
 CAPTION_TOKEN = r"[\dA-Za-z][0-9A-Za-z.\-]*"
 _ROMAN_CAP_LINE = re.compile(
     rf"(?m)^((?:\*\*)?{CAPTION_KINDS}\s*)({_CAPTION_NUM['roman']})(?=[ \t])")

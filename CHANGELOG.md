@@ -15,6 +15,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`--tree`·웹북·IR이 카드 `diagrams`·`figures`(F22)를 싣는다** — `render_card_md`가 도표는 ```` ```mermaid ```` + `*캡션*` 줄, 그림은 `![캡션](path)` + `*캡션*` 줄로 내고, 캡션 번호(「그림 1-1」)가 처음 나오는 문단 바로 뒤에(「그림 1-10」은 「그림 1-1」 언급이 아님), 언급이 없으면 카드 끝(참고문헌 줄 앞)에 둔다. `id`에만 번호가 있으면 캡션 앞에 붙인다(V89와 같은 규칙). 정형 블록(F32)도 `render_group_md`가 본문 뒤에 실어 `--tree` md·웹북 카드 경로·IR 카드 경로가 같은 md를 낸다 — IR의 별도 덧붙임(`_card_visuals_md`)은 없앴고 카드 경로·md 경로 IR이 시각 필드·정형 블록까지 일치한다.
 - **절 제목은 카드 원문** — `section_key_to_heading(key, fallback, *, card_title=None)`: 카드 절 `title`이 있으면 그것, 없을 때만 고정 헤딩(「정의·범위」…). 분할 카드 병합은 절 제목을 그대로 두고, 제목 없는 절만 원래 번호(`secN` → N)로 — L 분할을 이어 번호 매기지 않는다. 절 제목·도표·정형 블록이 없는 카드의 `--tree` 출력은 바이트 그대로(스냅숏 대조).
 - **md 왕복 웹북(`--webbook --from-md`) 순서·라벨** — `export_md_dir`가 IR과 같은 규칙으로 정렬한다: 부는 routing config 순서 → 그 밖은 자연 정렬(`Part-I` < `Part-II` < `Part-III`), 부 안의 장은 장 id 자연 정렬(`1.2` < `1.10`, 로마 숫자 값은 rule `numbering: "roman"`일 때만). 부 라벨은 config `label`, 없으면 폴더 이름. F83 부분 대응 — ①②③⑤; 남은 것 ④ `--from-md` 참고문헌 쪽·인용 링크(c1)
+- **시각 항목 내용 보존(b4 리뷰 1차)** — 그림 `path`·도표 `mermaid`가 비어도 캡션은 남기고 「(그림 원본 없음 …)」·「(도표 원본 없음 …)」 표식을 붙인다(조용히 사라지지 않음). mermaid 본문에 ```가 있으면 본문 최장 백틱 + 1(최소 3) 펜스로 감싸고, IR·웹북 md2html·문단 나눔도 「여는 백틱 수 이상으로만 닫힘」 규칙(새 `techdoc_core/text/fence.py`)을 쓴다. `*캡션*` 줄의 `\`·`*`·`_`는 이스케이프(IR manifest 캡션은 원문으로 되돌림).
+- **층 정리** — 정렬·장 헤딩 헬퍼(`natural_key`·`roman_part`·`ordered_part_keys`·`sort_ids`·`chapter_heading`)를 새 하위 모듈 `techdoc_core/ordering.py`로 내려 IR·웹북이 함께 쓴다(웹북이 IR 비공개 함수를 지연 import하던 것 제거, `render.ir.natural_key`는 그대로 import 가능). `CAPTION_KINDS`는 `techdoc_core/constants.py`로 옮기고 `qc.numbering`이 다시 내보낸다(렌더러가 qc를 import하지 않음).
 
 ### Fixed (v1.12-b1 — 길이 규범은 산문에만)
 

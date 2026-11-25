@@ -45,8 +45,10 @@ def linkify_refs(html: str, refs_href: str) -> str:
     return _REF_TOKEN.sub(repl, html)
 
 
-# ```mermaid … ``` 펜스 블록 (변환 전 직접 추출·보호)
-_MERMAID_FENCE = re.compile(r"^[ \t]*```[ \t]*mermaid[ \t]*\n(.*?)\n[ \t]*```[ \t]*$", re.M | re.S)
+# ```mermaid … ``` 펜스 블록 (변환 전 직접 추출·보호). 본문에 ```가 든 도표는 렌더러가 더 긴
+# 펜스(````)로 감싼다 — 여는 백틱 수 이상의 백틱 줄에서만 닫는다(F83① 리뷰 1차, text/fence와 같은 규칙)
+_MERMAID_FENCE = re.compile(
+    r"^[ \t]*(`{3,})[ \t]*mermaid[ \t]*\n(.*?)\n[ \t]*\1`*[ \t]*$", re.M | re.S)
 _MM_TOKEN = "MMDBLOCK{}MMDEND"
 
 
@@ -55,7 +57,7 @@ def _protect_mermaid(md: str) -> tuple[str, list[str]]:
     codes: list[str] = []
 
     def repl(m: re.Match) -> str:
-        codes.append(m.group(1).strip())
+        codes.append(m.group(2).strip())
         return "\n" + _MM_TOKEN.format(len(codes) - 1) + "\n"
 
     return _MERMAID_FENCE.sub(repl, md), codes

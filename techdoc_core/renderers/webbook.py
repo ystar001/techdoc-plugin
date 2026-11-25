@@ -30,6 +30,7 @@ from pathlib import Path
 from techdoc_core.design.tokens import THEME_ALIASES as TOKEN_THEME_ALIASES
 from techdoc_core.design.tokens import Tokens, load_tokens, themes_dir
 from techdoc_core.localize import localize_terms
+from techdoc_core.ordering import chapter_heading, natural_key, ordered_part_keys, roman_part
 from techdoc_core.renderers.markdown_tree import (
     MarkdownTreeExporter,
     _card_title,
@@ -521,13 +522,6 @@ class WebbookExporter:
         그 밖은 자연 정렬, 부 안의 장은 장 id 자연 정렬(`1.2 < 1.10`, 로마 숫자 값은 rule
         `numbering: "roman"`일 때만). 부 라벨은 config `label`, 없으면 폴더 이름.
         """
-        from techdoc_core.render.ir import (
-            _heading,
-            _ordered_part_keys,
-            _roman_part,
-            natural_key,
-        )
-
         md_dir = Path(md_dir)
         output_dir = Path(output_dir)
 
@@ -540,13 +534,13 @@ class WebbookExporter:
             content = md_file.read_text(encoding="utf-8")
             pk, label = self._md_part(rel.parts[0] if len(rel.parts) > 1 else "")
             labels.setdefault(pk, label)
-            cid = _heading(content)[0] or rel.stem.split(". ", 1)[0]
+            cid = chapter_heading(content)[0] or rel.stem.split(". ", 1)[0]
             pages.setdefault(pk, []).append((cid, rel, content))
 
         nav: list = []
         records: list = []
-        for pk in _ordered_part_keys(set(pages), self.config):
-            roman = _roman_part(pk, self.config, False)
+        for pk in ordered_part_keys(set(pages), self.config):
+            roman = roman_part(pk, self.config)
             entries = sorted(pages[pk], key=lambda e: (natural_key(e[0], roman), e[1].as_posix()))
             pages_meta: list = []
             for _cid, rel, content in entries:

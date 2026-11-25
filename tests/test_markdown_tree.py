@@ -210,3 +210,64 @@ def test_f83_split_cards_keep_numbers():
     heads = [ln for ln in md.splitlines() if ln.startswith("## ")]
     # 절 제목은 원문 그대로, 제목 없는 절은 원래 번호(sec2 → 2) — L 분할을 이어 3·4로 매기지 않는다
     assert heads == ["## A.1 읽는 법", "## A.1.1 설치", "## A.2 읽는 법", "## 2. 원리·구조"]
+
+
+# ── F83① 리뷰 1차 — 내용 보존: 원본 없는 시각 항목·백틱 든 mermaid·캡션 강조 기호 ──────
+def _one_card_dir(tmp_path, **extra):
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    card = {"card_id": "1.1", "title": "시각",
+            "sections": {"sec1": {"title": "1.1.1 개요", "body": "본문 문단."}}}
+    card.update(extra)
+    (cards / "1.1_card.json").write_text(json.dumps(card, ensure_ascii=False), encoding="utf-8")
+    return cards
+
+
+def test_f83_visual_without_source_keeps_caption():
+    from techdoc_core.renderers.markdown_tree import render_card_md
+
+    card = {"card_id": "1.1", "title": "시각", "sections": {"sec1": {"body": "본문."}},
+            "diagrams": [{"id": "그림 1-1", "caption": "흐름", "mermaid": "  "}],
+            "figures": [{"caption": "그림 1-2 현장 사진", "path": ""}]}
+    md = render_card_md(card, card_id="1.1")
+    # 캡션은 조용히 사라지지 않고 「원본 없음」 표식과 함께 남는다
+    assert "*그림 1-1 흐름*" in md and "(도표 원본 없음" in md
+    assert "*그림 1-2 현장 사진*" in md and "(그림 원본 없음" in md
+    assert "```mermaid" not in md and "![" not in md
+
+
+def test_f83_mermaid_with_backticks_uses_longer_fence(tmp_path):
+    from scripts.render import render_md_tree
+    from techdoc_core.render import build_ir_from_cards, build_ir_from_md
+    from techdoc_core.renderers.webbook import WebbookExporter
+
+    src = 'graph LR; A["```코드```"]-->B'
+    cards = _one_card_dir(tmp_path, diagrams=[{"caption": "그림 1-1 흐름", "mermaid": src}])
+    render_md_tree(cards, tmp_path / "tree")
+    md = next((tmp_path / "tree").rglob("1.1. *.md")).read_text(encoding="utf-8")
+    assert f"````mermaid\n{src}\n````" in md  # 본문 최장 백틱 3 → 펜스 4
+    a = build_ir_from_cards(cards, tmp_path / "a")
+    b = build_ir_from_md(tmp_path / "tree", tmp_path / "b")
+    assert [(f.kind, f.source, f.caption) for f in a.figures] == [("mermaid", src, "그림 1-1 흐름")]
+    assert a.to_dict()["parts"] == b.to_dict()["parts"]
+    assert a.manifest() == b.manifest()
+    WebbookExporter().export(cards, tmp_path / "wb")
+    page = next((tmp_path / "wb").rglob("1.1.html")).read_text(encoding="utf-8")
+    assert '<pre class="mermaid">graph LR; A[&quot;```코드```&quot;]--&gt;B</pre>' in page
+
+
+def test_f83_caption_emphasis_chars_escaped(tmp_path):
+    from scripts.render import render_md_tree
+    from techdoc_core.render import build_ir_from_cards
+    from techdoc_core.renderers.webbook import WebbookExporter
+
+    cap = "그림 1-1 a*b*c 와 x_y_z 비교"
+    cards = _one_card_dir(tmp_path, diagrams=[{"caption": cap, "mermaid": "graph LR; A-->B"}])
+    render_md_tree(cards, tmp_path / "tree")
+    md = next((tmp_path / "tree").rglob("1.1. *.md")).read_text(encoding="utf-8")
+    assert r"*그림 1-1 a\*b\*c 와 x\_y\_z 비교*" in md
+    book = build_ir_from_cards(cards, tmp_path / "a")
+    assert book.figures[0].caption == cap  # IR manifest는 원문 캡션
+    WebbookExporter().export(cards, tmp_path / "wb")
+    page = next((tmp_path / "wb").rglob("1.1.html")).read_text(encoding="utf-8")
+    assert "a*b*c 와 x_y_z 비교" in page and "<em>b</em>" not in page

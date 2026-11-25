@@ -227,7 +227,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── __init__.py  constants.py  models.py  schemas.py
 │   ├── routing_config.py  formal_blocks.py  localize.py   # F21·F32·F29
 │   ├── card_id.py  keyref_normalize.py                    # v1.10.2 (F101·F78)
-│   ├── text/     currency                                 # v1.12 통화 `$` 판별 하나 (F74·F83)
+│   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
+│   ├── text/     currency · fence                         # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83)
 │   ├── qc/       config · model · adapters · card_text · registry · engine · numbering · prose · dicts · math_hangul   # v1.11 게이트 엔진
 │   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · render_scan   # 게이트 91종
 │   │   └── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
@@ -344,6 +345,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core (models · schemas · constants · renderers)│
 │   techdoc_core.card_id · keyref_normalize (v1.10.2)      │
 │   techdoc_core.text.currency (v1.12, 웹북·qc 공용)       │
+│   techdoc_core.text.fence · ordering (v1.12, F83)        │
 │   techdoc_core.bundles + bundles/{core,kinds} (v1.11.0)  │
 │   techdoc_core.design (토큰 층 로더, v1.12 F92)          │
 │   techdoc_core.render (중간 표현 IR, v1.12 D5.1)         │
