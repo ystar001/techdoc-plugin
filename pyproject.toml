@@ -50,6 +50,8 @@ dependencies = [
     "pymupdf>=1.23",
     # HTTP 클라이언트 (URL fetch)
     "httpx>=0.27",
+    # 웹북·IR 본문 마크다운 변환 (python-markdown)
+    "markdown>=3.5",
 ]
 
 [project.optional-dependencies]

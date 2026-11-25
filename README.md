@@ -128,7 +128,7 @@ playwright install chromium
 /plugin marketplace add ~/.claude/plugins/techdoc-plugin
 /plugin install techdoc-plugin@techdoc-marketplace
 /reload-plugins
-/techdoc-doctor                       # 16개 항목 모두 [OK] 확인
+/techdoc-doctor                       # 20개 항목 모두 [OK] 확인
 ```
 
 ### B. 5분 안에 첫 목차 생성
@@ -338,7 +338,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   qc.py + techdoc_core.qc (게이트 엔진 98종, v1.11.0~)   │
 │   techdoc_core.qc.legacy (check_quality·format_gate·     │
 │     verify_cards 측정 공유 — 세 CLI는 래퍼, v1.11.0)     │
-│   doctor.py (환경 진단 16항목)                           │
+│   doctor.py (환경 진단 20항목)                           │
 │   migrate.py (schema_version 변환)                       │
 │   monitor.py (writer_state 실시간 폴링)                  │
 ├─────────────────────────────────────────────────────────┤
@@ -942,7 +942,7 @@ techdoc_auto: true
 
 | 그룹 | 명령 | 핵심 역할 | 소요 |
 |---|---|---|---|
-| **유틸** | `/techdoc-doctor` | 환경 진단 (16개 항목) | 5초 |
+| **유틸** | `/techdoc-doctor` | 환경 진단 (20개 항목) | 5초 |
 | | `/techdoc-demo` | 3분 smoke test | 3분 |
 | | `/techdoc-update` ⭐ | plugin 자체 자동 갱신 | 30초 |
 | **파이프라인** | `/techdoc-outline` | Step 1 구조 설계 | 30초~2분 |
@@ -1105,7 +1105,7 @@ unzip techdoc-plugin-v1.11.0-wrapped.zip -d ~/.claude/plugins/
 
 ```bash
 /techdoc-doctor
-# → 16개 항목 [OK] 확인 (Python·의존성·디자인·한글폰트·playwright)
+# → 20개 항목 [OK] 확인 (Python·의존성·디자인·한글폰트·playwright)
 ```
 
 ## 26. 자체 업데이트 (v1.1.0 신규)
@@ -1173,7 +1173,7 @@ unzip techdoc-plugin-v1.11.0-wrapped.zip -d ~/.claude/plugins/
 
 ### 의존성
 
-Python 3.10+, pydantic, rapidfuzz, matplotlib, pyyaml, jinja2, rich, pymupdf, httpx. 선택: playwright (PDF), pypdf[crypto] ≥4 (책 조판 PDF 후처리 — 책갈피·쪽 표지·메타, 배포본 AES-256 권한 암호, `[pdf]` extra에 함께 설치, v1.12), pymupdf (배포본 기관 워터마크 `--stamp-org`, core 의존), python-docx (DOCX). 책 조판 PDF(`--pdf`)의 머리글·쪽번호는 CSS `@page` 여백 상자라 Chromium 131+ 필요(`/techdoc-doctor`가 판을 알린다).
+Python 3.10+, pydantic, rapidfuzz, matplotlib, pyyaml, jinja2, rich, pymupdf, httpx, markdown (python-markdown — 웹북·IR 본문 변환, v1.12). 선택: playwright (PDF), pypdf[crypto] ≥4 (책 조판 PDF 후처리 — 책갈피·쪽 표지·메타, 배포본 AES-256 권한 암호, `[pdf]` extra에 함께 설치, v1.12), pymupdf (배포본 기관 워터마크 `--stamp-org`, core 의존), python-docx (DOCX). 책 조판 PDF(`--pdf`)의 머리글·쪽번호는 CSS `@page` 여백 상자라 Chromium 131+ 필요(`/techdoc-doctor`가 판을 알린다). doctor는 배포본 권한 암호 환경 변수 `TECHDOC_PDF_OWNER_PW`의 **설정 여부만**(값·길이 출력 없음)과 동봉 라이브러리 무결성도 점검한다.
 
 웹북 동봉 라이브러리(v1.12, 브라우저용 — 파이썬 의존성 아님): mermaid 11.4.1 (MIT, 2.57 MB)·MathJax 3.2.2 `tex-svg-full.js` (Apache-2.0, 2.28 MB, 모든 TeX 확장·글꼴 내장 한 파일). `techdoc_core/renderers/assets/vendor/`에 LICENSE·판(README)·무결성 목록 `MANIFEST.sha256`과 함께 들어 있어 **배포 ZIP이 약 4.9 MB(압축 약 1.5 MB) 커진다**. 공개 경계 검사·발행 앞단 점검은 목록과 맞는 동봉 파일만 건너뛰고 목록 밖·해시 다름은 막는다. 웹북 출력에는 쓰는 쪽이 있을 때만 `assets/vendor/`로 복사된다.
 

@@ -6,6 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-d5 — doctor: markdown·pypdf·배포본 암호 설정 여부·동봉 라이브러리)
+
+- **`markdown`(python-markdown) 필수 의존성** — 웹북·IR이 쓰는데 의존성·doctor 어디에도 없던 것을 `pyproject.toml` `dependencies`(`markdown>=3.5`)와 doctor import 점검(필수)에 추가.
+- **doctor 새 점검** — `import pypdf`(cryptography 없으면 `pypdf[crypto]` 안내), `TECHDOC_PDF_OWNER_PW` **설정 여부만**(「설정됨」·「없음」·「설정됨(요건 미달)」 — 값·길이는 출력하지 않는다), `vendor assets`(동봉 mermaid·MathJax를 `MANIFEST.sha256`과 대조). Chromium 판 안내(책 PDF 131+)는 d1에서 이미 `playwright chromium` 항목에 있다. 진단 16 → 20항목.
+- 테스트 `tests/test_doctor.py` 5종(`test_owner_password_never_printed_by_doctor` — 암호 값이 doctor 출력 어디에도 없음).
+
 ### Added (v1.12-d4 — DOCX·MD를 IR에서, 단일파일 기본 경로 → IR, 옛 경로는 `--legacy`)
 
 - **DOCX from IR** — 새 `techdoc_core/renderers/docx_ir.py`(`DocxExporter().from_ir(ir_dir, out, tokens, *, cite, rasterizer, asset_dirs) -> DocxReport`, `docx_export`에서도 부름). 장 md를 웹북과 같은 `md_to_html`로 풀고 그 구조를 Word로 옮긴다: 제목 단계(부가 둘 이상이면 부 = Heading 1), 표(`Table Grid`·머리 행 반복 `w:tblHeader`·머리 칸 음영 `color.theme.th-bg`), 중첩 목록(`List Bullet`/`List Bullet 2`…), 번호 목록(목록마다 1부터 — 새 번호 정의), 인용(`Quote`, 기울임은 `quote.style`), 코드(`Code`, `font.mono`), 상자 5종(왼쪽 선 색 = callout 토큰 + 굵은 제목), 캡션(`Caption`, 합성 기울임 없음), 그림(차트 SVG·mermaid는 새 `techdoc_core/render/raster.py` `PlaywrightRasterizer`로 PNG — 동봉 mermaid·공용 설정, 이미지 파일은 그대로, 글 폭 `print.page.text_width` 안). Word 차례 필드 `TOC \o "1-3" \h \z \u` + `w:updateFields`. 인용은 저자-연도(`renderers/cite.py`) → 참고문헌 항목 책갈피로 가는 문서 안 링크, 끝에 참고문헌 절(쓰인 문헌만·APA·발췌 전문, 내어쓰기 `Reference`). 갈 곳 없는 문서 안 링크는 글만 남긴다

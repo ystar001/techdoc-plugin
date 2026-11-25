@@ -170,7 +170,7 @@
 | `check_quality.py` | Phase A 23개 지표 측정 |
 | `render.py` | HTML + PDF + DOCX + MD 오케스트레이션 (카드·별첨·시각화) |
 | `monitor.py` | writer_state.json 실시간 폴링 (tail + snapshot) |
-| `doctor.py` | 환경 진단 16개 항목 |
+| `doctor.py` | 환경 진단 20개 항목 |
 
 ### 5.4 프롬프트 (prompts/, 26개)
 

@@ -209,6 +209,55 @@ def check_playwright_chromium(r: DoctorResult) -> None:
               fix="playwright install chromium")
 
 
+def check_pdf_release(r: DoctorResult) -> None:
+    """원본·배포본 PDF 후처리 — pypdf(+암호화 백엔드)와 권한 암호 환경 변수 **설정 여부만** (v1.12-d5).
+
+    암호 값은 물론 길이도 출력하지 않는다. 12자 미만이면 「요건 미달」이라고만 알린다.
+    """
+    import os
+
+    try:
+        importlib.import_module("pypdf")
+        try:
+            importlib.import_module("cryptography")
+            r.add("import pypdf", "OK", detail="AES-256 가능")
+        except ImportError:
+            r.add("import pypdf", "WARN", detail="cryptography 없음",
+                  fix="pip install \"pypdf[crypto]\" — 배포본 권한 암호(AES-256)용")
+    except ImportError:
+        r.add("import pypdf", "WARN", detail="not installed",
+              fix="pip install techdoc-plugin[pdf] — 책 PDF 책갈피·배포본 암호용")
+
+    from techdoc_core.renderers.pdf_release import ENV, MIN_PW_LEN
+
+    value = os.environ.get(ENV)
+    if not value:
+        r.add(ENV, "WARN", detail="없음",
+              fix=f"배포본 PDF를 만들 때만 필요 — 환경 변수 {ENV}에 {MIN_PW_LEN}자 이상 암호 설정")
+    elif len(value) < MIN_PW_LEN:
+        r.add(ENV, "WARN", detail="설정됨(요건 미달)",
+              fix=f"{MIN_PW_LEN}자 이상으로 다시 설정")
+    else:
+        r.add(ENV, "OK", detail="설정됨")
+
+
+def check_vendor_assets(r: DoctorResult, plugin_root: Path | None = None) -> None:
+    """동봉 mermaid·MathJax가 `MANIFEST.sha256`과 같은가 (b6)."""
+    root = plugin_root or Path(__file__).resolve().parent.parent
+    try:
+        from scripts.check_public_boundary import vendor_integrity
+
+        _skip, problems = vendor_integrity(root)
+    except Exception as e:  # 점검 자체 실패는 경고(진단 중단 금지)
+        r.add("vendor assets", "WARN", detail=f"점검 실패 — {str(e)[:30]}")
+        return
+    if problems:
+        r.add("vendor assets", "WARN", detail=f"무결성 {len(problems)}건 불일치",
+              fix="plugin 재설치 (동봉 mermaid·MathJax가 MANIFEST.sha256과 다름)")
+    else:
+        r.add("vendor assets", "OK", detail="무결성 일치")
+
+
 def check_output_dir(r: DoctorResult, output_dir: str = "./output") -> None:
     """output 디렉토리 Write 권한 사전 점검 (F6 방어)."""
     from scripts.preflight import check_write_permission
@@ -247,6 +296,7 @@ def main() -> int:
     check_import(r, "jinja2", required=True)
     check_import(r, "rich", required=True)
     check_import(r, "httpx", required=True)
+    check_import(r, "markdown", required=True, fix_hint="pip install markdown — 웹북 본문 변환용")
     check_import(r, "fitz", required=False,
                  fix_hint="pip install pymupdf — 사용자 제공 PDF 참고 자료 처리용")
     check_techdoc_core(r)
@@ -254,6 +304,8 @@ def main() -> int:
     check_korean_font(r)
     check_body_font(r)
     check_playwright_chromium(r)
+    check_pdf_release(r)
+    check_vendor_assets(r)
     check_import(r, "docx", required=False,
                  fix_hint="pip install techdoc-plugin[docx] — DOCX 생성 시")
     check_output_dir(r, args.output)
