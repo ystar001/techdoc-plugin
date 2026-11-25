@@ -43,3 +43,24 @@ def test_f74_decimal_math_not_currency(seg):
 @pytest.mark.parametrize("seg", ["420 이다 그리고 ", "5 이다 ", "2889.39 … ", "12.50 이고 "])
 def test_f83_bare_amount_followed_by_prose_is_currency(seg):
     assert is_currency(seg) is True
+
+
+_X1_LINE = ("MoARD의 2024 회계연도 예산은 약 ILS 5B(약 $1.3B)·이스라엘 GDP 약 $570B의 약 0.23%·"
+            "미국 농무부(USDA) $232.7B의 약 1/180 수준·한국 농림축산식품부 약 $15B의 약 1/12 수준의 기준선이다.")
+
+
+@pytest.mark.parametrize("seg", ["1.3B)·이스라엘 GDP 약 ", "570B의 약 0.23%·", "232.7B의 약 1/180 수준·",
+                                 "15B의 약 1/12 수준의", "2T", "3bn 규모", "4조", "5.5K,"])
+def test_f74_magnitude_suffix_amount_is_currency(seg):
+    assert is_currency(seg) is True
+
+
+def test_f74_f83_series_line_magnitude_amounts_are_not_math():
+    from techdoc_core.qc import math_hangul
+    from techdoc_core.renderers.webbook_md2html import protect_math
+
+    _, store = protect_math(_X1_LINE)
+    assert store == []
+    assert math_hangul.scan_md(_X1_LINE) == []
+    _, s2 = protect_math("$10^3$ 과 $x$ 그리고 $570B의 값")
+    assert s2 == ["$10^3$", "$x$"]

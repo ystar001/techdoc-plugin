@@ -11,7 +11,7 @@ import re
 # 여는 `$` 바로 뒤부터 다음 `$`·줄 끝 앞까지의 조각(segment)에 대한 닫힌 통화 꼴
 _UNIT_FORMS = (
     re.compile(r"^\d{1,3}(?:,\d{3})+(?:\.\d+)?"),  # 1,220
-    re.compile(r"^\d+(?:\.\d+)?\s*(?:[MBK]\b|USD|EUR|JPY|KRW|달러|원|억|만)"),  # 670M·25 USD·210달러
+    re.compile(r"^\d+(?:\.\d+)?\s*(?:(?:[MBKT]|bn)(?![A-Za-z])|USD|EUR|JPY|KRW|달러|원|억|만|조)"),  # 670M·$570B의·25 USD·210달러
 )
 _BARE_AMOUNT = re.compile(r"^\d+(?:\.\d+)?")  # 단위 없는 금액 — 아래 조건을 만족할 때만
 # 숫자 뒤가 수식 연산자·LaTeX 명령이면 수식이다
