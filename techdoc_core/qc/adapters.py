@@ -209,32 +209,28 @@ def _load_license(path: Path, errors: list[str]) -> str | None:
     return _read_md(path, path.name, errors)
 
 
-# `render --webbook`의 기본 출력은 `<-o>`(기본 ./output) 바로 아래다 — 그 폴더에는 카드·렌더 트리 등
-# 다른 산출물이 함께 있으므로 쪽으로 세지 않는다
-_WEBBOOK_SKIP = ("render/", "cards/", "KeyRef/", "draft/", "sections/")
-
-
-def find_webbook(cfg: ProjectConfig) -> tuple[Path | None, tuple]:
+def find_webbook(cfg: ProjectConfig) -> tuple[Path | None, bool]:
     """V91이 볼 웹북 폴더 — `paths.webbook` 지정이 있으면 그것, 없으면 output/webbook, 그다음 output
-    (표지 index.html이 있는 곳). 렌더 직후 스캔과 같은 폴더를 보게 한다. (폴더, 제외 접두어)."""
+    (표지 index.html이 있는 곳). 렌더 직후 스캔과 같은 폴더를 본다. (폴더, 링크로 닿는 쪽만 읽을지) —
+    `render --webbook` 기본 출력은 `output/` 바로 아래라 단일파일 보고서·wiki 등과 섞이므로 닿는 쪽만."""
     if cfg.paths.webbook is not None:
-        return cfg.paths.webbook, ()
+        return cfg.paths.webbook, False
     out = cfg.paths.cards.parent
     if (out / "webbook" / "index.html").is_file():
-        return out / "webbook", ()
+        return out / "webbook", False
     if (out / "index.html").is_file():
-        return out, _WEBBOOK_SKIP
-    return None, ()
+        return out, True
+    return None, False
 
 
 def _load_output(cfg: ProjectConfig):
     """웹북 폴더에 html이 있으면 출력 모델, 없으면 None(V91 대상 0)."""
     from techdoc_core.qc.adapters_output import build_output_model
 
-    webbook, skip = find_webbook(cfg)
+    webbook, reachable = find_webbook(cfg)
     if webbook is None or not webbook.is_dir():
         return None
-    model = build_output_model(webbook, skip)
+    model = build_output_model(webbook, reachable)
     return model if model.pages else None
 
 

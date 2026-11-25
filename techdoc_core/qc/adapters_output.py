@@ -7,8 +7,10 @@
 from __future__ import annotations
 
 import html as _html
+import posixpath
 import re
 from pathlib import Path
+from urllib.parse import unquote
 
 from techdoc_core.qc.model import OutputModel, OutputPage
 
@@ -32,15 +34,48 @@ def html_to_text(fragment: str) -> str:
     return _html.unescape(_TAG.sub("", s)).strip()
 
 
-def build_output_model(webbook_dir: Path, exclude: tuple = ()) -> OutputModel:
+_HREF = re.compile(r"""\bhref\s*=\s*["']([^"']*)["']""", re.I)
+_ROOTS = ("index.html", "contents.html")
+
+
+def _reachable(root: Path, files: frozenset) -> set:
+    """웹북 자기 쪽 — 표지·목차에서 (사이드바·본문 링크로) 닿는 html. 같은 폴더의 단일파일 보고서·
+    wiki·notion·dist 등 다른 산출물 html은 웹북 링크가 가리키지 않으므로 빠진다."""
+    seen: set = set()
+    todo = [r for r in _ROOTS if r in files]
+    while todo:
+        rel = todo.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        try:
+            raw = (root / rel).read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        for href in _HREF.findall(_DROP.sub("", raw)):
+            href = _html.unescape(href).strip()
+            if not href or re.match(r"^(?:[a-z][a-z0-9+.\-]*:|//|#)", href, re.I):
+                continue
+            path = unquote(href.partition("#")[0].partition("?")[0])
+            if not path:
+                continue
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(rel), path))
+            if target in files and target.lower().endswith((".html", ".htm")):
+                todo.append(target)
+    return seen
+
+
+def build_output_model(webbook_dir: Path, reachable: bool = False) -> OutputModel:
+    """reachable=True면 표지·목차에서 링크로 닿는 쪽만 읽는다(웹북이 다른 산출물과 한 폴더에 있을 때).
+    표지(index.html)가 없으면 폴더의 html 전부."""
     root = Path(webbook_dir)
     if not root.is_dir():
         return OutputModel()
     files = frozenset(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
     pages: list[OutputPage] = []
-    # exclude: 폴더 접두어(예 "render/") — 웹북이 다른 산출물과 같은 폴더에 있을 때 그것들은 쪽이 아니다
+    only = _reachable(root, files) if reachable and "index.html" in files else None
     for rel in sorted(f for f in files if f.lower().endswith((".html", ".htm"))
-                      and not f.startswith(exclude)):
+                      and (only is None or f in only)):
         try:
             raw = (root / rel).read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):

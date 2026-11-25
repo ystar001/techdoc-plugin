@@ -237,7 +237,7 @@ def test_f74_webbook_discovery_aligned_with_render(tmp_path):
     # ② output/index.html (render --webbook 기본 -o ./output) — render·cards 등 다른 html은 제외
     import shutil
     shutil.rmtree(out / "webbook")
-    _site(out, {"index.html": "<p>```</p>", "Part-1/a.html": "<p>본문</p>",
+    _site(out, {"index.html": '<p>```</p><a href="Part-1/a.html">a</a>', "Part-1/a.html": "<p>본문</p>",
                 "render/single.html": "<p>```</p>"})
     (out / "assets").mkdir()
     (out / "assets" / "webbook.css").write_text("x", encoding="utf-8")
@@ -273,3 +273,34 @@ def test_f74_math_with_raw_lt_not_eaten_as_tag(tmp_path):
     """수식 안 `<`(이스케이프 안 된 `d < 1.0`)가 태그로 읽혀 뒤의 `$$`를 삼키면 안 된다 — 실물 웹북에서 확인."""
     assert _kinds(tmp_path, {
         "a.html": r"<p>$$ d &lt; 1.0 \Rightarrow CR = 0 $$</p><p>$$ d < 1.0 \Rightarrow x $$ 끝</p>"}) == []
+
+
+def test_f74_fallback_scans_only_webbook_pages(tmp_path):
+    """output/ 에 웹북 + 단일파일 보고서 html + wiki html — 웹북에서 닿는 쪽만 스캔한다."""
+    from techdoc_core.qc.adapters import build_model
+    from techdoc_core.qc.config import default_config
+
+    root = tmp_path / "proj"
+    out = root / "output"
+    (out / "cards").mkdir(parents=True)
+    (out / "cards" / "1.1_card.json").write_text('{"sections": {"s1": {"body": "글"}}}',
+                                                 encoding="utf-8")
+    nav = '<nav><a href="Part-1/a.html">a</a> <a href="contents.html">목차</a></nav>'
+    _site(out, {"index.html": f"<!doctype html><html><body>{nav}<main><h1>표지</h1></main>"
+                              "</body></html>",
+                "Part-1/a.html": "<p>정상 본문</p>",
+                "contents.html": "<p>목차</p>",
+                "보고서.html": "<p>```불량 단일파일</p>",   # render 단일파일 출력
+                "wiki/x.html": '<p><a href="없음.html">x</a></p>'})
+    (out / "assets").mkdir()
+    (out / "assets" / "webbook.css").write_text("x", encoding="utf-8")
+    m = build_model(root, default_config(root))
+    urls = [p.url for p in m.output.pages]
+    assert urls == ["Part-1/a.html", "contents.html", "index.html"], urls
+    assert scan_output(m.output) == []
+
+
+def test_f74_chart_err_snippet_starts_after_tag(tmp_path):
+    _site(tmp_path, {"a.html": '<div class="chart-error" data-x="1">차트 실패 상자</div>'})
+    hits = scan_output(build_output_model(tmp_path))
+    assert hits == [("a.html", "chart_err", "차트 실패 상자")]

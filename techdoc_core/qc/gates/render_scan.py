@@ -139,7 +139,9 @@ def _scan_page(page: OutputPage, out: OutputModel) -> list[tuple[str, str, str]]
                       or any(_TABLE_SEP.match(ln) for ln in lines)):
             hits.append((page.url, "raw_pre", _line40(lines[0])))
     for m in _CHART_CLASS.finditer(html):
-        hits.append((page.url, "chart_err", _line40(html_to_text(html[m.end():m.end() + 200]))))
+        gt = html.find(">", m.end())  # 여는 태그가 끝난 뒤의 글
+        start = gt + 1 if gt >= 0 else m.end()
+        hits.append((page.url, "chart_err", _line40(html_to_text(html[start:start + 200]))))
     for ln in _hits_in(prose, lambda s: bool(_CALLOUT.match(s))):
         hits.append((page.url, "raw_callout", ln))
     no_math = _MATH.sub(lambda m: " " * len(m.group(0)), prose)
