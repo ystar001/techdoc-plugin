@@ -1,0 +1,237 @@
+"""원본·배포본 리뷰 1차 (v1.12-d2 fix round 1) — 원자성·분권·crypto·UTF-8 콘솔·예약 비트."""
+from __future__ import annotations
+
+import io
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pypdf", reason="pypdf 미설치 — pip install techdoc-plugin[pdf]")
+from pypdf import PdfReader
+
+from techdoc_core.renderers import pdf_release as pr
+from tests.test_pdf_release import SECRET, _sample_pdf, owner_env  # noqa: F401
+
+
+def test_protect_failure_leaves_no_partial_file(tmp_path, owner_env, monkeypatch):  # noqa: F811
+    """쓰는 도중 실패하면 깨진 배포본·임시 파일을 남기지 않는다."""
+    src = _sample_pdf(tmp_path / "src.pdf")
+    dst = tmp_path / "dist" / "d.pdf"
+    real = pr.PdfWriter.write
+
+    def boom(self, stream, *a, **k):
+        stream.write(b"%PDF-partial")
+        raise OSError("디스크 가득")
+    monkeypatch.setattr(pr.PdfWriter, "write", boom)
+    with pytest.raises(OSError):
+        pr.protect(src, dst)
+    assert not dst.exists()
+    assert list(dst.parent.glob("*")) == []
+    monkeypatch.setattr(pr.PdfWriter, "write", real)
+    pr.protect(src, dst)
+    assert dst.exists() and list(dst.parent.glob("*.tmp")) == []
+
+
+def test_release_failure_leaves_no_original_copy(tmp_path, owner_env, monkeypatch):  # noqa: F811
+    """배포본이 실패하면 원본 복사본·폴더도 남기지 않는다(둘 다 성공해야 남김)."""
+    src = _sample_pdf(tmp_path / "src.pdf")
+
+    def boom(self, stream, *a, **k):
+        raise OSError("쓰기 실패")
+    monkeypatch.setattr(pr.PdfWriter, "write", boom)
+    with pytest.raises(OSError):
+        pr.make_release(src, tmp_path / "out")
+    assert not (tmp_path / "out" / "원본").exists()
+    assert not (tmp_path / "out" / "배포본").exists()
+
+
+def test_release_volumes_each_get_two_editions(tmp_path, owner_env):  # noqa: F811
+    a = _sample_pdf(tmp_path / "t_1권.pdf", pages=3)
+    b = _sample_pdf(tmp_path / "t_2권.pdf", pages=5)
+    rs = pr.make_releases([a, b], tmp_path / "out")
+    names = sorted(p.name for p in (tmp_path / "out" / "배포본").iterdir())
+    assert names == ["t_1권.pdf", "t_2권.pdf"]
+    assert sorted(p.name for p in (tmp_path / "out" / "원본").iterdir()) == names
+    assert [e.pages for e in rs.editions] == [3, 5] and rs.problems == []
+    data = json.loads(pr.write_report(rs, tmp_path / "out").read_text(encoding="utf-8"))
+    assert [e["pages"] for e in data["editions"]] == [3, 5]
+
+
+def test_release_volumes_all_or_nothing(tmp_path, owner_env):  # noqa: F811
+    a = _sample_pdf(tmp_path / "t_1권.pdf")
+    missing = tmp_path / "t_2권.pdf"  # 이번 빌드 산출물이 없다
+    with pytest.raises(pr.ReleaseInputError):
+        pr.make_releases([a, missing], tmp_path / "out")
+    assert not (tmp_path / "out" / "원본").exists()
+
+
+def test_release_removes_stale_volume_files(tmp_path, owner_env):  # noqa: F811
+    """이전 빌드의 낡은 권 파일은 이번 목록 밖이면 두 폴더에서 치운다(다른 책 파일은 둔다)."""
+    a = _sample_pdf(tmp_path / "t.pdf")
+    out = tmp_path / "out"
+    for d in ("원본", "배포본"):
+        (out / d).mkdir(parents=True)
+        (out / d / "t_3권.pdf").write_bytes(b"old")
+        (out / d / "다른책.pdf").write_bytes(b"keep")
+    pr.make_releases([a], out)
+    for d in ("원본", "배포본"):
+        assert not (out / d / "t_3권.pdf").exists()
+        assert (out / d / "다른책.pdf").exists()
+
+
+def test_release_requires_crypto_provider(tmp_path, owner_env, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(pr, "crypto_provider", lambda: "local_crypt_fallback")
+    src = _sample_pdf(tmp_path / "src.pdf")
+    with pytest.raises(pr.CryptoUnavailableError) as e:
+        pr.make_release(src, tmp_path / "out")
+    assert "pypdf[crypto]" in str(e.value)
+    assert not (tmp_path / "out").exists()
+
+
+def test_pdf_extra_has_crypto():
+    text = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    assert "pypdf[crypto]" in text
+    assert "pdf-pymupdf" not in text  # pymupdf는 core 의존 — 중복 extra를 두지 않는다
+
+
+def test_cli_release_crypto_missing_exit1(tmp_path, monkeypatch, capsys):
+    from scripts import render
+    monkeypatch.setenv(pr.ENV, SECRET)
+    monkeypatch.setattr(pr, "crypto_provider", lambda: "local_crypt_fallback")
+    monkeypatch.setattr(sys, "argv", ["render", "--webbook", "--cards-dir", str(tmp_path),
+                                      "-o", str(tmp_path / "o"), "--pdf", "--release"])
+    assert render.main() == 1
+    assert "cryptography" in capsys.readouterr().err
+    assert not (tmp_path / "o").exists()
+
+
+def test_cli_release_utf8_guard_on_cp949_console(tmp_path, monkeypatch):
+    """cp949 콘솔에서 오류 메시지의 「—」로 UnicodeEncodeError가 나지 않는다."""
+    from scripts import render
+    raw_err = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(io.BytesIO(), encoding="cp949", errors="strict"))
+    err = io.TextIOWrapper(raw_err, encoding="cp949", errors="strict")
+    monkeypatch.setattr(sys, "stderr", err)
+    monkeypatch.delenv(pr.ENV, raising=False)
+    monkeypatch.setattr(sys, "argv", ["render", "--webbook", "--cards-dir", str(tmp_path),
+                                      "-o", str(tmp_path / "o"), "--pdf", "--release"])
+    assert render.main() == 1
+    err.flush()
+    assert pr.ENV.encode() in raw_err.getvalue()
+
+
+def test_permission_reserved_bits_and_encryption_report(tmp_path, owner_env):  # noqa: F811
+    """/P 예약 비트(ISO 32000 Table 22: 7-8·13-32)는 1 — 그리고 /V 5·/R 6을 보고한다."""
+    src = _sample_pdf(tmp_path / "src.pdf")
+    dst = tmp_path / "d.pdf"
+    pr.protect(src, dst)
+    r = PdfReader(str(dst))
+    p = int(r.trailer["/Encrypt"]["/P"]) & 0xFFFFFFFF
+    reserved = 0xFFFFF0C0
+    assert p & reserved == reserved
+    assert pr.encryption_info(dst) == {"V": 5, "R": 6}
+    rep = pr.make_release(src, tmp_path / "out")
+    assert rep.encryption == {"V": 5, "R": 6}
+    data = json.loads(pr.write_report(rep, tmp_path / "out").read_text(encoding="utf-8"))
+    assert data["encryption"] == {"V": 5, "R": 6}
+
+
+def test_stamp_width_uses_text_length(tmp_path, owner_env):  # noqa: F811
+    """긴 기관 이름도 쪽 안에 들어간다(글자 폭 실측으로 가운데 정렬)."""
+    fitz = pytest.importorskip("pymupdf")
+    src = _sample_pdf(tmp_path / "src.pdf")
+    org = "한국스마트농업융합연구기관협의회"
+    rep = pr.make_release(src, tmp_path / "out", stamp_org=org)
+    doc = fitz.open(str(rep.distribution))
+    doc.authenticate("")
+    page = doc[0]
+    seen = 0
+    for b in page.get_text("dict")["blocks"]:
+        for ln in b.get("lines", []):
+            if org[:4] in "".join(s["text"] for s in ln["spans"]):
+                seen += 1
+                assert ln["bbox"][0] >= 0 and ln["bbox"][2] <= page.rect.width
+    assert seen >= 1
+
+
+def test_cli_notice_when_pdf_problems_skip_release(tmp_path, monkeypatch, capsys):
+    import argparse
+
+    from scripts import render
+    from techdoc_core.renderers import pdf_book as pb
+
+    class Rep:
+        volumes: list = []  # noqa: RUF012
+        figure_errors: list = []  # noqa: RUF012
+        path = "x.pdf"
+
+        def problems(self):
+            return True
+
+        def lines(self):
+            return []
+
+    class Book:
+        title = "t"
+
+    class Exp:
+        last_book = Book()
+        last_page_urls: list = []  # noqa: RUF012
+
+    class Fake:
+        def __init__(self, *a, **k):
+            pass
+
+        def export(self, *a, **k):
+            return Rep()
+    monkeypatch.setattr(pb, "PdfBookExporter", Fake)
+    args = argparse.Namespace(project="", pdf_channel="chromium", subtitle="", title="t",
+                              release=True, stamp_org="")
+    assert render._book_pdf(argparse.ArgumentParser(), args, Exp(), tmp_path) == 1
+    err = capsys.readouterr().err
+    assert "원본·배포본" in err and "건너뜀" in err
+
+
+def test_cli_release_volumes_use_report_list(tmp_path, monkeypatch, owner_env):  # noqa: F811
+    """분권이면 이번 빌드 보고의 권 목록으로 권마다 두 벌(낡은 `<이름>.pdf`는 쓰지 않는다)."""
+    import argparse
+
+    from scripts import render
+    from techdoc_core.renderers import pdf_book as pb
+    pdfdir = tmp_path / "pdf"
+    pdfdir.mkdir()
+    _sample_pdf(pdfdir / "t_1권.pdf", pages=3)
+    _sample_pdf(pdfdir / "t_2권.pdf", pages=4)
+    _sample_pdf(pdfdir / "t.pdf", pages=9)  # 낡은 파일
+
+    class Rep:
+        volumes = [{"path": "t_1권.pdf"}, {"path": "t_2권.pdf"}]  # noqa: RUF012
+        figure_errors: list = []  # noqa: RUF012
+        path = "t.pdf"
+
+        def problems(self):
+            return False
+
+        def lines(self):
+            return []
+
+    class Book:
+        title = "t"
+
+    class Exp:
+        last_book = Book()
+        last_page_urls: list = []  # noqa: RUF012
+
+    class Fake:
+        def __init__(self, *a, **k):
+            pass
+
+        def export(self, *a, **k):
+            return Rep()
+    monkeypatch.setattr(pb, "PdfBookExporter", Fake)
+    args = argparse.Namespace(project="", pdf_channel="chromium", subtitle="", title="t",
+                              release=True, stamp_org="")
+    assert render._book_pdf(argparse.ArgumentParser(), args, Exp(), tmp_path) == 0
+    assert sorted(p.name for p in (tmp_path / "배포본").iterdir()) == ["t_1권.pdf", "t_2권.pdf"]

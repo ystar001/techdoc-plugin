@@ -176,7 +176,7 @@ def test_stamp_requires_pymupdf(tmp_path, monkeypatch, owner_env):
     src = _sample_pdf(tmp_path / "src.pdf")
     with pytest.raises(pr.StampUnavailableError) as e:
         pr.make_release(src, tmp_path / "out", stamp_org="시험기관")
-    assert "pip install" in str(e.value) and "pdf-pymupdf" in str(e.value)
+    assert "pip install" in str(e.value) and "pymupdf" in str(e.value)
     assert not (tmp_path / "out" / "배포본").exists()
 
 

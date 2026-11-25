@@ -16,3 +16,5 @@ blank_pages: true
 # 판면 채움 비율(fill_min) 미만인 쪽을 조립 뒤 PDF에서 재어 보고한다(PdfReport.underfilled_pages, 측정만).
 layout_rules: [Q8-061]
 fill_min: 0.15
+# 총 쪽 수를 짝수로(인쇄 접지) — 홀수면 끝에 빈 쪽 1장
+even_total_pages: true

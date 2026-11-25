@@ -16,3 +16,5 @@ volume_max_pages: null
 blank_pages: false
 # 쪽 배치 규칙 번호(측정·보고) — 기본은 없음
 layout_rules: []
+# 총 쪽 수를 짝수로 맞출지(인쇄 접지 단위). 짧은 보고서는 맞추지 않는다
+even_total_pages: false

@@ -10,7 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **`render --pdf --release [--stamp-org NAME]`** — 새 `techdoc_core/renderers/pdf_release.py`: `protect`(pypdf AES-256, 열기 암호 없음, 허용 = 인쇄·고품질 인쇄·접근성 추출 / 막음 = 편집·글 복사·주석·양식·쪽 조립)·`owner_password`·`check_release`(쪽 수·책갈피·링크 같음 + 권한 표)·`make_release`. 출력 `<출력>/원본/<이름>.pdf`(d1 PDF 바이트 그대로)·`<출력>/배포본/<이름>.pdf`·`release_report.json`. 폴더 이름은 설정 `render.release_dirs`(`original`·`distribution`, 기본 원본·배포본). 점검 지적이 있으면 종료 1.
 - **권한 암호는 환경 변수 `TECHDOC_PDF_OWNER_PW`(12자 이상)로만** — 없거나 짧으면 빌드 전에 종료 1과 한국어 안내, 값은 stdout·stderr·보고 JSON·로그 어디에도 쓰지 않는다(`test_owner_password_never_printed`). 배포본 바이트는 AES 난수(IV·salt) 때문에 실행마다 다르다 — 암호 안전을 위해 시드를 고정하지 않으며, 점검 보고는 결정적.
-- `--stamp-org NAME` — 배포본에만 기관 이름 워터마크(PyMuPDF). 없으면 설치 안내(`pip install techdoc-plugin[pdf-pymupdf]`)와 함께 종료 1. 새 선택 extra `[pdf-pymupdf]`.
+- `--stamp-org NAME` — 배포본에만 기관 이름 워터마크(PyMuPDF). 없으면 `pip install pymupdf` 안내와 함께 종료 1. 워터마크는 PyMuPDF(core 의존).
+- **d2 리뷰 1차** — 배포본은 임시 파일→`os.replace`로 써 깨진 파일이 남지 않고, 두 벌은 작업 폴더에서 전부 만든 뒤에만 `원본/`·`배포본/`에 내놓는다(하나라도 실패하면 아무것도 안 남김). **분권 `--release`**: 이번 빌드 보고(`pdf_report.json`)의 권 목록으로만 권마다 두 벌(`make_releases`, `release_report.json`은 `editions[]`), 같은 책의 옛 권 파일은 치움. `[pdf]` extra를 `pypdf[crypto]`로(AES-256 암호 공급자), 빌드 전에 공급자 확인(없으면 설치 안내·종료 1). `render` 진입부 stdout/stderr UTF-8 가드(Windows cp949 콘솔). `/P` 예약 비트(ISO 32000 Table 22) 1, `check_release`가 `/V 5·/R 6` 확인·보고, 워터마크 위치는 글자 폭 실측, d1 점검 지적으로 `--release`를 건너뛰면 알림. 불필요해진 `[pdf-pymupdf]` extra 제거(pymupdf는 core 의존).
+- **짝수 쪽** — 프로필 키 `even_total_pages`(`methodology` true·`tech_report` false): 총 쪽 수가 홀수면 끝에 빈 쪽 1장(분권이면 권마다), `PdfReport.even_pad`에 기록. 본문 양끝 맞춤(`text-align:justify`+`word-break:keep-all`)은 `print.css`에 이미 있고 시험으로 고정. 본체 토큰은 표·캡션 9.5pt·주 8.5pt(가독성 결정) — 시리즈 관례 9/8pt는 시리즈 층 토큰이 덮는다(`test_f90_series_layer_tokens_can_set_book_sizes`).
 - F90 — 조판(d1)과 원본·배포본(d2)으로 기대 전부 충족 (findings F90)
 
 ### Added (v1.12-d1 — 책 조판 PDF: 토큰·문서 종류 프로필·책갈피 3단·TwoPageRight·조립 뒤 실측)

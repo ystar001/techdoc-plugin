@@ -66,7 +66,7 @@ _FRONT_BARE = "tdfb"  # 앞붙이 맨 쪽(반표제지·표제지·빈 쪽 — �
 _BODY_BARE = "tdb"  # 본문 맨 쪽(간지·빈 쪽 — 쪽수는 세되 찍지 않음)
 _BACK_PAGE = "tdr"  # 뒷붙이(참고문헌)
 _PROFILE_KEYS = {"schema", "chapter_start", "dividers", "volume_max_pages", "blank_pages",
-                 "layout_rules", "fill_min", "recto_level"}
+                 "layout_rules", "fill_min", "recto_level", "even_total_pages"}
 RECTO_LEVELS = ("part", "chapter", "none")
 
 
@@ -91,6 +91,8 @@ class PdfProfile:
     blank_pages: bool = False
     layout_rules: tuple[str, ...] = ()
     fill_min: float | None = None
+    # 총 쪽 수를 짝수로 — 인쇄 접지 단위. 모자라면 끝에 빈 쪽 1장(PdfReport.even_pad에 기록)
+    even_total_pages: bool = False
 
 
 def read_pdf_profile(path: Path | str) -> dict:
@@ -111,7 +113,7 @@ def read_pdf_profile(path: Path | str) -> dict:
     if "recto_level" in out and out["recto_level"] not in RECTO_LEVELS:
         raise ValueError(f"{path.name}: recto_level은 {'·'.join(RECTO_LEVELS)} 중 하나 "
                          f"({out['recto_level']!r})")
-    for key in ("dividers", "blank_pages"):
+    for key in ("dividers", "blank_pages", "even_total_pages"):
         if key in out and not isinstance(out[key], bool):
             raise ValueError(f"{path.name}: {key}는 true/false")
     vmax = out.get("volume_max_pages")
@@ -623,11 +625,13 @@ def fixed_pdf_date(source_hash: str) -> str:
 
 def finalize_pdf(src: Path | str, dst: Path | str, *, title: str, outline: list[OutlineItem],
                  front_pages: int, source_hash: str, lang: str = "ko",
-                 no_head_pages: set[int] | None = None, head_min_y: float | None = None) -> None:
+                 no_head_pages: set[int] | None = None, head_min_y: float | None = None,
+                 even_total_pages: bool = False) -> bool:
     """Chromium PDF → 책갈피 3단·PageLabels·TwoPageRight·제목 메타·고정 시각·고정 파일 식별자.
 
     no_head_pages·head_min_y: 그 쪽들(0부터)에서 위 여백 띠(PDF 좌표 y > head_min_y)의 글을 걷는다 — 장 첫 쪽
     머리글. Chromium은 이름 붙은 쪽의 `:first`(쪽 묶음 첫 쪽)를 지원하지 않아 CSS로는 못 뺀다.
+    even_total_pages: 총 쪽 수가 홀수면 끝에 빈 쪽 한 장을 붙인다(인쇄 접지). 붙였으면 True.
     """
     from pypdf import PdfReader, PdfWriter
     from pypdf.generic import (
@@ -665,6 +669,11 @@ def finalize_pdf(src: Path | str, dst: Path | str, *, title: str, outline: list[
         for deeper in [k for k in parents if k > level]:
             del parents[deeper]
         prev = level
+    padded = False
+    if even_total_pages and len(writer.pages) % 2 == 1:
+        last = writer.pages[-1]
+        writer.add_blank_page(width=float(last.mediabox.width), height=float(last.mediabox.height))
+        padded = True
     n = len(writer.pages)
     front = max(0, min(front_pages, n))
     if front:
@@ -683,6 +692,7 @@ def finalize_pdf(src: Path | str, dst: Path | str, *, title: str, outline: list[
     writer._ID = ArrayObject([ByteStringObject(ident), ByteStringObject(ident)])
     with open(dst, "wb") as f:
         writer.write(f)
+    return padded
 
 
 def _mul(m: list[float], n: list[float]) -> list[float]:
@@ -872,6 +882,7 @@ class PdfReport:
     toc_page: int = 0  # 차례 첫 쪽
     front_pages: int = 0
     blank_ratio: float = 0.0  # 빈 쪽 / 전체 쪽
+    even_pad: int = 0  # 총 쪽 수를 짝수로 맞추려 끝에 붙인 빈 쪽(0|1, 분권이면 권 합)
     figure_errors: list[dict] = field(default_factory=list)  # 못 그린 도표(원문이 찍힘) — 자리·까닭
     browser: str = ""
     volumes: list[dict] = field(default_factory=list)  # 분권이면 권마다 점검 값
@@ -895,7 +906,8 @@ class PdfReport:
         out = [f"PDF 점검: {ok} — {self.pages}쪽 · 본문 {self.body_pt_mode:g}pt({self.body_share:.0%}) · "
                f"Type3 {self.type3_fonts} · 제목 메타 {'있음' if self.title_meta else '없음'} · "
                f"책갈피 {self.outline_count} · 링크 {self.link_count} · "
-               f"빈 쪽 {self.blank_pages}({self.blank_ratio:.0%}) · 간지 {self.dividers}"]
+               f"빈 쪽 {self.blank_pages}({self.blank_ratio:.0%}) · 간지 {self.dividers}"
+               + (f" · 짝수 쪽 맞춤 끝 빈 쪽 {self.even_pad}" if self.even_pad else "")]
         for f in self.figure_errors:
             out.append(f"  못 그린 도표: {f.get('page') or '-'} {f.get('kind', '')} {f.get('index', '')}번째 "
                        f"— {f.get('message', '')} 「{f.get('source', '')}」(원문이 그대로 찍힘)")
@@ -979,6 +991,7 @@ class PdfBookExporter:
                         rep.synthetic_italic += r.synthetic_italic
                         rep.chapter_start_wrong += r.chapter_start_wrong
                         rep.figure_errors += r.figure_errors
+                        rep.even_pad += r.even_pad
                         rep.title_meta = rep.title_meta and r.title_meta
                     rep.volumes.append(per)
                 rep.path = out.name
@@ -1072,9 +1085,10 @@ class PdfBookExporter:
         box = self._text_box()
         # 장 첫 쪽(장·뒷붙이 단위가 시작하는 쪽)은 머리글을 걷는다 — 본문 제목과 겹쳐 보인다
         opening = {got[u.key] for u in units if u.kind in ("chap", "back")}
-        finalize_pdf(pdf, out, title=title, outline=outline, front_pages=front_pages,
+        padded = finalize_pdf(pdf, out, title=title, outline=outline, front_pages=front_pages,
                      source_hash=ctx["source_hash"] + ("" if title == ctx["ir"].title else title),
-                     no_head_pages=opening, head_min_y=box[1])
+                     no_head_pages=opening, head_min_y=box[1],
+                     even_total_pages=self.profile.even_total_pages)
         firsts = {final[u.key] for u in units}
         m = inspect_pdf(out, expected_title=title, text_box=box, fill_min=self.profile.fill_min,
                         skip_fill=firsts | {final[k] - 1 for k in blanks})
@@ -1092,7 +1106,7 @@ class PdfBookExporter:
             recto_starts=[got[u.key] + 1 for u in units if u.recto],
             toc_page=got["u-toc"] + 1, front_pages=front_pages,
             blank_ratio=round(m["blank_pages"] / m["pages"], 4) if m["pages"] else 0.0,
-            figure_errors=list(figs))
+            figure_errors=list(figs), even_pad=int(padded))
 
     def _outline(self, units: list[Unit], ctx: dict, dests: dict) -> list[OutlineItem]:
         """책갈피 3단 — 부(1) · 장(2) · 절(3), 앞붙이 차례·뒷붙이는 1단. 순서·이름은 IR에서."""
