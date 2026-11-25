@@ -1,0 +1,240 @@
+# 디자인 토큰 정본 — 본체(가독성 값만). v1.12-a2, F92 첫 단계.
+# 값의 출처와 충돌 결정: docs/superpowers/notes/2026-11-25-v1.12-token-conflicts.md (a1).
+# 겹침: 본체 → 테마 → 문서 종류 → 분야 → 시리즈 → 프로젝트. 아래 층이 값을 바꾸려면 `override: true`.
+# 정체성 값(편 색·CI)은 여기에 없다 — 테마 파일(bundles/core/themes/)·시리즈 층에만 둔다.
+# 덱 토큰은 두지 않는다(E2 — message-deck 몫).
+schema: techdoc-tokens/1
+tokens:
+  # ── 글꼴 ──
+  - name: font.body
+    value: [Pretendard, Noto Sans KR, Malgun Gothic, sans-serif]
+    unit: font
+    class: readability
+    why: 한글 본문 가독성이 좋은 순서로 대체 목록을 둔다. 이름만 적고 파일 경로는 두지 않는다
+  - name: font.mono
+    value: [Consolas, D2Coding, monospace]
+    unit: font
+    class: readability
+    why: 코드·수식 글자는 글자 폭이 같은 글꼴이어야 정렬이 읽힌다
+
+  # ── 웹 글자 크기 ──
+  - name: web.size.body
+    value: 16
+    unit: px
+    class: readability
+    why: 화면 본문 기준 크기 — 이보다 작으면 긴 글 읽기가 급격히 피로하다
+  - name: web.size.small
+    value: 14
+    unit: px
+    class: readability
+    why: 표·캡션·주 같은 작은 글. 13.6px와 14px 중 더 읽기 쉬운 큰 쪽 (a1 결정)
+  - name: web.size.min
+    value: 11
+    unit: px
+    class: readability
+    why: 웹에서 어떤 글자도 이 아래로 내려가지 않는다 — 하한
+  - name: web.size.diagram_min
+    value: 11
+    unit: px
+    class: readability
+    why: 그림 속 글자도 화면에서 11px 아래로 줄이지 않는다(축소로 숨기지 않고 실패로 보고)
+  - name: web.table.min_width
+    value: 480
+    unit: px
+    class: readability
+    why: 표가 이 폭보다 좁아지면 열이 찌그러져 읽히지 않는다 — 좁은 화면은 가로 스크롤
+
+  # ── 인쇄 글자 크기·줄 간격 ──
+  - name: print.size.body
+    value: 10.5
+    unit: pt
+    class: readability
+    why: A4 글 폭 178mm에서 줄당 글자 수와 눈 피로가 균형 잡히는 본문 크기
+  - name: print.size.h1
+    value: 17
+    unit: pt
+    class: readability
+    why: 제목 단계의 1단 — 본문과 6pt 이상 차이 나야 위계가 읽힌다
+  - name: print.size.h2
+    value: 12.5
+    unit: pt
+    class: readability
+    why: 제목 단계의 2단
+  - name: print.size.h3
+    value: 11.5
+    unit: pt
+    class: readability
+    why: 제목 단계의 3단 — 본문 10.5pt보다 1pt 크다
+  - name: print.size.h4
+    value: 10.5
+    unit: pt
+    class: readability
+    why: 제목 단계의 4단 — 크기는 본문과 같고 굵기·색으로 구분
+  - name: print.size.small
+    value: 9.5
+    unit: pt
+    class: readability
+    why: 표·그림·캡션·상자 글자. 9pt와 9.5pt 중 더 읽기 쉬운 큰 쪽 (a1 결정, 쪽 수는 통과 조건이 아님)
+  - name: print.size.note
+    value: 8.5
+    unit: pt
+    class: readability
+    why: 주·출처 글자. 8pt와 8.5pt 중 큰 쪽, 하한 7pt 위
+  - name: print.size.min
+    value: 7
+    unit: pt
+    class: readability
+    why: 인쇄에서 어떤 글자도 이 아래로 내려가지 않는다 — 하한
+  - name: print.size.steps
+    value: [17, 12.5, 11.5, 10.5, 9.5, 8.5]
+    unit: pt
+    class: readability
+    why: 한 면 안에서 쓰는 글자 크기 단계 — 단계가 늘면 위계가 흐려지므로 6단 안
+  - name: print.leading.body
+    value: 1.66
+    unit: ratio
+    class: readability
+    why: 한글 본문 줄 간격 — 178mm 글 폭에서 줄을 놓치지 않는 값
+
+  # ── 인쇄 판면 ──
+  - name: print.page.width
+    value: 210
+    unit: mm
+    class: readability
+    why: A4 가로 — 디지털 PDF 기본 판형(D6). 판형 변경은 문서 종류·시리즈 프로필 몫
+  - name: print.page.height
+    value: 297
+    unit: mm
+    class: readability
+    why: A4 세로
+  - name: print.page.margin.top
+    value: 20
+    unit: mm
+    class: readability
+    why: 위 여백 — 머리글 자리를 포함해 본문이 잘리지 않는 값
+  - name: print.page.margin.bottom
+    value: 18
+    unit: mm
+    class: readability
+    why: 아래 여백 — 쪽번호 자리를 포함
+  - name: print.page.margin.inner
+    value: 19
+    unit: mm
+    class: readability
+    why: 안쪽(제본쪽) 여백 — 펼침면에서 글이 홈에 먹히지 않게 바깥보다 넓다
+  - name: print.page.margin.outer
+    value: 13
+    unit: mm
+    class: readability
+    why: 바깥쪽 여백
+  - name: print.page.mirror
+    value: true
+    unit: bool
+    class: readability
+    why: 안쪽·바깥쪽을 홀짝 쪽마다 뒤집어 제본쪽 여백을 늘 안쪽에 둔다
+  - name: print.page.text_width
+    value: 178
+    unit: mm
+    class: readability
+    why: 글 폭 = 210 - 19 - 13. 줄당 글자 수를 읽기 좋은 범위에 둔다
+  - name: print.page.text_height
+    value: 259
+    unit: mm
+    class: readability
+    why: 글 높이 = 297 - 20 - 18
+  - name: print.figure_max_h
+    value: 225
+    unit: mm
+    class: readability
+    why: 그림 높이 상한 — 판면 259mm 안에 캡션 자리를 남긴다(그림이 넘치면 돌림·한 쪽 배치, 축소 아님)
+  - name: print.table.rule.top_bottom
+    value: 1.0
+    unit: pt
+    class: readability
+    why: 표 위·아래 선 — 선 위주 표는 채움 위 흰 글자·줄무늬보다 대비가 좋다
+  - name: print.table.rule.head
+    value: 0.6
+    unit: pt
+    class: readability
+    why: 표 머리 아래 선
+  - name: print.table.rule.row
+    value: 0.4
+    unit: pt
+    class: readability
+    why: 표 행 사이 선
+  - name: print.check.width_tolerance
+    value: 0.01
+    unit: px
+    class: readability
+    why: 폭 검사 허용 오차 — 느슨하면 축소 의심을 놓친다. 엄격한 쪽을 택함(a1 결정)
+
+  # ── 그림 ──
+  - name: fig.web_max_w
+    value: 680
+    unit: px
+    class: readability
+    why: 웹 그림 최대 폭 — 글 폭과 어긋나지 않고 그림 속 글자가 11px 아래로 줄지 않는 값
+
+  # ── 의미색·먹색 ──
+  - name: color.semantic.risk
+    value: '#B23A30'
+    unit: hex
+    class: readability
+    why: 위험 — 흰 바탕 5.93:1. 같은 위험을 나타내는 세 후보를 눈으로 같은 하나로 통일
+  - name: color.semantic.caution
+    value: '#9A5C00'
+    unit: hex
+    class: readability
+    why: 주의 — 흰 바탕 5.38:1이고 위험색과 구분된다(ΔE 0.097). 더 높은 대비 후보는 위험색과 구분이 안 돼 탈락
+  - name: color.semantic.info
+    value: '#1C55A3'
+    unit: hex
+    class: readability
+    why: 안내 — 위험·주의와 색상이 멀고 흰 바탕 대비 4.5:1 이상
+  - name: color.semantic.sub
+    value: '#5F6662'
+    unit: hex
+    class: readability
+    why: 보조 — 중립 회색, 흰 바탕 4.5:1 이상
+  - name: color.ink.print
+    value: '#1C2025'
+    unit: hex
+    class: readability
+    why: 인쇄 본문 먹색 16.4:1. 11.0:1 후보보다 읽기 쉬운 쪽(a1 결정)
+  - name: color.print.grey
+    value: '#6E6E6C'
+    unit: hex
+    class: readability
+    why: 인쇄 보조 회색 5.11:1 — 머리글·캡션
+  - name: color.print.hair
+    value: '#D6D6D3'
+    unit: hex
+    class: readability
+    why: 가는 구분선 — 글자가 아니므로 장식 한정
+  - name: color.print.rule
+    value: '#B9B9B6'
+    unit: hex
+    class: readability
+    why: 표·구분 선 — 흰 바탕에서 선이 보이는 값
+
+  # ── 대비 ──
+  - name: contrast.text_min
+    value: 4.5
+    unit: ratio
+    class: readability
+    why: 캡션·표·그림 글자·라벨의 대비 바닥(WCAG AA)
+  - name: contrast.text_body
+    value: 7.0
+    unit: ratio
+    class: readability
+    why: 본문 줄글 글자 대비(WCAG AAA) — 오래 읽는 글은 더 읽기 쉬운 쪽
+  - name: contrast.large_min
+    value: 3.0
+    unit: ratio
+    class: readability
+    why: 큰 글자(제목) 대비 바닥
+  - name: contrast.graphic_min
+    value: 3.0
+    unit: ratio
+    class: readability
+    why: 그래픽(선·도형·막대) 대비 바닥

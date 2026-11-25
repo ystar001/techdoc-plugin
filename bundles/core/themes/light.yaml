@@ -1,0 +1,123 @@
+# 웹북 테마 `light` — 중립 팔레트(정체성 값). 값은 webbook.py의 옛 _THEMES와 같다.
+schema: techdoc-tokens/1
+tokens:
+  - name: color.theme.ink
+    value: '#f5f7fb'
+    unit: css
+    class: identity
+    why: 머리·표지 바탕 — 위의 글자(ink-fg)와 대비 4.5:1 이상을 지킨다
+  - name: color.theme.ink-2
+    value: '#eef1f7'
+    unit: css
+    class: identity
+    why: ink의 한 단계 다른 면 — 구획 구분용
+  - name: color.theme.ink-line
+    value: '#e3e8f0'
+    unit: css
+    class: identity
+    why: ink 위 구분선
+  - name: color.theme.ink-fg
+    value: '#1a2130'
+    unit: css
+    class: identity
+    why: ink 바탕 위 글자
+  - name: color.theme.ink-mut
+    value: '#6b7688'
+    unit: css
+    class: identity
+    why: ink 바탕 위 보조 글자
+  - name: color.theme.page
+    value: '#eef1f5'
+    unit: css
+    class: identity
+    why: 책 바깥 배경
+  - name: color.theme.sheet
+    value: '#fff'
+    unit: css
+    class: identity
+    why: 본문 지면 — 글자(fg)와 대비 7:1 이상
+  - name: color.theme.soft
+    value: '#f6f8fb'
+    unit: css
+    class: identity
+    why: 표·상자 옅은 면
+  - name: color.theme.line
+    value: '#e6eaf1'
+    unit: css
+    class: identity
+    why: 지면 위 구분선
+  - name: color.theme.fg
+    value: '#1a2130'
+    unit: css
+    class: identity
+    why: 본문 글자색
+  - name: color.theme.mut
+    value: '#5c6676'
+    unit: css
+    class: identity
+    why: 보조 글자색 — 지면 위 4.5:1 이상
+  - name: color.theme.heading
+    value: '#0f1626'
+    unit: css
+    class: identity
+    why: 제목 글자색
+  - name: color.theme.accent
+    value: '#2f5fe0'
+    unit: css
+    class: identity
+    why: 강조·링크색 — 지면 위 3:1 이상
+  - name: color.theme.accent-2
+    value: '#4a76ef'
+    unit: css
+    class: identity
+    why: 강조 보조색
+  - name: color.theme.gold
+    value: '#b7791f'
+    unit: css
+    class: identity
+    why: 포인트색(장식 한정)
+  - name: color.theme.accent-soft
+    value: 'rgba(47,95,224,.10)'
+    unit: css
+    class: identity
+    why: 강조색의 옅은 면
+  - name: color.theme.th-bg
+    value: '#243244'
+    unit: css
+    class: identity
+    why: 표 머리 바탕
+  - name: color.theme.th-fg
+    value: '#f2f5fa'
+    unit: css
+    class: identity
+    why: 표 머리 글자 — th-bg 위 4.5:1 이상
+  - name: color.theme.nav-active-fg
+    value: '#12294f'
+    unit: css
+    class: identity
+    why: 내비 활성 글자
+  - name: color.theme.hero-fg
+    value: '#141b2b'
+    unit: css
+    class: identity
+    why: 표지 글자
+  - name: color.theme.pre-bg
+    value: '#101725'
+    unit: css
+    class: identity
+    why: 코드 블록 바탕
+  - name: color.theme.pre-fg
+    value: '#dbe4f2'
+    unit: css
+    class: identity
+    why: 코드 블록 글자
+  - name: color.theme.code-fg
+    value: '#b0492e'
+    unit: css
+    class: identity
+    why: 인라인 코드 글자
+  - name: color.theme.hero-bg
+    value: 'radial-gradient(1200px 500px at 78% -10%,var(--accent-soft),transparent 60%),radial-gradient(900px 500px at 0% 110%,rgba(199,154,61,.12),transparent 55%),var(--ink)'
+    unit: css
+    class: identity
+    why: 표지 바탕

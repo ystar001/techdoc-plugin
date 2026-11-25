@@ -1,0 +1,29 @@
+# 문서 종류 methodology의 책 조판 토큰 (v1.12-a2). 본체에 두지 않는 책 꼴 관례만.
+# 쪽 배치 규칙 본문(Q8-061 절 끝 묶음)은 비공개 묶음에, 값 연결은 d단계 pdf_profile.yaml에 있다.
+schema: techdoc-tokens/1
+tokens:
+  - name: font.epigraph
+    value: [Noto Serif KR, Nanum Myeongjo, Batang]
+    unit: font
+    class: kind_layout
+    why: 장 제사는 책 꼴 문서의 관례라 명조 계열을 쓴다. 이름만 적고 경로는 두지 않는다(미설치는 doctor 경고)
+  - name: print.size.epigraph.text
+    value: 11
+    unit: pt
+    class: kind_layout
+    why: 제사 본문 — 본문보다 반 포인트 크게 두어 인용으로 읽힌다
+  - name: print.size.epigraph.source
+    value: 9
+    unit: pt
+    class: kind_layout
+    why: 제사 출처 — 하한 7pt 위
+  - name: print.book.chapter_start
+    value: odd
+    unit: enum
+    class: kind_layout
+    why: 책 꼴은 장을 홀수(오른쪽) 쪽에서 시작한다 — 책 조판 관례라 범용 기본에 두지 않는다
+  - name: print.book.divider
+    value: true
+    unit: bool
+    class: kind_layout
+    why: 부·장 간지 쪽 — 책 꼴 문서의 관례. 기본 tech_report에는 간지가 없다

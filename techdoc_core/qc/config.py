@@ -88,6 +88,8 @@ class ProjectConfig:
     level_overrides: dict[str, str] = field(default_factory=dict)
     expects: dict[str, str] = field(default_factory=dict)  # 게이트 id → ">=1"(문서 종류 묶음)
     extra: dict = field(default_factory=dict)
+    design_theme: str | None = None  # `design.theme` — 웹북·인쇄 테마(없으면 light)
+    design_tokens: Path | None = None  # `design.tokens` — 프로젝트 층 토큰 파일(v1.12-a2)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -196,6 +198,11 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
     cfg.kind_dir = _opt_path(root, data.get("kind_dir"))
     cfg.domain = _opt_path(root, data.get("domain"))
     cfg.series = _opt_path(root, data.get("series"))
+    design = data.get("design") or {}
+    if not isinstance(design, dict):
+        raise ValueError(f"design은 표(dict)여야 함: {design!r}")
+    cfg.design_theme = str(design["theme"]) if design.get("theme") else None
+    cfg.design_tokens = _opt_path(root, design.get("tokens"))
 
     numbering = {**cfg.numbering, **(data.get("numbering") or {})}
     if numbering["section"] not in SECTION_STYLES:
