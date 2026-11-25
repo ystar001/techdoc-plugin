@@ -34,6 +34,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import zipfile
@@ -436,17 +437,56 @@ def _utc_stamp(now=None) -> str:
     return (now or datetime.now(timezone.utc)).strftime("%Y%m%d-%H%M%SZ")
 
 
-def in_managed_cache(path: Path, json_path: Path) -> bool:
-    """installPath가 Claude Code 캐시 `<json 폴더>/cache/<마켓>/<이름>/…` 안인가.
+# 폴더 이름으로 쓰는 판 문자열 — 점·구분자 장난(`../..`, 끝 점)을 막는 엄격한 꼴(수정 2차)
+VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$")
 
-    캐시 밖(사용자가 직접 관리하는 개발 폴더 등)은 이 도구가 만들었다고 증명할 수 없으므로 옮기거나
-    지우지 않는다(수정 1차 C2).
-    """
+
+def _is_link(p: Path) -> bool:
+    """심볼릭 링크·접합점(junction) 등 재분석 지점인가 — 따라가지 않고 그 자체를 본다."""
     try:
-        rel = path.resolve().relative_to((json_path.parent / CACHE_DIR).resolve())
-    except (OSError, ValueError):
+        st = os.lstat(p)
+    except OSError:
         return False
-    return len(rel.parts) >= 2 and ".." not in rel.parts
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    return bool(getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+
+
+def managed_install_path(path: Path | str, json_path: Path) -> Path | None:
+    """installPath를 정규 경로로 — 이 도구가 다뤄도 되는 Claude Code 캐시 판 폴더일 때만, 아니면 None.
+
+    판단과 작업이 같은 경로여야 한다(수정 2차 C1·C2). 그래서:
+    - 경로 조각에 `..`·`.`이 있으면 거부(부모가 엉뚱한 곳이 됨).
+    - 경로 자신이나 어느 조상이든 링크·접합점이면 거부(겉 경로의 부모와 실제 부모가 다름).
+    - 실제 경로가 정확히 `<json 폴더>/cache/<마켓>/techdoc-plugin/<판>`(판은 `VERSION_RE`)일 때만.
+    돌려준 정규 경로(대소문자·구분자 정리)를 기준으로만 부모·새 판 폴더를 만든다.
+    """
+    raw = str(path)
+    if any(part in ("..", ".") for part in re.split(r"[\\/]+", raw)):
+        return None
+    absp = Path(os.path.abspath(raw))
+    if any(_is_link(p) for p in (absp, *absp.parents)):
+        return None
+    try:
+        real = absp.resolve(strict=True)
+        cache = (json_path.parent / CACHE_DIR).resolve(strict=True)
+        rel = real.relative_to(cache)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if os.path.normcase(str(real)) != os.path.normcase(str(absp)):
+        return None
+    if len(rel.parts) != 3 or rel.parts[1] != PLUGIN_NAME or not VERSION_RE.match(rel.parts[2]):
+        return None
+    return real
+
+
+def in_managed_cache(path: Path, json_path: Path) -> bool:
+    """installPath가 이 도구가 다뤄도 되는 캐시 판 폴더인가 — `managed_install_path` 참고.
+
+    캐시 밖(사용자가 직접 관리하는 개발 폴더 등)·링크·다른 플러그인 폴더는 이 도구가 만들었다고 증명할 수
+    없으므로 옮기거나 지우지 않는다(수정 1차 C2, 2차에서 정규화·플러그인 이름까지 좁힘).
+    """
+    return managed_install_path(path, json_path) is not None
 
 
 def _remove_tree(path: Path) -> None:
@@ -486,11 +526,19 @@ def find_install_entry(json_path: Path) -> InstallEntry | None:
 
 
 def _load_entries(json_path: Path) -> list[InstallEntry]:
+    entries, _err = _read_entries(json_path)
+    return entries
+
+
+def _read_entries(json_path: Path) -> tuple[list[InstallEntry], str | None]:
+    """json의 techdoc 항목과 읽기 오류. 파일이 없으면 ([], None), 있는데 못 읽으면 ([], 오류)."""
+    if not json_path.exists():
+        return [], None
     try:
         data = json.loads(json_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    return find_install_entries(data, PLUGIN_NAME, json_path)
+    except (OSError, ValueError) as e:
+        return [], f"installed_plugins.json을 읽지 못했습니다({json_path}): {e}"
+    return find_install_entries(data, PLUGIN_NAME, json_path), None
 
 
 def json_backup_path(json_path: Path, now) -> Path:
@@ -534,15 +582,23 @@ def resolve_targets(
     """갱신 대상 → (실행 폴더, 선택된 항목, 전체 항목, 오류).
 
     plugin_root만 주입되고 json이 없으면(기존 테스트) 실제 홈을 읽지 않고 항목 없이 그 폴더만 쓴다.
-    json에 techdoc 항목이 없으면 경고 후 실행 폴더만 쓴다. `scope`를 주면 그 scope 항목만 고른다.
-    선택된 항목의 installPath에 플러그인이 없으면 엉뚱한 폴더를 고치지 않고 오류.
+    json에 techdoc 항목이 없으면 실행 폴더가 캐시 판 폴더일 때만 경고 후 그 폴더를 제자리 갱신하고, 캐시 밖
+    (개발 체크아웃 등)이면 오류. json이 있는데 읽지 못하면(깨짐·잠김) 제자리 갱신으로 넘어가지 않고 오류
+    (수정 2차 I4). `scope`를 주면 그 scope 항목만 고른다. 선택된 항목의 installPath에 플러그인이 없으면
+    엉뚱한 폴더를 고치지 않고 오류.
     """
     run_dir = plugin_root or PLUGIN_ROOT_DEFAULT
     if plugin_root is not None and installed_json is None:
         return run_dir, [], [], None
     json_path = installed_json or installed_plugins_path()
-    all_entries = _load_entries(json_path)
+    all_entries, read_err = _read_entries(json_path)
+    if read_err:
+        return run_dir, [], [], f"{read_err} — 고치거나 잠근 프로그램을 닫은 뒤 다시 실행하세요"
     if not all_entries:
+        if not in_managed_cache(run_dir, json_path):
+            return run_dir, [], [], (
+                f"installed_plugins.json에서 techdoc 설치를 찾지 못했고({json_path}), 실행 폴더가 "
+                f"캐시 밖(또는 링크)이라 제자리 갱신하지 않습니다: {run_dir} — /plugin으로 설치하세요")
         print(
             f"경고: installed_plugins.json에서 techdoc 설치를 찾지 못함({json_path}) "
             f"— 실행 폴더를 갱신한다: {run_dir}",
@@ -579,6 +635,7 @@ class InstallOutcome:
     left_in_place: list[tuple[Path, str]]         # 옮기지 못하고 그대로 둔 폴더와 이유
     pruned: list[Path]                            # 정리한 오래된 백업
     prune_failed: list[tuple[Path, str]]          # 정리하려다 실패한 백업과 이유(일부 남았을 수 있음)
+    warnings: list[str]                           # 커밋 뒤 정리 중 문제(설치는 끝남)
 
     def __iter__(self):
         return iter((self.version, self.results, self.backup_dir))
@@ -606,10 +663,13 @@ def install_new_version(
     """
     from datetime import datetime, timezone
 
-    outside = [e for e in todo if not in_managed_cache(e.install_path, json_path)]
+    # 판단과 작업을 같은 정규 경로로(수정 2차) — 이후 모든 부모·새 판·옛 폴더는 canon 기준
+    canon = [(e, managed_install_path(e.install_path, json_path)) for e in todo]
+    outside = [e for e, c in canon if c is None]
     if outside:
         raise PluginError(
-            "캐시 밖 installPath는 이 도구가 옮기거나 지우지 않습니다(사용자 관리 폴더): "
+            "캐시 밖이거나 정규 캐시 판 폴더가 아닌 installPath(링크·접합점·`..`·다른 플러그인)는 이 도구가 "
+            "옮기거나 지우지 않습니다(사용자 관리 폴더): "
             + ", ".join(str(e.install_path) for e in outside)
             + " — 그 폴더는 git pull 등으로 직접 갱신하거나 /plugin으로 다시 설치하세요")
     now = datetime.now(timezone.utc)
@@ -650,13 +710,15 @@ def install_new_version(
         # ① 부모(캐시 폴더)마다 임시 폴더에 풀고 검증 — 이름은 새로 만든 것만(기존 폴더를 지우지 않음)
         staged: dict[Path, tuple[Path, str]] = {}   # 부모 → (임시 폴더, 판)
         version = ""
-        for parent in dict.fromkeys(e.install_path.parent for e in todo):
+        for parent in dict.fromkeys(c.parent for _, c in canon):
             tmp = Path(tempfile.mkdtemp(prefix=f".techdoc-update-{stamp}-", dir=parent))
             journal.append(("created", tmp))
             with zipfile.ZipFile(zip_path) as zf:
                 _check_zip(zf)
                 zf.extractall(tmp)
             ver = read_current_version(tmp)
+            if not VERSION_RE.match(ver):   # 폴더 이름으로 쓰기 전에 — `../..` 같은 판은 --force여도 거부
+                raise PluginError(f"zip의 판 문자열이 올바르지 않습니다(X.Y.Z 꼴만): {ver!r}")
             if version and ver != version:
                 raise PluginError(f"zip의 판이 일관되지 않습니다: {ver} / {version}")
             version = ver
@@ -665,6 +727,8 @@ def install_new_version(
         new_paths: dict[Path, Path] = {}
         for parent, (tmp, ver) in staged.items():
             dest = parent / ver
+            if _is_link(dest):
+                raise PluginError(f"새 판 폴더 자리가 링크·접합점입니다 — 건드리지 않습니다: {dest}")
             if dest.exists():
                 if any(_same(dest, k) for k in keep):
                     raise PluginError(
@@ -681,7 +745,7 @@ def install_new_version(
             journal.append(("created", dest))
             new_paths[parent] = dest
         # ④ json
-        results = [(e, new_paths[e.install_path.parent]) for e in todo]
+        results = [(e, new_paths[c.parent]) for e, c in canon]
         record_installs(json_path, [(e, version, p) for e, p in results], now=now)
     except BaseException as exc:
         failures = _undo(journal)
@@ -704,38 +768,46 @@ def install_new_version(
         if isinstance(exc, PluginError | KeyboardInterrupt | SystemExit):
             raise
         raise PluginError(detail) from exc
-    # ⑤ 옛 폴더 — 설치는 이미 새 판. 옮기지 못한 것은 그대로 두고 다음 실행 때 다시 시도
+    # ⑤ 커밋 뒤 — 설치는 이미 새 판. 여기서의 어떤 실패도 되돌리지 않고 경고만(수정 2차 I3)
+    out = InstallOutcome(version, results, None, [], [], [], [])
+    try:
+        _after_commit(out, json_path, backups, holder, keep, new_paths, canon, _move_to_backup)
+    except Exception as e:  # 커밋 뒤 정리 실패는 설치를 깨지 않으므로 알리기만
+        out.warnings.append(f"설치는 끝났지만 옛 판 정리 중 문제가 있었습니다: {type(e).__name__}: {e}")
+    out.backup_dir = holder.get("dir")
+    return out
+
+
+def _after_commit(out: InstallOutcome, json_path: Path, backups: Path, holder: dict,
+                  keep: list[Path], new_paths: dict, canon: list, move) -> None:
+    """옛 판 폴더를 백업으로 옮기고(못 옮기면 그대로 두고 다음에 다시), 오래된 자기 백업을 정리한다."""
     still_used = keep + list(new_paths.values())
-    pending = _load_pending(backups) + list(dict.fromkeys(e.install_path for e in todo))
-    left: list[tuple[Path, str]] = []
-    for old in dict.fromkeys(pending):
-        if not old.exists() or any(_same(old, u) for u in still_used) \
-                or not in_managed_cache(old, json_path):
+    olds = _load_pending(backups) + [c for _, c in canon]
+    for old in dict.fromkeys(olds):
+        real = managed_install_path(old, json_path)   # 위조된 기록·다른 플러그인 폴더는 여기서 걸러짐
+        if real is None or any(_same(real, u) for u in still_used):
             continue
         try:
-            _move_to_backup(old)
+            move(real)
         except OSError as e:
-            left.append((old, str(e)))
-    _save_pending(backups, [p for p, _ in left])
+            out.left_in_place.append((real, str(e)))
+    _save_pending(backups, [p for p, _ in out.left_in_place])
     d = holder.get("dir")   # 이번에 만든 백업 폴더가 표지만 남았으면(아무것도 못 옮김) 지우고 알리지 않는다
     if d is not None and not [p for p in d.iterdir() if p.name != BACKUP_MARKER]:
         _remove_tree(d)
         holder.pop("dir")
-    # 성공 — 표지 있는(이 도구가 만든) 오래된 백업만 정리, 최근 KEEP_UPDATE_BACKUPS개 유지
-    pruned: list[Path] = []
-    prune_failed: list[tuple[Path, str]] = []
+    # 표지 있는(이 도구가 만든) 오래된 백업만 정리, 최근 KEEP_UPDATE_BACKUPS개 유지
     if backups.is_dir():
         marked = sorted(p for p in backups.iterdir()
-                        if p.is_dir() and (p / BACKUP_MARKER).is_file())
+                        if p.is_dir() and not _is_link(p) and (p / BACKUP_MARKER).is_file())
         for p in marked[: max(0, len(marked) - KEEP_UPDATE_BACKUPS)]:
             if holder.get("dir") is not None and _same(p, holder["dir"]):
                 continue
             try:
                 _remove_tree(p)
-                pruned.append(p)
+                out.pruned.append(p)
             except OSError as e:
-                prune_failed.append((p, str(e)))
-    return InstallOutcome(version, results, holder.get("dir"), left, pruned, prune_failed)
+                out.prune_failed.append((p, str(e)))
 
 
 PENDING_FILE = "pending-cleanup.json"   # 옮기지 못한 옛 판 폴더 — 다음 실행 때 다시 시도
@@ -776,6 +848,9 @@ def _undo(journal: list[tuple]) -> list[str]:
                     if op[1].exists() else []
                 if not rest:
                     _remove_tree(op[1])
+                else:   # 되돌리지 못한 원본이 있다 — 표지를 떼어 자동 정리에서 영구히 뺀다
+                    (op[1] / BACKUP_MARKER).unlink(missing_ok=True)
+                    failures.append(f"원본이 남은 백업 폴더(자동 정리 안 함): {op[1]}")
             else:
                 src, dst = op[1], op[2]
                 if src.exists():
@@ -951,6 +1026,8 @@ def main(
                 print(f"오래된 갱신 백업 정리: {p}")
             for p, why in out.prune_failed:
                 print(f"경고: 오래된 갱신 백업을 다 지우지 못했습니다: {p} ({why})", file=sys.stderr)
+            for w in out.warnings:   # 커밋 뒤 문제 — 되돌리지 않았고 설치는 새 판이다
+                print(f"경고: {w}", file=sys.stderr)
             if out.backup_dir is not None:
                 print(f"이전 판 폴더 백업 위치: {out.backup_dir} (필요 시 수동 롤백 가능)")
             return 0

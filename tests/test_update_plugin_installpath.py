@@ -137,10 +137,18 @@ def test_missing_installpath_folder_stops(fake_home, monkeypatch, capsys):
     assert "installPath" in capsys.readouterr().err
 
 
-def test_no_entry_falls_back_to_run_dir(fake_plugin_dir, tmp_path, monkeypatch, capsys):
-    """json에 techdoc 항목이 없으면 실행 폴더를 갱신하되 경고한다."""
-    empty = tmp_path / "installed_plugins.json"
+def test_no_entry_falls_back_to_run_dir(tmp_path, monkeypatch, capsys):
+    """json에 techdoc 항목이 없으면 실행 폴더를 갱신하되 경고한다 — 실행 폴더가 캐시 판 폴더일 때만.
+
+    v1.12 f7 수정 2차(I4): 전에는 캐시 밖 임시 폴더(fake_plugin_dir)에서도 제자리 갱신했다. 캐시 밖
+    실행 폴더(개발 체크아웃)는 이제 거부(`test_r2_inplace_outside_cache_refused`)하므로 이 시험은 캐시
+    안 판 폴더에서 실행하도록 바꿨다.
+    """
+    plugins = tmp_path / "plugins"
+    run = _make_plugin(plugins / "cache" / "mk" / "techdoc-plugin" / "1.0.0", "1.0.0")
+    empty = plugins / "installed_plugins.json"
     empty.write_text(json.dumps({"version": 2, "plugins": {}}), encoding="utf-8")
+    fake_plugin_dir = run
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={

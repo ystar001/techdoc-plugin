@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -386,3 +387,163 @@ def test_minor_backup_and_json_bak_share_utc_stamp(home, monkeypatch):
     bak = next(home["plugins"].glob("installed_plugins.json.bak-*")).name.split(".bak-", 1)[1]
     dirs = [p.name for p in (home["plugins"] / "techdoc-update-backups").iterdir()]
     assert dirs == [bak] and bak.endswith("Z")
+
+
+# ── 수정 2차 (f7 안전 재리뷰: 경로 정규화·커밋 뒤 메시지·json 읽기 실패·위조 기록) ──────────
+
+_WIN = __import__("sys").platform == "win32"
+
+
+def _junction(target: Path, link: Path) -> None:
+    import _winapi
+
+    _winapi.CreateJunction(str(target), str(link))
+
+
+def _one_entry(json_path: Path, install_path: str) -> None:
+    json_path.write_text(json.dumps({"version": 2, "plugins": {
+        KEY: [{"scope": "user", "installPath": install_path, "version": "1.0.0"}]}}),
+        encoding="utf-8")
+
+
+@pytest.mark.skipif(not _WIN, reason="Windows 접합점(junction)")
+def test_r2_junction_outside_into_cache_refused(home, monkeypatch, tmp_path, capsys):
+    """C1(2차) — 캐시 밖 접합점이 캐시 판 폴더를 가리킬 때, 접합점의 부모(사용자 폴더)에 새 판 이름과 같은
+    폴더가 있어도 옮기거나 지우지 않는다. 3번 갱신해도 사용자 파일이 제자리에 있다."""
+    mywork = tmp_path / "mywork"
+    (mywork / "1.1.0").mkdir(parents=True)
+    (mywork / "1.1.0" / "thesis.docx").write_text("USER DATA", encoding="utf-8")
+    _junction(home["old"], mywork / "tp")
+    _one_entry(home["json"], str(mywork / "tp"))
+    before, cache_before = _tree(mywork / "1.1.0"), _tree(home["cache"])
+    for ver in ("1.1.0", "1.2.0", "1.3.0"):
+        _serve_version(monkeypatch, tmp_path, ver)
+        assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 1
+        capsys.readouterr()
+    assert _tree(mywork / "1.1.0") == before
+    assert _tree(home["cache"]) == cache_before
+    with pytest.raises(update_plugin.PluginError):
+        ents = update_plugin._load_entries(home["json"])
+        zp = tmp_path / "direct.zip"
+        _make_zip(zp, "1.1.0", {})
+        update_plugin.install_new_version(zp, ents, ents, home["json"])
+    assert _tree(mywork / "1.1.0") == before
+
+
+@pytest.mark.skipif(not _WIN, reason="Windows 접합점(junction)")
+def test_r2_junction_in_cache_to_dev_refused(home, tmp_path):
+    """캐시 안 판 폴더가 접합점으로 개발 폴더를 가리키면 거부(개발 폴더 그대로)."""
+    dev = _write_plugin(tmp_path / "dev", "1.0.0", {".git/HEAD": "ref"})
+    link = home["cache"] / "0.9.0"
+    _junction(dev, link)
+    _one_entry(home["json"], str(link))
+    ents = update_plugin._load_entries(home["json"])
+    zp = tmp_path / "r.zip"
+    _make_zip(zp, "1.1.0", {})
+    before = _tree(dev)
+    with pytest.raises(update_plugin.PluginError):
+        update_plugin.install_new_version(zp, ents, ents, home["json"])
+    assert _tree(dev) == before
+
+
+def test_r2_dotdot_installpath_refused(home, monkeypatch, tmp_path):
+    """C2(2차) — installPath `…/1.0.0/commands/..`는 부모가 옛 판 안쪽이 되어 새 판을 옛 폴더 안에 깔고
+    옮겨 버리던 경로. 거부하고 아무것도 바꾸지 않는다(json이 없는 경로를 가리키지 않음)."""
+    _one_entry(home["json"], str(home["old"] / "commands") + os.sep + "..")
+    before, jb = _tree(home["plugins"]), home["json"].read_bytes()
+    _serve(monkeypatch, home["zip"])
+    assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 1
+    assert _tree(home["plugins"]) == before and home["json"].read_bytes() == jb
+
+
+def test_r2_case_and_slash_variants_are_one_folder(home, monkeypatch):
+    """대소문자·구분자·끝 구분자만 다른 두 항목은 같은 폴더 — 정상 갱신, json은 정규 경로."""
+    data = json.loads(home["json"].read_text(encoding="utf-8"))
+    data["plugins"][KEY][0]["installPath"] = str(home["old"]).replace("\\", "/") + "/"
+    home["json"].write_text(json.dumps(data), encoding="utf-8")
+    _serve(monkeypatch, home["zip"])
+    assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 0
+    _installed_ok(home["json"])
+    assert {Path(e["installPath"]) for e in _entries(home["json"])} == {home["cache"] / "1.1.0"}
+
+
+def test_r2_post_commit_failure_never_claims_rollback(home, monkeypatch, capsys):
+    """I3 — json을 고친 뒤(⑤ 옛 폴더 정리·기록 저장 등)의 실패는 경고만: rc 0, 「롤백 완료」라 하지 않는다."""
+    def boom(*a, **k):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("scripts.update_plugin._save_pending", boom)
+    _serve(monkeypatch, home["zip"])
+    assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 0
+    err = capsys.readouterr().err
+    assert "롤백 완료" not in err and "No space left" in err
+    _installed_ok(home["json"])
+    assert _entries(home["json"])[0]["version"] == "1.1.0"
+
+
+def test_r2_unreadable_json_refuses(tmp_path, monkeypatch, capsys):
+    """I4 — json이 있는데 읽지 못하면(깨짐·잠김) 실행 폴더 제자리 갱신으로 넘어가지 않고 멈춘다."""
+    dev = _write_plugin(tmp_path / "dev", "1.0.0", {".git/HEAD": "ref", "my.py": "MINE"})
+    jp = tmp_path / "plugins" / "installed_plugins.json"
+    jp.parent.mkdir()
+    jp.write_text("{not json", encoding="utf-8")
+    _serve_version(monkeypatch, tmp_path, "1.1.0")
+    before = _tree(dev)
+    assert main(["--yes"], plugin_root=dev, installed_json=jp) == 1
+    assert "installed_plugins.json" in capsys.readouterr().err
+    assert _tree(dev) == before
+
+
+def test_r2_inplace_outside_cache_refused(tmp_path, monkeypatch, capsys):
+    """I4 — json에 techdoc 항목이 없을 때 캐시 밖 실행 폴더(개발 체크아웃)는 제자리 갱신하지 않는다."""
+    dev = _write_plugin(tmp_path / "dev", "1.0.0", {".git/HEAD": "ref", "my.py": "MINE"})
+    jp = tmp_path / "plugins" / "installed_plugins.json"
+    jp.parent.mkdir()
+    jp.write_text(json.dumps({"version": 2, "plugins": {}}), encoding="utf-8")
+    _serve_version(monkeypatch, tmp_path, "1.1.0")
+    before = _tree(dev)
+    assert main(["--yes"], plugin_root=dev, installed_json=jp) == 1
+    assert "캐시 밖" in capsys.readouterr().err
+    assert _tree(dev) == before
+
+
+def test_r2_forged_pending_other_plugin_kept(home, monkeypatch, tmp_path):
+    """위조된 pending-cleanup.json이 다른 플러그인의 캐시 폴더를 적어도 옮기거나 지우지 않는다."""
+    other = home["plugins"] / "cache" / "om" / "other-plugin" / "2.0.0"
+    other.mkdir(parents=True)
+    (other / "data.txt").write_text("OTHER", encoding="utf-8")
+    bks = home["plugins"] / "techdoc-update-backups"
+    bks.mkdir()
+    (bks / update_plugin.PENDING_FILE).write_text(
+        json.dumps({"paths": [str(other)]}), encoding="utf-8")
+    for ver in ("1.1.0", "1.2.0", "1.3.0"):
+        _serve_version(monkeypatch, tmp_path, ver)
+        assert main(["--yes"], plugin_root=home["old"], installed_json=home["json"]) == 0
+    assert (other / "data.txt").read_text(encoding="utf-8") == "OTHER"
+
+
+def test_r2_zip_version_must_be_semver(home, monkeypatch, tmp_path):
+    """zip 판을 폴더 이름으로 쓰기 전에 엄격히 검사 — `../../../escaped`는 --force여도 거부, 캐시 밖에 아무것도 안 생김."""
+    zb = _make_zip(tmp_path / "evil.zip", "../../../escaped", {})
+    _serve(monkeypatch, zb, tag="v1.3.0")
+    before = _tree(home["plugins"])
+    assert main(["--yes", "--force"], plugin_root=home["old"], installed_json=home["json"]) == 1
+    assert _tree(home["plugins"]) == before
+    assert not list(tmp_path.rglob("escaped"))
+
+
+def test_r2_incomplete_rollback_backup_has_no_cleanup_marker(home, monkeypatch, tmp_path):
+    """되돌리기가 일부 실패해 원본이 남은 백업 폴더는 표지를 떼어 자동 정리 대상에서 뺀다."""
+    new_zip = _make_zip(tmp_path / "same.zip", "1.0.0", {"commands/existing.md": "# fresh"})
+    _serve(monkeypatch, new_zip, tag="v1.0.0")
+
+    def boom(*a, **k):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("scripts.update_plugin.record_installs", boom)
+    monkeypatch.setattr("scripts.update_plugin._remove_tree",
+                        lambda p: (_ for _ in ()).throw(PermissionError("in use")))
+    assert main(["--yes", "--force"], plugin_root=home["old"], installed_json=home["json"]) == 1
+    kept = [p for p in (home["plugins"] / "techdoc-update-backups").iterdir() if p.is_dir()]
+    assert len(kept) == 1 and (kept[0] / "1.0.0").is_dir()
+    assert not (kept[0] / update_plugin.BACKUP_MARKER).exists()
