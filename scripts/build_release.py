@@ -338,12 +338,25 @@ def check_boundary(plugin_root: Path, words_path: Path | None,
     return [f"공개 경계 새 검출: {key} (줄 {ln})" for key, ln in hits], []
 
 
+def check_design_literal_hits(plugin_root: Path) -> list[str]:
+    """렌더러 디자인 값 리터럴(F92) → 오류. 값은 토큰 파일에만 있어야 한다."""
+    from scripts.check_design_literals import default_targets, scan
+
+    out = []
+    for h in scan(default_targets(plugin_root)):
+        rel = Path(h.file).resolve().relative_to(plugin_root.resolve()).as_posix()
+        out.append(f"디자인 값 리터럴: {rel}:{h.line} {h.literal} "
+                   "(토큰으로 옮기거나 `design-literal-ok: <이유>`)")
+    return out
+
+
 def preflight(plugin_root: Path, words_path: Path | None = None,
               baseline_path: Path | None = None) -> tuple[list[str], list[str]]:
     """발행 체크리스트 → (오류, 경고). 오류가 하나라도 있으면 빌드하지 않는다."""
     errors, version = check_versions(plugin_root)
     warnings: list[str] = []
     errors += check_markers(plugin_root, version)
+    errors += check_design_literal_hits(plugin_root)
     e, w = run_private_lint(plugin_root)
     errors += e
     warnings += w

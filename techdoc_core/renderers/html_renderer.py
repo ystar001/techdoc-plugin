@@ -9,16 +9,28 @@ from types import SimpleNamespace
 
 from rich.console import Console
 
-from techdoc_core.design.tokens import load_tokens
+from techdoc_core.design.tokens import Tokens, load_tokens
 from techdoc_core.models import Document, ReferenceList
 
 console = Console()
 
 
 @lru_cache(maxsize=1)
-def _style() -> SimpleNamespace:
-    """인라인 style 값 — 토큰(`color.legacy.*`·`legacy.*`·`web.line.hair`)에서만 (v1.12-a3, F92)."""
-    t = load_tokens()
+def _default_style() -> SimpleNamespace:
+    """설정이 없을 때의 인라인 style 값 — 본체 토큰만이라 한 번 만들어 둔다."""
+    return _style_from(load_tokens())
+
+
+def _style(tokens: Tokens | None = None) -> SimpleNamespace:
+    """인라인 style 값 — 토큰(`color.legacy.*`·`legacy.*`·`web.line.hair`)에서만 (v1.12-a3, F92).
+
+    tokens(설정 층 겹침 결과)를 주면 그것으로 만들고, 없으면 본체 기본(캐시). 캐시는 기본에만
+    쓰므로 설정 층이 한 번 쓰인 뒤에도 다른 렌더에 새지 않는다.
+    """
+    return _default_style() if tokens is None else _style_from(tokens)
+
+
+def _style_from(t: Tokens) -> SimpleNamespace:
     return SimpleNamespace(
         primary=t.get("color.legacy.primary"), secondary=t.get("color.legacy.secondary"),
         muted=t.get("color.legacy.muted"), text=t.get("color.legacy.text"),
@@ -31,7 +43,13 @@ def _style() -> SimpleNamespace:
 
 
 class HTMLRenderer:
-    """HTML 문서 렌더링."""
+    """HTML 문서 렌더링.
+
+    tokens: 디자인 토큰(설정 층 겹침 결과, F92). 없으면 본체 토큰.
+    """
+
+    def __init__(self, tokens: Tokens | None = None) -> None:
+        self.tokens = tokens
 
     def render(
         self,
@@ -70,19 +88,20 @@ class HTMLRenderer:
         sections_html, footnotes = self._convert_citations(sections_html, ref_list)
 
         # 목차 생성
-        toc_html = self._build_toc(document, table_list, figure_list)
+        style = _style(self.tokens)
+        toc_html = self._build_toc(document, table_list, figure_list, style=style)
 
         # 표 목차 + 그림 목차
-        table_toc_html = self._build_table_figure_toc(table_list, figure_list)
+        table_toc_html = self._build_table_figure_toc(table_list, figure_list, style=style)
 
         # 약어 목록
         abbreviations_html = self._build_abbreviations(document)
 
         # 참고문헌 (ReferenceList가 있으면 링크 포함)
-        references_html = self._build_references(document, ref_list)
+        references_html = self._build_references(document, ref_list, style=style)
 
         # 각주 섹션
-        footnotes_html = self._build_footnotes(footnotes)
+        footnotes_html = self._build_footnotes(footnotes, style=style)
 
         # 전체 HTML 조립
         html = f"""<!DOCTYPE html>
@@ -162,8 +181,10 @@ class HTMLRenderer:
         return result
 
     @staticmethod
-    def _build_toc(document: Document, table_list: list = None, figure_list: list = None) -> str:
+    def _build_toc(document: Document, table_list: list | None = None,
+                   figure_list: list | None = None, style: SimpleNamespace | None = None) -> str:
         """목차 HTML 생성."""
+        s = style or _style()
         items = []
         for sec in document.sections:
             if sec.html_content:
@@ -185,8 +206,8 @@ class HTMLRenderer:
     <ul style="list-style:none; padding:0;">
 {chr(10).join(items)}
     </ul>
-    <p style="margin-top:1em; border-top:{_style().hair} solid {_style().rule}; padding-top:0.8em; font-size:0.9rem;">
-        <span style="color:{_style().muted};">{appendix_html}</span>
+    <p style="margin-top:1em; border-top:{s.hair} solid {s.rule}; padding-top:0.8em; font-size:0.9rem;">
+        <span style="color:{s.muted};">{appendix_html}</span>
     </p>
 </div>"""
 
@@ -233,13 +254,15 @@ class HTMLRenderer:
         return html, table_list, figure_list
 
     @staticmethod
-    def _build_table_figure_toc(table_list: list, figure_list: list) -> str:
+    def _build_table_figure_toc(table_list: list, figure_list: list,
+                                style: SimpleNamespace | None = None) -> str:
         """표 목차 + 그림 목차 HTML 생성."""
+        s = style or _style()
         parts = []
 
         if table_list:
             items = "\n".join(
-                f'        <li><a href="#{t["id"]}" style="color:{_style().text}; text-decoration:none;">{t["caption"]}</a></li>'
+                f'        <li><a href="#{t["id"]}" style="color:{s.text}; text-decoration:none;">{t["caption"]}</a></li>'
                 for t in table_list
             )
             parts.append(f"""<div id="table-list" style="page-break-after: always;">
@@ -251,7 +274,7 @@ class HTMLRenderer:
 
         if figure_list:
             items = "\n".join(
-                f'        <li><a href="#{f["id"]}" style="color:{_style().text}; text-decoration:none;">{f["caption"]}</a></li>'
+                f'        <li><a href="#{f["id"]}" style="color:{s.text}; text-decoration:none;">{f["caption"]}</a></li>'
                 for f in figure_list
             )
             parts.append(f"""<div id="figure-list" style="page-break-after: always;">
@@ -310,21 +333,21 @@ class HTMLRenderer:
         return html, footnotes
 
     @staticmethod
-    def _build_footnotes(footnotes: list) -> str:
+    def _build_footnotes(footnotes: list, style: SimpleNamespace | None = None) -> str:
         """각주 섹션 HTML 생성."""
         if not footnotes:
             return ""
+        s = style or _style()
 
         items = []
         for fn in footnotes:
-            url_link = f' <a href="{fn["url"]}" target="_blank" style="font-size:0.75rem; color:{_style().secondary};">원본</a>' if fn.get("url") and fn["url"].startswith("http") else ""
+            url_link = f' <a href="{fn["url"]}" target="_blank" style="font-size:0.75rem; color:{s.secondary};">원본</a>' if fn.get("url") and fn["url"].startswith("http") else ""
             items.append(
                 f'        <li id="fn-{fn["index"]}" style="margin-bottom:0.3rem;">'
                 f'<a href="#fnref-{fn["index"]}" style="text-decoration:none;">^</a> '
                 f'[{fn["ref_id"]}] {fn["text"]}{url_link}</li>'
             )
 
-        s = _style()
         return f"""<div class="footnotes" style="border-top:{s.hair} solid {s.rule}; margin-top:2rem; padding-top:1rem;">
     <h3 style="font-size:1rem; color:{s.muted};">주석</h3>
     <ol style="font-size:0.8rem; line-height:1.6; color:{s.muted};">
@@ -346,9 +369,10 @@ class HTMLRenderer:
         return "\n\n".join(parts)
 
     @staticmethod
-    def _build_references(document: Document, ref_list: ReferenceList | None = None) -> str:
+    def _build_references(document: Document, ref_list: ReferenceList | None = None,
+                          style: SimpleNamespace | None = None) -> str:
         """참고문헌 HTML 생성. ReferenceList가 있으면 원본 URL + KeyRef 링크 포함."""
-        s = _style()
+        s = style or _style()
 
         # ReferenceList가 있으면 풍부한 참고문헌 생성
         if ref_list and ref_list.references:

@@ -1,7 +1,7 @@
 ---
 description: Step 12 - document_final.json → HTML + PDF + DOCX + MD 렌더링 (카드·별첨 포함)
 allowed-tools: Bash, Read, Write, Glob
-argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,docx,md] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE]"
+argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,docx,md] [--project ROOT] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE] [--project ROOT]"
 ---
 
 # /techdoc-render — 4종 출력 생성
@@ -14,6 +14,7 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 - `--type DESIGN` (옵션, 자동 판별 안 할 때 명시)
 - `--formats LIST` (기본: `html,pdf,docx,md`)
 - `-o DIR` (기본: `./output`)
+- `--project ROOT` (옵션, v1.12 F92) — 디자인 토큰 층을 읽을 프로젝트 루트(`techdoc.project.yaml`). 본체 토큰(`bundles/core/tokens*.yaml`) 위에 문서 종류·분야·시리즈·프로젝트(`design.tokens`) 토큰을 겹쳐 **단일파일 HTML 인라인 색·PDF 여백·DOCX 색·글자 크기**와 웹북에 쓴다. 설정의 `design.theme`이 모르는 이름이거나 토큰 파일이 잘못되면 오류로 멈춘다(종료 2). `--tree`나 md만 낼 때는 쓰이지 않는다는 경고 한 줄. 단일파일 경로의 `design_templates/` CSS는 아직 토큰을 읽지 않는다(v1.12-d에서 IR 경로로 옮김)
 
 ### 트리 디렉토리 출력 (--tree, F15·F17)
 - `--tree` — 단일파일 대신 config 기반 트리 디렉토리 출력 (`--input` 대신 `--cards-dir` 사용)
@@ -35,6 +36,7 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 - `--theme light|green|premium|slate` — 디자인 테마 (기본 light=중립 라이트, green=그린 리포트). 색 팔레트만 교체, 구조 공유. 옛 이름 `classic`은 `green`의 별칭으로 계속 받는다(v1.11.0부터 기본이 light — 예전 모양이 필요하면 `--theme green`)
 - `--logo FILE` · `--subtitle TEXT` · `--institutions "a,b,c"` — 표지 브랜딩(로고 이미지·영문 부제·기관 배지), 전 테마 공통
 - `--cover FILE` — **책 표지 설계**(JSON·YAML, v1.12). 모티프·배치·팔레트·머리말·한 줄 문구·지은이·날짜·그림. 없으면 제목·목차 낱말로 표지를 제안한다
+- `--project ROOT` — 디자인 토큰 층(v1.12 F92). 시리즈·프로젝트 토큰이 웹북 치수·테마 색·표지 팔레트(`cover.*`)를 덮는다. `--theme`이 없으면 설정 `design.theme`, 그것도 없으면 `light`
 
 출력: `index.html`(**책 표지만** — 본문·목차·통계·사이드바 없음) + `contents.html`(목차·분량 통계) + `Part-*/<card_id>.html`(Part별 카드/병합 페이지) + `assets/webbook.css`. 수식 `$$…$$`·`$…$` 보호 후 MathJax 렌더(F38), fenced ```mermaid → `<pre class="mermaid">` `<br/>` 보존(F48), 2단 중첩 리스트(F26). 단일파일 render와 독립(opt-in).
 
@@ -55,7 +57,7 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 
 ```bash
 # 웹북 (표지 설계 cover.json을 먼저 쓴 뒤)
-python -m scripts.render --webbook --cards-dir "$CARDS_DIR" -o "$OUTPUT_DIR/webbook"   --title "$TITLE" --cover "$DOC_DIR/cover.json" ${THEME:+--theme "$THEME"}
+python -m scripts.render --webbook --cards-dir "$CARDS_DIR" -o "$OUTPUT_DIR/webbook"   --title "$TITLE" --cover "$DOC_DIR/cover.json" ${THEME:+--theme "$THEME"} ${PROJECT:+--project "$PROJECT"}
 
 # 단일 파일 4종
 python -m scripts.render \
@@ -63,7 +65,12 @@ python -m scripts.render \
   ${REFS:+--refs "$REFS"} \
   ${DESIGN:+--type "$DESIGN"} \
   --formats "$FORMATS" \
+  ${PROJECT:+--project "$PROJECT"} \
   -o "$OUTPUT_DIR"
+
+# 예: 프로젝트 설정(techdoc.project.yaml의 design.theme·design.tokens)을 겹쳐 렌더
+python -m scripts.render --webbook --cards-dir ./cards -o ./out/webbook --project .
+python -m scripts.render --input ./output/document_final.json --formats html,docx --project . -o ./out
 ```
 
 ## 출력

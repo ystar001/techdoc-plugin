@@ -78,11 +78,11 @@ def build_final_html(document: Document, css: str, ref_list: ReferenceList | Non
 
 def render_html(
     document: Document, css: str, output_dir: Path, filename: str,
-    ref_list: ReferenceList | None = None,
+    ref_list: ReferenceList | None = None, tokens=None,
 ) -> Path:
-    """HTML 파일 생성 (HTMLRenderer + 카드·별첨 주입)."""
+    """HTML 파일 생성 (HTMLRenderer + 카드·별첨 주입). tokens: 설정 층 디자인 토큰(F92)."""
     inject_cards_into_sections(document)
-    renderer = HTMLRenderer()
+    renderer = HTMLRenderer(tokens=tokens)
     html_path = renderer.render(document, css, output_dir, filename, ref_list=ref_list)
 
     # 별첨 HTML을 </body> 직전에 삽입
@@ -108,12 +108,12 @@ def render_html(
     return html_path
 
 
-def render_pdf(html_path: Path, output_dir: Path, filename: str) -> Path | None:
+def render_pdf(html_path: Path, output_dir: Path, filename: str, tokens=None) -> Path | None:
     """PDF 생성 (playwright 선택적). 실패 시 경고만 출력."""
     try:
         from techdoc_core.renderers.pdf_export import PDFExporter
         exporter = PDFExporter()
-        return exporter.export(html_path, output_dir, filename)
+        return exporter.export(html_path, output_dir, filename, tokens=tokens)
     except ImportError:
         print("  [SKIP] PDF: playwright 미설치 — `pip install techdoc-plugin[pdf]`", file=sys.stderr)
         return None
@@ -122,12 +122,14 @@ def render_pdf(html_path: Path, output_dir: Path, filename: str) -> Path | None:
         return None
 
 
-def render_docx(html_path: Path, output_dir: Path, title: str, filename: str) -> Path | None:
+def render_docx(html_path: Path, output_dir: Path, title: str, filename: str,
+                tokens=None) -> Path | None:
     """DOCX 생성 (python-docx 선택적)."""
     try:
         from techdoc_core.renderers.docx_export import DOCXExporter
         exporter = DOCXExporter()
-        return exporter.export(html_path, output_dir, title=title, filename=filename)
+        return exporter.export(html_path, output_dir, title=title, filename=filename,
+                               tokens=tokens)
     except ImportError:
         print("  [SKIP] DOCX: python-docx 미설치 — `pip install techdoc-plugin[docx]`", file=sys.stderr)
         return None
@@ -158,6 +160,25 @@ def render_md_tree(
 
     exporter = MarkdownTreeExporter(routing_config or DEFAULT_ROUTING)
     return exporter.export(Path(cards_dir), Path(output_dir), emit_series_index=emit_series_index)
+
+
+def _project_tokens(ap: argparse.ArgumentParser, args: argparse.Namespace):
+    """--project → 설정 층을 겹친 디자인 토큰(F92). 없으면 None, 읽지 못하면 CLI 오류(종료 2).
+
+    테마 우선순위: --theme → 설정 design.theme → light.
+    """
+    if not args.project:
+        return None
+    from techdoc_core.design.tokens import TokenLayerError, load_tokens
+    from techdoc_core.qc.config import load_config
+    from techdoc_core.renderers.webbook import resolve_theme
+
+    try:
+        return load_tokens(load_config(Path(args.project)),
+                           theme=resolve_theme(args.theme) if args.theme else None)
+    except (TokenLayerError, OSError, ValueError) as e:
+        ap.error(f"--project 디자인 토큰을 읽지 못함 — {e} "
+                 f"(테마는 light·green·premium·slate, 옛 이름 classic)")
 
 
 def main() -> int:
@@ -191,8 +212,9 @@ def main() -> int:
                          "slate). classic은 green의 옛 이름(별칭, 곧 green으로 바꿔 쓰기 권장). "
                          "없으면 --project 설정 design.theme, 그것도 없으면 light")
     ap.add_argument("--project", default="",
-                    help="--webbook 디자인 토큰 층을 읽을 프로젝트 루트(techdoc.project.yaml — "
-                         "문서 종류·분야·시리즈·프로젝트 토큰이 본체 토큰을 덮음, F92)")
+                    help="디자인 토큰 층을 읽을 프로젝트 루트(techdoc.project.yaml — 문서 종류·분야·"
+                         "시리즈·프로젝트 토큰이 본체 토큰을 덮음, F92). --webbook과 단일파일 "
+                         "HTML·PDF·DOCX에 쓰인다(--tree에는 쓰이지 않음)")
     ap.add_argument("--logo", default="", help="--webbook 표지 로고 이미지 경로 (전 테마 공통)")
     ap.add_argument("--subtitle", default="", help="--webbook 표지 영문 부제")
     ap.add_argument("--institutions", default="",
@@ -201,6 +223,7 @@ def main() -> int:
                     help="--webbook 책 표지 설계 파일(JSON·YAML: motif·layout·palette·eyebrow·tagline·"
                          "authors·date·image). 없으면 제목·목차 낱말로 표지를 제안 (v1.12)")
     args = ap.parse_args()
+    tokens = _project_tokens(ap, args)
 
     # ── 웹북 모드: 단일파일 render 경로와 독립 (non-breaking) ──
     if args.webbook:
@@ -216,14 +239,7 @@ def main() -> int:
             import json as _json
             term_map = _json.loads(Path(args.term_map).read_text(encoding="utf-8"))
         institutions = [s.strip() for s in args.institutions.split(",") if s.strip()]
-        tokens = None
-        if args.project:  # F92 — 토큰 층 겹침(본체 → 테마 → 문서 종류·분야·시리즈·프로젝트)
-            from techdoc_core.design.tokens import load_tokens
-            from techdoc_core.qc.config import load_config
-            from techdoc_core.renderers.webbook import resolve_theme
-            tokens = load_tokens(load_config(Path(args.project)),
-                                 theme=resolve_theme(args.theme) if args.theme else None)
-        brand = dict(theme=args.theme or "light", logo=args.logo, subtitle=args.subtitle,
+        brand =dict(theme=args.theme or "light", logo=args.logo, subtitle=args.subtitle,
                      institutions=institutions, cover=args.cover or None, tokens=tokens)
         if args.from_md:
             stats = exporter.export_md_dir(
@@ -245,6 +261,9 @@ def main() -> int:
     if args.tree:
         if not args.cards_dir:
             ap.error("--tree 사용 시 --cards-dir 필수")
+        if args.project:
+            print("경고: --project는 --tree(마크다운 트리)에 쓰이지 않는다 — 디자인 토큰은 "
+                  "--webbook·단일파일 HTML·PDF·DOCX에만 적용", file=sys.stderr)
         from techdoc_core.routing_config import load_routing_config
         routing = load_routing_config(args.routing_config) if args.routing_config else None
         out_dir = Path(args.output)
@@ -280,18 +299,22 @@ def main() -> int:
 
     formats = [f.strip() for f in args.formats.split(",") if f.strip()]
     html_path = None
+    if args.project and not {"html", "pdf", "docx"} & set(formats):
+        print("경고: --project는 md 출력에 쓰이지 않는다 — 디자인 토큰은 HTML·PDF·DOCX에만 적용",
+              file=sys.stderr)
 
     if "html" in formats:
-        html_path = render_html(doc, css, output_dir, f"{base}.html", ref_list=ref_list)
+        html_path = render_html(doc, css, output_dir, f"{base}.html", ref_list=ref_list,
+                                tokens=tokens)
         print(f"OK: {html_path}")
 
     if "pdf" in formats and html_path:
-        pdf_path = render_pdf(html_path, output_dir, f"{base}.pdf")
+        pdf_path = render_pdf(html_path, output_dir, f"{base}.pdf", tokens=tokens)
         if pdf_path:
             print(f"OK: {pdf_path}")
 
     if "docx" in formats and html_path:
-        docx_path = render_docx(html_path, output_dir, doc.title, f"{base}.docx")
+        docx_path = render_docx(html_path, output_dir, doc.title, f"{base}.docx", tokens=tokens)
         if docx_path:
             print(f"OK: {docx_path}")
 

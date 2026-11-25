@@ -10,7 +10,8 @@
   · 레이아웃 구조값(`0`·`100%`·`1fr`·`rem`·`vw`)은 검사 대상이 아니다
 
 사용:
-    python -m scripts.check_design_literals [경로 ...]   # 없으면 렌더러 5파일
+    python -m scripts.check_design_literals [경로 ...]   # 없으면 techdoc_core/renderers/ 전체
+발행 앞단 점검(`build_release` preflight)도 이 검사를 돌려 hit가 있으면 발행하지 않는다.
 종료 코드: 0 = 리터럴 없음, 1 = 있음. LLM 호출 0회.
 """
 from __future__ import annotations
@@ -24,6 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+RENDERERS_DIR = "techdoc_core/renderers"
+# 토큰화를 처음 맞춘 다섯 파일 (v1.12-a3). 기본 검사 대상은 이것을 포함한 렌더러 폴더 전체다.
 DEFAULT_TARGETS: tuple[str, ...] = (
     "techdoc_core/renderers/webbook.py",
     "techdoc_core/renderers/webbook_cover.py",
@@ -31,6 +34,11 @@ DEFAULT_TARGETS: tuple[str, ...] = (
     "techdoc_core/renderers/docx_export.py",
     "techdoc_core/renderers/pdf_export.py",
 )
+
+
+def default_targets(root: Path = PLUGIN_ROOT) -> list[Path]:
+    """기본 검사 대상 — `techdoc_core/renderers/` 아래 파이썬 파일 전체(이름순, 결정론)."""
+    return sorted((root / RENDERERS_DIR).glob("*.py"))
 
 _STR_PATTERNS = (
     re.compile(r"#[0-9a-fA-F]{3,8}\b"),
@@ -108,9 +116,9 @@ def scan(paths) -> list[Hit]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="렌더러 디자인 값 리터럴 lint (F92)")
-    ap.add_argument("paths", nargs="*", help="검사할 파일 (없으면 렌더러 5파일)")
+    ap.add_argument("paths", nargs="*", help="검사할 파일 (없으면 techdoc_core/renderers/ 전체)")
     args = ap.parse_args(argv)
-    paths = args.paths or [PLUGIN_ROOT / t for t in DEFAULT_TARGETS]
+    paths = args.paths or default_targets()
     hits = scan(paths)
     for h in hits:
         print(f"{h.file}:{h.line}: {h.literal}")

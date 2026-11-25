@@ -181,6 +181,18 @@ def test_boundary_baseline_excludes(plugin, words, tmp_path):
     assert errors == []
 
 
+def test_preflight_design_literals_fail_f92(plugin, words):
+    """F92 부분 대응 — 렌더러에 디자인 값 리터럴이 있으면 발행 앞단 점검 실패."""
+    rdir = plugin / "techdoc_core" / "renderers"
+    rdir.mkdir(parents=True)
+    (rdir / "ok.py").write_text('CSS = "a{width:var(--tok-x)}"\n', encoding="utf-8")
+    errors, _ = preflight(plugin, words_path=words)
+    assert not any("디자인 값" in e for e in errors)
+    (rdir / "bad.py").write_text('CSS = "a{color:#abcdef}"\n', encoding="utf-8")
+    errors, _ = preflight(plugin, words_path=words)
+    assert any("디자인 값 리터럴" in e and "bad.py" in e for e in errors)
+
+
 # ── main ────────────────────────────────────────────────────────────────────
 
 

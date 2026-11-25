@@ -990,7 +990,7 @@ techdoc_auto: true
 | 명령·옵션 | 기본값 | 값 | 효과 |
 |---|---|---|---|
 | `/techdoc-render --webbook --theme` | `light` | `light` / `green` / `premium` / `slate` | 웹북 색 팔레트. 옛 이름 `classic`은 `green`의 별칭(v1.11.0부터 기본이 중립 `light`) |
-| `/techdoc-render --webbook --project` | (없음 — 본체 토큰) | 프로젝트 루트 | `techdoc.project.yaml`의 디자인 토큰 층(문서 종류·분야·시리즈·프로젝트 `design.tokens`)과 `design.theme`을 웹북에 겹친다. `--theme`이 없으면 설정 테마 (v1.12 — F92) |
+| `/techdoc-render --project` | (없음 — 본체 토큰) | 프로젝트 루트 | `techdoc.project.yaml`의 디자인 토큰 층(문서 종류·분야·시리즈·프로젝트 `design.tokens`)과 `design.theme`을 웹북과 단일파일 HTML 인라인·PDF·DOCX에 겹친다. `--theme`이 없으면 설정 테마, 모르는 테마는 오류, `--tree`·md만이면 경고 (v1.12 — F92 부분 대응) |
 | `/techdoc-render --webbook --cover` | (없음 — 낱말로 제안) | JSON·YAML 경로 | 책 표지 설계: 모티프 8종(`blueprint`·`contour`·`network`·`wave`·`orbit`·`lattice`·`circuit`·`strata`)·배치 4종(`classic`·`centered`·`split`·`band`)·팔레트·머리말·한 줄 문구·지은이·그림. `/techdoc-render`가 렌더 전에 `prompts/webbook_cover.md`로 내용에 맞춰 쓴다 (v1.12) |
 | `/techdoc-qc <root> --config` | `<root>/techdoc.project.yaml` | 파일 경로 | 층·번호 꼴·문서 종류(`kind`)·끄기·면제·수준·`extra` 설정 |
 | `/techdoc-qc --gates` | (전부) | `V8,V68,…` | 지정한 게이트만 실행 |

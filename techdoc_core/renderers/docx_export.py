@@ -18,7 +18,10 @@ console = Console()
 
 def _rgb(tokens: Tokens, name: str):
     from docx.shared import RGBColor
-    return RGBColor.from_string(str(tokens.get(name)).lstrip("#").upper())
+    h = str(tokens.get(name)).lstrip("#").upper()
+    if len(h) == 3:  # 줄인 꼴(fff) → 펼친 꼴(FFFFFF)
+        h = "".join(c * 2 for c in h)
+    return RGBColor.from_string(h)
 
 
 class DOCXExporter:

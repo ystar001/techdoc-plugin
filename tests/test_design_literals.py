@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -163,3 +164,110 @@ def test_docx_colors_from_tokens(tmp_path):
     for attr in ("page_width", "page_height", "top_margin", "bottom_margin", "left_margin",
                  "right_margin"):
         assert getattr(sec, attr) == getattr(rs, attr), attr
+
+
+# ── a3 수정 1회차 ──
+def test_f92_lint_targets_whole_renderers_dir():
+    """F92 부분 대응 — lint 기본 대상은 고정 5파일이 아니라 techdoc_core/renderers/ 전체."""
+    from scripts.check_design_literals import default_targets
+
+    got = {p.name for p in default_targets()}
+    on_disk = {p.name for p in (PLUGIN / "techdoc_core" / "renderers").glob("*.py")}
+    assert got == on_disk and "webbook_cover.py" in got and "md_export.py" in got
+    assert scan(default_targets()) == []
+
+
+def test_docx_rgb_short_hex():
+    """3자리 hex 토큰(#fff)도 6자리로 펼쳐 RGBColor로 읽는다."""
+    pytest.importorskip("docx")
+    from techdoc_core.design.tokens import Token, Tokens
+    from techdoc_core.renderers.docx_export import _rgb
+
+    t = Tokens({"c": Token("c", "#fA3", "hex", "identity", "why", "core")})
+    assert str(_rgb(t, "c")) == "FFAA33"
+
+
+def _project(tmp_path: Path, tokens: list[dict], theme: str = "") -> Path:
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    design = "design:\n  tokens: t.yaml\n" + (f"  theme: {theme}\n" if theme else "")
+    (proj / "techdoc.project.yaml").write_text(design, encoding="utf-8")
+    (proj / "t.yaml").write_text(yaml.safe_dump({"schema": "techdoc-tokens/1", "tokens": tokens},
+                                                allow_unicode=True), encoding="utf-8")
+    return proj
+
+
+_PRIMARY = [{"name": "color.legacy.primary", "value": "#112233", "unit": "hex",
+             "class": "identity", "why": "프로젝트 기관 색", "override": True},
+            {"name": "color.legacy.muted", "value": "#445566", "unit": "hex",
+             "class": "identity", "why": "프로젝트 보조 색", "override": True}]
+
+
+def test_single_file_render_uses_project_tokens(tmp_path, monkeypatch):
+    """F92 부분 대응 — 단일파일 HTML 인라인·DOCX가 --project 설정 층 토큰을 따른다."""
+    pytest.importorskip("docx")
+    import json
+
+    from docx import Document as Docx
+
+    from scripts.render import main
+
+    doc = tmp_path / "document_final.json"
+    doc.write_text(json.dumps({"title": "제목", "metadata": {"sources": ["출처 하나"]}},
+                              ensure_ascii=False), encoding="utf-8")
+    proj = _project(tmp_path, _PRIMARY)
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", ["render", "-i", str(doc), "--formats", "html,docx",
+                                      "--project", str(proj), "-o", str(out)])
+    assert main() == 0
+    html = next(out.glob("*.html")).read_text(encoding="utf-8")
+    # design_templates CSS(<style>)의 값 중복은 F92 남은 몫(d4) — 인라인 style만 본다
+    body = re.sub(r"<style>.*?</style>", "", html, flags=re.DOTALL)
+    assert "#112233" in body and "#445566" in body
+    assert "#1B3A5C" not in body and "#64748B" not in body
+    run = next(r for p in Docx(str(next(out.glob("*.docx")))).paragraphs for r in p.runs
+               if r.text == "제목")
+    assert str(run.font.color.rgb) == "112233"
+
+
+def test_html_renderer_default_style_not_pinned_by_project(tmp_path):
+    """설정 층 토큰으로 한 번 그린 뒤에도 기본 렌더는 본체 값 — 캐시가 층을 고정하지 않는다."""
+    from techdoc_core.design.tokens import load_tokens
+    from techdoc_core.models import Document
+    from techdoc_core.qc.config import load_config
+    from techdoc_core.renderers.html_renderer import HTMLRenderer
+
+    toks = load_tokens(load_config(_project(tmp_path, _PRIMARY)))
+    doc = Document(title="제목", metadata={"sources": ["출처"]})
+    a = HTMLRenderer(tokens=toks).render(doc, "", tmp_path / "a").read_text(encoding="utf-8")
+    b = HTMLRenderer().render(doc, "", tmp_path / "b").read_text(encoding="utf-8")
+    assert "#112233" in a and "#1B3A5C" not in a
+    assert "#1B3A5C" in b and "#112233" not in b
+
+
+def test_render_unknown_design_theme_is_cli_error(tmp_path, monkeypatch, capsys):
+    """설정 design.theme이 모르는 이름이면 트레이스백 대신 한국어 CLI 오류(종료 2)."""
+    from scripts.render import main
+
+    proj = _project(tmp_path, [], theme="없는테마")
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    monkeypatch.setattr(sys, "argv", ["render", "--webbook", "--cards-dir", str(cards),
+                                      "--project", str(proj), "-o", str(tmp_path / "wb")])
+    with pytest.raises(SystemExit) as e:
+        main()
+    assert e.value.code == 2
+    assert "테마" in capsys.readouterr().err
+
+
+def test_render_project_ignored_mode_warns(tmp_path, monkeypatch, capsys):
+    """--project를 쓰지 않는 모드(--tree)면 경고 한 줄."""
+    from scripts.render import main
+
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    proj = _project(tmp_path, [])
+    monkeypatch.setattr(sys, "argv", ["render", "--tree", "--cards-dir", str(cards),
+                                      "--project", str(proj), "-o", str(tmp_path / "t")])
+    assert main() == 0
+    assert "--project" in capsys.readouterr().err
