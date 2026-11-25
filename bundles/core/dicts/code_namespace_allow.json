@@ -1,0 +1,9 @@
+{
+  "_note": "V90(코드 네임스페이스) 허용 사전 — 화학식·측정 단위·용지 규격 꼴은 코드가 아니라 세지 않는다(v1.12-f3). 문서 종류·분야·시리즈·프로젝트 층의 dicts/code_namespace_allow.json은 통째로 교체하고, \"extend\": true면 items를 이어 붙인다. 설정 extra.code_namespace.allow(토큰 목록)와 합쳐 쓴다.",
+  "items": [
+    "CO2", "NO2", "SO2", "SO3", "PM10", "PM2.5", "PM1", "H2O", "H2O2", "H2S", "O2", "O3", "N2", "H2",
+    "NH3", "CH4", "N2O", "NO3", "P2O5", "K2O", "C2H4", "C2H6", "C3H8", "CF4", "SF6",
+    "A0", "A1", "A2", "A3", "A4", "A5", "A6", "B4", "B5", "B6",
+    "H1", "H2", "H3", "H4", "H5", "H6"
+  ]
+}

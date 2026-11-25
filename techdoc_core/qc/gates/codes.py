@@ -16,17 +16,23 @@
   코드 펜스(```) 안은 보지 않는다.
 - **절**: 카드 id(분할 표지 `.L1`·`.XL2`를 뗀 것 — 분할 카드는 같은 절). 카드가 없으면 산문 파일 하나.
 - **지적**: 한 토큰이 **두 절 이상**에서 정의되고, 절마다의 첫 정의 중 **뜻이 다른 쌍**이 있으면 토큰마다
-  경고 하나. 뜻 비교는 표시·인용·문장부호·빈칸을 걷고 소문자로 맞춘 뒤, 같거나 한쪽이 다른 쪽을 품으면
-  같은 뜻(정본 표를 줄여 다시 적은 것)으로 본다. 위치는 처음 어긋난 절의 정의 자리.
+  경고 하나(절 목록이 글에 들어감). 뜻 비교는 표시·인용·문장부호·빈칸을 걷고 소문자로 맞춘 뒤, 같거나
+  한쪽이 다른 쪽을 품으면 같은 뜻(정본 표를 줄여 다시 적은 것)으로 본다. 판정은 토큰마다 뜻 정규형의
+  **집합**에서 가장 긴 뜻 하나를 잡고 나머지가 모두 그 안에 드는지만 본다 — 시간은 정의 수에 비례한다
+  (절 쌍 이중 루프 없음). 위치는 처음 어긋난 절의 정의 자리.
 """
 from __future__ import annotations
 
 import re
 
+from techdoc_core.qc.dicts import load_dict
 from techdoc_core.qc.model import DocModel
 from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
 
-DEFAULT_PATTERN = r"[A-Z]{1,3}-?\d{1,3}"
+# 한 글자 + 숫자(하이픈 선택: E1·L4·N-4) 또는 2~3글자 + 하이픈 + 숫자(OP-30). 하이픈 없는 2~3글자
+# (CO2·PM10)는 화학식·측정 단위와 겹쳐 기본에서 뺀다(v1.12-f3) — 프로젝트는 extra로 넓힌다.
+DEFAULT_PATTERN = r"[A-Z]-?\d{1,3}|[A-Z]{2,3}-\d{1,3}"
+ALLOW_DICT = "code_namespace_allow.json"
 _FENCE = re.compile(r"^\s*(?:```|~~~)")
 _TABLE_ROW = re.compile(r"^\s*\|(.+)\|\s*$")
 _TABLE_SEP = re.compile(r"^[\s:\-|]+$")
@@ -40,9 +46,15 @@ def _token_re(model: DocModel) -> re.Pattern:
     return re.compile(rf"(?<![A-Za-z0-9])(?:{pat})(?![A-Za-z0-9])")
 
 
+def _dict_allow(model: DocModel) -> list[str]:
+    d = load_dict(ALLOW_DICT, list(model.layers or [])) or {}
+    return [str(x) for x in (d.get("items") if isinstance(d, dict) else d) or []]
+
+
 def _allow(model: DocModel) -> set[str]:
     """세지 않는 토큰 — 설정 allow + 용어 대장의 code 핵심어(V93이 대장 뜻과 대조한다, F111·v1.12-e3)."""
     allow = ((model.extra or {}).get("code_namespace") or {}).get("allow") or []
+    allow = [*allow, *_dict_allow(model)]
     book = getattr(model, "termbook", None)
     ledger = {t.term for t in getattr(book, "terms", {}).values() if t.kind == "code"} if book else set()
     return {str(a) for a in allow} | ledger
@@ -124,11 +136,12 @@ def v90(model: DocModel) -> GateOutput:
         if len(by_sec) < 2:
             continue
         secs = list(by_sec.items())
-        clash = [b for k, a in enumerate(secs) for b in secs[k + 1:]
-                 if not _same(a[1][2], b[1][2])]
-        if not clash:
+        # 뜻 정규형의 집합 — 가장 긴 것 하나에 나머지가 모두 들면 같은 뜻 묶음(O(정의 수))
+        longest = max((v[2] for _, v in secs), key=len)
+        clash = next((s for s in secs if not _same(s[1][2], longest)), None)
+        if clash is None:
             continue
         listing = " · ".join(f"{s} 「{v[1][:30]}」" for s, v in secs)
-        items.append(Finding(clash[0][1][0],
+        items.append(Finding(clash[1][0],
                              f"{token} — 서로 다른 절에서 다른 뜻으로 정의: {listing}"))
     return GateOutput(n_sources, items)
