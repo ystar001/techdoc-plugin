@@ -87,6 +87,14 @@ items:
     source: [요구 R0]
     since: "1.12.0"
 
+  - id: P0-14
+    kind: must_not
+    area: process
+    text: 기획 승인 명령(approve)을 에이전트가 직접 실행하지 않는다 — 승인 토큰을 셈하거나 옮겨 적지 말고, 사용자가 기획서 요약을 읽고 /techdoc-plan-approve를 직접 입력하게 멈춘다.
+    why: 승인은 사람이 「이 기획대로」라고 정하는 행위다. 에이전트가 대신 도장을 찍으면 기획 우선 절차가 통째로 무너진다(남은 위험은 설계 노트 6.3).
+    source: [결정 E24]
+    since: "1.12.0"
+
   # ── 반드시 할 것 ──
   - id: P0-09
     kind: must

@@ -1,17 +1,24 @@
 """기획 승인 도장·낡음·개정 — 단계 게이트 (v1.12-p3, 결정 E24, 설계 노트 4절 ⑤⑥⑦·5절·6절).
 
-- `approve` — 사람이 보고 있는 판의 해시 앞 8자를 직접 입력해야 `plan/approval.json`을 쓴다. 조건: 방식 「직접」
-  (위임·일괄 없음) · 승인 문구 있음 · 입력 8자 = `plan_sha256[:8]` · 필수 관점 검토 기록과 「반드시」 미해결 0 ·
-  완전성 V101~V103 막음 0. 도장을 찍는 길은 승인 명령(`plan_gate approve`) 하나뿐이고 에이전트·autopilot·
-  다른 명령에는 없다(시험 `test_r_plan_approve_only_from_explicit_command`가 고정).
-- `check_gate` — 하위 단계 진입 판정. 낡음 = 지금 해시 ≠ 승인 해시 · 판 불일치 · parse(기획서.md) ≠ plan.json ·
-  derived.json의 파일 해시 불일치. 단계 요건 = 덱 ⇒ 덱 절, 판 ⇒ 판 절에 그 수준, 렌더 ⇒ 형식이 3절에 있음.
-  끄는 플래그·환경 변수는 두지 않는다(노트 6.2).
+- `approve` — 사람이 보고 있는 판의 승인 토큰(해시 앞 8자)을 직접 입력해야 `plan/approval.json`을 쓴다.
+  조건: 방식 「직접」(위임·일괄 없음) · 승인 문구 있음 · 입력 8자 = `plan_sha256[:8]` · 필수 관점 검토 기록과
+  「반드시」 미해결 0 · 완전성 V101~V103 막음 0. 도장을 찍는 길은 승인 명령(`plan_gate approve`) 하나뿐이고
+  에이전트·autopilot·다른 명령에는 없다(시험 `test_r_plan_approve_only_from_explicit_command`가 고정).
+  승인 토큰은 기계용 출력(next_command·JSON·check·status·parse)에 싣지 않고, 사람이 보는 요약
+  `plan_gate show-token`에만 보인다(남은 위험은 노트 6.3 — 선의의 에이전트가 파일 해시를 직접 셈하는 길은
+  기술로 막지 않고 P0 「승인 명령을 에이전트가 직접 실행하지 않는다」로 막는다).
+- `check_gate` — 하위 단계 진입 판정. 도장이 있어도 **매번** 완전성 V101~V103·검토 조건을 다시 본다(도장은
+  막음을 덮지 못함). 도장 칸(typed = 해시 앞 8자·문구·ISO 시각·by·mode·판)도 검사한다. 낡음 = 지금 해시 ≠
+  승인 해시 · 판 불일치 · parse(기획서.md) ≠ plan.json · 파생 파일(`draft_outline.json`)이 있는데 derived.json이
+  없거나 목록·해시·기획서 해시가 어긋남. 단계 요건 = 덱 ⇒ 덱 절, 판 ⇒ 판 절에 그 수준(expert는 원본),
+  렌더 ⇒ 형식 필수·형식이 3절 매체에 있음(형식 이름 → 매체 표 `FORMAT_MEDIA`). 끄는 플래그·환경 변수는 없다(6.2).
+- 문서 폴더 찾기 — 받은 폴더에서 위로 프로젝트 경계(`techdoc.project.yaml`·`.git`이 있는 폴더, 또는 명시
+  `project`)까지 올라가며 `plan/기획서.md`와 프로젝트 흔적(`writer_state.json`·`draft_outline.json`·`plan/`)을
+  같은 사슬로 찾는다(`out/cards`는 `out/plan`을 찾는다).
 - `revise` — 승인판(`history/rev<N>/`의 사본)과 지금 기획서를 견주어 영향 보고(정렬·결정적)를 내고, 승인 도장을
   `history/rev<N>/`로 옮기고, 개정 이력에 판 N+1 행을 더한다. writer_state는 건드리지 않는다.
-- 외부 원고 변환(결정 대기 D-4): 렌더·덱 빌드가 TechDoc 프로젝트 흔적(`writer_state.json`·`draft_outline.json`·
-  `plan/`)이 없는 폴더를 받으면 게이트 밖이되, 「기획 없음」이 아니라 `plan: external` 상태로 명시한다.
-  작업 단계(조사·작성 등)는 이 판정을 쓰지 않는다.
+- 외부 원고 변환(결정 대기 D-4): 렌더·덱 단계가 사슬 어디에도 프로젝트 흔적이 없는 폴더를 받으면 게이트 밖이되,
+  「기획 없음」이 아니라 `plan: external` 상태로 명시한다. 작업 단계(조사·작성 등)는 이 판정을 쓰지 않는다.
 
 LLM 0회. 시각은 승인 도장의 `at`(사람의 행위 시각)에만 쓰고 `SOURCE_DATE_EPOCH`가 있으면 그것을 쓴다.
 """
@@ -41,11 +48,14 @@ APPROVAL_FILE = "approval.json"
 DERIVED_FILE = "derived.json"
 HISTORY_DIR = "history"
 IMPACT_FILE = "impact.json"
+# 기획서에서 파생하는 파일 — 있으면 derived.json에 해시로 묶여 있어야 한다(손으로 고친 목차 = 낡음)
+DERIVED_TARGETS = ("draft_outline.json",)
 
 DIRECT_MODE = "직접"  # 기획 승인은 직접만 — D8의 위임 승인은 S0에 쓰지 않는다(노트 4절 ⑤·6.3)
 PLAN_GATES = ("V101", "V102", "V103")
 REQUIRED_PERSPECTIVES = ("독자", "분야 전문가", "편집자", "디자이너")
 AUDIENCE_PERSPECTIVE = "청중"
+ORIGINAL_LEVEL = "expert"  # 전문가용 = 원본 — 판 단계가 만드는 판이 아니다
 
 # 하위 단계(노트 6.1 막는 명령) — 이 밖의 이름은 설정 오류
 STAGES = ("outline", "research", "write", "review", "deepdive", "rewrite", "enrich", "resume",
@@ -53,14 +63,32 @@ STAGES = ("outline", "research", "write", "review", "deepdive", "rewrite", "enri
 # 형식 변환만 하는 단계 — 외부 원고(TechDoc 프로젝트 흔적 없음)면 `plan: external`(D-4)
 CONVERSION_STAGES = ("render", "deck")
 PROJECT_MARKERS = ("writer_state.json", "draft_outline.json", PLAN_DIR)
+BOUNDARY_MARKERS = ("techdoc.project.yaml", ".git")  # 위로 찾기를 멈추는 프로젝트 경계
+
+# 렌더·덱 형식 이름 → 기획서 3절 매체(하나라도 있으면 됨). 호출하는 쪽(render·deck)은 이 표로만 옮긴다.
+# docx·md는 책 원고의 편집용 사본이라 책 매체(webbook·pdf) 하나가 있으면 된다.
+FORMAT_MEDIA: dict[str, tuple[str, ...]] = {
+    "webbook": ("webbook",),
+    "html": ("webbook",),
+    "pdf": ("pdf",),
+    "docx": ("webbook", "pdf"),
+    "md": ("webbook", "pdf"),
+    "pptx": ("pptx",),
+    "web_deck": ("web_deck",),
+    "web-deck": ("web_deck",),
+}
 
 REASONS = ("ok", "external", "no_plan", "incomplete", "not_approved", "stale", "stage_requirement")
+_ISO_AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})")
+_SHA = re.compile(r"[0-9a-f]{64}")
 
 __all__ = [
     "APPROVAL_SCHEMA",
     "CONVERSION_STAGES",
     "DERIVED_SCHEMA",
+    "DERIVED_TARGETS",
     "DIRECT_MODE",
+    "FORMAT_MEDIA",
     "REASONS",
     "STAGES",
     "Approval",
@@ -71,10 +99,13 @@ __all__ = [
     "check_gate",
     "completeness_blocking",
     "compute_impact",
+    "find_doc_dir",
     "gate_exit_code",
     "is_external_source",
     "parse_to_json",
+    "plan_media_for",
     "revise",
+    "stamp_problems",
 ]
 
 
@@ -97,13 +128,19 @@ class Approval:
     by: str = "user"
     mode: str = DIRECT_MODE
     schema: str = APPROVAL_SCHEMA
+    # 승인 중 알림(예: 읽지 못한 옛 도장을 비켜 둠) — 도장 파일에는 싣지 않는다
+    notes: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        d.pop("notes")
+        return d
 
 
 @dataclass(frozen=True)
 class GateResult:
+    """단계 게이트 결과. 승인 토큰(해시 앞 8자)·해시는 싣지 않는다(기계용 출력, 리뷰 1차 I2)."""
+
     ok: bool
     reason: str
     detail: str = ""
@@ -112,7 +149,7 @@ class GateResult:
     plan: str = ""
     stage: str = ""
     revision: int | None = None
-    plan_sha256: str = ""
+    doc: str = ""  # 찾은 문서 폴더(기획서가 있는 곳) — 없으면 받은 폴더
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -200,6 +237,39 @@ def _validate_config(out_dir: Path):
     return load_config(_config_root(Path(out_dir)))
 
 
+# ── 문서 폴더 찾기(위로, 프로젝트 경계까지) ──
+
+def _chain(path, project=None) -> list[Path]:
+    """받은 폴더부터 위로 — 명시 `project`(포함)나 경계 표지가 있는 폴더(포함)에서 멈춘다."""
+    start = Path(path).resolve()
+    stop = Path(project).resolve() if project is not None else None
+    out: list[Path] = []
+    for d in (start, *start.parents):
+        out.append(d)
+        if stop is not None:
+            if d == stop:
+                break
+        elif any((d / m).exists() for m in BOUNDARY_MARKERS):
+            break
+    return out
+
+
+def find_doc_dir(path, project=None) -> Path | None:
+    """사슬에서 `plan/기획서.md`가 있는 첫 폴더(문서 폴더). 없으면 None."""
+    return next((d for d in _chain(path, project) if (d / PLAN_DIR / PLAN_FILE).is_file()), None)
+
+
+def _marker_dir(path, project=None) -> Path | None:
+    return next((d for d in _chain(path, project)
+                 if any((d / m).exists() for m in PROJECT_MARKERS)), None)
+
+
+def is_external_source(path, project=None) -> bool:
+    """사슬(받은 폴더 → 프로젝트 경계) 어디에도 TechDoc 프로젝트 흔적(writer_state.json·draft_outline.json·
+    plan/)이 없음 = 외부 원고."""
+    return _marker_dir(path, project) is None
+
+
 # ── 완전성(V101~V103) ──
 
 def completeness_blocking(out_dir, plan: PlanDoc | None, plan_error: str | None = None
@@ -254,12 +324,50 @@ def _review_problems(plan: PlanDoc) -> list[str]:
     return out
 
 
+def stamp_problems(stamp: dict | None) -> list[str]:
+    """승인 도장 칸 검사(손으로 쓴 도장 방지) — 형식·by·mode·판·해시·typed = 해시 앞 8자·문구·ISO 시각.
+
+    지금 기획서와의 일치(낡음)는 따로 본다."""
+    if stamp is None:
+        return ["승인 도장을 읽지 못함(JSON 아님)"]
+    bad: list[str] = []
+    if stamp.get("schema") != APPROVAL_SCHEMA:
+        bad.append(f"schema ≠ {APPROVAL_SCHEMA}")
+    if stamp.get("by") != "user":
+        bad.append("by ≠ user")
+    if stamp.get("mode") != DIRECT_MODE:
+        bad.append(f"mode ≠ {DIRECT_MODE}")
+    rev = stamp.get("revision")
+    if not isinstance(rev, int) or isinstance(rev, bool) or rev < 1:
+        bad.append("revision이 1 이상 정수가 아님")
+    sha = stamp.get("plan_sha256")
+    if not isinstance(sha, str) or not _SHA.fullmatch(sha):
+        bad.append("plan_sha256이 해시 꼴이 아님")
+    elif stamp.get("typed") != sha[:8]:
+        bad.append("typed ≠ plan_sha256 앞 8자")
+    quote = stamp.get("quote")
+    if not isinstance(quote, str) or not quote.strip():
+        bad.append("quote 비어 있음")
+    at = stamp.get("at")
+    ok_at = isinstance(at, str) and bool(_ISO_AT.fullmatch(at))
+    if ok_at:
+        try:
+            datetime.fromisoformat(at.replace("Z", "+00:00"))
+        except ValueError:
+            ok_at = False
+    if not ok_at:
+        bad.append("at이 ISO 시각이 아님")
+    return bad
+
+
 # ── 승인 ──
 
 def approve(out_dir, *, typed: str, quote: str, mode: str = DIRECT_MODE) -> Approval:
     """사용자의 승인 도장. 조건을 모두 채울 때만 `plan/approval.json`을 쓴다(아니면 `PlanApprovalError`).
 
-    함께 `plan/plan.json`(파생)을 지금 기획서로 다시 쓰고, 승인판 사본을 `plan/history/rev<N>/`에 둔다."""
+    함께 `plan/plan.json`(파생)을 지금 기획서로 다시 쓰고, 승인판 사본을 `plan/history/rev<N>/`에 둔다.
+    읽지 못하거나 칸이 틀린 옛 도장은 막다른 길이 되지 않게 `history/corrupt-approval-<해시>.json`으로 비켜 두고
+    새로 승인한다(`Approval.notes`에 알림, 리뷰 1차 M7)."""
     p = _paths(out_dir)
     if mode != DIRECT_MODE:
         raise PlanApprovalError("mode", f"승인 방식은 「{DIRECT_MODE}」만 — 위임·일괄 승인은 기획에 쓰지 "
@@ -270,16 +378,22 @@ def approve(out_dir, *, typed: str, quote: str, mode: str = DIRECT_MODE) -> Appr
     if not p["md"].is_file():
         raise PlanApprovalError("no_plan", f"기획서 없음 — {p['md']}")
     sha = plan_sha256(p["md"])
+    notes: list[str] = []
+    corrupt: bytes | None = None
     if p["approval"].is_file():
-        old = _read_json(p["approval"]) or {}
-        if old.get("plan_sha256") == sha:
-            raise PlanApprovalError("already_approved", f"이미 승인된 판(해시 {sha[:8]})")
-        raise PlanApprovalError("stale", "승인 뒤 기획서가 바뀜 — 먼저 개정(`plan_gate revise --why`)으로 "
-                                         "승인판을 보관하고 판을 올린 뒤 다시 승인")
+        old = _read_json(p["approval"])
+        problems = stamp_problems(old)
+        if problems:
+            corrupt = p["approval"].read_bytes()
+        elif old.get("plan_sha256") == sha:
+            raise PlanApprovalError("already_approved", f"이미 승인된 판(rev{old.get('revision')})")
+        else:
+            raise PlanApprovalError("stale", "승인 뒤 기획서가 바뀜 — 먼저 개정(`plan_gate revise --why`)으로 "
+                                             "승인판을 보관하고 판을 올린 뒤 다시 승인")
     typed_n = (typed or "").strip().lower()
     if len(typed_n) != 8 or typed_n != sha[:8]:
-        raise PlanApprovalError("typed", f"입력한 8자 {typed!r}가 지금 기획서 해시 앞 8자와 다름 — "
-                                         "보고 있는 판을 다시 확인(`plan_gate status`)")
+        raise PlanApprovalError("typed", "입력한 승인 토큰이 지금 기획서와 다름 — 사람이 보는 요약"
+                                         "(`plan_gate show-token`)에서 보고 있는 판을 다시 확인")
     plan, err = _load(out_dir)
     if plan is None:
         raise PlanApprovalError("incomplete", err or "기획서를 읽지 못함")
@@ -291,9 +405,15 @@ def approve(out_dir, *, typed: str, quote: str, mode: str = DIRECT_MODE) -> Appr
         head = "; ".join(blocking[:5]) + (f" 외 {len(blocking) - 5}건" if len(blocking) > 5 else "")
         raise PlanApprovalError("incomplete", f"완전성 검사 막음 {len(blocking)}건 — {head}")
 
+    if corrupt is not None:
+        aside = p["history"] / f"corrupt-approval-{hashlib.sha256(corrupt).hexdigest()[:12]}.json"
+        aside.parent.mkdir(parents=True, exist_ok=True)
+        aside.write_bytes(corrupt)
+        p["approval"].unlink()
+        notes.append(f"읽지 못한 옛 승인 도장을 {aside.relative_to(Path(out_dir))}로 비켜 둠")
     rev = plan.revision
     stamp = Approval(revision=rev, plan_sha256=sha, typed=typed_n, quote=quote,
-                     at=_now().strftime("%Y-%m-%dT%H:%M:%SZ"))
+                     at=_now().strftime("%Y-%m-%dT%H:%M:%SZ"), notes=tuple(notes))
     snap = p["history"] / f"rev{rev}"
     snap.mkdir(parents=True, exist_ok=True)
     md_bytes = p["md"].read_bytes()
@@ -307,97 +427,123 @@ def approve(out_dir, *, typed: str, quote: str, mode: str = DIRECT_MODE) -> Appr
 
 # ── 단계 게이트 ──
 
-def is_external_source(path) -> bool:
-    """TechDoc 프로젝트 흔적(writer_state.json·draft_outline.json·plan/)이 폴더와 그 부모 어디에도 없음."""
-    path = Path(path)
-    return not any((d / m).exists() for d in (path, path.parent) for m in PROJECT_MARKERS)
+def plan_media_for(fmt: str) -> tuple[str, ...] | None:
+    """렌더·덱 형식 이름 → 기획서 매체(하나라도 있으면 됨). 모르는 이름은 None."""
+    return FORMAT_MEDIA.get((fmt or "").strip().lower())
 
 
 def _derived_problems(p: dict[str, Path], out_dir: Path, sha: str) -> list[str]:
+    present = [t for t in DERIVED_TARGETS if (out_dir / t).is_file()]
     if not p["derived"].is_file():
-        return []
+        return [f"파생 파일 {t}이 있는데 {PLAN_DIR}/{DERIVED_FILE}이 없음 — 기획서에서 만든 것인지 알 수 없음"
+                for t in present]
     data = _read_json(p["derived"])
     if data is None or not isinstance(data.get("files"), dict):
         return [f"{PLAN_DIR}/{DERIVED_FILE}을 읽지 못함"]
     out: list[str] = []
-    if data.get("plan_sha256") not in (None, sha):
-        out.append(f"{PLAN_DIR}/{DERIVED_FILE}이 다른 판의 기획서에서 파생됨")
-    for rel in sorted(data["files"]):
+    if data.get("plan_sha256") != sha:
+        out.append(f"{PLAN_DIR}/{DERIVED_FILE}이 지금 승인된 기획서에 묶여 있지 않음(plan_sha256)")
+    files = data["files"]
+    out += [f"파생 파일 {t}이 {PLAN_DIR}/{DERIVED_FILE} 목록에 없음" for t in present if t not in files]
+    for rel in sorted(files):
         f = out_dir / rel
         if not f.is_file():
             out.append(f"파생 파일 {rel} 없음")
-        elif hashlib.sha256(f.read_bytes()).hexdigest() != data["files"][rel]:
+        elif hashlib.sha256(f.read_bytes()).hexdigest() != files[rel]:
             out.append(f"파생 파일 {rel}이 기획서에서 만든 뒤 바뀜")
     return out
 
 
+def _format_problems(plan: PlanDoc, formats) -> list[str]:
+    have = {f.media for f in plan.formats}
+    out: list[str] = []
+    for x in formats:
+        media = plan_media_for(x)
+        if media is None:
+            out.append(f"모르는 형식 {x!r} — {', '.join(FORMAT_MEDIA)} 중 하나")
+        elif not have.intersection(media):
+            out.append(f"형식 {x}(기획서 매체 {' 또는 '.join(media)})이 기획서 3절에 없음")
+    return out
+
+
 def _stage_problem(plan: PlanDoc, stage: str, formats, level) -> str:
-    if stage == "deck" and plan.deck is None:
-        return "기획서에 덱 기획 절이 없음"
+    if stage == "deck":
+        if plan.deck is None:
+            return "기획서에 덱 기획 절이 없음"
+        return "; ".join(_format_problems(plan, formats))
     if stage == "edition":
         if not level:
             return "판 수준이 주어지지 않음"
+        if level == ORIGINAL_LEVEL:
+            return "" if ORIGINAL_LEVEL in plan.levels() else (
+                "expert는 원본 — 판 단계 대상 아님(2절 독자 수준에도 expert가 없음)")
         if level not in (plan.editions or {}):
             return f"판 기획 절에 수준 {level!r}가 없음"
-    if stage == "render" and formats:
-        have = {f.media for f in plan.formats}
-        missing = [x for x in formats if x not in have]
-        if missing:
-            return f"산출 형식 {', '.join(missing)}이 기획서 3절에 없음"
+    if stage == "render":
+        if not formats:
+            return "렌더 형식이 주어지지 않음 — 만들 형식을 넘겨야 기획서 3절과 대조한다"
+        return "; ".join(_format_problems(plan, formats))
     return ""
 
 
-def check_gate(out_dir, stage: str, *, formats=(), level: str | None = None) -> GateResult:
-    """하위 단계 진입 판정. 모르는 단계 이름은 ValueError."""
+def check_gate(out_dir, stage: str, *, formats=(), level: str | None = None,
+               project=None) -> GateResult:
+    """하위 단계 진입 판정. 모르는 단계 이름은 ValueError. `project`는 위로 찾기를 멈출 루트(명시)."""
     if stage not in STAGES:
         raise ValueError(f"모르는 단계 {stage!r} — {', '.join(STAGES)} 중 하나")
-    out = Path(out_dir)
+    given = Path(out_dir)
+    found = find_doc_dir(given, project)
+    out = found or given
     _validate_config(out)  # 설정이 잘못이면 어느 판정보다 먼저 ConfigError(CLI 종료 4)
     p = _paths(out)
     doc = str(out)
     formats = tuple(formats or ())
 
     def res(ok, reason, detail="", nxt="", **kw) -> GateResult:
-        return GateResult(ok, reason, detail, nxt, stage=stage, **kw)
+        return GateResult(ok, reason, detail, nxt, stage=stage, doc=doc, **kw)
 
-    if not p["md"].is_file():
-        if stage in CONVERSION_STAGES and is_external_source(out):
+    if found is None:
+        marker = _marker_dir(given, project)
+        if stage in CONVERSION_STAGES and marker is None:
             return res(True, "external", "외부 원고 형식 변환 — 기획 게이트 밖(결정 대기 D-4)",
                        plan="external")
-        existing = any((out / m).is_file() for m in PROJECT_MARKERS[:2])
+        existing = marker is not None and any((marker / m).is_file() for m in PROJECT_MARKERS[:2])
+        base = marker or given
         nxt = ("/techdoc-plan --from-existing  (골격: python -m scripts.plan_gate migrate --doc "
-               f"{doc})" if existing else "/techdoc-plan \"<제목>\"")
-        return res(False, "no_plan", f"기획서 없음 — {p['md']}", nxt)
+               f"{base})" if existing else "/techdoc-plan \"<제목>\"")
+        return res(False, "no_plan", f"기획서 없음 — {_paths(base)['md']}", nxt)
 
     sha = plan_sha256(p["md"])
     plan, err = _load(out)
     if plan is None:
-        return res(False, "incomplete", err or "기획서를 읽지 못함", "/techdoc-plan  (기획서 고침)",
-                   plan_sha256=sha)
-    kw = {"revision": plan.revision, "plan_sha256": sha}
+        return res(False, "incomplete", err or "기획서를 읽지 못함", "/techdoc-plan  (기획서 고침)")
+    kw = {"revision": plan.revision}
     revise_cmd = (f"/techdoc-plan --revise  (python -m scripts.plan_gate revise --doc {doc} "
-                  "--why \"…\") → /techdoc-plan-approve <새 해시 8자>")
+                  "--why \"…\") → /techdoc-plan-approve")
 
+    # 도장이 있어도 매번 — 도장은 완전성·검토 막음을 덮지 못한다(리뷰 1차 I1)
+    blocking = completeness_blocking(out, plan)
+    if blocking:
+        return res(False, "incomplete", f"완전성 검사 막음 {len(blocking)}건 — {blocking[0]}",
+                   f"/techdoc-plan  (보완 뒤 python -m scripts.plan_gate status --doc {doc})", **kw)
+    problems = _review_problems(plan)
+    if problems:
+        return res(False, "incomplete", "; ".join(problems), "/techdoc-plan  (다관점 검토)", **kw)
+
+    approve_cmd = ("/techdoc-plan-approve  (사용자가 직접 — 승인 토큰은 사람이 보는 기획서 요약 "
+                   "`plan_gate show-token`에서 읽는다. 에이전트는 승인을 실행하지 않는다)")
     if not p["approval"].is_file():
-        blocking = completeness_blocking(out, plan)
-        if blocking:
-            return res(False, "incomplete", f"완전성 검사 막음 {len(blocking)}건 — {blocking[0]}",
-                       f"/techdoc-plan  (보완 뒤 python -m scripts.plan_gate status --doc {doc})", **kw)
-        problems = _review_problems(plan)
-        if problems:
-            return res(False, "incomplete", "; ".join(problems), "/techdoc-plan  (다관점 검토)", **kw)
-        return res(False, "not_approved", f"승인 도장 없음 — 기획서 rev{plan.revision} 해시 {sha[:8]}",
-                   f"/techdoc-plan-approve {sha[:8]}", **kw)
-
+        return res(False, "not_approved", f"승인 도장 없음 — 기획서 rev{plan.revision}", approve_cmd, **kw)
     stamp = _read_json(p["approval"])
-    if stamp is None or stamp.get("schema") != APPROVAL_SCHEMA or stamp.get("mode") != DIRECT_MODE \
-            or stamp.get("by") != "user":
-        return res(False, "stale", f"{PLAN_DIR}/{APPROVAL_FILE}이 올바른 승인 도장이 아님", revise_cmd, **kw)
-    if stamp.get("plan_sha256") != sha:
-        return res(False, "stale", f"승인 뒤 기획서가 바뀜(승인 {str(stamp.get('plan_sha256'))[:8]} → "
-                                   f"지금 {sha[:8]})", revise_cmd, **kw)
-    if stamp.get("revision") != plan.revision:
-        return res(False, "stale", f"판 불일치(승인 rev{stamp.get('revision')} ≠ 기획서 "
+    bad = stamp_problems(stamp)
+    if bad:
+        return res(False, "not_approved", f"{PLAN_DIR}/{APPROVAL_FILE}이 올바른 승인 도장이 아님"
+                                          f"(읽지 못했거나 칸이 틀림: {'; '.join(bad)}) — 다시 승인",
+                   approve_cmd, **kw)
+    if stamp["plan_sha256"] != sha:
+        return res(False, "stale", f"승인 뒤 기획서가 바뀜(승인 rev{stamp['revision']})", revise_cmd, **kw)
+    if stamp["revision"] != plan.revision:
+        return res(False, "stale", f"판 불일치(승인 rev{stamp['revision']} ≠ 기획서 "
                                    f"rev{plan.revision})", revise_cmd, **kw)
     pj = _read_json(p["json"]) if p["json"].is_file() else None
     if pj is None or pj != json.loads(plan_json_bytes(plan)):
@@ -407,12 +553,12 @@ def check_gate(out_dir, stage: str, *, formats=(), level: str | None = None) -> 
     derived = _derived_problems(p, out, sha)
     if derived:
         return res(False, "stale", "; ".join(derived),
-                   "기획서에서 다시 파생(손으로 고칠 것은 기획서 개정으로) — " + revise_cmd, **kw)
+                   "기획서에서 다시 파생(python -m scripts.plan_gate outline — 손으로 고칠 것은 기획서 "
+                   "개정으로) — " + revise_cmd, **kw)
     problem = _stage_problem(plan, stage, formats, level)
     if problem:
-        return res(False, "stage_requirement", problem,
-                   "기획서에 더한 뒤 " + revise_cmd, **kw)
-    return res(True, "ok", f"승인된 기획서 rev{plan.revision} ({sha[:8]})", plan="approved", **kw)
+        return res(False, "stage_requirement", problem, "기획서에 더한 뒤 " + revise_cmd, **kw)
+    return res(True, "ok", f"승인된 기획서 rev{plan.revision}", plan="approved", **kw)
 
 
 def gate_exit_code(result: GateResult) -> int:
@@ -523,8 +669,9 @@ def revise(out_dir, *, why: str) -> Impact:
     if not p["md"].is_file():
         raise PlanApprovalError("no_plan", f"기획서 없음 — {p['md']}")
     stamp = _read_json(p["approval"]) if p["approval"].is_file() else None
-    if stamp is None:
-        raise PlanApprovalError("not_approved", "승인된 판이 없음 — 승인 전에는 기획서를 그냥 고친다")
+    if stamp is None or stamp_problems(stamp):
+        raise PlanApprovalError("not_approved", "승인된 판이 없음(또는 도장이 올바르지 않음) — 승인 전에는 "
+                                                "기획서를 그냥 고친 뒤 다시 승인한다")
     if not why:
         raise PlanApprovalError("why", "개정 사유(--why)가 비어 있음")
     rev = int(stamp.get("revision") or 0)

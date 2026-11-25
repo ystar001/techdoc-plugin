@@ -371,7 +371,8 @@ def test_r_plan_gate_reasons_before_approval(tmp_path):
     out = _out(tmp_path)
     r = check_gate(out, "write")
     assert (r.ok, r.reason) == (False, "not_approved")
-    assert f"/techdoc-plan-approve {_typed(out)}" in r.next_command
+    assert "/techdoc-plan-approve" in r.next_command
+    assert _typed(out) not in r.next_command  # 리뷰 1차 I2 — 기계용 출력에 승인 토큰 없음
     _edit(out, "- 톤: 차분하고 믿음직한", "- 톤: 미정")
     r = check_gate(out, "write")
     assert (r.ok, r.reason) == (False, "incomplete")
@@ -431,3 +432,192 @@ def test_r_plan_revise_keeps_crlf_line_endings(tmp_path):
     revise(out, why="줄끝 확인")
     raw = p.read_bytes()
     assert b"| 2 |" in raw and raw.count(b"\n") == raw.count(b"\r\n")
+
+
+# ── 리뷰 1차 ──
+
+def _stamp(out: Path, **over) -> None:
+    sha = plan_sha256(_md(out))
+    data = {"schema": APPROVAL_SCHEMA, "revision": 1, "plan_sha256": sha, "typed": sha[:8],
+            "by": "user", "mode": "직접", "at": "2025-11-24T16:00:00Z", "quote": "좋다"}
+    data.update(over)
+    (out / "plan" / "approval.json").write_text(json.dumps(data, ensure_ascii=False),
+                                                encoding="utf-8")
+    cli.main(["parse", "--doc", str(out)])
+
+
+def test_r_plan_handwritten_stamp_never_overrides_completeness(tmp_path):
+    """I1 — 손으로 쓴 도장이 있어도 V101~V103 막음이면 막는다(재현: 빈 목적 + 최소 approval.json)."""
+    out = _out(tmp_path)
+    _edit(out, "- 목적: 사내 문서 검색 시스템을 새로 들일지 판단할 근거를 한 권으로 모은다.", "- 목적:")
+    _stamp(out)
+    r = check_gate(out, "write")
+    assert (r.ok, r.reason) == (False, "incomplete")
+    # 검토 「반드시」 미해결도 도장이 덮지 못한다
+    rv = _out(tmp_path / "rv")
+    _edit(rv, "| 편집자 | 통과 | 0 |", "| 편집자 | 통과 | 1 |")
+    _stamp(rv)
+    assert check_gate(rv, "write").reason == "incomplete"
+
+
+@pytest.mark.parametrize("over", [
+    {"typed": "00000000"}, {"quote": ""}, {"quote": "  "}, {"at": "어제"}, {"at": ""},
+    {"by": "agent"}, {"mode": "위임"}, {"revision": "1"}, {"schema": "x"},
+])
+def test_r_plan_handwritten_stamp_fields_validated(tmp_path, over):
+    """I1 — 도장 칸(typed = 해시 앞 8자·문구·ISO 시각·by·mode·판) 검사. 틀리면 승인 없음으로."""
+    out = _out(tmp_path)
+    _stamp(out, **over)
+    r = check_gate(out, "write")
+    assert (r.ok, r.reason) == (False, "not_approved")
+    assert "승인 도장" in r.detail
+
+
+def test_r_plan_token_not_in_machine_output(tmp_path, capsys):
+    """I2 — 승인 토큰(해시 앞 8자)은 기계용 next_command·JSON·check/status/parse 출력에 없다.
+    사람에게 보이는 `show-token`만 토큰을 보인다."""
+    out = _out(tmp_path)
+    tok = _typed(out)
+    r = check_gate(out, "write")
+    assert tok not in json.dumps(r.to_dict(), ensure_ascii=False)
+    for argv in (["check", "--doc", str(out), "--stage", "write"],
+                 ["check", "--doc", str(out), "--stage", "write", "--json"],
+                 ["status", "--doc", str(out)], ["status", "--doc", str(out), "--json"],
+                 ["parse", "--doc", str(out)], ["parse", "--doc", str(out), "--json"]):
+        capsys.readouterr()
+        cli.main(argv)
+        cap = capsys.readouterr()
+        assert tok not in cap.out + cap.err, argv
+    capsys.readouterr()
+    assert cli.main(["show-token", "--doc", str(out)]) == 0
+    shown = capsys.readouterr().out
+    assert tok in shown and "사내 문서 검색 시스템 기술보고서" in shown
+
+
+def test_r_plan_p0_agent_never_runs_approve():
+    """I2 — P0 본체에 「승인 명령(approve)을 에이전트가 직접 실행하지 않는다」(출처 결정 E24)."""
+    import yaml
+    text = "승인 명령(approve)을 에이전트가 직접 실행하지 않는다"
+    data = yaml.safe_load((PLUGIN / "bundles" / "core" / "principles.yaml").read_text(encoding="utf-8"))
+    hits = [i for i in data["items"] if text in i["text"]]
+    assert len(hits) == 1 and hits[0]["kind"] == "must_not" and "결정 E24" in hits[0]["source"]
+    md = (PLUGIN / "prompts" / "_shared" / "principles.md").read_text(encoding="utf-8")
+    assert text in md
+
+
+def _derived(out: Path, files: dict, sha="__plan__") -> None:
+    (out / "plan" / "derived.json").write_text(json.dumps(
+        {"schema": "techdoc-plan-derived/1",
+         "plan_sha256": plan_sha256(_md(out)) if sha == "__plan__" else sha, "files": files}),
+        encoding="utf-8")
+
+
+def test_r_plan_derived_missing_or_unbound_is_stale(tmp_path):
+    """I3 — 파생 목차가 있는데 derived.json이 없거나, 목록에 없거나, plan_sha256이 비면 낡음."""
+    import hashlib
+    out = _out(tmp_path)
+    _approve(out)
+    outline = out / "draft_outline.json"
+    outline.write_text('{"sections": []}', encoding="utf-8")
+    sha = hashlib.sha256(outline.read_bytes()).hexdigest()
+    r = check_gate(out, "research")
+    assert (r.ok, r.reason) == (False, "stale") and "draft_outline.json" in r.detail
+    _derived(out, {"draft_outline.json": sha}, sha=None)
+    assert check_gate(out, "research").reason == "stale"
+    _derived(out, {})
+    assert check_gate(out, "research").reason == "stale"
+    _derived(out, {"draft_outline.json": sha})
+    assert check_gate(out, "research").ok
+
+
+def test_r_plan_project_walk_up(tmp_path):
+    """I4 — 위로 프로젝트 경계(techdoc.project.yaml·.git)까지 흔적과 기획서를 찾는다."""
+    out = _out(tmp_path / "p1")
+    part = out / "cards" / "PartA"
+    part.mkdir(parents=True)
+    (out / "writer_state.json").write_text("{}", encoding="utf-8")
+    # 기획서는 있으나 승인 전 → 카드 하위 폴더에서도 같은 기획서를 찾는다(외부 아님)
+    r = check_gate(part, "render", formats=("webbook",))
+    assert (r.ok, r.reason) == (False, "not_approved")
+    _approve(out)
+    r = check_gate(out / "cards", "render", formats=("webbook",))
+    assert r.ok and r.plan == "approved" and Path(r.doc) == out
+    # 기획서 없는 프로젝트(조상에 writer_state) 깊은 폴더 → 막음
+    legacy = tmp_path / "p2" / "out"
+    deep = legacy / "cards" / "PartA"
+    deep.mkdir(parents=True)
+    (legacy / "writer_state.json").write_text("{}", encoding="utf-8")
+    assert check_gate(deep, "render", formats=("webbook",)).reason == "no_plan"
+    # 경계 위의 흔적은 보지 않는다
+    outer = tmp_path / "p3"
+    proj = outer / "proj"
+    (proj / "cards").mkdir(parents=True)
+    (outer / "writer_state.json").write_text("{}", encoding="utf-8")
+    (proj / "techdoc.project.yaml").write_text("kind: tech_report\n", encoding="utf-8")
+    assert check_gate(proj / "cards", "render", formats=("webbook",)).reason == "external"
+    # 명시 루트 — 그 위로 올라가지 않음
+    (outer / "x" / "c").mkdir(parents=True)
+    assert check_gate(outer / "x" / "c", "render", formats=("webbook",)).reason == "no_plan"
+    assert check_gate(outer / "x" / "c", "render", formats=("webbook",),
+                      project=outer / "x").reason == "external"
+    # 흔적이 어디에도 없는 복사본 카드 폴더는 외부
+    copy = tmp_path / "p4" / "copied" / "cards"
+    copy.mkdir(parents=True)
+    assert check_gate(copy, "render", formats=("webbook",)).plan == "external"
+
+
+def test_r_plan_render_formats_required_and_mapped(tmp_path):
+    """I5 — 렌더는 형식이 필수, 렌더 형식 이름 → 기획서 매체 표 하나(FORMAT_MEDIA)."""
+    from techdoc_core.plan.gate import FORMAT_MEDIA, plan_media_for
+    out = _out(tmp_path)
+    _approve(out)
+    r = check_gate(out, "render")
+    assert (r.ok, r.reason) == (False, "stage_requirement")
+    assert check_gate(out, "render", formats=("html", "pdf")).ok
+    assert check_gate(out, "render", formats=("docx", "md")).ok  # 책 매체가 있으면
+    assert check_gate(out, "deck", formats=("pptx",)).ok
+    r = check_gate(out, "deck", formats=("web-deck",))
+    assert r.reason == "stage_requirement" and "web_deck" in r.detail
+    assert check_gate(out, "render", formats=("xyz",)).reason == "stage_requirement"
+    assert plan_media_for("html") == ("webbook",) and plan_media_for("web-deck") == ("web_deck",)
+    assert set(FORMAT_MEDIA["docx"]) == {"webbook", "pdf"}
+
+
+def test_r_plan_edition_expert_is_original(tmp_path):
+    """M6 — expert는 원본: 2절 수준에 expert가 있으면 통과, 없으면 「판 단계 대상 아님」."""
+    out = _out(tmp_path)
+    _approve(out)
+    assert check_gate(out, "edition", level="expert").ok
+    gen = _out(tmp_path / "g")
+    _edit(gen, "| 정보시스템 담당자 | 검색 엔진 운영 경험 | expert |\n", "")
+    _edit(gen, "| webbook | expert, general | 원본 |", "| webbook | general | 원본 |")
+    _edit(gen, "| pdf | expert | 원본, 배포본 |", "| pdf | general | 원본, 배포본 |")
+    _approve(gen)
+    r = check_gate(gen, "edition", level="expert")
+    assert r.reason == "stage_requirement" and "원본" in r.detail
+
+
+def test_r_plan_corrupt_stamp_is_not_dead_end(tmp_path):
+    """M7 — 읽지 못하는 도장은 승인 없음 + 경고, 다시 승인하면 옛 파일을 history로 비켜 둔다."""
+    out = _out(tmp_path)
+    (out / "plan" / "approval.json").write_text("{깨짐", encoding="utf-8")
+    r = check_gate(out, "write")
+    assert r.reason == "not_approved" and "읽지 못" in r.detail
+    ap = _approve(out)
+    assert ap.notes and "비켜" in ap.notes[0]
+    assert "notes" not in json.loads((out / "plan" / "approval.json").read_text(encoding="utf-8"))
+    assert list((out / "plan" / "history").glob("corrupt-approval-*.json"))
+    assert check_gate(out, "write").ok
+
+
+def test_r_plan_hash_single_trailing_newline(tmp_path):
+    """M8 — 파일 끝 줄바꿈 하나 있고 없음은 같은 해시(편집기 차이), 빈 줄을 더하면 다른 해시."""
+    out = _out(tmp_path)
+    _approve(out)
+    p = _md(out)
+    raw = p.read_bytes()
+    assert raw.endswith(b"\n")
+    p.write_bytes(raw.rstrip(b"\n"))
+    assert check_gate(out, "write").ok
+    p.write_bytes(raw + b"\n")
+    assert check_gate(out, "write").reason == "stale"

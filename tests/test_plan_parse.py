@@ -243,9 +243,12 @@ def test_r_plan_hash_ignores_crlf_and_trailing_space(tmp_path):
     c = tmp_path / "c.md"
     c.write_bytes(text.replace("M4: 도입은", "M4: 도입은 반드시").encode("utf-8"))
     assert plan_sha256(c) != plan_sha256(a)
-    # 정규화 범위 밖 — 줄 앞 들여쓰기·파일 끝 줄바꿈은 내용으로 본다(hashing.py 머리말)
+    # 정규화 범위 밖 — 줄 앞 들여쓰기·파일 끝 빈 줄은 내용으로 본다(hashing.py 머리말)
     assert normalize_plan_text(" " + text) != normalize_plan_text(text)
     assert normalize_plan_text(text + "\n") != normalize_plan_text(text)
+    # 끝 줄바꿈 하나의 있고 없음은 같은 판(v1.12-p3 리뷰 1차 M8)
+    assert text.endswith("\n")
+    assert normalize_plan_text(text.rstrip("\n")) == normalize_plan_text(text)
     assert re.fullmatch(r"[0-9a-f]{64}", plan_sha256(a))
 
 
