@@ -1,9 +1,13 @@
-"""웹북(Web Book) 렌더러 — 카드 JSON → file:// 정적 다중 페이지 HTML (LLM 0회).
+"""웹북(Web Book) 렌더러 — 카드 JSON·편집된 md → IR → file:// 정적 다중 페이지 HTML (LLM 0회).
 
 자식 프로젝트마다 복붙되던 `build_webbook.py`를 plugin으로 승격 (F52, 워크스트림 A).
-routing_config(F21)로 Part 버킷팅, split 카드는 parent_id로 병합(F13), 기존 렌더러를
-재사용한다: 트리/그룹핑은 `markdown_tree`(F15·F17), md→html은 `webbook_md2html`
-(수식 F38·mermaid F48 보호 포함).
+v1.12-b6부터 두 입력 모두 중간 표현 IR(`techdoc_core.render.ir` — 순서·장 md·절)을 만든 뒤
+`_write_book_from_ir`로 쓴다(F93 부분 대응). 장 md는 `markdown_tree.render_group_md`(F13·F22·F32),
+md→html은 `webbook_md2html`(수식 F38·mermaid F48 보호·상자 5종 범용 class).
+
+본문 쪽: 왼쪽 트리 사이드바 · 머리 막대 전문 검색(쪽 전문 색인, 쪽 경계 조각 지연 적재) ·
+경로(부 - 장 - 절) · 오른쪽 「이 페이지」 레일(h2·h3) · 글자 단계(본문 > 표 = 캡션 = 그림).
+mermaid·MathJax는 플러그인 동봉본(`assets/vendor/`, D-3)을 그 쪽에 필요할 때만 싣는다 — CDN 없음.
 
 디자인: 테마 선택식(`--theme`) — 구조(사이드바·표지·지면 시트·검색·pager)는 공유,
 색 팔레트만 테마로 교체. light(정갈 라이트, 기본)·green(그린 리포트, 옛 classic)·
@@ -14,7 +18,9 @@ premium(다크 에디토리얼)·slate(다크) 4종. 디자인 값(색·치수·
 출력: output_dir/
   ├── index.html                (책 표지만 — 본문·목차·사이드바 없음, v1.12 `webbook_cover`)
   ├── contents.html             (목차 + 분량 통계)
-  ├── assets/{webbook.css, webbook.js, search-index.js}
+  ├── assets/{webbook.css, webbook-reader.css, webbook.js, search.js}
+  ├── assets/search/{manifest.js, NN.js}   (전문 색인 — 검색창을 처음 쓸 때 불러온다)
+  ├── assets/vendor/{mermaid,mathjax}/      (쓰는 쪽이 있을 때만, LICENSE 포함)
   └── <Part-dir>/<card_id>.html  (Part별 카드/병합 페이지)
 
 단일 파일 render(`scripts.render`)와 독립 — opt-in 경로.
@@ -30,16 +36,12 @@ from pathlib import Path
 from techdoc_core.design.tokens import THEME_ALIASES as TOKEN_THEME_ALIASES
 from techdoc_core.design.tokens import Tokens, load_tokens, themes_dir
 from techdoc_core.localize import localize_terms
-from techdoc_core.ordering import chapter_heading, natural_key, ordered_part_keys, roman_part
+from techdoc_core.render.ir import IRBook, assemble_ir_from_cards, assemble_ir_from_md
 from techdoc_core.render.variant import ExcludeConfig, apply_variant
 from techdoc_core.renderers.markdown_tree import (
     MarkdownTreeExporter,
-    _card_title,
-    bucket_cards,
     card_id_of,
-    group_by_parent,
     load_card,
-    render_group_md,
     safe_dirname,
     series_key_of,
 )
@@ -250,45 +252,68 @@ def _tokens_for(theme: str, tokens: Tokens | None) -> Tokens:
     return tokens if tokens is not None else load_tokens(theme=resolve_theme(theme))
 
 
-_JS = """\
-(function(){
-  document.querySelectorAll('.nav .plabel').forEach(function(b){
-    b.addEventListener('click',function(){ b.closest('.part').classList.toggle('collapsed'); });
-  });
-  var mb=document.querySelector('.menu-btn'), sb=document.querySelector('.sidebar');
-  if(mb&&sb){ mb.addEventListener('click',function(){ sb.classList.toggle('open'); }); }
-  var input=document.querySelector('.search input');
-  var idx=(window.SEARCH_INDEX||[]);
-  if(input){ input.addEventListener('input',function(){
-    var q=input.value.trim().toLowerCase();
-    if(!q){ document.querySelectorAll('.nav li').forEach(function(li){li.style.display='';}); return; }
-    var hit={};
-    idx.forEach(function(r){ if((r.t+' '+r.x).toLowerCase().indexOf(q)>=0) hit[r.u]=1; });
-    document.querySelectorAll('.nav li a').forEach(function(a){
-      a.closest('li').style.display = hit[a.getAttribute('data-url')]?'':'none'; });
-  }); }
-})();
-"""
+# ── 정적 자산 (v1.12-b6) — 읽기 층 CSS·쪽 동작 JS·검색 JS는 파일로, 값은 토큰 var()만 ──
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+VENDOR_DIR = ASSETS_DIR / "vendor"
+_READER_CSS = "webbook-reader.css"  # 출력 이름 — 원본은 assets/webbook.css(본문 쪽 전용 읽기 층)
+# 검색 색인 조각 하나의 대략 글자 수 — 쪽 경계에서만 나눈다(쪽 하나를 둘로 쪼개지 않음, 글을 자르지 않음)
+_SEARCH_CHUNK_CHARS = 400_000
 
-_HEAD = """\
+# 표지·목차 머리 — 스크립트 없음(수식·도표가 없는 쪽, 오프라인)
+_STATIC_HEAD = """\
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="{p}assets/webbook.css">
-<script>window.MathJax={{tex:{{inlineMath:[["$","$"]],displayMath:[["$$","$$"]]}}}};</script>
-<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
-<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";mermaid.initialize({{startOnLoad:true}});</script>\
-"""
+<link rel="stylesheet" href="{p}assets/webbook.css">"""
+
+# 수식 쪽만 싣는다 — 동봉 MathJax(tex-svg, 글꼴 내장 한 파일). 표기는 이전과 같다($…$·$$…$$).
+_MATHJAX_CONFIG = ('<script>window.MathJax={tex:{inlineMath:[["$","$"]],displayMath:[["$$","$$"]]},'
+                   'svg:{fontCache:"global"}};</script>')
 
 
 def _esc(s: str) -> str:
     return _html.escape(s or "")
 
 
-def _plain(html_str: str, cap: int = 1500) -> str:
-    """검색 인덱스용 평문 추출 (태그 제거·공백 정리)."""
+def _plain(html_str: str) -> str:
+    """검색 색인용 평문 (태그 제거·공백 정리). 글자 상한 없음 — 쪽 전문(E18·F93)."""
     txt = re.sub(r"<[^>]+>", " ", html_str or "")
-    txt = _html.unescape(re.sub(r"\s+", " ", txt)).strip()
-    return txt[:cap]
+    return _html.unescape(re.sub(r"\s+", " ", txt)).strip()
+
+
+def _write(path: Path, text: str) -> None:
+    """UTF-8·`\\n` 줄끝으로 쓴다 — 운영체제와 무관하게 같은 바이트(G13)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode("utf-8"))
+
+
+def _asset_text(name: str, t: Tokens) -> str:
+    """assets/<name> 원본 → `$tok(이름)`(@media 조건처럼 var()를 못 쓰는 자리)을 토큰 값으로."""
+    src = (ASSETS_DIR / name).read_bytes().decode("utf-8").replace("\r\n", "\n")
+    return _TOK_FILL.sub(lambda m: t.css(m.group(1)), src)
+
+
+# ── 쪽 본문 후처리·추출 ──
+_HEADING = re.compile(r'<h([23]) id="([^"]+)">(.*?)</h\1>', re.S)
+# 그림·표 바로 옆의 기울임 한 줄 단락 = 캡션 (렌더러가 `*캡션*` 줄로 싣는다)
+_CAPTION_AFTER = re.compile(
+    r'(</table></div>|</pre>|<img\b[^>]*>\s*</p>)(\s*)<p><em>((?:(?!</p>).)*?)</em></p>', re.S)
+_CAPTION_BEFORE = re.compile(
+    r'<p><em>((?:(?!</p>).)*?)</em></p>(\s*)(<div class="table-wrap">)', re.S)
+
+
+def _mark_captions(body: str) -> str:
+    body = _CAPTION_AFTER.sub(r'\1\2<p class="caption"><em>\3</em></p>', body)
+    return _CAPTION_BEFORE.sub(r'<p class="caption"><em>\1</em></p>\2\3', body)
+
+
+def _headings(body: str) -> list[tuple[int, str, str]]:
+    """본문 h2·h3 → [(단계, id, 평문 제목)] (본문 순서)."""
+    return [(int(lv), hid, _plain(inner)) for lv, hid, inner in _HEADING.findall(body)]
+
+
+def _needs(body: str) -> tuple[bool, bool]:
+    """(mermaid 필요, 수식 필요) — 쪽 내용에서만 정한다(결정론)."""
+    return 'class="mermaid"' in body, "$" in body
 
 
 # 장 층 라벨 머리글 행 — 구조 CSS(바이트 고정)를 건드리지 않도록 인라인
@@ -336,21 +361,94 @@ def _pager(prev: dict | None, nxt: dict | None, prefix: str) -> str:
     return f'<nav class="pager">{left}{right}</nav>'
 
 
+_CRUMB_SEP = chr(0x203A)  # 경로 구분자 (SINGLE RIGHT-POINTING ANGLE QUOTATION MARK)
+
+
+def _breadcrumb(rec: dict, prefix: str) -> str:
+    """경로 막대 — 부·장·절을 `›`(U+203A)로 잇는다 (장 층은 config `chapters` 라벨이 있을 때만). `<main>` 밖."""  # noqa: RUF002
+    sep = f'<span class="sep" aria-hidden="true">{_CRUMB_SEP}</span>'
+    items = [f'<a href="{prefix}contents.html#{rec["part_anchor"]}">{_esc(rec["part_label"])}</a>']
+    if rec.get("chapter_label"):
+        items.append(f'<span>{_esc(rec["chapter_label"])}</span>')
+    items.append(f'<span aria-current="page">{_esc(rec["title"])}</span>')
+    return f'<nav class="breadcrumb" aria-label="경로">{sep.join(items)}</nav>'
+
+
+def _toc_rail(heads: list[tuple[int, str, str]]) -> str:
+    """오른쪽 「이 페이지」 레일 — 본문 h2·h3. 제목이 없으면 레일도 없다. `<main>` 밖."""
+    if not heads:
+        return ""
+    links = "".join(f'<a class="lv{lv}" href="#{_esc(hid)}">{_esc(text)}</a>'
+                    for lv, hid, text in heads)
+    return (
+        '<aside class="toc-rail" aria-label="이 페이지"><div class="toc-sticky">'
+        f'<div class="toc-head">이 페이지</div><nav>{links}</nav>'
+        '<button class="rail-print" type="button">인쇄 · PDF로 저장</button>'
+        "</div></aside>"
+    )
+
+
+def _page_head(prefix: str, mermaid: bool, math: bool) -> str:
+    """본문 쪽 머리 — 기본 CSS + 읽기 층 CSS, 동봉 라이브러리는 그 쪽에 필요할 때만(D-3)."""
+    out = [_STATIC_HEAD.format(p=prefix),
+           f'<link rel="stylesheet" href="{prefix}assets/{_READER_CSS}">']
+    if math:
+        out += [_MATHJAX_CONFIG,
+                f'<script defer src="{prefix}assets/vendor/mathjax/tex-svg.js"></script>']
+    if mermaid:
+        out.append(f'<script defer src="{prefix}assets/vendor/mermaid/mermaid.min.js"></script>')
+    out += [f'<script defer src="{prefix}assets/webbook.js"></script>',
+            f'<script defer src="{prefix}assets/search.js"></script>']
+    return "\n".join(out)
+
+
 def _page_html(doc_title: str, rec: dict, nav: list, prev: dict | None, nxt: dict | None) -> str:
     prefix = "../" * rec["url"].count("/")
+    mermaid, math = _needs(rec["body"])
     return (
-        f'<!doctype html>\n<html lang="ko">\n<head>\n{_HEAD.format(p=prefix)}\n'
-        f"<title>{_esc(rec['title'])} · {_esc(doc_title)}</title>\n"
-        f'<script src="{prefix}assets/search-index.js"></script>\n'
-        f'<script defer src="{prefix}assets/webbook.js"></script>\n</head>\n<body>\n'
+        f'<!doctype html>\n<html lang="ko">\n<head>\n{_page_head(prefix, mermaid, math)}\n'
+        f"<title>{_esc(rec['title'])} · {_esc(doc_title)}</title>\n</head>\n"
+        f'<body class="wb-page">\n'
         f'<div class="layout">\n{_sidebar(doc_title, nav, rec["url"], prefix)}\n'
         f'<div class="content">'
-        f'<div class="topbar"><button class="menu-btn">☰</button>'
+        f'<div class="topbar"><button class="menu-btn" type="button" aria-label="목차 열기">☰</button>'
         f'<span class="doc-title">{_esc(doc_title)}</span>'
-        f'<div class="search"><input type="search" placeholder="검색…" aria-label="검색"></div></div>'
-        f'<main class="article">\n{rec["body"]}\n{_pager(prev, nxt, prefix)}\n</main>'
+        f'<div class="search" role="search"><input type="search" placeholder="본문 전체 검색…  /"'
+        f' aria-label="본문 전체 검색" autocomplete="off">'
+        f'<div class="search-panel" hidden></div></div></div>\n'
+        f'<div class="reader"><div class="reader-main">\n{_breadcrumb(rec, prefix)}\n'
+        f'<main class="article" id="main">\n{rec["body"]}\n{_pager(prev, nxt, prefix)}\n</main>'
+        f'</div>{_toc_rail(rec["heads"])}</div>'
         f"</div>\n</div>\n</body>\n</html>\n"
     )
+
+
+def _search_files(records: list[dict]) -> tuple[list[str], list[str]]:
+    """검색 색인 `{u,t,h,x}`(x = 쪽 전문, 상한 없음) → (조각 파일 이름, 조각 JS 글).
+
+    쪽 경계에서만 나눈다 — 한 조각이 `_SEARCH_CHUNK_CHARS`를 넘으면 다음 쪽부터 새 조각.
+    """
+    chunks: list[list[dict]] = [[]]
+    size = 0
+    for r in records:
+        entry = {"u": r["url"], "t": r["title"], "h": [h for _lv, _id, h in r["heads"]],
+                 "x": _plain(r["body"])}
+        n = len(entry["x"]) + len(entry["t"]) + sum(len(h) for h in entry["h"])
+        if chunks[-1] and size + n > _SEARCH_CHUNK_CHARS:
+            chunks.append([])
+            size = 0
+        chunks[-1].append(entry)
+        size += n
+    width = max(2, len(str(len(chunks))))
+    names = [f"{i:0{width}d}.js" for i in range(1, len(chunks) + 1)]
+    bodies = ["(window.TD_SEARCH=window.TD_SEARCH||[]).push("
+              + json.dumps(c, ensure_ascii=False) + ");\n" for c in chunks]
+    return names, bodies
+
+
+def _part_anchor(i: int) -> str:
+    """목차의 부 줄 앵커 (1부터) — 본문 쪽 경로 막대가 여기로 간다."""
+    return f"part-{i:02d}"
 
 
 def _contents_html(doc_title: str, nav: list) -> str:
@@ -372,11 +470,11 @@ def _contents_html(doc_title: str, nav: list) -> str:
             for url, label in pages
         )
         rows.append(
-            f'<div class="part-row"><div class="num">{i:02d}</div>'
+            f'<div class="part-row" id="{_part_anchor(i)}"><div class="num">{i:02d}</div>'
             f'<div><div class="plabel">{_esc(part_label)}</div><ul>{lis}</ul></div></div>'
         )
     return (
-        f'<!doctype html>\n<html lang="ko">\n<head>\n{_HEAD.format(p="")}\n'
+        f'<!doctype html>\n<html lang="ko">\n<head>\n{_STATIC_HEAD.format(p="")}\n'
         f"<title>목차 · {_esc(doc_title)}</title>\n</head>\n<body>\n"
         f'<div class="cover contents-page"><header class="hero">'
         f'<a class="back" href="index.html">← 표지</a>'
@@ -437,14 +535,14 @@ class WebbookExporter:
                     badge_color = t.css(token)
                 except (KeyError, TypeError) as e:
                     raise ValueError(f"판본 배지 color_token {token!r}를 토큰에서 못 찾음: {e}") from e
-        (output_dir / "assets").mkdir(parents=True, exist_ok=True)
-        (output_dir / "assets" / "webbook.css").write_text(_css(t), encoding="utf-8")
-        (output_dir / "assets" / "webbook.js").write_text(_JS, encoding="utf-8")
-        search = [{"u": r["url"], "t": r["title"], "x": _plain(r["body"])} for r in records]
-        (output_dir / "assets" / "search-index.js").write_text(
-            "window.SEARCH_INDEX=" + json.dumps(search, ensure_ascii=False) + ";",
-            encoding="utf-8",
-        )
+        assets = output_dir / "assets"
+        assets.mkdir(parents=True, exist_ok=True)
+        _write(assets / "webbook.css", _css(t))  # 기본 층(표지·목차·본문 공통) — 이전과 같다
+        _write(assets / _READER_CSS, _asset_text("webbook.css", t))  # 본문 쪽 읽기 층
+        _write(assets / "webbook.js", _asset_text("webbook.js", t))
+        _write(assets / "search.js", _asset_text("search.js", t))
+        self._write_search(assets, records)
+        self._copy_vendor(assets, records)
         # 로고 이미지 복사 (모든 테마 표지 공통)
         logo_src = ""
         if logo and Path(logo).exists():
@@ -455,10 +553,8 @@ class WebbookExporter:
         for i, rec in enumerate(records):
             prev = records[i - 1] if i > 0 else contents_rec
             nxt = records[i + 1] if i < len(records) - 1 else None
-            dest = output_dir / rec["url"]
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(_page_html(title, rec, nav, prev, nxt), encoding="utf-8")
-        (output_dir / "contents.html").write_text(_contents_html(title, nav), encoding="utf-8")
+            _write(output_dir / rec["url"], _page_html(title, rec, nav, prev, nxt))
+        _write(output_dir / "contents.html", _contents_html(title, nav))
         spec_in = load_cover_spec(cover) if isinstance(cover, (str, Path)) else dict(cover or {})
         brand = {"subtitle": subtitle, "institutions": institutions or [], "edition": edition,
                  "version": version}
@@ -474,13 +570,85 @@ class WebbookExporter:
             shutil.copy(Path(spec["image"]), output_dir / "assets" / dest_name)
             image_src = f"assets/{dest_name}"
         first_url = records[0]["url"] if records else ""
-        (output_dir / "index.html").write_text(
-            render_cover_page(spec, title=title, head=_HEAD.format(p=""), first_url=first_url,
-                              logo_src=logo_src, image_src=image_src),
-            encoding="utf-8",
-        )
+        _write(output_dir / "index.html",
+               render_cover_page(spec, title=title, head=_STATIC_HEAD.format(p=""),
+                                 first_url=first_url, logo_src=logo_src, image_src=image_src))
         return {"parts": len(nav), "pages": len(records), "theme": t.theme,
                 "cover": {"motif": spec["motif"], "layout": spec["layout"]}}
+
+    @staticmethod
+    def _write_search(assets: Path, records: list[dict]) -> None:
+        """전문 검색 색인 — `assets/search/manifest.js` + 쪽 경계 조각 `NN.js` (지연 적재)."""
+        stale = assets / "search-index.js"  # v1.12-a 이전의 한 덩어리 색인(1,500자 잘림)
+        if stale.is_file():
+            stale.unlink()
+        sdir = assets / "search"
+        if sdir.is_dir():
+            shutil.rmtree(sdir)  # 이 렌더러가 만든 폴더 — 묵은 조각을 남기지 않는다
+        names, bodies = _search_files(records)
+        for name, body in zip(names, bodies, strict=True):
+            _write(sdir / name, body)
+        manifest = {"files": names, "pages": len(records)}
+        _write(sdir / "manifest.js",
+               "window.TD_SEARCH_MANIFEST=" + json.dumps(manifest, ensure_ascii=False) + ";\n")
+
+    @staticmethod
+    def _copy_vendor(assets: Path, records: list[dict]) -> None:
+        """동봉 mermaid·MathJax(D-3)를 쓰는 쪽이 있을 때만 `assets/vendor/`로 복사(바이트 그대로)."""
+        need_mermaid = any(_needs(r["body"])[0] for r in records)
+        need_math = any(_needs(r["body"])[1] for r in records)
+        for lib, needed in (("mermaid", need_mermaid), ("mathjax", need_math)):
+            dest = assets / "vendor" / lib
+            if not needed:
+                continue
+            dest.mkdir(parents=True, exist_ok=True)
+            for src in sorted((VENDOR_DIR / lib).iterdir(), key=lambda p: p.name):
+                if src.is_file():
+                    shutil.copyfile(src, dest / src.name)
+
+    def _write_book_from_ir(self, output_dir: Path, book: IRBook, *, title: str,
+                            term_map: dict | None, attr_list: bool, md_path: bool,
+                            **book_kw) -> dict:
+        """IR(`techdoc_core.render.ir`) → 사이드바 nav·쪽 기록 → `_write_book` (v1.12-b6, F93 부분 대응).
+
+        md_path: 편집된 md에서 온 IR이면 쪽 주소·제목·부 라벨을 원래 트리대로(F51·F83③),
+            카드에서 온 IR이면 `<부 폴더>/<장 id>.html`·`<장 id> <제목>`(이전과 같음).
+        """
+        nav: list = []
+        records: list = []
+        for part_no, part in enumerate(book.parts, start=1):
+            if md_path:
+                first = part.chapters[0].source if part.chapters else ""
+                part_label = self._md_part(first.split("/")[0] if "/" in first else "")[1]
+            else:
+                part_label = part.label
+            pages_meta: list = []
+            last_chapter = None
+            for ch in part.chapters:
+                md = localize_terms(ch.md, term_map) if term_map else ch.md  # F29
+                body_html, _toc = md_to_html(md, refs_href="", attr_list=attr_list)
+                body_html = _mark_captions(body_html)
+                if md_path:
+                    url = Path(ch.source).with_suffix(".html").as_posix()
+                    page_title = _first_heading(md) or Path(ch.source).stem
+                else:
+                    label = localize_terms(ch.label, term_map) if term_map else ch.label
+                    url = f"{self._tree._part_dir_name(part.id)}/{safe_dirname(ch.id)}.html"
+                    page_title = f"{ch.id} {label}".strip()
+                chapter = series_key_of(ch.id, 1)
+                chap_label = chapter_label(self.config, chapter)
+                if chapter != last_chapter:  # 장 층 라벨(F62④) — 라벨이 있는 장만 머리글 행
+                    last_chapter = chapter
+                    if chap_label:
+                        pages_meta.append(("", chap_label))
+                records.append({
+                    "url": url, "title": page_title, "body": body_html,
+                    "heads": _headings(body_html), "part_label": part_label,
+                    "part_anchor": _part_anchor(part_no), "chapter_label": chap_label,
+                })
+                pages_meta.append((url, page_title))
+            nav.append((part_label, pages_meta))
+        return self._write_book(output_dir, title, nav, records, **book_kw)
 
     def export(self, cards_dir: Path | str, output_dir: Path | str,
                title: str = "기술보고서", variant: str = "full",
@@ -504,50 +672,24 @@ class WebbookExporter:
         cards_dir = Path(cards_dir)
         output_dir = Path(output_dir)
 
-        # F36·F43: variant='general'은 formal_section(정형 사양) 카드를 제외.
-        files = sorted(cards_dir.glob("*_card.json"))
-        by_id: dict[str, dict] = {}
+        # F36·F43·F62: 판본 제외·문장 패치는 IR을 만들기 **전에** 카드에 적용한다 — 뺀 카드는 쪽·
+        # 사이드바·검색 색인 어디에도 없다. full 판에 규칙을 주면 적용하지 않고 경고만(이전과 같음).
+        override: dict[str, dict] | None = None
         report = None
         if variant == "general" or exclude_config is not None:
+            files = sorted(cards_dir.glob("*_card.json"))
             loaded = [{**load_card(f), "card_id": card_id_of(f)} for f in files]
             kept, report = apply_variant(loaded, exclude_config, variant)
             if variant == "general":
-                by_id = {c["card_id"]: c for c in kept}
-                files = [f for f in files if card_id_of(f) in by_id]
-        buckets = bucket_cards(files, self.config)
-
-        nav: list = []
-        records: list = []
-        for part_key in self._tree._ordered_parts(buckets):
-            part_dir_name = self._tree._part_dir_name(part_key)
-            part_label = self._tree._part_label(part_key)
-            pages_meta: list = []
-            last_chapter = None
-            for parent_id, gfiles in group_by_parent(buckets[part_key]).items():
-                cards = [by_id.get(card_id_of(f)) or load_card(f) for f in gfiles]
-                # 도표·그림(F83①)·정형 블록(F32)까지 `--tree`·IR과 같은 md
-                _, md = render_group_md(parent_id, cards)
-                if term_map:  # F29
-                    md = localize_terms(md, term_map)
-                body_html, toc = md_to_html(md, refs_href="", attr_list=attr_list)
-                title_txt = _card_title(cards[0], parent_id)
-                if term_map:
-                    title_txt = localize_terms(title_txt, term_map)
-                page_label = f"{parent_id} {title_txt}".strip()
-                url = f"{part_dir_name}/{safe_dirname(parent_id)}.html"
-                records.append({"url": url, "title": page_label, "body": body_html, "toc": toc})
-                chapter = series_key_of(parent_id, 1)
-                if chapter != last_chapter:  # 장 층 라벨(F62④) — 라벨이 있는 장만 머리글 행
-                    last_chapter = chapter
-                    if chapter_label(self.config, chapter):
-                        pages_meta.append(("", chapter_label(self.config, chapter)))
-                pages_meta.append((url, page_label))
-            nav.append((part_label, pages_meta))
+                override = {c["card_id"]: c for c in kept}
+        # 도표·그림(F83①)·정형 블록(F32)은 IR 장 md(render_group_md)에 이미 같은 자리로 실린다
+        book = assemble_ir_from_cards(cards_dir, routing_config=self.config, cards=override)
 
         badge = (exclude_config.badge if exclude_config and variant == "general" else None)
-        stats = self._write_book(output_dir, title, nav, records, version, edition, theme,
-                                 logo=logo, subtitle=subtitle, institutions=institutions,
-                                 cover=cover, tokens=tokens, badge=badge)
+        stats = self._write_book_from_ir(
+            output_dir, book, title=title, term_map=term_map, attr_list=attr_list, md_path=False,
+            version=version, edition=edition, theme=theme, logo=logo, subtitle=subtitle,
+            institutions=institutions, cover=cover, tokens=tokens, badge=badge)
         if report is not None:
             stats["variant"] = report.to_dict()
         return stats
@@ -564,43 +706,11 @@ class WebbookExporter:
         순서와 부 라벨은 IR(`techdoc_core.render.ir`)과 같다(F83③): 부는 routing config 순서 →
         그 밖은 자연 정렬, 부 안의 장은 장 id 자연 정렬(`1.2 < 1.10`, 로마 숫자 값은 rule
         `numbering: "roman"`일 때만). 부 라벨은 config `label`, 없으면 폴더 이름.
+        v1.12-b6부터 IR(`assemble_ir_from_md`)을 거친다 — 같은 부에 같은 장 id의 md가 둘이면
+        내용을 버리지 않고 ValueError로 멈춘다(IR 규칙).
         """
-        md_dir = Path(md_dir)
-        output_dir = Path(output_dir)
-
-        files = sorted((p for p in md_dir.rglob("*.md") if p.is_file() and p.name != "INDEX.md"),
-                       key=lambda p: p.relative_to(md_dir).as_posix())
-        pages: dict[str, list[tuple]] = {}
-        labels: dict[str, str] = {}
-        for md_file in files:
-            rel = md_file.relative_to(md_dir)
-            content = md_file.read_text(encoding="utf-8")
-            pk, label = self._md_part(rel.parts[0] if len(rel.parts) > 1 else "")
-            labels.setdefault(pk, label)
-            cid = chapter_heading(content)[0] or rel.stem.split(". ", 1)[0]
-            pages.setdefault(pk, []).append((cid, rel, content))
-
-        nav: list = []
-        records: list = []
-        for pk in ordered_part_keys(set(pages), self.config):
-            roman = roman_part(pk, self.config)
-            entries = sorted(pages[pk], key=lambda e: (natural_key(e[0], roman), e[1].as_posix()))
-            pages_meta: list = []
-            last_chapter = None
-            for _cid, rel, content in entries:
-                if term_map:  # F29
-                    content = localize_terms(content, term_map)
-                body_html, toc = md_to_html(content, refs_href="", attr_list=attr_list)
-                page_title = _first_heading(content) or rel.stem
-                url = rel.with_suffix(".html").as_posix()
-                records.append({"url": url, "title": page_title, "body": body_html, "toc": toc})
-                chapter = series_key_of(_cid, 1) if _cid else ""
-                if chapter != last_chapter:
-                    last_chapter = chapter
-                    if chapter_label(self.config, chapter):
-                        pages_meta.append(("", chapter_label(self.config, chapter)))
-                pages_meta.append((url, page_title))
-            nav.append((labels[pk], pages_meta))
-        return self._write_book(output_dir, title, nav, records, version, edition, theme,
-                                logo=logo, subtitle=subtitle, institutions=institutions,
-                                cover=cover, tokens=tokens)
+        book = assemble_ir_from_md(Path(md_dir), routing_config=self.config)
+        return self._write_book_from_ir(
+            Path(output_dir), book, title=title, term_map=term_map, attr_list=attr_list,
+            md_path=True, version=version, edition=edition, theme=theme, logo=logo,
+            subtitle=subtitle, institutions=institutions, cover=cover, tokens=tokens)

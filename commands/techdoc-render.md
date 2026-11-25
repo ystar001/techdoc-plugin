@@ -39,7 +39,15 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 - `--cover FILE` — **책 표지 설계**(JSON·YAML, v1.12). 모티프·배치·팔레트·머리말·한 줄 문구·지은이·날짜·그림. 없으면 제목·목차 낱말로 표지를 제안한다
 - `--project ROOT` — 디자인 토큰 층(v1.12 F92). 시리즈·프로젝트 토큰이 웹북 치수·테마 색·표지 팔레트(`cover.*`)를 덮는다. `--theme`이 없으면 설정 `design.theme`, 그것도 없으면 `light`
 
-출력: `index.html`(**책 표지만** — 본문·목차·통계·사이드바 없음) + `contents.html`(목차·분량 통계) + `Part-*/<card_id>.html`(Part별 카드/병합 페이지) + `assets/webbook.css`. 수식 `$$…$$`·`$…$` 보호 후 MathJax 렌더(F38), fenced ```mermaid → `<pre class="mermaid">` `<br/>` 보존(F48), 2단 중첩 리스트(F26). 단일파일 render와 독립(opt-in).
+출력: `index.html`(**책 표지만** — 본문·목차·통계·사이드바 없음) + `contents.html`(목차·분량 통계) + `Part-*/<card_id>.html`(Part별 카드/병합 페이지) + `assets/`(`webbook.css` 기본 층·`webbook-reader.css` 읽기 층·`webbook.js`·`search.js`·`search/{manifest.js,NN.js}` 전문 색인·쓰는 쪽이 있을 때 `vendor/{mermaid,mathjax}`). 수식 `$$…$$`·`$…$` 보호 후 MathJax 렌더(F38), fenced ```mermaid → `<pre class="mermaid">` `<br/>` 보존(F48), 2단 중첩 리스트(F26). 단일파일 render와 독립(opt-in).
+
+본문 쪽 (v1.12, F93 부분 대응 — 카드·md 두 입력 모두 IR을 거쳐 렌더):
+- **전문 검색** — 쪽 전문을 자르지 않고 색인, 검색창을 처음 쓸 때 조각을 불러온다. 결과는 제목·소제목·문맥 한 줄, 누르면 그 쪽의 첫 자리로(`/`·Ctrl+K로 검색창).
+- **경로**(부 › 장 › 절 — 장은 routing `chapters` 라벨이 있을 때) · 오른쪽 **「이 페이지」** 레일(h2·h3).
+- **상자 5종** — 카드 본문에 `!!! 정의 "제목"` 꼴(정의·주의·수식·핵심·예시, 내용은 4칸 들여쓰기)로 쓰면 상자로 렌더(class는 `definition`·`caution`·`formula`·`key`·`example`).
+- **글자 단계** — 본문 > 표 = 캡션 = 그림(토큰 `web.size.body` > `web.size.small`). 그림·표 옆 `*캡션*` 줄이 캡션.
+- **오프라인** — mermaid·MathJax는 플러그인 동봉본(`techdoc_core/renderers/assets/vendor/`)을 복사해 쓴다. CDN을 부르지 않는다.
+- `--from-md`에서 같은 부에 같은 장 id md가 둘이면 내용을 버리지 않고 오류(종료 2)로 멈춘다.
 
 #### 책 표지 설계 (v1.12) — `--webbook`이면 렌더 전에 먼저 한다
 

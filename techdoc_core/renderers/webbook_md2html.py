@@ -12,6 +12,8 @@
     - $$…$$·$…$ 수식을 변환 전 placeholder로 보호 → 변환 후 원본 복원 (F38).
       python-markdown이 밑줄(아래첨자)을 emphasis로 훼손하는 것을 방지, MathJax가 렌더.
     - 표를 <div class="table-wrap">로 감싸 모바일 가로 스크롤 지원.
+    - 상자 `!!! 핵심 "제목"`의 종류를 범용 class로(정의 definition·주의 caution·수식 formula·
+      핵심 key·예시 example — `ADMONITION_KINDS`, v1.12-b6). 모르는 종류는 그대로 둔다.
     - [REF-NNNN]·bare REF-NNNN(3~4자리)를 참고문헌 페이지 앵커로 치환.
     - H2 헤딩 목록을 (id, name)로 추출 → 페이지 내 TOC.
 """
@@ -160,6 +162,41 @@ def _unescape_pipe_in_code_spans(html: str) -> str:
     return _CODE_SPAN.sub(lambda m: "<code>" + m.group(1).replace("\\|", "|") + "</code>", html)
 
 
+# 상자(admonition) 종류 → 범용 class 이름 (v1.12-b6, F93 부분 대응). 원고는 `!!! 핵심 "제목"`처럼
+# 한국어 종류를 쓰고, CSS는 언어와 무관한 이름(`.admonition.key`)으로 꾸민다. 표에 없는 종류는 그대로.
+ADMONITION_KINDS: dict[str, str] = {
+    "정의": "definition", "definition": "definition",
+    "주의": "caution", "경고": "caution", "caution": "caution", "warning": "caution",
+    "수식": "formula", "formula": "formula", "math": "formula", "equation": "formula",
+    "핵심": "key", "요점": "key", "key": "key", "important": "key",
+    "예시": "example", "예": "example", "example": "example",
+}
+# 영문 종류를 제목 없이 쓰면 python-markdown이 「Key」처럼 영문 기본 제목을 단다 — 한국어로
+_ADMONITION_LABELS = {"definition": "정의", "caution": "주의", "formula": "수식", "key": "핵심",
+                      "example": "예시"}
+_ADMONITION_DIV = re.compile(
+    r'<div class="admonition ([^"]+)">(?:(\s*<p class="admonition-title">)([^<]*)</p>)?')
+
+
+def _map_admonitions(html: str) -> str:
+    """`<div class="admonition 핵심">` → `<div class="admonition key">` (+ 영문 기본 제목 한국어화)."""
+    def repl(m: re.Match) -> str:
+        classes = m.group(1).split()
+        kind = next((ADMONITION_KINDS[c] for c in classes if c in ADMONITION_KINDS), None)
+        if kind is None:
+            return m.group(0)
+        rest = [c for c in classes if c not in ADMONITION_KINDS]
+        head = f'<div class="admonition {" ".join([kind, *rest])}">'
+        if m.group(2) is None:  # 제목 없는 상자(`!!! 핵심 ""`)
+            return head
+        title = m.group(3)
+        if title in {c.capitalize() for c in classes if c.isascii()}:
+            title = _ADMONITION_LABELS[kind]
+        return f"{head}{m.group(2)}{title}</p>"
+
+    return _ADMONITION_DIV.sub(repl, html)
+
+
 def md_to_html(
     md: str, refs_href: str = "", *, attr_list: bool = False
 ) -> tuple[str, list[tuple[str, str]]]:
@@ -182,5 +219,6 @@ def md_to_html(
     html = _restore_math(html, math_store)
     html = _restore_mermaid(html, mm_codes)
     html = _wrap_tables(html)
+    html = _map_admonitions(html)
     toc = _extract_h2_toc(md_obj)
     return html, toc

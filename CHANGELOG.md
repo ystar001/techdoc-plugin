@@ -6,6 +6,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-b6 — IR 기반 웹북: 전문 검색·경로·「이 페이지」·상자·글자 단계)
+
+- **웹북이 IR에서 렌더** — `WebbookExporter.export`·`export_md_dir`(인자 그대로)가 안에서 IR을 만들고(`render.ir.assemble_ir_from_cards`·`assemble_ir_from_md` — 디스크에 쓰지 않는 새 조립 함수, `build_ir_*`는 이것 + 쓰기) `_write_book_from_ir`로 쓴다. 쪽 순서는 IR의 자연 정렬, 도표·그림·정형 블록 위치는 `render_group_md` 그대로. 판본 제외·문장 패치(`--variant general`·`--exclude-config`)는 IR을 만들기 **전에** 카드에 적용해 뺀 카드가 쪽·사이드바·검색 색인 어디에도 없다. `--from-md`도 IR 규칙을 따라 같은 부에 같은 장 id md가 둘이면 오류(종료 2)로 멈춘다(예전에는 둘 다 렌더). 분할 카드 쪽 제목은 IR 장 제목(분할 미주를 뺀 부모 제목). `IRChapter.source`(md 원래 경로, `book.json`에는 없음).
+- **전문 검색** — 쪽마다 `{u, t, h: [소제목], x: 쪽 전문}`, 글자 상한 없음(옛 `_plain(cap=1500)`·`assets/search-index.js` 제거). 색인은 `assets/search/manifest.js` + 쪽 경계에서만 나눈 조각 `NN.js`로, 검색창을 처음 쓸 때 차례로 불러온다(file:// 대응). 결과 판은 제목·소제목·문맥 한 줄·낱말 표시, 모든 낱말 AND, 30건씩 더 보기, 방향키·Enter·Esc, `/`·Ctrl+K. 결과를 누르면 그 쪽의 첫 자리를 표시하고 그리로 간다(`#q=`). 새 `techdoc_core/renderers/assets/search.js`.
+- **경로 막대**(부 › 장 › 절 — 장은 routing `chapters` 라벨이 있을 때, 부는 목차 `contents.html#part-NN`로) · **「이 페이지」 레일**(h2·h3, 스크롤 위치의 절 표시, 인쇄 단추, `web.layout.rail_breakpoint` 아래에서 숨김). 둘 다 `<main>` 밖이라 V91·출력 지표가 본문으로 세지 않는다.
+- **상자 5종** — `!!! 정의|주의|수식|핵심|예시 "제목"`(영문 `definition`·`caution`/`warning`·`formula`/`math`·`key`/`important`·`example`도)을 범용 class `admonition definition|caution|formula|key|example`로(`webbook_md2html.ADMONITION_KINDS`), 모르는 종류는 그대로 기본 상자. 색은 토큰 `color.semantic.info`·`color.semantic.caution`과 새 `color.callout.{formula,key,example}`, 어두운 테마는 글자색과 섞어 제목 대비를 올린다.
+- **글자 단계(E18 8)** — 본문 `web.size.body` > 표 = 캡션 = 그림 `web.size.small`. 그림·표 바로 옆 `*캡션*` 줄은 `p.caption`. mermaid 글자도 `web.size.small`.
+- **mermaid·MathJax 동봉(D-3)** — `techdoc_core/renderers/assets/vendor/`에 mermaid 11.4.1(`mermaid.min.js`, MIT)·MathJax 3.2.2(`es5/tex-svg.js`, Apache-2.0 — 글꼴 내장 한 파일이라 오프라인·인쇄에 안전) + LICENSE·README(판·받은 곳·sha256). 웹북은 쓰는 쪽이 있을 때만 `assets/vendor/`로 복사하고, 그 쪽에만 싣는다. 표지·목차는 스크립트 없음. CDN 호출 0. 배포 ZIP 약 +1.4 MB(압축). `techdoc-plugin/.gitattributes`로 이 폴더 줄끝 변환 금지.
+- 새 자산 `assets/webbook.css`(출력 `assets/webbook-reader.css` — 본문 쪽 읽기 층, 토큰 var만·리터럴 lint 0)·`assets/webbook.js`. 기본 층 `assets/webbook.css`(테마·사이드바·표지·목차)는 바이트 그대로라 테마 4종 값·표지 해시 불변. 새 토큰 `web.layout.{search_panel_w,rail_w,rail_breakpoint}`. 웹북 파일은 `\n` 줄끝 UTF-8 바이트로 쓴다(운영체제와 무관하게 같은 해시, G13). 좁은 화면에서 접힌 사이드바 그림자가 비치던 것 수정.
+- `check_public_boundary`가 동봉 라이브러리 폴더(`techdoc_core/renderers/assets/vendor/`, README 제외)를 건너뛴다 — 받은 바이트 그대로라 고칠 수 없는 압축 코드 속 우연한 글자 조각.
+- F93 부분 대응 — 웹북 전문 검색·경로·상자 종류·글자 단계·IR 렌더; 남은 것 DOCX·MD를 같은 IR에서 내기(d4)·장 머리 지표(절·그림·표 수, 읽는 시간)·시리즈 15편 복사본 정리(T8 운영)
+
 ### Added (데이터 외부 반출 금지)
 
 - 데이터 외부 반출 금지(P0) 공통 규칙 `prompts/_shared/data_boundary.md` — 로컬 문서·데이터는 사용자가 명시적으로 요청한 전송이 아니면 밖으로 내보내지 않는다. 대상·외부·금지 예·허용 범위·조사 검색어 규칙을 정하고, researcher·writer·reviewer 에이전트의 필수 참조로 걸었으며 `/techdoc-export-notion`·`/techdoc-autopilot`(`--push-notion`은 사용자가 준 때만)에 명시했다.

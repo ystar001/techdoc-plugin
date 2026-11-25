@@ -51,3 +51,15 @@ def test_boundary_missing_word_list_exit_2(tmp_path, monkeypatch):
     root = _tree(tmp_path)
     monkeypatch.setattr(sys, "argv", ["x", "--root", str(root), "--words", str(tmp_path / "없음.txt")])
     assert boundary_main() == 2
+
+
+def test_boundary_skips_vendored_libraries_only(tmp_path):
+    """v1.12-b6 — 동봉 제3자 라이브러리(assets/vendor) 압축 코드는 건너뛰되, 그 README와 다른 자산은 본다."""
+    vendor = tmp_path / "techdoc_core" / "renderers" / "assets" / "vendor" / "lib"
+    vendor.mkdir(parents=True)
+    (vendor / "lib.min.js").write_text("var a=(비공개낱말);\n", encoding="utf-8")
+    (vendor.parent / "README.md").write_text("비공개낱말 판 메모\n", encoding="utf-8")
+    (vendor.parent.parent / "webbook.js").write_text("// 비공개낱말\n", encoding="utf-8")
+    keys = [k for k, _ in scan(tmp_path, ["비공개낱말"], set())]
+    assert len(keys) == 2
+    assert all("lib.min.js" not in k for k in keys)

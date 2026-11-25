@@ -17,6 +17,9 @@ from pathlib import Path
 
 TEXT_SUFFIXES = {".py", ".md", ".yaml", ".yml", ".json", ".css", ".js", ".html", ".txt", ".toml"}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".ruff_cache", "dist", "node_modules"}
+# 동봉한 제3자 라이브러리(받은 바이트 그대로, 판·sha256은 그 폴더 README) — 우리가 쓴 글이 아니고
+# 고칠 수도 없다. 압축된 코드 속 우연한 글자 조각(괄호 친 짧은 영숫자 등)이 낱말에 걸리므로 이 폴더만 뺀다 (v1.12-b6).
+VENDOR_PREFIXES = ("techdoc_core/renderers/assets/vendor/",)
 
 
 def hit_key(rel: str, word: str, line: str) -> str:
@@ -37,6 +40,8 @@ def scan(root: Path, words: list[str], baseline: set[str]) -> list[tuple[str, in
         except UnicodeDecodeError:
             continue
         rel = p.relative_to(root).as_posix()
+        if rel.startswith(VENDOR_PREFIXES) and p.name != "README.md":
+            continue
         for i, line in enumerate(lines, 1):
             for w in words:
                 key = hit_key(rel, w, line)

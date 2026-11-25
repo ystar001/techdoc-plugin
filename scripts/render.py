@@ -321,10 +321,14 @@ def main() -> int:
                      institutions=institutions, cover=args.cover or None, tokens=tokens,
                      attr_list=_project_attr_list(ap, args))
         if args.from_md:
-            stats = exporter.export_md_dir(
-                args.from_md, out_dir, title=args.title,
-                version=args.doc_version, edition=args.edition, term_map=term_map, **brand,
-            )
+            try:  # IR 경로(v1.12-b6) — 같은 부에 같은 장 id md가 둘이면 내용을 버리지 않고 멈춘다
+                stats = exporter.export_md_dir(
+                    args.from_md, out_dir, title=args.title,
+                    version=args.doc_version, edition=args.edition, term_map=term_map, **brand,
+                )
+            except (ValueError, OSError) as e:
+                print(f"오류: {e}", file=sys.stderr)
+                return 2
             src = "md"
         else:
             from techdoc_core.render.variant import VariantReport

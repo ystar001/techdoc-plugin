@@ -1,0 +1,119 @@
+/* TechDoc 웹북 읽기 층 — 본문 쪽 전용 (v1.12-b6, F93 부분 대응 · E18 8)
+   출력 이름 assets/webbook-reader.css. 기본 층(assets/webbook.css: 테마 색·사이드바·표지·목차) 뒤에 싣는다.
+   값은 테마 변수(--accent 등)와 토큰 변수(--tok-*)만 쓴다 — 색·길이 리터럴 없음.
+   `$tok(이름)`은 var()를 못 쓰는 @media 조건 자리라 렌더 때 토큰 값으로 바뀐다. */
+
+/* ── 글자 단계: 본문 > 표 = 캡션 = 그림 (web.size.body > web.size.small) ── */
+.article{font-size:var(--tok-web-size-body)}
+.article table{font-size:var(--tok-web-size-small)}
+.article .caption,.article figcaption{font-size:var(--tok-web-size-small)}
+.article pre.mermaid,.article figure{font-size:var(--tok-web-size-small)}
+
+/* ── 읽기 틀: 본문 열 + 오른쪽 「이 페이지」 레일 ── */
+.reader{display:flex;align-items:flex-start;min-width:0;flex:1}
+.reader-main{flex:1;min-width:0}
+.article h2,.article h3{scroll-margin-top:5.5rem}
+.article img{display:block;max-width:100%;height:auto;margin:1.6rem auto .4rem;
+  border-radius:var(--tok-web-radius-box)}
+.article figure{margin:1.6rem 0}
+.article pre.mermaid{line-height:1.4}
+.article pre.mermaid svg{max-width:100%;height:auto}
+
+/* ── 캡션 (그림·표 옆 기울임 한 줄) ── */
+.article .caption{margin:.6rem auto 1.7rem;max-width:44rem;text-align:center;color:var(--mut);
+  line-height:1.55}
+.article .caption em{font-style:normal}
+.article .caption+.table-wrap{margin-top:.5rem}
+.article .table-wrap+.caption,.article pre.mermaid+.caption{margin-top:.6rem}
+
+/* ── 경로(부 › 장 › 절) ── */
+.breadcrumb{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .55rem;
+  max-width:var(--tok-web-layout-content-max-w);width:calc(100% - 3rem);margin:1.6rem auto -1rem;
+  font-size:var(--tok-web-size-small);line-height:1.5;color:var(--mut)}
+.breadcrumb a{color:var(--mut)}
+.breadcrumb a:hover{color:var(--accent)}
+.breadcrumb .sep{opacity:.5}
+.breadcrumb [aria-current]{color:var(--fg);font-weight:600}
+
+/* ── 「이 페이지」 레일 (h2·h3) ── */
+.toc-rail{flex:none;width:var(--tok-web-layout-rail-w);padding:2.4rem 1.4rem 2rem 0;align-self:stretch}
+.toc-sticky{position:sticky;top:5rem;max-height:calc(100vh - 6.5rem);overflow-y:auto}
+.toc-head{margin:0 0 .7rem .95rem;font-size:.72rem;font-weight:800;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--mut)}
+.toc-rail nav{border-left:var(--tok-web-line-hair) solid var(--line)}
+.toc-rail a{display:block;margin-left:calc(-1 * var(--tok-web-line-hair));padding:.3rem .2rem .3rem .95rem;
+  border-left:var(--tok-web-line-nav-active) solid transparent;color:var(--mut);
+  font-size:var(--tok-web-size-small);line-height:1.45}
+.toc-rail a.lv3{padding-left:1.8rem;opacity:.9}
+.toc-rail a:hover{color:var(--fg);text-decoration:none}
+.toc-rail a.active{color:var(--accent);border-left-color:var(--accent);font-weight:600}
+.rail-print{margin:1.2rem 0 0 .95rem;padding:.4rem .8rem;border:var(--tok-web-line-hair) solid var(--line);
+  border-radius:var(--tok-web-radius-nav);background:var(--sheet);color:var(--mut);font:inherit;
+  font-size:.8rem;cursor:pointer}
+.rail-print:hover{color:var(--accent);border-color:var(--accent)}
+
+/* ── 상자 5종 — 정의·주의·수식·핵심·예시 (class 이름은 범용: definition·caution·formula·key·example) ── */
+.article .admonition{--adm:var(--mut);margin:1.5rem 0;padding:.95rem 1.2rem 1rem;
+  border:var(--tok-web-line-hair) solid color-mix(in srgb,var(--adm) 22%,var(--line));
+  border-left:var(--tok-web-line-quote) solid var(--adm);border-radius:var(--tok-web-radius-box);
+  background:color-mix(in srgb,var(--adm) 6%,var(--sheet));break-inside:avoid}
+.article .admonition>.admonition-title{display:flex;align-items:center;gap:.45rem;margin:0 0 .45rem;
+  font-weight:750;font-size:var(--tok-web-size-small);letter-spacing:.02em;
+  color:color-mix(in srgb,var(--adm) 55%,var(--fg))}
+.article .admonition>.admonition-title::before{content:"•";display:inline-grid;place-items:center;
+  width:1.35em;height:1.35em;border-radius:var(--tok-web-radius-pill);font-size:.82em;font-weight:800;
+  background:color-mix(in srgb,var(--adm) 16%,var(--sheet));color:color-mix(in srgb,var(--adm) 70%,var(--fg))}
+.article .admonition>p:last-child,.article .admonition>ul:last-child,.article .admonition>ol:last-child{margin-bottom:0}
+.article .admonition>:first-child+*{margin-top:0}
+.article .admonition.definition{--adm:var(--tok-color-semantic-info)}
+.article .admonition.definition>.admonition-title::before{content:"≡"}
+.article .admonition.caution{--adm:var(--tok-color-semantic-caution)}
+.article .admonition.caution>.admonition-title::before{content:"!"}
+.article .admonition.formula{--adm:var(--tok-color-callout-formula)}
+.article .admonition.formula>.admonition-title::before{content:"∑"}
+.article .admonition.key{--adm:var(--tok-color-callout-key)}
+.article .admonition.key>.admonition-title::before{content:"★"}
+.article .admonition.example{--adm:var(--tok-color-callout-example)}
+.article .admonition.example>.admonition-title::before{content:"▸"}
+
+/* ── 전문 검색 판 ── */
+.search-panel{position:absolute;right:0;top:calc(100% + .55rem);z-index:30;
+  width:min(var(--tok-web-layout-search-panel-w),calc(100vw - 2rem));max-height:72vh;overflow-y:auto;
+  padding:.4rem;background:var(--sheet);border:var(--tok-web-line-hair) solid var(--line);
+  border-radius:var(--tok-web-radius-box);box-shadow:var(--tok-web-shadow-sheet)}
+.search-panel[hidden]{display:none}
+.sr-status{padding:.55rem .8rem;font-size:var(--tok-web-size-small);color:var(--mut)}
+.sr-item{display:block;padding:.65rem .8rem;border-radius:var(--tok-web-radius-nav);color:var(--fg)}
+.sr-item:hover,.sr-item.sel{background:var(--accent-soft);text-decoration:none}
+.sr-title{font-weight:650;color:var(--heading);line-height:1.4}
+.sr-head{margin-top:.1rem;font-size:.8rem;color:var(--accent)}
+.sr-ctx{margin-top:.2rem;font-size:var(--tok-web-size-small);line-height:1.55;color:var(--mut);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sr-more{display:block;width:100%;margin:.3rem 0 .1rem;padding:.55rem;border:0;
+  border-radius:var(--tok-web-radius-nav);background:var(--soft);color:var(--accent);font:inherit;
+  font-size:var(--tok-web-size-small);font-weight:600;cursor:pointer}
+.sr-more:hover{background:var(--accent-soft)}
+.search-panel mark,.article mark.hit{background:color-mix(in srgb,var(--gold) 32%,transparent);
+  color:inherit;border-radius:var(--tok-web-radius-code);padding:0 .08em}
+
+/* ── 좁은 화면 ── */
+@media (max-width:$tok(web.layout.rail_breakpoint)){
+  .toc-rail{display:none}
+}
+@media (max-width:$tok(web.layout.breakpoint)){
+  .sidebar:not(.open){box-shadow:none}
+  .topbar{padding:.7rem 1rem;gap:.7rem}
+  .topbar .doc-title{max-width:34%}
+  .breadcrumb{width:calc(100% - 1.6rem);margin-top:1.1rem}
+  .search-panel{position:fixed;left:1rem;right:1rem;top:3.8rem;width:auto}
+}
+
+/* ── 인쇄: 본문만 ── */
+@media print{
+  .sidebar,.topbar,.toc-rail,.breadcrumb,.pager,.menu-btn,.search-panel{display:none!important}
+  .layout{display:block}
+  body,.content{background:var(--sheet)}
+  main.article{max-width:none;width:auto;margin:0;padding:0;border:0;box-shadow:none}
+  .article .admonition,.table-wrap,.article pre,.article img{break-inside:avoid}
+  .article h2,.article h3{break-after:avoid}
+}

@@ -196,6 +196,24 @@ tokens:
     unit: hex
     class: readability
     why: 보조 — 중립 회색, 흰 바탕 4.5:1 이상
+  # 웹북 상자 5종(정의·주의·수식·핵심·예시, v1.12-b6 F93) — 정의는 info, 주의는 caution을 쓰고
+  # 나머지 셋은 아래 값. 테마와 무관하게 같은 뜻은 같은 색. 어두운 지면에서는 렌더러가 글자색(fg)과
+  # 섞어 제목 대비를 올린다(color-mix).
+  - name: color.callout.key
+    value: '#1F7A4D'
+    unit: hex
+    class: readability
+    why: 핵심 상자 — 흰 바탕 5.32:1, 주의(호박색)·정의(파랑)와 색상이 멀다
+  - name: color.callout.formula
+    value: '#6B3FA0'
+    unit: hex
+    class: readability
+    why: 수식 상자 — 흰 바탕 7.38:1, 다른 상자 넷과 색상이 겹치지 않는 보라
+  - name: color.callout.example
+    value: '#0F6E78'
+    unit: hex
+    class: readability
+    why: 예시 상자 — 흰 바탕 5.96:1, 정의(파랑)·핵심(초록) 사이 청록으로 구분된다
   - name: color.ink.print
     value: '#1C2025'
     unit: hex
@@ -261,6 +279,21 @@ tokens:
     unit: px
     class: readability
     why: 검색 칸 최대 폭 — 넓은 화면에서 머리 막대의 문서 제목을 가리지 않는다
+  - name: web.layout.search_panel_w
+    value: 640
+    unit: px
+    class: readability
+    why: 검색 결과 판 폭 — 결과 제목과 문맥 한 줄이 줄바꿈 적게 읽힌다(좁은 화면은 화면 폭에 맞춤)
+  - name: web.layout.rail_w
+    value: 232
+    unit: px
+    class: readability
+    why: 「이 페이지」 레일 폭 — 절 제목이 두 줄 안에 들고 본문 지면 폭을 덜 빼앗는다 (v1.12-b6)
+  - name: web.layout.rail_breakpoint
+    value: 1280
+    unit: px
+    class: readability
+    why: 이 화면 폭 아래에서는 레일을 숨겨 본문 지면 폭(content_max_w)을 먼저 지킨다
   - name: web.layout.scrollbar_w
     value: 8
     unit: px

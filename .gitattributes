@@ -1,0 +1,2 @@
+# 동봉 라이브러리는 받은 바이트 그대로 — 줄끝 변환 금지(웹북 출력 결정성, v1.12-b6)
+techdoc_core/renderers/assets/vendor/** -text

@@ -41,6 +41,7 @@ from techdoc_core.ordering import (
 from techdoc_core.renderers.markdown_tree import (
     MarkdownTreeExporter,
     bucket_cards,
+    card_id_of,
     group_by_parent,
     load_card,
     render_group_md,
@@ -74,6 +75,9 @@ class IRChapter:
     file: str
     sections: list[IRSection] = field(default_factory=list)
     md: str = ""  # 장 md 본문 — book.json에는 넣지 않고 `file`로 쓴다
+    # md 경로에서 온 장의 원래 상대 경로(`Part-A/s/1.1.md`) — 웹북 쪽 주소를 원래 트리대로 둔다.
+    # book.json에는 넣지 않는다(IR 형식 불변). 카드 경로는 빈 글.
+    source: str = ""
 
     def to_dict(self) -> dict:
         return {"id": self.id, "label": self.label, "file": self.file,
@@ -304,8 +308,12 @@ def _common_inputs(routing_config: dict | None, refs: Path | None) -> list[tuple
 
 # ── 조립 ─────────────────────────────────────────────────────────
 def _assemble(parts_in: dict[str, dict[str, str]], config: dict, *, title: str,
-              front_matter: dict, source_hash: str, forced_roman: bool) -> IRBook:
-    """parts_in: part_key → {장 id: 장 md}. 정렬·파일 이름·절·그림·REF를 한 곳에서 정한다."""
+              front_matter: dict, source_hash: str, forced_roman: bool,
+              sources: dict[tuple[str, str], str] | None = None) -> IRBook:
+    """parts_in: part_key → {장 id: 장 md}. 정렬·파일 이름·절·그림·REF를 한 곳에서 정한다.
+
+    sources: (part_key, 장 id) → 원래 md 상대 경로 (md 경로만, `IRChapter.source`).
+    """
     tree = MarkdownTreeExporter(config)
     order = ordered_part_keys(set(parts_in), config)
     sequence = [(pk, cid) for pk in order
@@ -317,7 +325,7 @@ def _assemble(parts_in: dict[str, dict[str, str]], config: dict, *, title: str,
         md = _normalize_newlines(parts_in[pk][cid])
         _, label = chapter_heading(md)
         ch = IRChapter(cid, label, f"md/{n:0{width}d}_{safe_dirname(cid)}.md",
-                       _sections(cid, md), md)
+                       _sections(cid, md), md, (sources or {}).get((pk, cid), ""))
         parts.setdefault(pk, IRPart(pk, tree._part_label(pk))).chapters.append(ch)
         figures.extend(_figures(cid, md))
     part_list = [parts[pk] for pk in order]
@@ -349,25 +357,45 @@ def _project_meta(project: ProjectConfig | None) -> tuple[str, dict, bool, list]
     return title, {"kind": project.kind}, roman, entries
 
 
+def assemble_ir_from_cards(cards_dir: Path, *, routing_config=None, refs: Path | None = None,
+                           project: ProjectConfig | None = None,
+                           cards: dict[str, dict] | None = None) -> IRBook:
+    """카드 JSON 폴더 → IRBook (디스크에 쓰지 않음 — 웹북 렌더가 메모리에서 쓴다, v1.12-b6).
+
+    cards: card_id → 카드 dict. 주면 그 id의 카드 파일만 그 dict 내용으로 쓴다 — 판본 제외·문장
+        패치(`render.variant.apply_variant`)를 IR을 만들기 **전에** 적용하는 통로(F62). 원천 해시에는
+        고친 내용이 들어간다(같은 입력·같은 규칙 → 같은 해시).
+    """
+    cards_dir = Path(cards_dir)
+    config = routing_config or DEFAULT_ROUTING
+    files = sorted(cards_dir.glob("*_card.json"), key=lambda p: p.name)
+    if cards is not None:
+        files = [f for f in files if card_id_of(f) in cards]
+    parts_in: dict[str, dict[str, str]] = {}
+    for pk, pfiles in bucket_cards(files, config).items():
+        for pid, group in group_by_parent(pfiles).items():
+            loaded = [cards[card_id_of(g)] if cards is not None else load_card(g) for g in group]
+            # 도표·그림(F22)·정형 블록(F32)은 render_group_md가 싣는다 — `--tree` md와 같은 md(F83①)
+            _, md = render_group_md(pid, loaded)
+            parts_in.setdefault(pk, {})[pid] = md
+    title, front, roman, proj_entries = _project_meta(project)
+    if cards is None:
+        entries = [(f"cards/{f.name}", f.read_bytes()) for f in files]
+    else:
+        entries = [(f"cards/{f.name}",
+                    json.dumps(cards[card_id_of(f)], ensure_ascii=False, sort_keys=True)
+                    .encode("utf-8")) for f in files]
+    entries += _common_inputs(routing_config, refs) + proj_entries
+    return _assemble(parts_in, config, title=title, front_matter=front,
+                     source_hash=_source_hash(entries), forced_roman=roman)
+
+
 def build_ir_from_cards(cards_dir: Path, out_dir: Path, *, routing_config=None,
                         refs: Path | None = None,
                         project: ProjectConfig | None = None) -> IRBook:
     """카드 JSON 폴더(`*_card.json`) → IR. `<out_dir>/render/ir/`에 쓰고 IRBook을 돌려준다."""
-    cards_dir = Path(cards_dir)
-    config = routing_config or DEFAULT_ROUTING
-    files = sorted(cards_dir.glob("*_card.json"), key=lambda p: p.name)
-    parts_in: dict[str, dict[str, str]] = {}
-    for pk, pfiles in bucket_cards(files, config).items():
-        for pid, group in group_by_parent(pfiles).items():
-            cards = [load_card(g) for g in group]
-            # 도표·그림(F22)·정형 블록(F32)은 render_group_md가 싣는다 — `--tree` md와 같은 md(F83①)
-            _, md = render_group_md(pid, cards)
-            parts_in.setdefault(pk, {})[pid] = md
-    title, front, roman, proj_entries = _project_meta(project)
-    entries = [(f"cards/{f.name}", f.read_bytes()) for f in files]
-    entries += _common_inputs(routing_config, refs) + proj_entries
-    book = _assemble(parts_in, config, title=title, front_matter=front,
-                     source_hash=_source_hash(entries), forced_roman=roman)
+    book = assemble_ir_from_cards(cards_dir, routing_config=routing_config, refs=refs,
+                                  project=project)
     book.write(out_dir)
     return book
 
@@ -391,6 +419,15 @@ def build_ir_from_md(md_dir: Path, out_dir: Path, *, routing_config=None,
     같은 Part에 같은 장 id의 md가 둘이면 내용을 버리지 않고 ValueError로 멈춘다.
     project는 카드 경로와 같은 방식으로 제목·앞붙이·번호 꼴을 채운다.
     """
+    book = assemble_ir_from_md(md_dir, routing_config=routing_config, refs=refs, project=project)
+    book.write(out_dir)
+    return book
+
+
+def assemble_ir_from_md(md_dir: Path, *, routing_config=None, refs=None,
+                        project: ProjectConfig | None = None) -> IRBook:
+    """편집된 md 폴더 → IRBook (디스크에 쓰지 않음). 규칙은 `build_ir_from_md`와 같고, 장마다
+    원래 상대 경로를 `IRChapter.source`에 둔다(웹북 쪽 주소용, book.json에는 없음)."""
     md_dir = Path(md_dir)
     config = routing_config or DEFAULT_ROUTING
     files = sorted((p for p in md_dir.rglob("*.md") if p.is_file() and p.name != "INDEX.md"),
@@ -414,7 +451,5 @@ def build_ir_from_md(md_dir: Path, out_dir: Path, *, routing_config=None,
     title, front, roman, proj_entries = _project_meta(project)
     entries += _common_inputs(routing_config, Path(refs) if refs is not None else None)
     entries += proj_entries
-    book = _assemble(parts_in, config, title=title, front_matter=front,
-                     source_hash=_source_hash(entries), forced_roman=roman)
-    book.write(out_dir)
-    return book
+    return _assemble(parts_in, config, title=title, front_matter=front,
+                     source_hash=_source_hash(entries), forced_roman=roman, sources=origin)

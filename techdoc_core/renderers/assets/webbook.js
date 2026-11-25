@@ -1,0 +1,111 @@
+/* TechDoc 웹북 — 본문 쪽 동작 (v1.12-b6). 외부 의존 없음, file://에서 동작.
+   사이드바 부 접기·좁은 화면 메뉴 · 「이 페이지」 레일 현재 절 표시 · 인쇄 단추 ·
+   동봉 mermaid 실행(그림 글자 = 토큰 web.size.small) · 검색에서 온 낱말 표시(#q=). */
+(function () {
+  'use strict';
+  var doc = document;
+
+  // ── 사이드바: 부 접기 · 좁은 화면 메뉴 · 현재 쪽 항목이 보이게 ──
+  doc.querySelectorAll('.nav .plabel').forEach(function (b) {
+    b.setAttribute('aria-expanded', 'true');
+    b.addEventListener('click', function () {
+      var closed = b.closest('.part').classList.toggle('collapsed');
+      b.setAttribute('aria-expanded', closed ? 'false' : 'true');
+    });
+  });
+  var mb = doc.querySelector('.menu-btn'), sb = doc.querySelector('.sidebar');
+  if (mb && sb) {
+    mb.addEventListener('click', function (e) { e.stopPropagation(); sb.classList.toggle('open'); });
+    doc.addEventListener('click', function (e) {
+      if (sb.classList.contains('open') && !sb.contains(e.target)) sb.classList.remove('open');
+    });
+  }
+  var act = doc.querySelector('.nav a.active');
+  if (act && sb) {
+    act.setAttribute('aria-current', 'page');
+    var top = act.offsetTop - sb.clientHeight / 2;
+    if (top > 0) sb.scrollTop = top;
+  }
+
+  // ── 「이 페이지」 레일: 화면 위쪽에 걸린 절을 표시 ──
+  var links = [].slice.call(doc.querySelectorAll('.toc-rail a[href^="#"]'));
+  var heads = links.map(function (a) {
+    return doc.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function markRail() {
+    ticking = false;
+    var lim = window.innerHeight * 0.28, cur = -1;
+    for (var i = 0; i < heads.length; i++) {
+      if (heads[i] && heads[i].getBoundingClientRect().top <= lim) cur = i;
+    }
+    if (cur < 0 && heads.length) cur = 0;
+    links.forEach(function (a, i) { a.classList.toggle('active', i === cur); });
+  }
+  if (links.length) {
+    window.addEventListener('scroll', function () {
+      if (!ticking) { ticking = true; window.requestAnimationFrame(markRail); }
+    }, { passive: true });
+    markRail();
+  }
+  var pr = doc.querySelector('.rail-print');
+  if (pr) pr.addEventListener('click', function () { window.print(); });
+
+  // ── 동봉 mermaid (D-3): 그 쪽에 도표가 있을 때만 실린다 ──
+  function isDark(color) {
+    var m = /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.exec((color || '').trim());
+    if (!m) return false;
+    var h = m[1].length === 3 ? m[1].replace(/(.)/g, '$1$1') : m[1];
+    var r = parseInt(h.substr(0, 2), 16), g = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16);
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 128;
+  }
+  if (window.mermaid && doc.querySelector('pre.mermaid')) {
+    var cs = window.getComputedStyle(doc.documentElement);
+    var small = cs.getPropertyValue('--tok-web-size-small').trim();
+    var vars = { fontFamily: window.getComputedStyle(doc.body).fontFamily };
+    if (small) vars.fontSize = small;
+    try {
+      window.mermaid.initialize({
+        startOnLoad: false, securityLevel: 'strict',
+        theme: isDark(cs.getPropertyValue('--sheet')) ? 'dark' : 'neutral',
+        themeVariables: vars
+      });
+      window.mermaid.run({ querySelector: 'pre.mermaid' });
+    } catch (e) { /* 도표 하나가 틀려도 쪽은 읽혀야 한다 — 원문이 그대로 보인다 */ }
+  }
+
+  // ── 검색 결과에서 왔으면(#q=낱말) 첫 자리를 표시하고 그리로 — 같은 쪽 안 이동(hashchange)도 ──
+  function markQuery() {
+    var hash = window.location.hash;
+    if (hash.indexOf('#q=') !== 0) return;
+    var q = '';
+    try { q = decodeURIComponent(hash.slice(3)); } catch (e) { q = ''; }
+    var term = (q.split(/\s+/).filter(Boolean)[0] || '').toLowerCase();
+    var main = doc.querySelector('main.article');
+    if (!term || !main) return;
+    main.querySelectorAll('mark.hit').forEach(function (m) {
+      m.parentNode.replaceChild(doc.createTextNode(m.textContent), m);
+    });
+    main.normalize();
+    {
+      var walker = doc.createTreeWalker(main, NodeFilter.SHOW_TEXT, null);
+      var node;
+      while ((node = walker.nextNode())) {
+        var p = node.parentNode;
+        if (p.closest && p.closest('pre.mermaid, script, style, mjx-container')) continue;
+        var at = node.nodeValue.toLowerCase().indexOf(term);
+        if (at < 0) continue;
+        var hit = node.splitText(at);
+        hit.splitText(term.length);
+        var mark = doc.createElement('mark');
+        mark.className = 'hit';
+        hit.parentNode.replaceChild(mark, hit);
+        mark.appendChild(hit);
+        mark.scrollIntoView({ block: 'center' });
+        break;
+      }
+    }
+  }
+  markQuery();
+  window.addEventListener('hashchange', markQuery);
+})();
