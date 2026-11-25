@@ -191,6 +191,16 @@ def _restore_math(html: str, store: list[str]) -> str:
     return html
 
 
+_PRE_CODE = re.compile(r"(<pre\b[^>]*>.*?</pre>|<code\b[^>]*>.*?</code>)", re.S)
+
+
+def _unescape_dollar(html: str) -> str:
+    """수식 없는 쪽의 `\\$` → `$` (c7 P10). MathJax를 싣지 않는 쪽이라 이스케이프가 그대로 보인다.
+    코드·pre 안은 원고 글자 그대로."""
+    parts = _PRE_CODE.split(html)
+    return "".join(p if i % 2 else p.replace("\\$", "$") for i, p in enumerate(parts))
+
+
 def _wrap_tables(html: str) -> str:
     """<table>을 가로 스크롤 래퍼로 감싼다 (모바일 오버플로 방지)."""
     return html.replace("<table>", '<div class="table-wrap"><table>').replace(
@@ -345,6 +355,8 @@ def md_to_html(
     html = _unescape_pipe_in_code_spans(md_obj.convert(protected))
     html = restore_refs(html, cite_tokens, cite, refs_href or None)
     html = _restore_math(html, math_store)
+    if not math_store:  # 수식 없는 쪽 — MathJax가 없어 `\$`가 그대로 보인다(c7 P10)
+        html = _unescape_dollar(html)
     html = _restore_mermaid(html, mm_codes)
     html = _restore_charts(html, chart_codes, chart_tokens, chart_errors, cite, refs_href)
     html = _wrap_tables(html)

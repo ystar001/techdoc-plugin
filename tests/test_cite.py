@@ -566,10 +566,15 @@ C7_REFS = [
     {"id": "REF-108", "authors": ["Dero, C."], "year": 2026, "title": "D", "source": "S"},
     {"id": "REF-109", "authors": ["Lim, D.", "Moon, E.", "Noh, F."], "year": 2025, "title": "L",
      "source": "S"},
+    {"id": "REF-110", "authors": ["Jiwon Yoon", "Minsu Park"], "year": 2022, "title": "J",
+     "source": "S"},
+    {"id": "REF-111", "authors": ["LI-COR Labs"], "year": 2022, "title": "Li", "source": "S"},
+    {"id": "REF-112", "authors": ["Liao, X."], "year": 2021, "title": "Lia", "source": "S"},
     {"id": "REF-605", "authors": ["Six, F."], "year": 2021, "title": "605", "source": "S"},
     {"id": "REF-691", "authors": ["Nine, N."], "year": 2022, "title": "691", "source": "S"},
     {"id": "REF-2160", "authors": ["Two, T."], "year": 2020, "title": "2160", "source": "S"},
     {"id": "REF-2170", "authors": ["Seven, S."], "year": 2023, "title": "2170", "source": "S"},
+    {"id": "REF-2691", "authors": ["Other, O."], "year": 2019, "title": "2691", "source": "S"},
 ]
 
 
@@ -579,11 +584,15 @@ def _c7_text(md: str) -> str:
 
 
 def test_f89_c7_p2_group_author_sorted_by_full_name():
-    """P2 — 지은이 칸의 단체 이름(「Alpha Flow」)은 끝 낱말(Flow)이 아니라 이름 전체 첫 글자로 정렬(APA 9.44)."""
+    """P2 — 지은이 칸의 단체 이름(「Alpha Flow」)은 끝 낱말(Flow)이 아니라 이름 전체 첫 글자로 정렬(APA 9.44).
+    항목에 보이는 첫 지은이 글자 순 — 뒤집히지 않은 원자료 이름(「Jiwon Yoon」)은 J, 문장 부호는 무시(LI-COR)."""
     c = CiteIndex(C7_REFS)
-    order = c.ordered(["REF-101", "REF-102", "REF-103", "REF-104"])
+    order = c.ordered(["REF-101", "REF-102", "REF-103", "REF-104", "REF-110", "REF-111", "REF-112"])
     assert order.index("REF-101") < order.index("REF-102")  # A(lpha) < B(aker)
     assert order[-1] == "REF-104"  # Zeta Instruments → Z (I 자리가 아님)
+    assert order.index("REF-103") < order.index("REF-110") < order.index("REF-112")  # Bianco < Jiwon < Liao
+    assert order.index("REF-112") < order.index("REF-111")  # liao < licor
+    assert c.label(["REF-110"]) == "(Yoon & Park, 2022)"  # 본문 인용은 그대로 성
 
 
 def test_f89_c7_p3_ellipsis_author_kept():
@@ -605,11 +614,18 @@ def test_f89_c7_p8_paren_after_text_semicolon():
     assert "(질소 328→166; Lim et al., 2025, 근거는 13.1)" in out
     assert "Lim et al.(2025)" not in out
     assert "(Lim et al., 2025, 근거는 6.2)" in _c7_text("줄인다(REF-109, 근거는 6.2).")
+    assert "(질소 230; Lim et al., 2025)를" in _c7_text("수지(질소 230; REF-109)를 본다.")
+    # 괄호 안이면 어느 자리든 괄호형(APA — 괄호 속 괄호 없음): 다른 글 뒤 `— a, b)`·괄호 든 출처 설명
+    assert "(공통 — Gault, 2025; Kras, 2026)" in _c7_text("보정(공통 — REF-106, REF-107)이다.")
+    assert "IPM(Lim et al., 2025, 2025 MDPI (Basel))은" in _c7_text("IPM(REF-109, 2025 MDPI (Basel))은 앞섰다.")
+    # 이름표가 붙은 인용은 서술형으로 일관(한 괄호 안에서 꼴이 섞이지 않게)
+    assert "(틀 Gault(2025)·모형 Kras(2026))" in _c7_text("확률적(틀 REF-106·모형 REF-107)이다.")
 
 
 def test_f89_c7_p9_shortened_list_prefix_or_as_written():
-    """P9 — `REF-2160·605·691`: 앞 자리 공유(2605)로 읽어 없으면 적힌 그대로(605)로 읽는다.
-    `REF-2160·170`처럼 앞 자리 공유 번호가 목록에 있으면 그것(2170). 둘 다 없으면 출처 미확인으로 보고."""
+    """P9 — `REF-2160·605·691`: 뒤 번호는 `REF-`만 줄인 것 — 적힌 그대로(605·691)로 읽는다. 앞 자리
+    공유(2691)도 목록에 있어 모호하면 원문대로(691). 적힌 그대로가 목록에 없으면 앞 자리 공유
+    (`REF-2160·170` → 2170). 아무 후보도 없으면 출처 미확인으로 보고."""
     from techdoc_core.renderers.cite import cited_ids
 
     c = CiteIndex(C7_REFS)
@@ -617,6 +633,7 @@ def test_f89_c7_p9_shortened_list_prefix_or_as_written():
     assert cited_ids("근거 [REF-2160·170] 참조", known=c) == ["REF-2160", "REF-2170"]
     out = _c7_text("근거 [REF-2160·605·691] 참조")
     assert "Six, 2021" in out and "Nine, 2022" in out and "출처 미확인" not in out
+    assert "Other" not in out
     c2 = CiteIndex(C7_REFS)
     html, _ = md_to_html("근거 [REF-2160·999] 참조", refs_href="r.html", cite=c2)
-    assert "출처 미확인" in _visible_text(html) and c2.missing == ["REF-2999"]
+    assert "출처 미확인" in _visible_text(html) and c2.missing == ["REF-999"]

@@ -81,7 +81,7 @@ _BRACKET_RUN = rf"{_BRACKET_ONE}(?:[ \t]*[,;·]?[ \t]*{_BRACKET_ONE})*"
 _BARE_RUN = rf"(?<![A-Za-z0-9_#=\"'/:\-]){_ITEM}(?:{_SEP}{_ITEM})*(?![A-Za-z0-9_])"
 _PAREN = r"\((?:[^()\n]|\([^()\n]*\))*\)"
 # 괄호 안 맨 번호 뒤 쪽 위치 — `(REF-001, p. 3)` → `(Kim, 2020, p. 3)` (APA 8.13)
-_LOCATOR = re.compile(r"[ \t]*,[^()\n]*\)")
+_LOCATOR = re.compile(r"[ \t]*,(?:[^()\n]|\([^()\n]*\))*\)")  # 설명 속 괄호 한 겹까지(c7 P8)
 MISSING_MARK = "[출처 미확인]"  # 참고문헌 목록에 없는 번호 — 번호 대신 보이는 표지(F89 리뷰 1차)
 _MISSING_HTML = f'<span class="cite-missing">{MISSING_MARK}</span>'
 # markdown이 만든 코드·링크 안의 자리표시 — 코드는 원고 글자 그대로, 링크 글자는 링크 없는 표기
@@ -203,19 +203,11 @@ def _entry_authors(ref: dict) -> str:
     return line + (" " + ", ".join(after) if after else "")
 
 
-def _group_like(name: str, ref: dict) -> bool:
-    """지은이 칸의 이름이 단체인가 — 단체 낱말(`_ORG`)이 있거나, 같은 자료의 기관·출처 칸이 이 이름으로
-    시작한다(「Rain Bird」 ↔ institution 「Rain Bird Corporation」). 쉼표 꼴·한글 이름은 사람으로 둔다."""
-    if "," in name or _is_ko(name):
-        return False
-    if _ORG.search(name):
-        return True
-    n = name.casefold()
-    for f in ("institution", "source"):
-        v = re.sub(r"\s+", " ", str(ref.get(f) or "")).strip().casefold()
-        if v.startswith(n) and (len(v) == len(n) or not v[len(n)].isalnum()):
-            return True
-    return False
+def _shown_key(name: str) -> str:
+    """참고문헌 정렬 글자 — 항목에 **보이는** 첫 지은이의 첫 쉼표 앞, 문장 부호를 빼고 대소문자 무시
+    (v1.12-c7 P2). 「Kim, C.」 → kim · 단체 「Rain Bird」 → rain bird(끝 낱말 Bird가 아님, APA 9.44) ·
+    뒤집히지 않은 원자료 이름 「Jihoon Kim」 → jihoon kim(독자가 보는 글자 순) · 「LI-COR」 → licor."""
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", "", name.split(",")[0])).strip().casefold()
 
 
 def _end(s: str) -> str:
@@ -226,13 +218,14 @@ def _end(s: str) -> str:
 def _short_candidates(head: str, n: str) -> list[str]:
     """줄여 쓴 목록의 뒤 번호 하나 → 읽을 수 있는 id 후보 (먼저 맞는 것을 쓴다, v1.12-c7 P9).
 
-    ① 앞 자리 공유(`REF-2160·70` → 2170) ② 적힌 그대로(`REF-2160·605` → 605, 3자리 미만은 0 채움)
-    ③ 머리 번호 자릿수로 0 채움(옛 규칙). 자릿수가 머리와 같으면 후보는 하나다.
+    ① 적힌 그대로 — 뒤 번호는 `REF-`만 줄인 것(`REF-2160·605` → 605, 3자리 미만은 0 채움). 둘 다 목록에
+       있어 모호하면 이것(원문대로)이다 ② 앞 자리 공유(`REF-2160·170` → 2170, ①이 목록에 없을 때)
+    ③ 머리 번호 자릿수로 0 채움(옛 규칙 — `REF-0136·144` → 0144). 자릿수가 머리와 같으면 후보는 하나다.
     """
     width = len(head)
     if len(n) >= width:
         return [f"REF-{n}"]
-    cands = [f"REF-{head[:width - len(n)]}{n}", f"REF-{int(n):03d}", f"REF-{int(n):0{width}d}"]
+    cands = [f"REF-{int(n):03d}", f"REF-{head[:width - len(n)]}{n}", f"REF-{int(n):0{width}d}"]
     return list(dict.fromkeys(cands))
 
 
@@ -240,7 +233,7 @@ def _expand_item(text: str, known=None) -> list[str]:
     """`REF-205~208`·`REF-136·144`·`REF-001` → id 목록 (범위는 펼치고 자릿수는 머리 번호에 맞춘다).
 
     known: 참고문헌 id 모음(`in`을 받는 것). 주면 줄여 쓴 목록의 뒤 번호를 후보(`_short_candidates`) 중
-    목록에 있는 첫 것으로 읽는다. 없거나 아무 후보도 목록에 없으면 첫 후보(앞 자리 공유) — 그 번호가
+    목록에 있는 첫 것으로 읽는다. 없거나 아무 후보도 목록에 없으면 첫 후보(적힌 그대로) — 그 번호가
     `missing`으로 보고된다.
     """
     m = _ITEM_RE.fullmatch(text.strip())
@@ -277,9 +270,11 @@ def _seps_in(run: str) -> list[str]:
 
 
 def _paren_open_before(s: str, a: int) -> bool:
-    """`a` 앞이 같은 줄의 열린 괄호 안이고 바로 앞이 `;`인가 — `(…; REF-317, …)` (v1.12-c7 P8)."""
+    """`a` 앞이 같은 줄의 열린 괄호 안의 독립 항목 자리인가 — 괄호 첫머리 `(REF-1)` 또는 구분자 뒤
+    `(…; REF-317, …)`·`(14.1, REF-1)`·`(공통 — REF-1, REF-2)` (v1.12-c7 P8). 괄호 안 인용은 괄호형이다
+    (APA 8.11 — 괄호 속에 괄호를 겹치지 않는다). 이름표가 붙은 인용(`(EnKF REF-1·틀 REF-2)`)은 서술형 그대로."""
     head = s[s.rfind("\n", 0, a) + 1:a]
-    if not re.search(r";[ \t]*$", head):
+    if not re.search(r"[(;,:—–][ \t]*$", head):  # noqa: RUF001
         return False
     depth = 0
     for ch in reversed(head):
@@ -317,7 +312,7 @@ def _scan(s: str, tokens: list[CiteToken], known=None) -> str:
             ids = _ids_in(run, known)
             a, b = m.start(), m.start() + len(run)
             # 괄호 안 맨 번호 — 괄호 첫머리 `(REF-1, …)` 또는 다른 글 뒤 `(…; REF-1, …)`(P8)
-            if (not par and a > 0 and (s[a - 1] == "(" or _paren_open_before(s, a))
+            if (not par and a > 0 and _paren_open_before(s, a)
                     and (s[b:b + 1] == ")" or _LOCATOR.match(s, b))):
                 tok = CiteToken("inner", ids, run)
             elif par and len(ids) == 1 and "~" not in run and "∼" not in run:  # noqa: RUF001
@@ -601,19 +596,17 @@ class CiteIndex:
         return _is_ko(first)
 
     def _entry_key(self, rid: str) -> tuple:
-        """첫 지은이(성) → 본문 표기(같은 표기·같은 해는 한데 모임) → 연도 → 제목 → id.
+        """보이는 첫 지은이 글자 → 본문 표기(같은 표기·같은 해는 한데 모임) → 연도 → 제목 → id.
 
         같은 표기·같은 해 묶음 안은 제목 순이라 a·b 꼬리 순서와 목록 순서가 같다(APA 9.47).
         """
         lead = self._lead[rid]
         title = str(self.by_id[rid].get("title") or "")
         ps = _persons(self.by_id[rid])
-        # 본문 표기와 같은 성 — 이름 꼴 차이 무시. 단체 이름은 이름 전체 첫 글자로(APA 9.44, c7 P2)
-        if ps and _group_like(ps[0], self.by_id[rid]):
-            first = ps[0]
-        else:
-            first = _surname(ps[0], len(ps) > 1) if ps else lead
-        return (first.casefold(), self._author[rid].casefold(),
+        # 항목에 보이는 첫 지은이 글자 순(c7 P2) — 성으로 줄여 정렬하면 단체 이름·뒤집히지 않은 이름이
+        # 끝 낱말 자리(「Rain Bird」가 B)로 가서 독자가 보는 글자 순이 깨진다
+        first = _shown_key(ps[0] if ps else lead)
+        return (first, self._author[rid].casefold(),
                 self._base_year(rid), title.casefold(), rid)
 
     def _sorted_ids(self) -> list[str]:

@@ -171,3 +171,17 @@ def test_f74_c7_p6_currency_dollars_not_paired_as_math():
     assert "Kim, 2020" in html
     # 수식은 그대로 — 닫는 `$` 뒤가 숫자가 아니면 수식 짝
     assert protect_math("식 $x_1$와 $y$ 끝")[1] == ["$x_1$", "$y$"]
+
+
+def test_f74_c7_p10_escaped_dollar_on_page_without_math():
+    """c7 P10 (F74① 후속) — 수식이 없는 쪽은 MathJax를 싣지 않으므로 원고의 `\\$`(통화 이스케이프)를
+    `$`로 보인다(백슬래시가 독자에게 보이지 않게). 수식이 있는 쪽은 MathJax(processEscapes)가 처리하므로
+    그대로 두고, 코드 안은 원고 글자 그대로."""
+    import re
+
+    html, _ = md_to_html("| 작물 | ROI(\\$/ha) |\n|---|---|\n| 벼 | 3 |\n\n값 `a\\$b` 끝")
+    text = re.sub(r"<code>.*?</code>", "", html)
+    assert "ROI($/ha)" in text and "\\$" not in text
+    assert "<code>a\\$b</code>" in html
+    with_math, _ = md_to_html("식 $x_1$ 과 ROI(\\$/ha)")
+    assert "ROI(\\$/ha)" in with_math
