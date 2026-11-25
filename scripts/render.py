@@ -485,6 +485,9 @@ def main() -> int:
             if cit["missing"]:
                 print(f"경고: 참고문헌 목록에 없는 인용 {len(cit['missing'])}건(본문·발췌) — "
                       f"「[출처 미확인]」로 표시함: {', '.join(cit['missing'])}", file=sys.stderr)
+            if cit.get("ambiguous"):
+                print(f"경고: 줄여 쓴 번호 목록이 모호함 {len(cit['ambiguous'])}건 — 적힌 그대로로 읽음(다른 후보도 "
+                      f"목록에 있음, 원고 확인): {'; '.join(cit['ambiguous'])}", file=sys.stderr)
             if cit.get("in_math"):
                 print(f"경고: 수식 속 인용 번호 {len(cit['in_math'])}건 — 수식은 바꾸지 않아 번호가 "
                       f"보인다(수식 밖으로 옮길 것): {', '.join(cit['in_math'])}", file=sys.stderr)

@@ -33,6 +33,33 @@ def _v92(cards=None, refs=REFS, **kw) -> list:
 
 
 # ── V92 게이트 ────────────────────────────────────────────────────
+def test_f89_c7_i2_v92_warns_ambiguous_shortened_list():
+    """c7 리뷰 I2 — 줄여 쓴 번호 목록의 뒤 번호가 적힌 그대로·앞 자리 공유 둘 다 목록에 있으면 V92가 알린다."""
+    refs = [{"id": "REF-2001"}, {"id": "REF-002"}, {"id": "REF-2002"}]
+    hits = _v92({"1.1": _card("근거 [REF-2001·002] 참조.")}, refs=refs)
+    assert any("모호" in f.msg and "REF-002" in f.msg for f in hits)
+    assert not _v92({"1.1": _card("근거 [REF-2001·002] 참조.")}, refs=refs[:2])
+
+
+def test_f89_c7_i1_v92_reads_chart_citations():
+    """c7 리뷰 I1 — 차트 명세 속 인용도 V92가 읽는다(목록 밖 번호 → 지적)."""
+    body = '본문.\n\n```chart\n{"type": "bar", "title": "x [REF-777]", "categories": ["a"], "values": [1]}\n```\n'
+    hits = _v92({"1.1": _card(body)})
+    assert any("REF-777" in f.msg for f in hits)
+
+
+def test_f89_c7_i2_render_stderr_ambiguous(tmp_path, monkeypatch, capsys):
+    md = tmp_path / "md" / "Part-본문"
+    md.mkdir(parents=True)
+    (md / "1.1.md").write_text("# 1.1 — 장\n\n근거 [REF-2001·002] 참조.\n", encoding="utf-8")
+    ref = tmp_path / "reference_list.json"
+    refs = [{"id": i, "authors": [n], "year": 2020, "title": n, "source": "S"}
+            for i, n in (("REF-2001", "Head, H."), ("REF-002", "Short, S."), ("REF-2002", "Long, L."))]
+    ref.write_text(json.dumps({"refs": refs}), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["render", "--webbook", "--from-md", str(tmp_path / "md"),
+                                      "--refs", str(ref), "-o", str(tmp_path / "wb")])
+    assert main() == 0
+    assert "모호" in capsys.readouterr().err
 def test_f80_v92_flags_ref_paren():
     """F80① — `[REF-852](16.5절)`은 마크다운이 링크로 삼키는 꼴 — 렌더 앞에 잡는다."""
     hit = _v92({"1.1": _card("참여해야 합니다 [REF-001](16.5절).")})

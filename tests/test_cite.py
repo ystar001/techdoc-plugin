@@ -637,3 +637,69 @@ def test_f89_c7_p9_shortened_list_prefix_or_as_written():
     c2 = CiteIndex(C7_REFS)
     html, _ = md_to_html("근거 [REF-2160·999] 참조", refs_href="r.html", cite=c2)
     assert "출처 미확인" in _visible_text(html) and c2.missing == ["REF-999"]
+
+
+AMBIG_REFS = [
+    {"id": "REF-2001", "authors": ["Head, H."], "year": 2020, "title": "H", "source": "S"},
+    {"id": "REF-002", "authors": ["Short, S."], "year": 2021, "title": "S", "source": "S"},
+    {"id": "REF-2002", "authors": ["Long, L."], "year": 2022, "title": "L", "source": "S"},
+]
+
+
+def test_f89_c7_i2_ambiguous_shortened_list_reported():
+    """c7 리뷰 I2 — `REF-2001·002`에서 적힌 그대로(002)와 앞 자리 공유(2002)가 둘 다 목록에 있으면 적힌
+    그대로를 고르되 조용히 넘기지 않고 `ambiguous`에 기록한다(웹북 stats·render stderr·qc V92 경고)."""
+    from techdoc_core.renderers.cite import cited_ids
+
+    c = CiteIndex(AMBIG_REFS)
+    assert cited_ids("근거 REF-2001·002 참조", known=c) == ["REF-2001", "REF-002"]
+    assert len(c.ambiguous) == 1 and "REF-002" in c.ambiguous[0] and "REF-2002" in c.ambiguous[0]
+    # 모호하지 않으면 기록하지 않는다
+    c2 = CiteIndex(AMBIG_REFS[:2])
+    cited_ids("근거 REF-2001·002 참조", known=c2)
+    assert c2.ambiguous == []
+
+
+def test_f89_c7_i2_ambiguous_in_webbook_stats(tmp_path):
+    from techdoc_core.renderers.webbook import WebbookExporter
+
+    md_dir = tmp_path / "md"
+    (md_dir / "Part-본문").mkdir(parents=True)
+    (md_dir / "Part-본문" / "1.1.md").write_text("# 1.1 — 장\n\n근거 [REF-2001·002] 참조.\n",
+                                                encoding="utf-8")
+    stats = WebbookExporter().export_md_dir(md_dir, tmp_path / "wb", title="t",
+                                            refs=CiteIndex(AMBIG_REFS))
+    amb = stats["citations"]["ambiguous"]
+    assert len(amb) == 1 and "REF-2001·002" in amb[0]
+
+
+GROUP_REFS = [
+    {"id": "REF-401", "authors": ["Rain Bird", "Encyclopedia.com"], "year": 2024, "title": "RB",
+     "institution": "Rain Bird Corporation (USA)", "source": "Rain Bird"},
+    {"id": "REF-402", "authors": ["Acme Water Systems", "John Smith"], "year": 2023, "title": "AW",
+     "source": "S"},
+    {"id": "REF-403", "authors": ["John Smith", "Mary Jones"], "year": 2022, "title": "JS",
+     "source": "S"},
+    {"id": "REF-404", "authors": ["Kim, C.", "Jose Luis de la Cruz Perez"], "year": 2021, "title": "K",
+     "source": "S"},
+]
+
+
+def test_f89_c7_group_author_not_shortened_in_text():
+    """c7 리뷰 3 — 여러 지은이 중 단체·도메인 꼴·4어 이상 이름은 성으로 줄이지 않는다(APA 8.11·9.44 —
+    본문 인용의 첫 요소가 참고문헌 항목의 첫 요소와 같아야 찾을 수 있다). 사람 이름 꼴(2~3어)만 성으로."""
+    c = CiteIndex(GROUP_REFS)
+    assert c.label(["REF-401"]) == "(Rain Bird & Encyclopedia.com, 2024)"  # 기관·출처 칸과 같은 이름
+    assert c.label(["REF-402"]) == "(Acme Water Systems & Smith, 2023)"     # 단체 낱말
+    assert c.label(["REF-403"]) == "(Smith & Jones, 2022)"                   # 사람 이름은 그대로 성
+    assert c.label(["REF-404"]) == "(Kim & Jose Luis de la Cruz Perez, 2021)"  # 4어 이상은 전체
+
+
+def test_f89_c7_m2_paren_with_second_citation_not_locator():
+    """c7 리뷰 M2 — `(A, REF-001, 그리고 REF-002의 방법)`: 뒤 글에 다른 인용이 있으면 출처 설명(locator)이
+    아니다. 판단: 앞 인용을 괄호형 「Kim, 2020, 그리고 …」로 만들면 「그리고 …」가 Kim의 쪽 위치처럼 읽히므로
+    두 인용 모두 서술형으로 둔다 — 「(A, Kim(2020), 그리고 Lee(2021)의 방법)」."""
+    out = re.sub(r"\s+", " ", _visible_text(md_to_html(
+        "비교(A, REF-001, 그리고 REF-012의 방법)를 본다.", refs_href="r.html",
+        cite=CiteIndex(REFS))[0])).strip()
+    assert "(A, Kim(2020), 그리고 Lee(2021)의 방법)" in out

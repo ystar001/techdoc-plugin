@@ -18,7 +18,7 @@ from collections import defaultdict
 
 from techdoc_core.qc.card_text import card_texts
 from techdoc_core.qc.model import DocModel, TreeFile
-from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.qc.registry import ADVISORY_KIND, Finding, GateOutput, Sample, gate, sample_model
 
 # ── 인용 추출 (check_v2.cited_refs) ──
 # 인라인 코드 안 REF는 인용이 아니라 표기 대상. 「수확편:REF-162」꼴은 다른 문서의 번호.
@@ -333,7 +333,11 @@ def v92_render_citation(model: DocModel) -> GateOutput:
         if n:
             out.append(Finding(loc, f"인용 뒤 괄호가 링크로 읽힘 {n}곳 — `[REF-n] (…)`처럼 한 칸 띄우거나 "
                                     f"문장으로 풀 것 (F80)"))
-        outside, inside = scan_text(body, have)
+        amb: list[str] = []
+        outside, inside = scan_text(body, have, amb)
+        if amb:  # 적힌 그대로·앞 자리 공유 둘 다 목록에 있음 — 렌더는 적힌 그대로로 읽는다(c7 리뷰 I2)
+            out.append(Finding(loc, f"줄여 쓴 번호 목록이 모호함 — 적힌 그대로로 읽음, 번호를 다 적을 것: "
+                                    f"{'; '.join(amb)}", kind=ADVISORY_KIND))
         if inside:
             out.append(Finding(loc, f"수식 속 인용 번호 — 렌더가 바꾸지 않아 독자에게 보임, 수식 밖으로: "
                                     f"{', '.join(inside)}"))

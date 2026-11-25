@@ -16,6 +16,7 @@ from techdoc_core import __version__
 from techdoc_core.bundles.schema import GateSpec
 from techdoc_core.qc.config import ProjectConfig
 from techdoc_core.qc.model import DocModel
+from techdoc_core.qc.registry import ADVISORY_KIND
 
 _TOTAL_KEY = {"막음": "blocking_total", "구조": "blocking_total", "경고": "warning_total",
               "기록만": "record_total", "시범": "pilot_total"}
@@ -136,6 +137,11 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
                     row["verdict"] = "no-target"
             else:
                 row["verdict"] = "fail" if items else "pass"
+                # 알림 지적(kind=advisory)만 있으면 막지 않고 경고로 — 렌더는 바르게 읽었지만 원고 확인이
+                # 필요한 것(c7 리뷰 I2: 모호한 줄인 번호). 다른 지적과 섞이면 게이트 수준 그대로
+                if items and level in ("막음", "구조") and all(f.kind == ADVISORY_KIND for f in items):
+                    level = "경고"
+                    row.update(level=level, reason="알림 지적만 — 경고로 낮춤")
         summary[row["verdict"]] += 1
         if row["verdict"] == "fail":
             summary[_TOTAL_KEY[level]] += row["count"]

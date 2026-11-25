@@ -57,7 +57,8 @@ _ORG = re.compile(
     r"\b(?:Commission|Bank|Extension|Organi[sz]ation|Institute|University|Council|Agency|Service|"
     r"Ministry|Department|Association|Team|Group|Foundation|Cent(?:er|re)|Office|Government|"
     r"Program(?:me)?|Board|Committee|Consortium|Network|Initiative|Union|Society|Laboratory|"
-    r"Corporation|Inc|Ltd)\b|[A-Z]{2,}")
+    r"Corporation|Corp|Inc|Ltd|LLC|GmbH|Company|Industries|Instruments|Systems|Technolog(?:y|ies)|"
+    r"Solutions|Labs?|Holdings|Partners|Press|Research)\b|[A-Z]{2,}")
 # 지은이 자리표시 — 이것뿐이면 단체 지은이 또는 제목을 쓴다
 _PLACEHOLDER = re.compile(
     r"^(?:|et al\.?|authors?|various|unknown|anonymous|n/?a|미상|저자 ?미상|연구진|저자진|게재 저자|"
@@ -149,14 +150,34 @@ def _persons(ref: dict) -> list[str]:
     return raw
 
 
-def _surname(name: str, multi: bool) -> str:
+_DOMAIN = re.compile(r"\.(?:com|org|net|io|gov|edu|co|kr|ai)\b", re.I)
+
+
+def _named_in(name: str, ref: dict | None, fields) -> bool:
+    """같은 자료의 기관·출처(·단체 지은이 칸) 글이 이 이름으로 시작하는가 — 「Rain Bird」 ↔ 「Rain Bird Corporation」."""
+    if not ref:
+        return False
+    n = name.casefold()
+    for f in ("institution", "source", *fields):
+        v = re.sub(r"\s+", " ", str(ref.get(f) or "")).strip().casefold()
+        if v.startswith(n) and (len(v) == len(n) or not v[len(n)].isalnum()):
+            return True
+    return False
+
+
+def _surname(name: str, multi: bool, ref: dict | None = None, fields=()) -> str:
+    """본문 인용의 지은이 요소. 「성, 이름」이면 성. 쉼표 없는 이름은 **사람 이름 꼴이 확실할 때만**
+    (여러 지은이·영문 2~3어·단체 낱말·도메인 꼴 아님·같은 자료의 기관·출처 칸 이름 아님) 끝 낱말로 줄인다.
+    그 밖은 이름 전체 — 본문 첫 요소가 참고문헌 항목 첫 요소와 같아야 찾을 수 있다(APA 8.11·9.44, c7 리뷰 3)."""
     if "," in name:
         return name.split(",")[0].strip()
-    if _is_ko(name):
+    if _is_ko(name) or not multi:
         return name
-    if (multi and not _ORG.search(name)
+    words = name.split()
+    if (2 <= len(words) <= 3 and not _ORG.search(name) and not _DOMAIN.search(name)
+            and not _named_in(name, ref, fields)
             and re.fullmatch(r"[A-ZÀ-Þ][\w'’.\-]+(?:\s+[A-Za-zÀ-ÿ][\w'’.\-]*)+", name)):  # noqa: RUF001
-        return name.split()[-1]  # 「Ji-Hoon Kim」 → Kim
+        return words[-1]  # 「Ji-Hoon Kim」 → Kim
     return name
 
 
@@ -249,11 +270,24 @@ def _expand_item(text: str, known=None) -> list[str]:
         else:
             ids.append(f"REF-{m.group(2)}")
     elif m.group(3):
+        amb = getattr(known, "ambiguous", None)
         for n in m.group(3).split("·")[1:]:
             cands = _short_candidates(head, n)
-            hit = next((c for c in cands if known is not None and c in known), None)
-            ids.append(hit or cands[0])
+            hits = [c for c in cands if known is not None and c in known]
+            ids.append(hits[0] if hits else cands[0])
+            if len(hits) > 1 and amb is not None:  # 모호 — 적힌 그대로를 고르되 알린다(c7 리뷰 I2)
+                note = f"{text.strip()} → {hits[0]} (다른 후보 {', '.join(hits[1:])})"
+                if note not in amb:
+                    amb.append(note)
     return ids
+
+
+class KnownIds(set):
+    """참고문헌 id 모음 + 모호한 줄인 번호 기록(`ambiguous`) — qc처럼 `CiteIndex` 없이 읽을 때."""
+
+    def __init__(self, ids=(), ambiguous: list[str] | None = None) -> None:
+        super().__init__(ids)
+        self.ambiguous = ambiguous if ambiguous is not None else []
 
 
 def _ids_in(run: str, known=None) -> list[str]:
@@ -312,8 +346,10 @@ def _scan(s: str, tokens: list[CiteToken], known=None) -> str:
             ids = _ids_in(run, known)
             a, b = m.start(), m.start() + len(run)
             # 괄호 안 맨 번호 — 괄호 첫머리 `(REF-1, …)` 또는 다른 글 뒤 `(…; REF-1, …)`(P8)
+            # 뒤 글에 다른 인용이 있으면 출처 설명이 아니다 — `(A, REF-1, 그리고 REF-2의 방법)`(c7 리뷰 M2)
+            loc = _LOCATOR.match(s, b)
             if (not par and a > 0 and _paren_open_before(s, a)
-                    and (s[b:b + 1] == ")" or _LOCATOR.match(s, b))):
+                    and (s[b:b + 1] == ")" or (loc and "REF-" not in loc.group(0)))):
                 tok = CiteToken("inner", ids, run)
             elif par and len(ids) == 1 and "~" not in run and "∼" not in run:  # noqa: RUF001
                 tok = CiteToken("label", ids, run + par, par=par)
@@ -363,22 +399,58 @@ def protect_refs(md: str, known=None) -> tuple[str, list[CiteToken]]:
 def cited_ids(md: str, known=None) -> list[str]:
     """원고 md에 인용된 REF id (등장 순, 중복 없음 — 범위·줄여 쓴 목록은 펼친다).
 
-    known: 참고문헌 id 모음 — 줄여 쓴 목록의 뒤 번호를 렌더와 같은 규칙으로 읽는다(P9)."""
+    known: 참고문헌 id 모음 — 줄여 쓴 목록의 뒤 번호를 렌더와 같은 규칙으로 읽는다(P9).
+    ```chart 명세 글(제목·범례·축·각주·caption)의 인용도 센다 — 렌더가 바꾸어 보이므로(c7 리뷰 I1)."""
     _, tokens = protect_refs(md, known)
-    return list(dict.fromkeys(i for t in tokens for i in t.ids))
+    ids = [i for t in tokens for i in t.ids]
+    for text in chart_texts(md):
+        ids += [i for t in protect_refs(text, known)[1] for i in t.ids]
+    return list(dict.fromkeys(ids))
 
 
-def scan_text(md: str, known=None) -> tuple[list[str], list[str]]:
+_CHART_FENCE = re.compile(r"^[ \t]*(`{3,})[ \t]*chart[ \t]*\n(.*?)\n[ \t]*\1`*[ \t]*$", re.M | re.S)
+
+
+def chart_texts(md: str) -> list[str]:
+    """```chart 펜스 명세 속 글(값·계열 이름 키) 목록 — 렌더(`charts.render_chart_block`)가 인용을 바꾸는
+    글과 같다. JSON이 깨졌으면 펜스 본문 전체를 글 하나로."""
+    out: list[str] = []
+
+    def walk(v) -> None:
+        if isinstance(v, str):
+            out.append(v)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+        elif isinstance(v, dict):
+            for k, x in v.items():
+                walk(k)
+                walk(x)
+
+    for m in _CHART_FENCE.finditer(md or ""):
+        try:
+            walk(json.loads(m.group(2)))
+        except ValueError:
+            out.append(m.group(2))
+    return out
+
+
+def scan_text(md: str, known=None, ambiguous: list[str] | None = None
+              ) -> tuple[list[str], list[str]]:
     """원고 md의 인용 번호 → (수식 밖, 수식 속) 각각 등장 순·중복 없음 (v1.12-c2, 렌더 앞 게이트).
 
     렌더가 읽는 규칙 그대로 — 코드 펜스·인라인 코드는 빼고, 수식은 웹북 변환과 같은 규칙
     (`protect_math`: `$$…$$`·`$…$`, 통화 `$5`는 수식 아님)으로 가른다. 범위·줄여 쓴 목록은 펼친다.
+    ```chart 명세 속 인용은 수식 밖으로 센다(c7 리뷰 I1). ambiguous: 주면 모호한 줄인 번호를 덧붙인다(I2).
     """
     from techdoc_core.renderers.webbook_md2html import protect_math
 
+    if ambiguous is not None and known is not None and not hasattr(known, "ambiguous"):
+        known = KnownIds(known, ambiguous)
+    charts = [i for text in chart_texts(md or "") for i in cited_ids(text, known)]
     md = _FENCE.sub(" ", md or "")
     masked, store = protect_math(md)
-    outside = cited_ids(masked, known)
+    outside = list(dict.fromkeys(cited_ids(masked, known) + charts))
     inside = cited_ids("\n".join(store), known)
     return outside, inside
 
@@ -469,6 +541,7 @@ class CiteIndex:
         self.by_id = dict(sorted(by_id.items()))
         self.missing: list[str] = []  # 목록에 없는 번호(본문·발췌) — 렌더하며 쌓는다
         self.in_math: list[str] = []  # 수식 속 번호 — 바꾸지 않고 보고만
+        self.ambiguous: list[str] = []  # 모호한 줄인 번호 목록(적힌 그대로로 읽음) — 보고만(c7 리뷰 I2)
         self._author: dict[str, str] = {}
         self._narr: dict[str, str] = {}
         self._ko: dict[str, bool] = {}
@@ -530,7 +603,7 @@ class CiteIndex:
             self._title_used.add(rid)
             return
         multi = len(ps) > 1
-        sn = [_surname(p, multi) for p in ps]
+        sn = [_surname(p, multi, r, self.group_author_fields) for p in ps]
         ko = _is_ko(sn[0])
         self._ko[rid] = ko
         self._lead[rid] = _format_authors(ps)
@@ -559,7 +632,8 @@ class CiteIndex:
                 continue
             if any(len(v) < 3 for v in plist.values()):
                 continue
-            sns = {rid: [_surname(p, True) for p in ps] for rid, ps in plist.items()}
+            sns = {rid: [_surname(p, True, self.by_id[rid], self.group_author_fields) for p in ps]
+                   for rid, ps in plist.items()}
             for rid, sn in sns.items():
                 others = [o for o in sns if o != rid and sns[o] != sn]
                 if not others:  # 성까지 모두 같으면 이름으로 못 가른다 — a·b 꼬리에 맡김

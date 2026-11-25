@@ -185,3 +185,10 @@ def test_f74_c7_p10_escaped_dollar_on_page_without_math():
     assert "<code>a\\$b</code>" in html
     with_math, _ = md_to_html("식 $x_1$ 과 ROI(\\$/ha)")
     assert "ROI(\\$/ha)" in with_math
+
+
+def test_f74_c7_m3_unescape_dollar_skips_tag_attributes():
+    """c7 리뷰 M3 — `\\$` 풀기는 글자에만, 태그 속성(링크 주소·title)은 원고 그대로."""
+    html, _ = md_to_html('값 \\$5 [보기](http://x.test/a\\$b "t\\$t") 끝')
+    assert "값 $5" in html
+    assert 'href="http://x.test/a\\$b"' in html and 'title="t\\$t"' in html

@@ -191,12 +191,12 @@ def _restore_math(html: str, store: list[str]) -> str:
     return html
 
 
-_PRE_CODE = re.compile(r"(<pre\b[^>]*>.*?</pre>|<code\b[^>]*>.*?</code>)", re.S)
+_PRE_CODE = re.compile(r"(<pre\b[^>]*>.*?</pre>|<code\b[^>]*>.*?</code>|<[^<>]+>)", re.S)
 
 
 def _unescape_dollar(html: str) -> str:
     """수식 없는 쪽의 `\\$` → `$` (c7 P10). MathJax를 싣지 않는 쪽이라 이스케이프가 그대로 보인다.
-    코드·pre 안은 원고 글자 그대로."""
+    코드·pre 안과 태그 속성(링크 주소·title)은 원고 글자 그대로(c7 리뷰 M3)."""
     parts = _PRE_CODE.split(html)
     return "".join(p if i % 2 else p.replace("\\$", "$") for i, p in enumerate(parts))
 

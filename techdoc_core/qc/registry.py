@@ -19,6 +19,9 @@ class Finding:
     kind: str = ""  # 지적 종류 코드 — 소비자(렌더 앞 게이트)가 글 앞머리 대신 이것으로 가른다
 
 
+ADVISORY_KIND = "advisory"  # 알림 지적 — 이것만 있는 게이트 행은 경고로 낮춘다(엔진, c7 리뷰 I2)
+
+
 @dataclass(frozen=True)
 class GateOutput:
     targets_read: int

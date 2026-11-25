@@ -710,6 +710,8 @@ class WebbookExporter:
             # 목록에 없는 번호는 본문(첫 훑기)과 렌더 중 발췌·제목에서 만난 것을 모두 — 조용히 감추지 않는다
             cite_stats["missing"] = sorted(set(cite_stats["missing"]) | set(cite.missing))
             cite_stats["in_math"] = sorted(cite.in_math)  # 수식 속 번호 — 바꾸지 않고 보고만
+            # 모호한 줄인 번호 목록 — 적힌 그대로로 읽었고 다른 후보도 목록에 있다(c7 리뷰 I2)
+            cite_stats["ambiguous"] = sorted(set(full.ambiguous) | set(cite.ambiguous))
             stats["citations"] = cite_stats
         return stats
 

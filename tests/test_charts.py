@@ -282,3 +282,30 @@ def test_f89_c7_p5_chart_svg_text_has_no_ref_numbers():
     again, _ = md_to_html("```chart\n" + json.dumps(spec, ensure_ascii=False) + "\n```\n",
                           refs_href="r.html", cite=CiteIndex(C7_CITE))
     assert again == html
+
+
+def test_f89_c7_i1_chart_only_citation_listed_in_references(tmp_path):
+    """c7 리뷰 I1 — 차트 명세(제목·범례·축·각주·caption)에서만 인용한 문헌도 쓰인 문헌으로 센다:
+    저자-연도로 보이고(「[출처 미확인]」 아님) 참고문헌 쪽에 실리며, 목록 밖 번호는 missing으로 보고."""
+    from techdoc_core.renderers.cite import CiteIndex, scan_text
+    from techdoc_core.renderers.webbook import WebbookExporter
+
+    spec = {"type": "bar", "title": "수량 [REF-301]", "categories": ["A", "B"], "values": [1, 2],
+            "note": "자료: [REF-999]", "caption": "품종 비교 [REF-302]."}
+    fence = "```chart\n" + json.dumps(spec, ensure_ascii=False) + "\n```\n"
+    md_dir = tmp_path / "md"
+    (md_dir / "Part-본문").mkdir(parents=True)
+    (md_dir / "Part-본문" / "1.1.md").write_text("# 1.1 — 차트\n\n본문은 인용 없음.\n\n" + fence,
+                                                encoding="utf-8")
+    out = tmp_path / "wb"
+    stats = WebbookExporter().export_md_dir(md_dir, out, title="t", refs=CiteIndex(C7_CITE))
+    page = (out / "Part-본문" / "1.1.html").read_text(encoding="utf-8")
+    svg = re.search(r"<svg.*?</svg>", page, re.S).group(0)
+    assert "Kim, 2020" in _text_of(svg)
+    assert "Lee, 2021" in page and 'href="../references.html#ref-302"' in page
+    refs = (out / "references.html").read_text(encoding="utf-8")
+    assert "Kim, C." in refs and "Lee, Y." in refs
+    assert stats["citations"]["cited"] == 2 and stats["citations"]["missing"] == ["REF-999"]
+    # qc V92·렌더 앞 게이트가 읽는 규칙도 같다 — 차트 속 번호는 수식 밖 인용
+    outside, inside = scan_text(fence)
+    assert {"REF-301", "REF-302", "REF-999"} <= set(outside) and inside == []
