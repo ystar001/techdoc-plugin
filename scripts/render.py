@@ -181,6 +181,18 @@ def _project_tokens(ap: argparse.ArgumentParser, args: argparse.Namespace):
                  f"(테마는 light·green·premium·slate, 옛 이름 classic)")
 
 
+def _project_attr_list(ap: argparse.ArgumentParser, args: argparse.Namespace) -> bool:
+    """--project 설정 render.markdown.attr_list(F68). 없으면 False."""
+    if not args.project:
+        return False
+    from techdoc_core.qc.config import load_config
+
+    try:
+        return load_config(Path(args.project)).render_markdown_attr_list
+    except (OSError, ValueError) as e:
+        ap.error(f"--project 설정을 읽지 못함 — {e}")
+
+
 def _main_ir(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     """--ir: 카드 또는 md → `<출력>/render/ir/`. 제목은 설정 개요(final_outline) → --title 순."""
     if bool(args.cards_dir) == bool(args.from_md):
@@ -285,7 +297,8 @@ def main() -> int:
             term_map = _json.loads(Path(args.term_map).read_text(encoding="utf-8"))
         institutions = [s.strip() for s in args.institutions.split(",") if s.strip()]
         brand =dict(theme=args.theme or "light", logo=args.logo, subtitle=args.subtitle,
-                     institutions=institutions, cover=args.cover or None, tokens=tokens)
+                     institutions=institutions, cover=args.cover or None, tokens=tokens,
+                     attr_list=_project_attr_list(ap, args))
         if args.from_md:
             stats = exporter.export_md_dir(
                 args.from_md, out_dir, title=args.title,

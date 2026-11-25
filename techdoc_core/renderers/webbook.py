@@ -451,7 +451,7 @@ class WebbookExporter:
                version: str = "", edition: str = "", term_map: dict | None = None,
                theme: str = _DEFAULT_THEME, logo: str = "", subtitle: str = "",
                institutions: list | None = None, cover: dict | str | Path | None = None,
-               tokens: Tokens | None = None) -> dict:
+               tokens: Tokens | None = None, attr_list: bool = False) -> dict:
         """cards_dir의 `*_card.json` → output_dir 웹북. 통계 dict 반환.
 
         variant: "full"(전체) | "general"(일반용 — formal_section 카드 제외, F36·F43).
@@ -460,6 +460,7 @@ class WebbookExporter:
         logo·subtitle·institutions: 표지 브랜딩(로고 이미지·영문 부제·기관 배지) — 전 테마 공통.
         cover: 책 표지 설계(모티프·배치·팔레트·문구 — `webbook_cover`). 없으면 내용 낱말로 제안.
         tokens: 디자인 토큰(설정 층 겹침 결과, F92). 없으면 본체 + theme 토큰.
+        attr_list: md2html attr_list 확장 opt-in(설정 render.markdown.attr_list, F68). 기본 꺼짐.
         """
         cards_dir = Path(cards_dir)
         output_dir = Path(output_dir)
@@ -487,7 +488,7 @@ class WebbookExporter:
                     md = md.rstrip() + "\n\n" + formal + "\n"
                 if term_map:  # F29
                     md = localize_terms(md, term_map)
-                body_html, toc = md_to_html(md, refs_href="")
+                body_html, toc = md_to_html(md, refs_href="", attr_list=attr_list)
                 title_txt = _card_title(cards[0], parent_id)
                 if term_map:
                     title_txt = localize_terms(title_txt, term_map)
@@ -506,7 +507,7 @@ class WebbookExporter:
                       term_map: dict | None = None, theme: str = _DEFAULT_THEME,
                       logo: str = "", subtitle: str = "", institutions: list | None = None,
                       cover: dict | str | Path | None = None,
-                      tokens: Tokens | None = None) -> dict:
+                      tokens: Tokens | None = None, attr_list: bool = False) -> dict:
         """편집된 md 디렉토리(--tree 중간물) → 웹북 재렌더 (md 왕복 편집, F51).
 
         md_dir 하위 `*.md`(INDEX.md 제외)를 트리 구조 그대로 병렬 `.html` 페이지로 변환.
@@ -523,7 +524,7 @@ class WebbookExporter:
             content = md_file.read_text(encoding="utf-8")
             if term_map:  # F29
                 content = localize_terms(content, term_map)
-            body_html, toc = md_to_html(content, refs_href="")
+            body_html, toc = md_to_html(content, refs_href="", attr_list=attr_list)
             page_title = _first_heading(content) or rel.stem
             url = rel.with_suffix(".html").as_posix()
             records.append({"url": url, "title": page_title, "body": body_html, "toc": toc})

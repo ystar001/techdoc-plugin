@@ -31,3 +31,15 @@ def test_f74_qc_uses_same_rule():
     # 닫힌 꼴 통화는 수식 짝에서 빠진다 / 한글 든 수식 $2(영농)$은 수식으로 남는다
     assert math_hangul.scan_md("값 $1,220 과 $670M 그리고 $영농$") == [(1, "맨", "영농")]
     assert [k for _, k, _ in math_hangul.scan_md("$2 영농$")] == ["맨"]
+
+
+@pytest.mark.parametrize("seg", [
+    "0.05 < p", r"0.95 \le x", r"0.10 \cdot a", "1.00 + x", "0.05 < p ", "5 = x ",
+])
+def test_f74_decimal_math_not_currency(seg):
+    assert is_currency(seg) is False
+
+
+@pytest.mark.parametrize("seg", ["420 이다 그리고 ", "5 이다 ", "2889.39 … ", "12.50 이고 "])
+def test_f83_bare_amount_followed_by_prose_is_currency(seg):
+    assert is_currency(seg) is True

@@ -109,3 +109,45 @@ def test_f83_dollar_amounts_not_math():
     html, _ = md_to_html(md, refs_href="r.html")
     assert "<strong>굵게</strong>" in html
     assert 'data-ref="REF-012"' in html
+
+
+def test_f74_decimal_math_pair_stays_math():
+    r"""F74 — `$0.05 < p$ 이고 $0.95 \le q$` 두 수식 모두 MathJax 구간으로 남는다."""
+    from techdoc_core.renderers.webbook_md2html import protect_math
+
+    md = r"$0.05 < p$ 이고 $0.95 \le q$ 이다."
+    _, store = protect_math(md)
+    assert store == ["$0.05 < p$", r"$0.95 \le q$"]
+
+
+def test_f83_integer_amounts_not_math():
+    """F83⑤ — 단위 없는 정수 금액은 수식으로 묶이지 않고 뒤 수식은 정상."""
+    from techdoc_core.renderers.webbook_md2html import protect_math
+
+    _, s1 = protect_math("$420 이다 그리고 $5 이다")
+    assert s1 == []
+    _, s2 = protect_math("$5 와 $x$ 그리고 $y$")
+    assert s2 == ["$x$", "$y$"]
+
+
+def test_f68_attr_list_wired_from_project_config(tmp_path):
+    """F68 — render.markdown.attr_list 설정이 ProjectConfig → WebbookExporter → md_to_html로 이어진다."""
+    import json
+
+    from techdoc_core.qc.config import load_config
+    from techdoc_core.renderers.webbook import WebbookExporter
+
+    (tmp_path / "techdoc.project.yaml").write_text(
+        "render:\n  markdown:\n    attr_list: true\n", encoding="utf-8")
+    assert load_config(tmp_path).render_markdown_attr_list is True
+    assert load_config(tmp_path / "x").render_markdown_attr_list is False
+
+    md_dir = tmp_path / "md"
+    md_dir.mkdir()
+    (md_dir / "a.md").write_text("# 제목\n\n문단\n{: .zz }\n", encoding="utf-8")
+    json.dumps({})
+    on = WebbookExporter().export_md_dir(md_dir, tmp_path / "on", attr_list=True)
+    off = WebbookExporter().export_md_dir(md_dir, tmp_path / "off")
+    assert on and off
+    assert 'class="zz"' in (tmp_path / "on" / "a.html").read_text(encoding="utf-8")
+    assert 'class="zz"' not in (tmp_path / "off" / "a.html").read_text(encoding="utf-8")

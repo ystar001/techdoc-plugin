@@ -9,16 +9,30 @@ from __future__ import annotations
 import re
 
 # 여는 `$` 바로 뒤부터 다음 `$`·줄 끝 앞까지의 조각(segment)에 대한 닫힌 통화 꼴
-_CLOSED = (
+_UNIT_FORMS = (
     re.compile(r"^\d{1,3}(?:,\d{3})+(?:\.\d+)?"),  # 1,220
     re.compile(r"^\d+(?:\.\d+)?\s*(?:[MBK]\b|USD|EUR|JPY|KRW|달러|원|억|만)"),  # 670M·25 USD·210달러
-    # 소수 둘째 자리까지 쓴 금액 — 뒤에 글이 이어질 때만(`$3.14$`처럼 수식으로 닫히는 꼴은 제외)
-    re.compile(r"^\d+\.\d{2}(?=[\s,.;:)…]|[^\x00-\x7f])"),
 )
+_BARE_AMOUNT = re.compile(r"^\d+(?:\.\d+)?")  # 단위 없는 금액 — 아래 조건을 만족할 때만
+# 숫자 뒤가 수식 연산자·LaTeX 명령이면 수식이다
+_MATH_TAIL = re.compile(r"^\s*[<>=+\-*/^_\\|]")
 
 
 def is_currency(segment: str) -> bool:
-    """`$` 뒤 조각이 통화 금액이면 True. 백슬래시로 끝나면 LaTeX이므로 False."""
+    r"""`$` 뒤 조각이 통화 금액이면 True. 백슬래시로 끝나면 LaTeX이므로 False.
+
+    - 단위가 붙은 꼴(`1,220`·`670M`·`25 USD`·`210달러`)은 뒤가 수식 연산자가 아닐 때 통화.
+    - 단위 없는 금액(`$420 이다 …`·`$2889.39 … `)은 조각이 공백으로 끝날 때만 통화 —
+      TeX에서 닫는 `$` 앞에는 공백이 올 수 없으므로 그 `$`는 짝이 아니라 다음 금액의 여는 `$`다.
+      숫자 뒤가 연산자·LaTeX 명령(`0.05 < p`·`0.95 \le x`·`1.00 + x`)이면 수식이다.
+    """
     if segment.rstrip().endswith("\\"):
         return False
-    return any(p.match(segment) for p in _CLOSED)
+    for pat in _UNIT_FORMS:
+        m = pat.match(segment)
+        if m:
+            return not _MATH_TAIL.match(segment[m.end():])
+    m = _BARE_AMOUNT.match(segment)
+    if m and segment[-1:].isspace() and len(segment) > m.end():
+        return not _MATH_TAIL.match(segment[m.end():])
+    return False

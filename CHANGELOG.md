@@ -16,9 +16,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (v1.12-b2 — md2html 결함 셋·통화 판별 하나로)
 
-- **웹북 md2html에서 `attr_list`를 끄고 `admonition`을 켰다** — 표 셀 끝 `{…}`가 HTML 속성으로 소비돼 셀 내용이 사라지던 결함 수정. 필요한 문서만 `md_to_html(..., attr_list=True)`(설정 `render.markdown.attr_list: true`)로 켠다. (findings F68)
+- **웹북 md2html에서 `attr_list`를 끄고 `admonition`을 켰다** — 표 셀 끝 `{…}`가 HTML 속성으로 소비돼 셀 내용이 사라지던 결함 수정. 필요한 문서만 설정 `render.markdown.attr_list: true`(`techdoc.project.yaml` → `ProjectConfig.render_markdown_attr_list` → `render --webbook --project` → `WebbookExporter(attr_list=)` → `md_to_html(attr_list=)`)로 켠다. (findings F68)
 - **표 셀 code span의 `\|`를 `|`로** — 인라인 `<code>`만 대상, 펜스 `<pre><code>`·본문 텍스트는 그대로(`_unescape_pipe_in_code_spans`). 렌더러 플러그인 소유는 v1.9.0 승격과 이번 수정으로 충족. (findings F66)
-- **통화 `$` 판별 하나** — `techdoc_core/text/currency.py`의 `is_currency`가 통화 꼴을 닫힌 목록(`1,220`·`670M`·`25 USD`·`210달러`·소수 둘째 자리 금액)으로 정의한다. 웹북 수식 보호(`protect_math`)와 qc V48 수식 한글(`math_hangul`)이 같은 함수를 쓴다. `$2889.39 … $810.88` 사이를 수식으로 묶던 결함(굵게·인용 변환 누락) 수정. qc는 시리즈 설정 `extra.math.currency_rule: legacy`로 v1.11 판정(수식 표식 없으면 통화)으로 되돌릴 수 있다. F74 부분 대응 — ① 통화 판별 방향; 남은 것 ②③ 빌드 후 HTML 결함 스캔. F83 부분 대응 — ⑤ 달러 금액 수식 보호; 남은 것 ①~④
+- **통화 `$` 판별 하나** — `techdoc_core/text/currency.py`의 `is_currency`가 통화 꼴을 닫힌 목록(`1,220`·`670M`·`25 USD`·`210달러`)으로 정의한다. 단위 없는 금액(`$420 이다 …`·`$2889.39 … `)은 조각이 공백으로 끝나고(닫는 `$` 앞에는 공백이 올 수 없음) 숫자 뒤가 수식 연산자·LaTeX 명령이 아닐 때만 통화이므로 `$0.05 < p$`·`$0.95 \le q$`는 수식으로 남는다. 웹북 수식 보호(`protect_math`)와 qc V48 수식 한글(`math_hangul`)이 같은 함수를 쓴다. `$2889.39 … $810.88` 사이를 수식으로 묶던 결함(굵게·인용 변환 누락) 수정. qc는 시리즈 설정 `extra.math.currency_rule: legacy`로 v1.11 판정(수식 표식 없으면 통화)으로 되돌릴 수 있다. F74 부분 대응 — ① 통화 판별 방향; 남은 것 ②③ 빌드 후 HTML 결함 스캔. F83 부분 대응 — ⑤ 달러 금액 수식 보호; 남은 것 ①~④
 
 ### Added (v1.12 — 웹북 책 표지)
 
