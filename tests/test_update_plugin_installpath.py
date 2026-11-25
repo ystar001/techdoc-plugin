@@ -88,13 +88,16 @@ def test_update_targets_installpath_not_run_dir_f108(
     def ver(p: Path) -> str:
         return json.loads((p / ".claude-plugin" / "plugin.json").read_text("utf-8"))["version"]
 
-    assert ver(fake_home["active"]) == "1.1.0"      # 실제로 읽히는 폴더가 갱신
-    assert ver(fake_home["run_dir"]) == "1.0.0"     # 실행 폴더는 그대로
-
+    # v1.12(f7): 갱신은 새 판 폴더 <캐시>/<판>/로 — installPath가 거기로 옮겨지고 옛 폴더는 백업으로
     data = json.loads(fake_home["json"].read_text("utf-8"))
     ent = data["plugins"]["techdoc-plugin@techdoc-marketplace"][0]
+    new = Path(ent["installPath"])
+    assert new == fake_home["active"].parent / "1.1.0"
+    assert ver(new) == "1.1.0"                       # 실제로 읽히는 폴더가 갱신
+    assert not fake_home["active"].exists()
+    assert ver(fake_home["run_dir"]) == "1.0.0"     # 실행 폴더는 그대로
+
     assert ent["version"] == "1.1.0"
-    assert ent["installPath"] == str(fake_home["active"])
     assert ent["lastUpdated"] != "2026-07-13T04:37:00.000Z"
     assert data["plugins"]["other@mk"][0]["version"] == "9"   # 다른 항목 보존
 
@@ -117,7 +120,9 @@ def test_yes_flag_is_non_interactive_f108(fake_home, fake_release_zip, monkeypat
     monkeypatch.setattr("builtins.input", boom)
     rc = main(["--yes"], plugin_root=fake_home["run_dir"], installed_json=fake_home["json"])
     assert rc == 0
-    pj = json.loads((fake_home["active"] / ".claude-plugin" / "plugin.json").read_text("utf-8"))
+    ent = json.loads(fake_home["json"].read_text("utf-8"))["plugins"][
+        "techdoc-plugin@techdoc-marketplace"][0]
+    pj = json.loads((Path(ent["installPath"]) / ".claude-plugin" / "plugin.json").read_text("utf-8"))
     assert pj["version"] == "1.1.0"
 
 

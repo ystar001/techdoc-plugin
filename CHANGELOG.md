@@ -6,6 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (v1.12-f7 — update_plugin 옛 파일·폴더 이름·여러 scope)
+
+- **새 판 폴더에 깨끗이 설치** — `/techdoc-update`가 새 판을 임시 폴더에 풀어 plugin.json 판을 검증한 뒤 `<캐시>/<이름>/<판>/`으로 옮기고 `installPath`를 새 폴더로 바꾼다. 옛 파일이 남지 않고(이전엔 zip에 없는 옛 파일이 덮어쓰기 설치에 남았음) 폴더 이름 = 판. 옛 판 폴더는 지우지 않고 `~/.claude/plugins/techdoc-update-backups/<시각>/`으로 옮기며(롤백 가능), 플러그인이 만든 오래된 백업만 다음 갱신 때 최근 둘을 남기고 정리한다. 폴더 위치를 못 바꾸는 경우(설치 항목 없음)의 제자리 갱신은 이전 설치가 기록한 파일(`.techdoc-installed-files.json`) 중 새 판에 없는 것만 지운다(기록에 없는 사용자 파일은 보존).
+- **모든 scope 갱신** — `installed_plugins.json`의 techdoc 항목 전부(user·project·local, 이전엔 첫 항목만)의 `installPath`·`version`·`lastUpdated`를 한 번에 고치고 보고는 항목마다. `--scope user|project|local`로 좁힌다(좁힐 때 다른 항목이 아직 쓰는 폴더는 옮기지 않음). 새 `find_install_entries(data, name)`·`record_installs`·`install_new_version`.
+- **롤백은 v1.11-c 그대로, 범위는 더 넓게** — 압축 해제·폴더 이동·json 기록 어느 단계의 예외에서도 만든 폴더 제거·옮긴 폴더 복귀·json 복구(이전엔 json 기록 실패가 경고뿐이라 installPath가 어긋날 수 있었음). 기존 F108 시험 2건은 「installPath가 새 판 폴더로 옮겨진다」로 의도적으로 고침. 테스트 `tests/test_update_plugin_install.py`(`test_update_removes_stale_files`·`test_update_folder_name_matches_version`·`test_update_all_scopes`·`test_update_scope_filter`·`test_update_rollback_on_bad_zip` 등, 임시 폴더만 사용).
+
 ### Changed (v1.12-f6 — CLI check_quality 분량표, 결정 D-2 · E18 1)
 
 - **계약 변경: 설정 없는 `check_quality` CLI는 카드 분량을 절대 값으로 FAIL 내지 않는다** — self-model 모드의 분량표를 시리즈 값(S 14,000·L1 7,000·L2 10,000·L3 5,000·P0 5,000, 절반 미만 FAIL)에서 범용 하한(카드 규칙의 가장 낮은 하한 800자)과 **경고만**으로 바꿨다. 글을 늘리라고 강요하지 않는다(분량 FAIL로 내용을 늘리거나 줄이게 하지 않음, E17·E18). 종료 코드 2·autopilot `quality_fail`은 진짜 FAIL(깨진 카드 JSON·서식 결함 `--strict` 등)에서 그대로 걸린다. **이전 동작이 필요하면(시리즈)** 프로젝트 `techdoc.project.yaml`에 `extra.check_quality.size_thresholds: {S: 14000, L1: 7000, L2: 10000, L3: 5000, P0: 5000, "?": 8000}`와 새 키 `size_fail_ratio: 0.5`를 적는다 — v1.10.2와 같은 판정(결과 지문까지 일치). CLI는 `<output>/../techdoc.project.yaml`이 있으면 문서 종류 묶음 값도 읽는다(없거나 깨졌으면 범용 기본). `self_model_size_issues(…, fail_ratio=0.5)`·`measure_self_model(…, size_thresholds, size_fail_ratio)` 인자 추가(기본 호출 호환), 모듈 `SIZE_THRESHOLDS`·`verify_cards` 기본표는 그대로. 계약 시험 `EXPECTED_CQ`의 self_model* 3건은 새 기본 값으로 바꾸고, v1.10.2 값은 `EXPECTED_CQ_SERIES`(시리즈 설정을 줄 때)로 옮김. 테스트 `tests/test_check_quality_cli_size.py`.
