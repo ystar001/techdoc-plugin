@@ -17,6 +17,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added (v1.12-e2 — 용어 대장 초안 생성)
 
 - **`extract_glossary --terms-draft`** — 카드 본문에서 `<출력>/terms_draft.yaml`(`techdoc-terms/1`, e1 로더가 그대로 읽음)을 만든다. `terms`: 약어(풀이가 있거나 2회 이상)·굵게 정의(`**X**은 …`·`**X**: …`)·정의 표제(`## X란`)와 정의 자리(카드 이름)·뜻 한 문장(없으면 「뜻 미확정」 표시). `draft.synonym_candidates`: 같은 뜻 후보 쌍 — 괄호 병기 `A(B)`·띄어쓰기만 다른 꼴, 쓰인 횟수·카드. 후보와 증거만 낸다(버린 말 `rejected`는 비움 — 확정은 사람 또는 `/techdoc-outline` 뒤 Claude, 명령 문서에 한 단락). LLM 0회·정렬된 결정론적 출력. 새 함수 `build_terms_draft`·`write_terms_draft`.
+- **e2 검토 수정** — 띄어쓰기 변이를 2~4어절·1음절 꼬리까지(붙인 꼴이 본문에 실제 쓰인 때만), 같은 약어에 한글 풀이가 둘 이상이면 뜻을 「미확정」으로 두고 `glosses`를 증거로·한글 풀이 쌍을 `abbr_gloss` 후보(`via` 약어)로, 상하위로 보이는 쌍에 `note`, `--no-write`는 화면 출력, 카드 0장 경고. 약어 풀이 앞 글자를 조사로 잘못 깎던 공유 도우미(`_KO_PARTICLE_RE`: 「에이아이」→「아이」)를 공백이 뒤따를 때만 조사로 보게 고침(`qc/legacy/abbr.py`).
 - F94 부분 대응 — 대장 초안 생성; 남은 것: 원고·웹북·표지·덱 글 대조 게이트(V93·V94).
 - 테스트 `tests/test_terms_draft.py`(`test_terms_draft_candidates`·`test_terms_draft_deterministic`·`test_terms_draft_validates_against_schema`·`test_terms_draft_cli`).
 
