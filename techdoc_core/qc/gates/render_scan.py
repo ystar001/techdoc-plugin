@@ -5,11 +5,13 @@
 
 - raw_fence  본문 글(코드 밖)에 ``` 가 남음
 - raw_pipe   `<p>` 안에 `|…|…|` 줄 — 표 변환 실패
-- raw_pre    `<pre>`가 코드가 아니라 마크다운 펜스·표 구분선을 담음(표·펜스가 코드 블록으로 삼켜짐)
-- chart_err  차트 오류 상자(`chart-error` 류 class, 「차트를 그리지 못」·「chart error」 글)
+- raw_pre    `<code>` 없는 `<pre>`가 마크다운 흔적(표 구분선·펜스·`!!!`)을 담음 — 변환 실패로 삼켜짐.
+             `<pre><code>`(코드 블록이 마크다운 표를 보여 주는 정상 경우)는 제외
+- chart_err  차트 오류 상자 마크업(class `chart-error`·`chart-fallback`) — 본문 글은 보지 않음
 - raw_callout `!!! 종류` 글이 상자로 안 바뀌고 남음
-- raw_tag    이스케이프된 `<tag>` 글이 본문에 노출(코드·수식·mermaid 안은 정상)
-- math_unpaired `$$` 개수가 홀수 — 짝 맞는 `$$…$$`(MathJax 디스플레이)는 정상
+- raw_tag    이스케이프된 블록 태그가 줄머리에 단독으로 있거나 짝 태그(`<x>…</x>`)가 통째로 노출
+             (코드·수식·mermaid 안, 부등식 `a<b … c>d`, 태그를 설명하는 문장 속 `<div>`는 정상)
+- math_unpaired `$$` 개수가 홀수 — 짝 맞는 `$$…$$`(MathJax 디스플레이)와 통화 `$$`(`$$ 단위`·`$$420 …`)는 정상
 - dead_ref   내부 링크의 대상 쪽·앵커가 없음
 
 위양성 둘(짝 맞는 `$$…$$`·`<pre class="mermaid">`의 `&lt;br/&gt;`)은 처음부터 제외한다.
@@ -24,6 +26,7 @@ from urllib.parse import unquote
 from techdoc_core.qc.adapters_output import html_to_text
 from techdoc_core.qc.model import DocModel, OutputModel, OutputPage
 from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.text.currency import is_currency
 
 KINDS = ("raw_fence", "raw_pipe", "raw_pre", "chart_err", "raw_callout", "raw_tag",
          "math_unpaired", "dead_ref")
@@ -43,14 +46,36 @@ _CODE = re.compile(r"<code\b[^>]*>.*?</code\s*>", re.S | re.I)
 _P = re.compile(r"<p\b[^>]*>(.*?)</p\s*>", re.S | re.I)
 _PIPE_ROW = re.compile(r"^\s*\|[^|\n]*\|[^|\n]*\|")
 _TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
-_CHART_CLASS = re.compile(r"""class\s*=\s*["'][^"']*chart[-_ ]?err""", re.I)
-_CHART_TEXT = re.compile(r"차트를?\s*(?:그리지|생성하지|만들지)|차트\s*오류|chart\s*(?:error|failed)",
-                         re.I)
+# 시리즈 웹북의 오류 상자 CSS(`.chart-error`)와 스캔(`chart-error|chart-fallback`)에서 확인한 class
+_CHART_CLASS = re.compile(r"""class\s*=\s*["'][^"']*\bchart-(?:error|fallback)\b""", re.I)
 _CALLOUT = re.compile(r"^\s*!!!\s*\w+")
-_TAG_TEXT = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>\n]*)?/?>")
+_BLOCK_TAGS = ("div|span|table|thead|tbody|tr|td|th|ul|ol|li|p|pre|section|figure|figcaption|"
+               "blockquote|h[1-6]|details|summary")
+# 줄머리에 단독인 블록 태그(여는·닫는) — `<div class="x">` · `</div>`
+_TAG_ALONE = re.compile(rf"^\s*</?(?:{_BLOCK_TAGS})\b[^<>\n]*>\s*$", re.I)
+# 같은 이름의 짝 태그가 통째로 노출 — `<span>노출</span>`
+_TAG_PAIR = re.compile(rf"<({_BLOCK_TAGS}|b|i|em|strong|a|sub|sup)\b[^<>\n]*>[^<\n]*</\1\s*>", re.I)
 _MATH = re.compile(r"\$\$.*?\$\$|\$[^$\n]+\$", re.S)
 _HREF = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*["']([^"']*)["']""", re.I | re.S)
 _SCHEME = re.compile(r"^(?:[a-z][a-z0-9+.\-]*:|//)", re.I)
+
+
+def _unclosed_dollar2(text: str) -> int | None:
+    """짝이 안 맞는 `$$`의 위치 — 없으면 None.
+
+    왼쪽부터 짝을 지운다. 닫힌 상태에서 만난 `$$`가 통화(뒤가 한글 낱말 `$$ 단위`, 또는 통화 금액
+    `$$420 이다`, 앞이 공백)이면 구분자가 아니므로 건너뛴다. 열린 상태의 `$$`는 항상 닫는 것."""
+    opened: int | None = None
+    for m in re.finditer(r"\$\$", text):
+        if opened is not None:
+            opened = None
+            continue
+        rest = text[m.end():].splitlines()[0] if text[m.end():] else ""
+        spaced = m.start() == 0 or text[m.start() - 1].isspace()
+        if spaced and (re.match(r"[ ]+[가-힣]", rest) or is_currency(rest.split("$", 1)[0] + " ")):
+            continue
+        opened = m.start()
+    return opened
 
 
 def _line40(line: str) -> str:
@@ -107,24 +132,24 @@ def _scan_page(page: OutputPage, out: OutputModel) -> list[tuple[str, str, str]]
         for ln in _hits_in(html_to_text(inner), lambda s: bool(_PIPE_ROW.match(s))):
             hits.append((page.url, "raw_pipe", ln))
     for attrs, inner in _PRE.findall(html):
-        if "mermaid" in attrs:
+        if "mermaid" in attrs or re.search(r"<code\b", inner, re.I):
             continue
         lines = [ln for ln in html_to_text(inner).splitlines() if ln.strip()]
-        if lines and ("```" in lines[0] or any(_TABLE_SEP.match(ln) for ln in lines)):
+        if lines and ("```" in lines[0] or _CALLOUT.match(lines[0])
+                      or any(_TABLE_SEP.match(ln) for ln in lines)):
             hits.append((page.url, "raw_pre", _line40(lines[0])))
-    if _CHART_CLASS.search(html):
-        m = _CHART_CLASS.search(html)
+    for m in _CHART_CLASS.finditer(html):
         hits.append((page.url, "chart_err", _line40(html_to_text(html[m.end():m.end() + 200]))))
-    for ln in _hits_in(prose, lambda s: bool(_CHART_TEXT.search(s))):
-        hits.append((page.url, "chart_err", ln))
     for ln in _hits_in(prose, lambda s: bool(_CALLOUT.match(s))):
         hits.append((page.url, "raw_callout", ln))
     no_math = _MATH.sub(lambda m: " " * len(m.group(0)), prose)
-    for ln in _hits_in(no_math, lambda s: bool(_TAG_TEXT.search(s))):
+    for ln in _hits_in(no_math, lambda s: bool(_TAG_ALONE.match(s) or _TAG_PAIR.search(s))):
         hits.append((page.url, "raw_tag", ln))
-    if prose.count("$$") % 2:
-        last = next(ln for ln in reversed(prose.splitlines()) if "$$" in ln)
-        hits.append((page.url, "math_unpaired", _line40(last)))
+    pos = _unclosed_dollar2(prose)
+    if pos is not None:
+        nl = chr(10)
+        line = prose[:pos].split(nl)[-1] + prose[pos:].split(nl)[0]
+        hits.append((page.url, "math_unpaired", _line40(line)))
     for href in _dead_refs(page, out):
         hits.append((page.url, "dead_ref", _line40(href)))
     return hits

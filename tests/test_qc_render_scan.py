@@ -75,6 +75,7 @@ def test_f74_raw_pre_ok_plain_code(tmp_path):
 def test_f74_chart_err(tmp_path):
     assert _kinds(tmp_path, {
         "a.html": '<div class="chart-error">차트를 그리지 못했다</div>'}) == ["chart_err"]
+    assert _kinds(tmp_path / "b", {"a.html": '<div class="chart-fallback">x</div>'}) == ["chart_err"]
 
 
 def test_f74_chart_err_ok_normal_chart(tmp_path):
@@ -92,13 +93,49 @@ def test_f74_raw_callout_ok_rendered(tmp_path):
 
 
 def test_f74_raw_tag(tmp_path):
-    assert _kinds(tmp_path, {"a.html": "<p>입력은 &lt;div class=&quot;x&quot;&gt; 로 감싼다.</p>"}) == [
+    assert _kinds(tmp_path, {"a.html": "<p>&lt;div class=&quot;box&quot;&gt;<br/>글<br/>&lt;/div&gt;</p>"}) == [
         "raw_tag"]
+    assert _kinds(tmp_path / "b", {"a.html": "<p>앞 &lt;span&gt;노출&lt;/span&gt; 뒤</p>"}) == ["raw_tag"]
 
 
 def test_f74_raw_tag_ok_inline_code_and_math(tmp_path):
     assert _kinds(tmp_path, {
         "a.html": "<p>태그 <code>&lt;br/&gt;</code> 와 수식 $a&lt;b and c&gt;d$ 는 정상.</p>"}) == []
+
+
+def test_f74_false_positive_raw_pre_code_block_showing_md_table(tmp_path):
+    """마크다운 표를 보여 주는 정상 코드 블록(<pre><code>)은 raw_pre가 아니다."""
+    assert _kinds(tmp_path, {
+        "a.html": "<pre><code>| 가 | 나 |<br/>|---|---|<br/>| 1 | 2 |</code></pre>"}) == []
+
+
+def test_f74_false_positive_chart_error_prose(tmp_path):
+    """산문 「센서 차트 오류 분석 결과」는 오류 상자가 아니다 — class만 본다."""
+    assert _kinds(tmp_path, {"a.html": "<p>센서 차트 오류 분석 결과를 정리한다. 차트를 그리지 못한 사례.</p>"}) == []
+
+
+def test_f74_false_positive_raw_tag_inequality_and_explaining_tag(tmp_path):
+    assert _kinds(tmp_path, {
+        "a.html": "<p>a&lt;b 이고 c&gt;d 이면 참이다.</p><p>블록은 &lt;div&gt; 태그로 만든다.</p>"}) == []
+
+
+def test_f74_false_positive_math_currency_double_dollar(tmp_path):
+    assert _kinds(tmp_path, {"a.html": "<p>가격은 $$ 단위로 표기한다.</p>"}) == []
+    assert _kinds(tmp_path / "b", {"a.html": "<p>총 $$420 이다 그리고 $$300 이다</p>"}) == []
+
+
+def test_f74_raw_pre_without_code_but_md_traces(tmp_path):
+    assert _kinds(tmp_path, {"a.html": "<pre>!!! note<br/>    상자</pre>"}) == ["raw_pre"]
+
+
+def test_f74_fallback_body_script_not_scanned(tmp_path):
+    """<main>이 없는 쪽(body 폴백)도 script 안의 글·href를 보지 않는다."""
+    (tmp_path / "contents.html").write_text(
+        "<!doctype html><html><body><section>목차</section>"
+        "<script>var h='<a href=\"nowhere.html\">x</a>'; var f='```';</script></body></html>",
+        encoding="utf-8")
+    m = build_output_model(tmp_path)
+    assert scan_output(m) == []
 
 
 def test_f74_mermaid_br_not_flagged(tmp_path):
@@ -148,7 +185,15 @@ def test_v91_registered_blocking_with_samples():
     assert "V91" in REGISTRY and len(REGISTRY["V91"].samples) >= 2
     assert run_selftests({"V91": REGISTRY["V91"]}) == []
     spec = load_gate_specs([("core", core_bundle_dir())])["V91"]
-    assert spec.level == "막음" and spec.layer == "본체"
+    assert spec.level == "경고" and spec.layer == "본체" and spec.exemptable  # 본체 기본은 첫 문서를 막지 않음(E18)
+
+
+def test_f74_v91_blocking_in_report_kinds():
+    """문서 종류 묶음(tech_report·methodology)이 막음으로 올린다."""
+    from techdoc_core.bundles.loader import kinds_bundle_dir, read_kind_bundle
+
+    for kind in ("tech_report", "methodology"):
+        assert read_kind_bundle(kinds_bundle_dir() / kind)["level"]["V91"] == "막음", kind
 
 
 def test_render_scan_no_webbook_is_no_target(tmp_path):
@@ -166,7 +211,42 @@ def test_v91_fail_counts_and_blocks(tmp_path):
     specs = {"V91": load_gate_specs([("core", core_bundle_dir())])["V91"]}
     rep = run_qc(model, specs, {"V91": REGISTRY["V91"]}, default_config(tmp_path))
     r = rep["results"][0]
-    assert r["verdict"] == "fail" and r["count"] == 1 and rep["summary"]["blocking_total"] == 1
+    assert r["verdict"] == "fail" and r["count"] == 1 and rep["summary"]["warning_total"] == 1
+    cfg = default_config(tmp_path)
+    cfg.level_overrides["V91"] = "막음"  # 문서 종류 묶음이 하는 일
+    rep = run_qc(model, specs, {"V91": REGISTRY["V91"]}, cfg)
+    assert rep["summary"]["blocking_total"] == 1
+
+
+def test_f74_webbook_discovery_aligned_with_render(tmp_path):
+    """render 기본 출력(<output>/index.html)과 qc 탐색이 같은 폴더를 본다."""
+    from techdoc_core.qc.adapters import build_model
+    from techdoc_core.qc.config import default_config
+
+    root = tmp_path / "proj"
+    out = root / "output"
+    (out / "cards").mkdir(parents=True)
+    (out / "cards" / "1.1_card.json").write_text(
+        '{"sections": {"s1": {"body": "글"}}}', encoding="utf-8")
+    cfg = default_config(root)
+    assert build_model(root, cfg).output is None  # 웹북 없음
+    # ① output/webbook/index.html
+    _site(out / "webbook", {"index.html": "<p>```</p>"})
+    m = build_model(root, default_config(root))
+    assert m.output is not None and [p.url for p in m.output.pages] == ["index.html"]
+    # ② output/index.html (render --webbook 기본 -o ./output) — render·cards 등 다른 html은 제외
+    import shutil
+    shutil.rmtree(out / "webbook")
+    _site(out, {"index.html": "<p>```</p>", "Part-1/a.html": "<p>본문</p>",
+                "render/single.html": "<p>```</p>"})
+    (out / "assets").mkdir()
+    (out / "assets" / "webbook.css").write_text("x", encoding="utf-8")
+    m = build_model(root, default_config(root))
+    assert [p.url for p in m.output.pages] == ["Part-1/a.html", "index.html"]
+    # ③ paths.webbook 지정이 있으면 그것
+    cfg = default_config(root)
+    cfg.paths.webbook = tmp_path / "elsewhere"
+    assert build_model(root, cfg).output is None
 
 
 def test_f74_scan_deterministic(tmp_path):
@@ -187,3 +267,9 @@ def test_f74_render_prints_scan_summary(tmp_path, capsys):
     _site(clean, {"a.html": "<p>정상</p>"})
     assert print_webbook_scan(clean) == 0
     assert "렌더 결함 0건" in capsys.readouterr().out
+
+
+def test_f74_math_with_raw_lt_not_eaten_as_tag(tmp_path):
+    """수식 안 `<`(이스케이프 안 된 `d < 1.0`)가 태그로 읽혀 뒤의 `$$`를 삼키면 안 된다 — 실물 웹북에서 확인."""
+    assert _kinds(tmp_path, {
+        "a.html": r"<p>$$ d &lt; 1.0 \Rightarrow CR = 0 $$</p><p>$$ d < 1.0 \Rightarrow x $$ 끝</p>"}) == []

@@ -73,7 +73,7 @@ class Paths:
     draft: Path  # md 직접 저작 원고 — 있으면 산문 게이트가 렌더 트리 대신 본다(시리즈 규칙)
     outline: Path  # final_outline.json — 문서 구조 선언(아직 안 쓴 별첨도 실재로, V2)
     image_license: Path  # 이미지 라이선스 대장(V7)
-    webbook: Path | None = None  # 웹북 출력 폴더(V91 렌더 결함 스캔) — 없으면 대상 0
+    webbook: Path | None = None  # 웹북 출력 폴더(V91) — None이면 output/webbook → output 순으로 찾음
 
 
 @dataclass
@@ -102,7 +102,7 @@ def _default_paths(root: Path) -> Paths:
                  references=out / "reference_list.json", draft=out / "draft",
                  outline=out / "final_outline.json",
                  image_license=out / "assets" / "images" / "LICENSE.tsv",
-                 webbook=out / "webbook")
+                 webbook=None)  # 지정이 없으면 어댑터가 찾는다(adapters.find_webbook)
 
 
 def default_config(root: Path) -> ProjectConfig:

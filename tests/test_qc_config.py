@@ -32,7 +32,7 @@ def test_series_style_paths_and_numbering(tmp_path):
     assert cfg.paths.render_tree.parts[-3:] == ("output_v2", "render", "tree")
     assert cfg.gates_off == ["V8"]
     assert cfg.exempt == {"1.1|sec2": {"gates": ["V13"], "why": "이력 인용"}}
-    assert cfg.level_overrides == {"V45": "경고"}
+    assert cfg.level_overrides == {"V45": "경고", "V91": "막음"}  # V91은 methodology 묶음(v1.12-b3)
     assert cfg.extra["citation"]["internal_files"] == ["PLAN.md"]
 
 
@@ -60,7 +60,7 @@ def test_unknown_gate_id_in_off_warns(tmp_path):
         "gates: {off: [v8, V99, V8]}\n", encoding="utf-8")
     cfg = load_config(tmp_path)
     # 기본 kind tech_report 묶음이 수준을 올리는 출처 비율 게이트는 아는 id
-    validate_gate_ids(cfg, {"V8", "PLG-CQ-academic_ratio", "PLG-CQ-rd_ratio"})
+    validate_gate_ids(cfg, {"V8", "V91", "PLG-CQ-academic_ratio", "PLG-CQ-rd_ratio"})
     assert cfg.warnings == ["모르는 게이트 id: v8", "모르는 게이트 id: V99"]
 
 

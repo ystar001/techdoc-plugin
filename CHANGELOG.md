@@ -16,7 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added (v1.12-b3 — 웹북 렌더 결함 스캔 V91)
 
-- **V91 웹북 렌더 결함 게이트**(본체·막음, 게이트 90 → 91종) — 카드가 옳아도 렌더가 틀린 것을 산출물에서 잡는다. 웹북 HTML의 `<main>`(표지·목차 포함)을 `techdoc_core/qc/adapters_output.py`(`build_output_model`)로 읽어 `raw_fence`·`raw_pipe`·`raw_pre`·`chart_err`·`raw_callout`·`raw_tag`·`math_unpaired`·`dead_ref` 8종을 (쪽 url, 종류, 줄 앞 40자) 고유 지적으로 낸다(`techdoc_core/qc/gates/render_scan.py`). 위양성 둘 — 짝 맞는 `$$…$$`·`<pre class="mermaid">`의 `&lt;br/&gt;` — 과 코드·수식 안의 태그 글은 제외. 웹북 폴더(`paths.webbook`, 기본 `output/webbook`)가 없으면 「대상 없음」. `render --webbook`은 생성 직후 같은 스캔 요약을 출력(종료 코드 불변). F74 ① 통화 판별은 b2에서 닫혀 ①②③ 모두 충족. (findings F74)
+- **V91 웹북 렌더 결함 게이트**(본체·막음, 게이트 90 → 91종) — 카드가 옳아도 렌더가 틀린 것을 산출물에서 잡는다. 웹북 HTML의 `<main>`(표지·목차 포함)을 `techdoc_core/qc/adapters_output.py`(`build_output_model`)로 읽어 `raw_fence`·`raw_pipe`·`raw_pre`·`chart_err`·`raw_callout`·`raw_tag`·`math_unpaired`·`dead_ref` 8종을 (쪽 url, 종류, 줄 앞 40자) 고유 지적으로 낸다(`techdoc_core/qc/gates/render_scan.py`). 위양성 둘 — 짝 맞는 `$$…$$`·`<pre class="mermaid">`의 `&lt;br/&gt;` — 과 코드·수식 안의 태그 글은 제외. 웹북 폴더(`paths.webbook`, 기본 `output/webbook`)가 없으면 「대상 없음」. `render --webbook`은 생성 직후 같은 스캔 요약을 출력(종료 코드 불변). 웹북 폴더 탐색은 `paths.webbook` → `output/webbook` → `output/`(표지 index.html) 순이라 `render --webbook` 기본 출력과 같다. 위양성 제외(짝 맞는 `$$…$$`·통화 `$$`·mermaid `<br/>`·`<pre><code>` 표 예시·부등식 산문)는 시리즈 웹북 13편 1,297쪽 실측으로 확인(위양성 0, 진짜 결함은 펜스 3건). F74 ①은 b2에서 닫혀 ①②③ 모두 충족. (findings F74)
 
 ### Fixed (v1.12-b2 — md2html 결함 셋·통화 판별 하나로)
 

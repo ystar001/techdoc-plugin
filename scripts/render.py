@@ -231,10 +231,11 @@ def _main_ir(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
 
 def print_webbook_scan(out_dir: Path, top: int = 10) -> int:
     """웹북 생성 뒤 렌더 결함 스캔(V91, F74) 요약 — 결함 건수를 돌려준다(종료 코드는 바꾸지 않음)."""
+    from techdoc_core.qc.adapters import _WEBBOOK_SKIP
     from techdoc_core.qc.adapters_output import build_output_model
     from techdoc_core.qc.gates.render_scan import LABELS, scan_output
 
-    hits = scan_output(build_output_model(out_dir))
+    hits = scan_output(build_output_model(out_dir, _WEBBOOK_SKIP))
     print(f"렌더 결함 {len(hits)}건 (V91 웹북 스캔 — `/techdoc-qc`에서 막음 수준)")
     for url, kind, line in hits[:top]:
         print(f"  {url}  {kind} ({LABELS[kind]})  「{line}」")

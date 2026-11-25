@@ -21,7 +21,8 @@ _ID = re.compile(r"""\b(?:id|name)\s*=\s*["']([^"']+)["']""", re.I)
 _DROP = re.compile(r"<(script|style)\b.*?</\1\s*>", re.S | re.I)
 _BREAK = re.compile(r"<br\s*/?>|</(?:p|li|tr|div|h[1-6]|pre|blockquote|section|figure|table)\s*>",
                     re.I)
-_TAG = re.compile(r"<[^>]+>")
+# `<` 뒤가 글자·`/`·`!`일 때만 태그 — 수식의 `d < 1.0`은 글이다(브라우저도 그렇게 읽는다)
+_TAG = re.compile(r"<[A-Za-z/!][^>]*>")
 
 
 def html_to_text(fragment: str) -> str:
@@ -31,19 +32,21 @@ def html_to_text(fragment: str) -> str:
     return _html.unescape(_TAG.sub("", s)).strip()
 
 
-def build_output_model(webbook_dir: Path) -> OutputModel:
+def build_output_model(webbook_dir: Path, exclude: tuple = ()) -> OutputModel:
     root = Path(webbook_dir)
     if not root.is_dir():
         return OutputModel()
     files = frozenset(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
     pages: list[OutputPage] = []
-    for rel in sorted(f for f in files if f.lower().endswith((".html", ".htm"))):
+    # exclude: 폴더 접두어(예 "render/") — 웹북이 다른 산출물과 같은 폴더에 있을 때 그것들은 쪽이 아니다
+    for rel in sorted(f for f in files if f.lower().endswith((".html", ".htm"))
+                      and not f.startswith(exclude)):
         try:
             raw = (root / rel).read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
         m = _MAIN.search(raw) or _BODY.search(raw)
-        main = m.group(1) if m else raw
+        main = _DROP.sub("", m.group(1) if m else raw)  # script·style은 본문이 아니다
         t = _TITLE.search(raw)
         pages.append(OutputPage(
             url=rel,
