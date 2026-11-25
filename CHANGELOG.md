@@ -13,7 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **원고와 출력물을 같은 판정으로** — 원고(카드, 없으면 산문 원고) → 웹북 `<main>`(목차·참고문헌 쪽 밖) → 표지 설계 글(설정 `extra.terms.cover`, 없으면 문서 폴더 `cover.json`) → 추가 출력 글(`extra.terms.extra_texts` 글롭 — 텍스트로 내보낸 덱 글). 지적 위치에 층(`(원고)`·`웹북:`·`표지:`·`추가:`). 원고에서 잡은 같은 글은 출력 층에서 다시 세지 않는다. 코드(펜스·들여쓰기·인라인)·수식·인용·인용 표지·발췌·대장 핵심어는 가리고 보며, V94는 표도 건너뛴다. 출력 어댑터 `build_output_model(…, cover=, extra_texts=)`·`read_cover_texts`·`glob_extra_texts`, 문서 모델 `termbook`·`style_rules`.
 - **겹침 정리(F111 원칙)** — 대장의 code 핵심어는 V90이 세지 않고 V93이 대장 뜻과 대조, 대장이 버린 말로 적은 낱말은 V94 글자 그대로 규칙이 세지 않음, standard 모드 외래어 변형 사전 낱말은 `PLG-CQ-terminology_inconsistencies`만.
 - **TR-01 놓침 수정(e1 리뷰 이월)** — 주어 짐작에서 동사 관형형(「적용하는 과정에 있어서」)과 관형절 안 주어(「방법이 가진 한계에 있어서」)를 빼 잡고, 「출장 중에 있어」「두 기관 모두 서울에 있어서」(서술어 「있다」)는 놓아 준다 — 표본에 추가.
-- **NC-02(명사 5연속) 오탐 줄임** — 시리즈 측정 표본에서 나온 꼴: 조사처럼 쓰는 낱말(대비·대신·위해·통해 …)·「~뿐」·「~적」 꾸밈말이 사슬을 끊는다(표본 `ok`에 추가).
+- **NC-02(명사 5연속) 오탐 줄임** — 시리즈 측정 표본에서 나온 꼴: 조사처럼 쓰는 낱말(대비·대신·위해·통해 …)·「~뿐」·「~부터」·「~적」 꾸밈말이 사슬을 끊는다(표본 `ok`에 추가). 같은 측정에서 TR-01이 「회사가 서울에 있어도」(서술어 「있다」)를 잡던 것 — 늘 잡는 꼴을 「있어서는·있어서도·있어서의·있어는·있어의」로 좁혀 「있어도」는 주어 짐작을 거치게 함, NC-03은 부사 「비교적」으로 시작하는 꼴을 놓아 줌.
 - 게이트 98 → 100종.
 - F94 — 용어 대장 형식·층 로더(e1)·대장 초안(e2)에 원고·웹북·표지·덱 글(텍스트로 내보낸 덱 글은 `extra_texts`) 대조 게이트로 기대 전부 충족. 덱 출력 모델을 어댑터가 직접 읽는 것은 h4(E23-1 — 덱이 플러그인에 들어옴) (findings F94)
 - 테스트 `tests/test_f94_terms_gates.py` 17종(`test_f94_rejected_synonym_in_manuscript`·`test_f94_rejected_synonym_in_webbook_only`·`test_f94_only_in_sense_is_record_only`·`test_f94_extra_texts_checked`·`test_v94_style_rule_hit`·`test_terms_absent_is_no_target`·`test_r5_translationese_patterns`·`test_r5_noun_chain_flagged`·`test_r5_style_skips_tables_code_quotes_terms`(오탐 표본 20문 0건) 등).
