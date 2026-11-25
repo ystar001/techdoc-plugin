@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 약어 풀이 정책 (Abbreviation)
 
 writer가 카드·별첨에서 영문 약어를 다루는 표준. `terminology_rules.md §2`의 상세 규정이며, `extract_glossary`가 생성하는 `abbreviations.json` 구조와 정합한다.

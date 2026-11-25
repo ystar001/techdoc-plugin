@@ -3,6 +3,8 @@ description: TechDoc smoke test - <3분 이내 미니 보고서 생성 (2섹션�
 allowed-tools: Bash, Read, Write
 argument-hint: "[--output DIR]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-demo — 3분 smoke test
 

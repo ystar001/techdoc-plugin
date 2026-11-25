@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 프로젝트 심층분석 별첨 작성 템플릿 (11블록, v1.5 — 2배 확대)
 
 문서 말미 Appendix. 선정된 **high-importance 프로젝트 카드**를 박사논문 수준 리뷰로 해부.

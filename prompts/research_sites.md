@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 타깃 사이트 카탈로그 (researcher subagent 필수 참조)
 
 기술연구 품질 강화 (v1.3 — 대학·기업·연구기관 77%)를 위해 `site:` 연산자 쿼리 시 이 카탈로그 우선 사용.

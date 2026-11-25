@@ -2,6 +2,8 @@
 description: 품질 게이트 — 렌더 트리·카드 경로만 받아 게이트를 돌리고, 결과마다 규칙 번호·층·대상 수·판정·집행 수준을 단다
 argument-hint: <project_root> [--config techdoc.project.yaml] [--gates V8,V13] [--selftest]
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-qc — 품질 게이트 (v1.11)
 

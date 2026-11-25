@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 기술 도메인 전문가 검토 (reviewer subagent, domain=tech)
 
 기술 전문가 관점에서 섹션·카드·별첨의 **내용 정확성·깊이**를 검토. 형식 측정은 `check_quality.py`가 담당하므로 reviewer는 **판단·분석 품질**에 집중.

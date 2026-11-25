@@ -6,6 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-f2-1 — 원칙 주입·P0 최우선 규칙·지시문 틀·include lint)
+
+- **원칙 파일** 새 `prompts/_shared/principles.md` — P0 블록 · 핵심 규칙 셋(품질·일관성·쉬운 말, 중복성 배제는 품질 아래) · 세 물음(지금 / 미래 / 그 분야의 실무자 — 인공지능 시대 전제) · 판단 우선순위(원문 > 확정 규칙 > 사용자 결정 > 검토자 제안 > 작성자 판단) · 세부 규칙 대응표(no_ai_inference·style.yaml replace_hint·citation_rules·terminology_rules·data_boundary·design_review). 본체 문구에 분야 낱말 없음.
+- **P0 최우선 규칙(요구 R1-1)** 새 `bundles/core/principles.yaml`(`techdoc-principles/1`: `id P0-NN`·`kind must_not|must`·`area content|design|style|process`·한 줄 `text`·`why`·`source`·`since`) — 「반드시 하지 말 것」 8(근거 없는 사실·분량 맞추려 자르기·번역투와 명사 나열(V94)·그림 설명 배치 나열(V95)·`[REF-xxx]` 마침표 뒤·버린 동의어(V93)·원고 표기를 독자 표기로·**데이터 외부 반출(P0-08, 세부 `data_boundary.md`)**), 「반드시 할 것」 5(평서문·쉬운 말·한 문장 한 생각 · 표·그림·도식으로 이해 돕기 · 표·그림 앞뒤 해석 · 내용·디자인 품질 우선 · 그 분야의 실무자가 바로 쓸 수 있게). 항목마다 출처(요구 id·findings·qc 규칙 id) — 반복 실수 승격(f2-3 `qc --recurring`)이 여기에 더한다.
+- **층 로더** 새 `techdoc_core/principles.py`(`merge_layers`·`load_principles`·`render_p0_block`·`render_principles`) — 본체 → 문서 종류 → 분야 → 시리즈 → 프로젝트의 `principles.yaml`. 아래 층은 더하기만, 본체 P0을 바꾸거나 끄려면(`off: true`) `override: true` + `why`, 없는 항목 끄기는 오류. 분야 묶음 `words.practitioner`가 「그 분야의 실무자」 낱말을 덮어씀.
+- **include lint** 새 `scripts/check_prompts.py` — `agents/*.md`·`commands/*.md`·`prompts/*.md`·`prompts/briefs/*.md` 머리(앞머리 뒤 첫 줄)에 `<!-- techdoc:include principles -->` + 원칙 파일 참조 줄이 없으면, P0 블록이 yaml과 어긋나면, 지시문 틀 자리가 빠지면 종료 1. `--sync-p0`(id 정렬·결정적 다시 쓰기) · `--fix-includes`(멱등, 작업 사본 줄바꿈 유지) · `--project <root> --print`(층을 겹친 원칙 — 메인 세션이 서브에이전트 브리프 머리에 넣음).
+- **주입** — agent 3·명령 20·지시문 28 머리에 include 표지(복사 아닌 참조 한 줄). writer·reviewer·researcher의 핵심 참조 첫 줄이 원칙 파일, reviewer는 P0 어긋남을 「반드시」로 지적. `data_boundary.md`는 P0-08 세부로 남고 에이전트 참조도 그대로. 에이전트 출력 JSON 블록은 바이트 그대로(해시 시험).
+- **지시문 틀** 새 `prompts/briefs/{outline,research,write,review,render,deck,edition}.md` — 목표·입력·산출·끝 기준·관련 규칙 id(P0 id·qc 게이트 id) 자리. deck·edition 틀은 h·i 명령이 쓴다(`plan.md`는 p5).
+- 원칙 주입·단계별 지시문 틀·주입 누락 lint가 없던 문제 — 시리즈가 브리프마다 손으로 넣던 원칙을 한 곳에서 자동으로 (findings F103)
+- 테스트 `tests/test_prompts_principles.py`(`test_f103_all_prompts_have_include`·`test_f103_missing_include_fails_lint`·`test_f103_principles_no_domain_words`·`test_f103_domain_words_override_practitioner`·`test_f103_briefs_fields`·`test_f103_agent_output_schema_unchanged`·`test_r1_p0_items_have_kind_and_source`·`test_r1_p0_data_boundary_is_p0_must_not`·`test_r1_p0_block_in_sync_with_yaml`·`test_r1_p0_out_of_sync_fails`·`test_r1_p0_injected_in_all_writer_reviewer_prompts`·`test_r1_p0_lower_layer_cannot_drop_without_override`·`test_r1_p0_deterministic_sync`·`test_r1_project_print_merges_layers`).
+
 ### Added (v1.12-f14 — V87 TechDoc 표준 계획 문서 인용을 문서 종류 기본 꼴로)
 
 - **문서 종류 기본** — `bundles/kinds/tech_report/kind.yaml`·`methodology/kind.yaml`에 `extra.leak.plan_docs: [PRD.md, progress.md, writing_plan.md, toc/toc.md, checkpoints/]`. 설정 없는 플러그인 프로젝트(기본 `tech_report`)에서 「PRD §1.2」·「PRD REQ-003」 같은 절·요구 번호 인용과 표준 계획 문서 이름이 독자 글에 새면 V87이 잡는다. 본체(문서 종류 묶음 없음)에는 두지 않아 분야 무관 문서의 「PRD」 일반어 오탐을 피한다.

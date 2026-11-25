@@ -3,6 +3,8 @@ description: TechDoc Plugin을 GitHub Releases 최신 버전으로 갱신 (수�
 allowed-tools: Bash
 argument-hint: "[--check] [--force] [--yes] [--scope user|project|local] [--installed-json <path>]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-update — TechDoc Plugin 온라인 업데이트
 

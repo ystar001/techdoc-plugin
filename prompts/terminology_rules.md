@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 표기 일관성 규칙 (Terminology, 한국어·영어 혼용 7항)
 
 writer가 카드·별첨을 작성할 때 **처음부터 지켜야 하는 표기 표준**. 사후 교정(`edit_rules.md`)·검토(`review_consistency.md`)·측정(`check_quality.py`)이 모두 본 7항을 기준으로 한다. 약어 풀이 정책은 `abbreviation_rules.md`, 참고문헌 양식은 `reference_format.md`를 함께 참조한다.

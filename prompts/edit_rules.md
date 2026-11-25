@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 교정·편집 규칙 (Editor, Step 7)
 
 메인 Claude 세션이 섹션 작성 후 수행하는 **문장 수준 교정**.

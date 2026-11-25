@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 문서 유형별 참고자료 기준
 
 `techdoc_core/constants.py::REF_TARGETS`와 동기화. researcher subagent는 문서 유형에 따라 아래 목표치를 충족하도록 조사해야 한다.

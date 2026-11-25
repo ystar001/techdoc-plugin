@@ -3,6 +3,8 @@ description: Step 12 - document_final.json → HTML + PDF + DOCX + MD 렌더링 
 allowed-tools: Bash, Read, Write, Glob
 argument-hint: "--input FILE | --cards-dir DIR | --from-md DIR [--refs FILE] [--legacy [--type DESIGN]] [--formats html,pdf,docx,md] [--project ROOT] [--gate on|off] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE] [--refs FILE] [--project ROOT] [--measure] [--pdf [--pdf-channel NAME] [--allow-small-figures]]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-render — 4종 출력 생성
 

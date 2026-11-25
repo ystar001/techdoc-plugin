@@ -1,0 +1,127 @@
+# P0 최우선 규칙 — techdoc-principles/1 (요구 R1-1, 설계 D16, F103)
+# 플러그인 본체 정본. 범용 낱말만 둔다 — 분야·시리즈 낱말 0(공개 경계).
+# 「반드시 하지 말 것」(must_not)·「반드시 할 것」(must) 짧은 목록이다. 모든 agent·명령·지시문은 머리의
+# include 표지로 prompts/_shared/principles.md 를 읽고, 그 파일의 P0 블록이 이 목록을 그대로 싣는다.
+# 이 파일을 고친 뒤: python -m scripts.check_prompts --sync-p0   (검사: python -m scripts.check_prompts)
+#
+# 층: 본체 → 문서 종류 → 분야 → 시리즈 → 프로젝트(각 층 디렉터리의 principles.yaml, 프로젝트는 .techdoc/).
+#   아래 층은 항목을 더하기만 한다. 본체 항목을 바꾸거나 끄려면 override: true + why(끄기는 off: true 도).
+#   words: 지시문 낱말 덮어쓰기 — 분야 묶음이 practitioner(셋째 물음·P0 문구의 「그 분야의 실무자」)를 바꾼다.
+#   층을 겹친 결과: python -m scripts.check_prompts --project <root> --print
+#
+# 반복 실수 승격(요구 R1-3, qc --recurring): 사람이 보고를 확인하고 여기에 항목을 더한다 —
+#   source 에 qc 규칙 id(V94·TR-01 …)와 findings 번호를 달고, sync 뒤 findings 카드에 기록.
+#
+# 필드: id(P0-NN) · kind(must_not|must) · area(content|design|style|process) · text(한 줄) · why
+#       · source[] (「findings FNN」 · qc 규칙 id · 「요구 Rn」 · 「결정 En」) · since(처음 든 판)
+schema: techdoc-principles/1
+
+words:
+  practitioner: 그 분야의 실무자
+
+items:
+  # ── 반드시 하지 말 것 ──
+  - id: P0-01
+    kind: must_not
+    area: content
+    text: 수집·검증한 자료(KeyRef)에 없는 사실·수치·고유명사를 쓰지 않는다 — 모르면 추론으로 메우지 말고 빈자리로 보고한다.
+    why: 레퍼런스 기반 서술이 이 도구의 바탕이다. 추론으로 채운 사실은 독자도 검토자도 검증할 길이 없다(세부 _shared/no_ai_inference.md).
+    source: [요구 R1-1, findings F103]
+    since: "1.12.0"
+
+  - id: P0-02
+    kind: must_not
+    area: content
+    text: 분량을 맞추려고 내용을 자르거나 압축하지 않는다 — 넘치면 별첨으로 옮기거나 경고로 남긴다.
+    why: 품질이 분량보다 앞선다. 잘라 낸 근거·설명은 되살릴 수 없다.
+    source: [요구 R1-1, 결정 E18]
+    since: "1.12.0"
+
+  - id: P0-03
+    kind: must_not
+    area: style
+    text: 번역투(「~에 있어서」「~를 가지다」「~되어지다」「~하는 것이 가능하다」)와 명사만 잇는 문장을 쓰지 않는다.
+    why: 번역 같은 글은 읽는 사람이 한 번 더 풀어야 한다. 쉬운 대안은 bundles/core/style.yaml 의 replace_hint 를 따른다.
+    source: [요구 R5, V94]
+    since: "1.12.0"
+
+  - id: P0-04
+    kind: must_not
+    area: content
+    text: 그림·표·도식 설명을 배치(왼쪽·오른쪽·위·아래)나 구성 요소 나열, 「흐름은 ~로 이어진다」로 끝내지 않는다.
+    why: 독자는 그림을 이미 보고 있다. 배치 설명은 되풀이일 뿐 이해를 돕지 않는다.
+    source: [요구 R6-2, V95]
+    since: "1.12.0"
+
+  - id: P0-05
+    kind: must_not
+    area: style
+    text: 인용 [REF-xxx]를 마침표 뒤에 두지 않는다 — 문장 끝 마침표 바로 앞에 둔다.
+    why: 인용 위치가 흔들리면 어느 문장의 근거인지 흐려지고 렌더러의 인용 변환이 어긋난다.
+    source: [요구 R1-1, findings F89]
+    since: "1.12.0"
+
+  - id: P0-06
+    kind: must_not
+    area: style
+    text: 용어 대장이 버린 동의어를 쓰지 않는다 — 한 개념은 문서 전체에서 한 낱말로 쓴다.
+    why: 같은 것을 두 이름으로 부르면 독자는 두 개념으로 읽는다.
+    source: [V93, findings F94]
+    since: "1.12.0"
+
+  - id: P0-07
+    kind: must_not
+    area: content
+    text: 렌더러가 바꿔 줄 원고 표기를 독자 표기로 미리 바꿔 쓰지 않는다 — 인용은 [REF-xxx]만 쓰고 지은이·연도를 덧붙이지 않는다.
+    why: 원고와 독자 표기를 섞으면 렌더 결과에 같은 인용이 두 번 찍히고 목록·앵커 연결이 끊긴다.
+    source: [findings F89]
+    since: "1.12.0"
+
+  - id: P0-08
+    kind: must_not
+    area: process
+    text: 사용자가 명시적으로 요청하지 않은 로컬 데이터(원고·KeyRef·미공개 수치·계정 정보)를 밖으로 보내지 않는다 — 검색어·URL·외부 서비스 포함, 세부는 _shared/data_boundary.md.
+    why: 한 번 나간 자료는 되돌릴 수 없다. 애매하면 보내지 않고 묻는다(사용자 요청 2026-11-25).
+    source: [요구 R-data]
+    since: "1.12.0"
+
+  # ── 반드시 할 것 ──
+  - id: P0-09
+    kind: must
+    area: style
+    text: 평서문과 쉬운 말로, 한 문장에 한 생각만 쓴다.
+    why: 읽기 쉬운 글이 내용 품질의 첫 조건이다(Easy to read).
+    source: [요구 R5, V94]
+    since: "1.12.0"
+
+  - id: P0-10
+    kind: must
+    area: design
+    text: 비교·흐름·구조·수치 변화는 표·그림·도식으로 보여 이해를 돕는다.
+    why: 글로 길게 풀 내용을 한눈에 보이면 독자가 덜 헤맨다.
+    source: [요구 R6-1]
+    since: "1.12.0"
+
+  - id: P0-11
+    kind: must
+    area: content
+    text: 표·그림·도식 앞뒤에 해석을 쓴다 — 무엇을 비교하라, 어느 값이 핵심인가, 그래서 무엇을 뜻하나(결론과 읽는 법).
+    why: 해석이 없는 그림은 독자에게 판단을 떠넘긴다.
+    source: [요구 R6-2, V95]
+    since: "1.12.0"
+
+  - id: P0-12
+    kind: must
+    area: process
+    text: 내용과 디자인의 품질을 분량·속도·중복 줄이기보다 먼저 둔다.
+    why: 결과물 품질이 최우선이다. 중복 줄이기도 이해에 필요한 설명을 빼는 데까지 가지 않는다.
+    source: [요구 R1-1, 결정 E18]
+    since: "1.12.0"
+
+  - id: P0-13
+    kind: must
+    area: content
+    text: 그 분야의 실무자가 읽고 바로 쓸 수 있게 쓴다 — 용어는 처음 나올 때 풀고, 결론과 근거를 함께 둔다.
+    why: 문서는 읽는 사람의 일에 쓰여야 값이 있다(세 물음의 셋째).
+    source: [요구 R1-1, findings F103]
+    since: "1.12.0"

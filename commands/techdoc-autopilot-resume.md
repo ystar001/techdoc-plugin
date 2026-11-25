@@ -3,6 +3,8 @@ description: halted autopilot 재개. halt_reason 클리어 + /loop 재진입.
 allowed-tools: Bash, Read
 argument-hint: "[--resume-from-disk] [-o OUTPUT]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-autopilot-resume
 

@@ -1,0 +1,36 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
+# 지시문 틀 — 작성 (writer, `/techdoc-write`·`/techdoc-rewrite`·`/techdoc-deepdive`)
+
+> 쓰는 법: 메인 세션이 writer를 부를 때 이 틀을 복사해 `{…}` 자리를 채운 글을 브리프로 넘긴다. 층이 있는 프로젝트는 `python -m scripts.check_prompts --project <root> --print` 출력을 맨 위에 붙인다. 빈자리는 지우지 말고 「없음」이라 적는다.
+
+## 목표
+
+{섹션 그룹·카드 id 목록}의 카드(또는 별첨)를 수집 자료만으로 쓴다. 읽는 사람: {독자 — 기본 그 분야의 실무자}. 이번 호출에서 꼭 얻을 것: {한두 줄}.
+
+## 입력
+
+- 목차: `{final_outline.json 경로}` — 이번 범위 `{섹션 id}`
+- 자료: `{output}/KeyRef/` · `{reference_list.json 경로}`
+- 진행 기록: `{writer_state.json 경로}` (이미 끝난 카드는 건너뜀)
+- 지시문: `prompts/section_write.md` · 카드 종류별 `prompts/{tech|project|product}_card.md` · 별첨이면 `prompts/appendix_{tech|project}.md`
+- 서술 형식: {서술형 | 개조식}
+
+## 산출
+
+- `{output}/cards/<card_id>_card.json` (카드 스키마 그대로) · `writer_state.json` 카드 행 갱신
+- 끝에 한 줄 보고: 쓴 카드 수 · 빈자리(자료 부족)로 남긴 곳 · 다음 할 일
+
+## 끝 기준
+
+- 모든 구체 서술에 `[REF-xxx]`(마침표 바로 앞), 자료에 없는 사실 0
+- 표·그림·도식 앞뒤에 해석(결론·읽는 법), 배치·구성 나열로 끝난 설명 0
+- `python -m scripts.qc <project_root>` 막음 0 · 문체(V94)·그림 설명(V95) 경고는 고쳤거나 까닭을 적음
+- 분량은 하한만 본다 — 넘치면 자르지 않고 별첨 후보로 보고
+
+## 관련 규칙 id
+
+- P0: P0-01 · P0-02 · P0-03 · P0-04 · P0-05 · P0-06 · P0-07 · P0-09 · P0-10 · P0-11 · P0-13
+- qc: V93(용어 대장) · V94(문체) · V95(그림 설명) · {이번 범위에 걸린 게이트 id}
+- 묶음: `bundles/core/style.yaml`(replace_hint) · {문서 종류·분야 규칙 id}

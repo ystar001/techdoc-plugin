@@ -3,6 +3,8 @@ description: Step 8 - reviewer subagent가 도메인별(tech/market/policy) 카�
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: "--input FILE --refs FILE [--domain tech|market|policy|consistency|design] [-o OUTPUT]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-review — 도메인 전문가 검토 + 보완
 

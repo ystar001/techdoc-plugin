@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 기술·연구·제품 설명 수준 (REQ-012~014)
 
 모든 카드·별첨 작성 시 반드시 준수. "나열"이 아닌 "분석" 수준으로.

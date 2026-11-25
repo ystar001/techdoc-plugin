@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 섹션 작성 지시 (writer subagent, 카드 기반)
 
 writer subagent가 받는 핵심 프롬프트. 섹션 하나를 **개요 + 카드 + 종합분석 블록** 순서로 작성.

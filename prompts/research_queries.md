@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 특화 쿼리 템플릿 (5라운드 본문 + 6라운드 별첨)
 
 researcher subagent가 라운드별로 사용하는 쿼리 패턴. `{기술}`·`{섹션주제}`·`{기관명}` 등은 런타임 치환.

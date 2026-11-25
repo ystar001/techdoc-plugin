@@ -67,7 +67,7 @@ TechDoc은 **AI 기술보고서 자동 생성 + LLM Wiki 누적을 지원하는 
 - ⭐ **LLM Wiki 누적** (D 하이브리드: 옵시디언·MkDocs·표준 마크다운 호환)
 - ⭐ **자체 업데이트** (`/techdoc-update`로 새 버전 자동 갱신)
 
-하도록 설계된 **20종 슬래시 명령 + 3종 Subagent + 28종 프롬프트(+공통 7종) + 60+ Python 모듈**의 종합 도구입니다.
+하도록 설계된 **20종 슬래시 명령 + 3종 Subagent + 28종 프롬프트(+공통 8종·지시문 틀 7종) + 60+ Python 모듈**의 종합 도구입니다.
 
 ## 2. 대상 사용자
 
@@ -188,8 +188,9 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── techdoc-writer.md                        # 카드·별첨 작성
 │   └── techdoc-reviewer.md                      # 도메인 검토
 │
-├── prompts/                                     # 28종 프롬프트(+공통 7종)
-│   ├── _shared/                                 # 공통 (7종, data_boundary.md 포함)
+├── prompts/                                     # 28종 프롬프트(+공통 8종·지시문 틀 7종)
+│   ├── _shared/                                 # 공통 (8종, principles.md(원칙·P0)·data_boundary.md 포함)
+│   ├── briefs/                                  # v1.12 단계별 지시문 틀 7종(outline·research·write·review·render·deck·edition, F103)
 │   ├── tech_card.md  project_card.md  product_card.md
 │   ├── appendix_tech.md  appendix_project.md
 │   ├── research_sites.md  research_queries.md
@@ -205,6 +206,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── keyref_tidy.py                            # v1.12 긴 KeyRef 발췌를 본문 「## 발췌」 절로 — 자르지 않음 (F106)
 │   ├── qc.py   bundle_split.py   check_public_boundary.py   # v1.11.0 (F85)
 │   ├── review_rules.py                           # v1.12 관점별 사람 검토 규칙 → reviewer 지시문 자리 (F104 ③)
+│   ├── check_prompts.py                          # v1.12 원칙 include 표지 lint·P0 블록 동기·층 겹친 원칙 출력 (F103·R1-1)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
 │   ├── migrate.py         generate_chart.py
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
@@ -227,12 +229,14 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── core/     gates.yaml · rules.yaml · dicts/        # 본체 게이트 명세 100종 · 공개 본체 규칙 298건 · 사전
 │   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
 │   │             style.yaml · terms.schema.yaml           # v1.12 문체 금지 목록(번역투·명사 나열, R5)·용어 대장 형식 (D6)
+│   │             principles.yaml                          # v1.12 P0 최우선 규칙(반드시 하지 말 것·반드시 할 것, R1-1·F103)
 │   └── kinds/    tech_report/ · methodology/  (kind.yaml · pdf_profile.yaml)  # 문서 종류 묶음 — 기본 설정·분량 프로필·책 조판 PDF 쪽 구성
 ├── techdoc_core/                                # 데이터 모델·렌더러
 │   ├── __init__.py  constants.py  models.py  schemas.py
 │   ├── routing_config.py  formal_blocks.py  localize.py   # F21·F32·F29
 │   ├── card_id.py  keyref_normalize.py                    # v1.10.2 (F101·F78)
 │   ├── terms.py                                         # v1.12 용어 대장·문체 목록 층 로더 (D6, F94 — V93·V94가 읽음)
+│   ├── principles.py                                    # v1.12 P0 최우선 규칙 층 로더·P0 블록 렌더 (D16, F103·R1-1)
 │   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
 │   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
 │   ├── qc/       config · model · adapters · card_text · registry · engine · numbering · prose · dicts · math_hangul   # v1.11 게이트 엔진
@@ -346,6 +350,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │     verify_cards 측정 공유 — 세 CLI는 래퍼, v1.11.0)     │
 │   techdoc_core.terms (용어 대장·문체 목록 로더, v1.12)   │
 │   review_rules.py (관점별 사람 검토 규칙, v1.12)         │
+│   check_prompts.py (원칙 include lint·P0 동기, v1.12)    │
 │   doctor.py (환경 진단 20항목)                           │
 │   migrate.py (schema_version 변환)                       │
 │   monitor.py (writer_state 실시간 폴링)                  │
@@ -365,6 +370,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core.card_id · keyref_normalize (v1.10.2)      │
 │   techdoc_core.text.currency (v1.12, 웹북·qc 공용)       │
 │   techdoc_core.text.fence · ordering (v1.12, F83)        │
+│   techdoc_core.principles (P0 층 로더, v1.12 F103)       │
 │   techdoc_core.bundles + bundles/{core,kinds} (v1.11.0)  │
 │   techdoc_core.design (토큰 층 로더, v1.12 F92)          │
 │   techdoc_core.render (중간 표현 IR, v1.12 D5.1)         │
@@ -431,7 +437,7 @@ TechDoc의 핵심 혁신 — 섹션은 **카드의 집합**이고, 핵심 카드
 
 ### 👥 기능 5 — 도메인 전문가 검토 (`/techdoc-review`)
 
-tech · market · policy · **consistency**(표기 일관성 — 약어·기관명·외래어·참고문헌·glossary) · **design**(디자인 전문가 — 표지·쪽·슬라이드·판별, `prompts/design_review.md`, v1.12 요구 R4) 5개 도메인 중 선택. 호출 때 `scripts.review_rules`가 그 관점의 사람 검토 규칙 id·한 줄을 지시문 자리 `<!-- techdoc:review-rules -->`에 넣는다(F104 ③ — 문장·현장 관점은 아직 reviewer 없음, 「검토 관점 없음」으로 보고). reviewer subagent가 카드·별첨 단위로 `revision_instruction` 생성 → writer가 **외과적 수정** (다른 카드 보존). `/techdoc-outline` 단계에서 `extract_glossary`가 KeyRef·카드에서 약어·용어를 자동 추출해 `outline.glossary`를 채우며(비면 WARN), `check_quality`가 표기 일관성을 측정한다 (v1.4). `extract_glossary --terms-draft`는 카드에서 용어 대장 초안 `terms_draft.yaml`(약어·정의 자리·같은 뜻 후보 쌍 — 후보와 증거만, 확정은 사람·Claude)을 만든다 (v1.12-e2).
+tech · market · policy · **consistency**(표기 일관성 — 약어·기관명·외래어·참고문헌·glossary) · **design**(디자인 전문가 — 표지·쪽·슬라이드·판별, `prompts/design_review.md`, v1.12 요구 R4) 5개 도메인 중 선택. 호출 때 `scripts.review_rules`가 그 관점의 사람 검토 규칙 id·한 줄을 지시문 자리 `<!-- techdoc:review-rules -->`에 넣는다(F104 ③ — 문장·현장 관점은 아직 reviewer 없음, 「검토 관점 없음」으로 보고). reviewer subagent가 카드·별첨 단위로 `revision_instruction` 생성 → writer가 **외과적 수정** (다른 카드 보존). `/techdoc-outline` 단계에서 `extract_glossary`가 KeyRef·카드에서 약어·용어를 자동 추출해 `outline.glossary`를 채우며(비면 WARN), `check_quality`가 표기 일관성을 측정한다 (v1.4). `extract_glossary --terms-draft`는 카드에서 용어 대장 초안 `terms_draft.yaml`(약어·정의 자리·같은 뜻 후보 쌍 — 후보와 증거만, 확정은 사람·Claude)을 만든다 (v1.12-e2). 모든 agent·명령·지시문은 머리의 include 표지로 `prompts/_shared/principles.md`(핵심 규칙 셋·세 물음·판단 우선순위·**P0 최우선 규칙** — 「반드시 하지 말 것」·「반드시 할 것」, 정본 `bundles/core/principles.yaml`)를 먼저 읽고, reviewer는 P0 어긋남을 「반드시」로 지적한다. 단계별 지시문 틀은 `prompts/briefs/`, 누락 검사는 `python -m scripts.check_prompts` (v1.12-f2-1 — F103·요구 R1-1).
 
 ### 🔄 기능 6 — 카드 단위 재실행 (`/techdoc-rewrite`)
 

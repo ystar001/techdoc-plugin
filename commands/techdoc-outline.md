@@ -3,6 +3,8 @@ description: Step 1 - 문서 구조 설계. TOC 파싱 또는 AI 생성. draft_o
 allowed-tools: Bash, Read, Write
 argument-hint: "<문서 제목> [--toc FILE] [--mode exact|enhance] [--domain tech|market|policy] [--style 서술형|개조식] [-o OUTPUT]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-outline — 문서 구조 설계
 

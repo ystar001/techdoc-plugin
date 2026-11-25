@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # webbook_cover — 웹북 책 표지 설계 프롬프트 (v1.12)
 
 웹북의 첫 페이지는 **일반 책처럼 표지만** 둔다. 본문·목차·통계·사이드바는 넣지 않는다.

@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 섹션·카드 보완 재작성 지시
 
 reviewer subagent가 지적한 보완 지시 또는 quality_checker의 FAIL 섹션·카드를 **수정**한다.

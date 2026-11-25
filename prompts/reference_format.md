@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 참고문헌 양식 — APA 7th
 
 말미 참고문헌 목록의 표준 양식. 본문 인용(`[REF-xxx]`)은 `_shared/citation_rules.md`가 정의하고, 본 문서는 **말미 목록**의 저자·연도·제목·출처·DOI 표기와 영문/국문 분리·정렬·venue 정규화를 정의한다. `reference_list.json`의 `authors/year/venue/title/url` 필드가 APA 호환이다.

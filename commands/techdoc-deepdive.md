@@ -3,6 +3,8 @@ description: 별첨 심층분석 - 카드 ID 지정해 별첨 작성 또는 재�
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: "<card-id> [--instruction \"지시\"] [--skip-research] [-o OUTPUT]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-deepdive — 별첨 심층분석 개별 작성
 

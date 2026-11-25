@@ -3,6 +3,8 @@ description: autopilot에게 graceful halt 요청. autopilot.stop flag 파일 �
 allowed-tools: Bash, Write
 argument-hint: "[-o OUTPUT]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-autopilot-stop
 

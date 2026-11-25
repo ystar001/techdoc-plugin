@@ -3,6 +3,8 @@ description: 카드 서식 소급 개선 - 기존 카드의 내용은 보존하�
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: "<card-id> [--all] [-o OUTPUT]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-enrich — 기존 카드 서식 소급 개선 (F25)
 

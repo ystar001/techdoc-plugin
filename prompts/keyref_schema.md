@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # KeyRef 메타데이터 스키마
 
 researcher subagent는 수집한 각 레퍼런스를 `KeyRef/<index>_<source_short>.md` 파일로 저장한다. 파일 상단에 YAML frontmatter로 구조화 데이터를 기록하며, `pydantic KeyRefSchema`로 엄격 검증된다.

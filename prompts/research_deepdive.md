@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 별첨 6라운드 심층 조사 지시 (researcher subagent)
 
 본문 5라운드 조사 완료 후, 선정된 별첨마다 **6라운드 추가 조사**를 수행한다. 각 별첨당 25~30회 검색.

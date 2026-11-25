@@ -3,6 +3,8 @@ description: techdoc-autopilot 진행 상태 표시. 실행 중·halted·완료 
 allowed-tools: Bash, Read
 argument-hint: "[-o OUTPUT]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-autopilot-status
 

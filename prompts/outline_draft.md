@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 문서 구조 설계 (Outliner, Step 1)
 
 문서 제목·사용자 TOC(있는 경우)·도메인·스타일을 바탕으로 **초안 구조**를 생성한다.

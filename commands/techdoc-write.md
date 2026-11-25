@@ -3,6 +3,8 @@ description: Step 5 - writer subagent × 3 병렬로 섹션 개요·카드(기�
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: "--outline FILE --refs FILE [--style 서술형|개조식] [-o OUTPUT] [--single-call <call_id>]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-write — 섹션 작성 (카드 기반)
 

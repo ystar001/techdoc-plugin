@@ -3,6 +3,8 @@ description: TechDoc 보고서를 자율 모드(walk-away)로 실행. /loop 기�
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: "\"<title>\" --toc FILE --domain tech|market|policy [--deep-dive-auto N] [--max-wall-clock 4h] [--max-warnings 10] [--notify anomalies_only|each-wake-up] [--push-notion <id>] [--export-wiki <vault>] [--resume-from-disk] [-o OUTPUT]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-autopilot — 자율 보고서 생성
 

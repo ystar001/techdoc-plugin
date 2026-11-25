@@ -3,6 +3,8 @@ description: 카드 단위 재실행 - 특정 카드 하나만 재작성. 다른
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: "<card-id> [--instruction \"지시문\"] [--refs REF_IDS] [-o OUTPUT]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-rewrite — 카드 단위 재실행
 

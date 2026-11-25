@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 별첨 자동 선정 로직
 
 본문 카드 중에서 **별첨으로 심층분석할 대상 3~7개**를 자동 선정한다.

@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 제품 카드 작성 템플릿 (6블록)
 
 본문 섹션 내 독립 카드. 실제 판매·배포되는 상용 제품·솔루션 설명.

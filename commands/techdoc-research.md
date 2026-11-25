@@ -3,6 +3,8 @@ description: Step 2 - researcher subagent × 3 병렬로 5라운드 본문 자�
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: "--outline FILE [--type 기술보고서|연구보고서|사업계획서|정책보고서|교육자료] [--depth quick|standard|deep] [--ref file:...|url:...|site:...] [-o OUTPUT]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-research — 자료 조사 (5라운드)
 

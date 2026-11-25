@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # 기술 심층분석 별첨 작성 템플릿 (10블록, v1.5 — 2배 확대)
 
 문서 말미 Appendix. 선정된 **high-importance 기술 카드**를 상세 리뷰 논문 수준으로 해부.

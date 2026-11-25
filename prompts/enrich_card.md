@@ -1,3 +1,6 @@
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
 # enrich_card — 카드 서식 소급 개선 프롬프트 (F25)
 
 이미 작성된 카드의 **내용을 보존**하고 서식만 개선한다. 재조사·사실 변경·논지 변경은 **절대 금지**.

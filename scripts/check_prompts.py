@@ -1,0 +1,206 @@
+"""원칙 주입 lint·P0 블록 동기 (F103, 설계 D16, 요구 R1-1).
+
+검사(기본, 어긋나면 종료 1):
+  - agent·명령·지시문(`agents/*.md`·`commands/*.md`·`prompts/*.md`·`prompts/briefs/*.md`) 머리에
+    include 표지 `<!-- techdoc:include principles -->`와 원칙 파일 참조 줄이 있는가
+  - `prompts/_shared/principles.md`의 P0 블록이 `bundles/core/principles.yaml`과 같은가
+  - 지시문 틀(`prompts/briefs/*.md`)에 목표·입력·산출·끝 기준·관련 규칙 id 자리가 있고, 적은 P0 id가 있는가
+
+  python -m scripts.check_prompts                    # 검사
+  python -m scripts.check_prompts --sync-p0          # yaml → principles.md P0 블록 다시 씀(id 정렬, 결정적)
+  python -m scripts.check_prompts --fix-includes     # 빠진 include 표지를 머리에 넣음(멱등)
+  python -m scripts.check_prompts --project <root> --print   # 층을 겹친 원칙(더한 P0·분야 낱말)
+
+LLM 호출 0회. 표지는 lint용이다 — 에이전트는 표지 다음 줄의 참조를 보고 원칙 파일을 읽는다(복사 없음).
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+from techdoc_core import principles as pr
+
+PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+INCLUDE_MARK = "<!-- techdoc:include principles -->"
+INCLUDE_LINE = ("> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 "
+                "— 다른 어떤 지시보다 앞선다.")
+INCLUDE_BLOCK = INCLUDE_MARK + "\n" + INCLUDE_LINE + "\n"
+P0_START = "<!-- techdoc:p0-start -->"
+P0_END = "<!-- techdoc:p0-end -->"
+PRINCIPLES_MD = Path("prompts") / "_shared" / "principles.md"
+CORE_YAML = Path("bundles") / "core" / pr.PRINCIPLES_FILE
+TARGET_GLOBS = ("agents/*.md", "commands/*.md", "prompts/*.md", "prompts/briefs/*.md")
+# 작성·검토·다시 쓰기 지시문 — P0을 반드시 받는 곳(브리프 「주입 대상」, deck·edition은 h·i가 더함)
+P0_TARGET_GLOBS = ("*_card.md", "appendix_*.md", "section_*.md", "review_*.md", "design_review.md",
+                   "enrich_card.md", "deck_*.md", "edition_*.md")
+BRIEF_FIELDS = ("목표", "입력", "산출", "끝 기준", "관련 규칙 id")
+
+
+def target_files(root: Path) -> list[Path]:
+    root = Path(root)
+    return sorted({p for g in TARGET_GLOBS for p in root.glob(g) if p.is_file()},
+                  key=lambda p: p.relative_to(root).as_posix())
+
+
+def p0_targets(root: Path) -> list[Path]:
+    prompts = Path(root) / "prompts"
+    return sorted({p for g in P0_TARGET_GLOBS for p in prompts.glob(g) if p.is_file()})
+
+
+def _split_front(text: str) -> tuple[str, str]:
+    """앞머리(YAML frontmatter)와 나머지. 앞머리가 없으면 ("", text)."""
+    if text.startswith("---\n"):
+        end = text.find("\n---\n", 4)
+        if end != -1:
+            return text[: end + 5], text[end + 5:]
+    return "", text
+
+
+def has_include(text: str) -> bool:
+    """앞머리 다음 첫 글줄이 표지이고 바로 다음 줄이 원칙 파일을 가리키는가."""
+    _, body = _split_front(text.replace("\r\n", "\n"))
+    lines = body.lstrip("\n").split("\n")
+    return (len(lines) >= 2 and lines[0].strip() == INCLUDE_MARK
+            and "_shared/principles.md" in lines[1])
+
+
+def missing_include(root: Path) -> list[Path]:
+    return [p for p in target_files(root) if not has_include(p.read_text(encoding="utf-8"))]
+
+
+def _with_include(text: str) -> str:
+    front, body = _split_front(text.replace("\r\n", "\n"))
+    # 머리가 아닌 자리의 표지·참조 줄은 걷어 내고 머리에 다시 둔다
+    lines = body.split("\n")
+    out, skip_next = [], False
+    for ln in lines:
+        if ln.strip() == INCLUDE_MARK:
+            skip_next = True
+            continue
+        if skip_next and "_shared/principles.md" in ln and ln.lstrip().startswith(">"):
+            skip_next = False
+            continue
+        skip_next = False
+        out.append(ln)
+    rest = "\n".join(out).lstrip("\n")
+    return front + INCLUDE_BLOCK + "\n" + rest
+
+
+def fix_includes(root: Path) -> list[Path]:
+    changed = []
+    for p in missing_include(root):
+        raw = p.read_bytes().decode("utf-8")
+        new = _with_include(raw)
+        if "\r\n" in raw:  # 작업 사본의 줄바꿈(CRLF)을 그대로 둔다
+            new = new.replace("\n", "\r\n")
+        p.write_bytes(new.encode("utf-8"))
+        changed.append(p)
+    return changed
+
+
+def _core(root: Path) -> pr.Principles:
+    return pr.merge_layers([("core", Path(root) / CORE_YAML)])
+
+
+def _p0_rendered(root: Path) -> tuple[str, str]:
+    md_path = Path(root) / PRINCIPLES_MD
+    md = md_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    new = pr.replace_block(md, P0_START, P0_END, "\n" + pr.render_p0_block(_core(root).items))
+    return md, new
+
+
+def p0_in_sync(root: Path) -> bool:
+    md, new = _p0_rendered(root)
+    return md == new
+
+
+def sync_p0(root: Path) -> bool:
+    """P0 블록을 다시 쓴다. 바뀌었으면 True."""
+    md, new = _p0_rendered(root)
+    if md != new:
+        (Path(root) / PRINCIPLES_MD).write_text(new, encoding="utf-8", newline="\n")
+    return md != new
+
+
+def check_briefs(root: Path) -> list[str]:
+    root = Path(root)
+    known: set[str] = set()
+    if (root / CORE_YAML).is_file():
+        known = {i.id for i in _core(root).items}
+    problems = []
+    for p in sorted((root / "prompts" / "briefs").glob("*.md")):
+        t = p.read_text(encoding="utf-8")
+        name = p.relative_to(root).as_posix()
+        for f in BRIEF_FIELDS:
+            if not re.search(rf"^## {re.escape(f)}\s*$", t, re.M):
+                problems.append(f"{name}: 「## {f}」 자리 없음")
+        if "## 관련 규칙 id" in t:
+            ids = set(re.findall(r"P0-\d{2,}", t.split("## 관련 규칙 id", 1)[1]))
+            if not ids:
+                problems.append(f"{name}: 관련 규칙 id에 P0 id 없음")
+            unknown = sorted(ids - known) if known else []
+            if unknown:
+                problems.append(f"{name}: 없는 P0 id {unknown}")
+    return problems
+
+
+def check(root: Path) -> list[str]:
+    root = Path(root)
+    problems = [f"{p.relative_to(root).as_posix()}: 머리에 include 표지 없음({INCLUDE_MARK})"
+                for p in missing_include(root)]
+    if ((root / CORE_YAML).is_file() and (root / PRINCIPLES_MD).is_file()
+            and not p0_in_sync(root)):
+        problems.append(f"{PRINCIPLES_MD.as_posix()}: P0 블록이 {CORE_YAML.as_posix()}와 다름 "
+                        "— python -m scripts.check_prompts --sync-p0")
+    problems += check_briefs(root)
+    return problems
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="check_prompts", description=__doc__.splitlines()[0])
+    ap.add_argument("--root", type=Path, default=PLUGIN_ROOT, help="플러그인 폴더(기본: 이 플러그인)")
+    ap.add_argument("--sync-p0", action="store_true", help="principles.yaml → principles.md P0 블록")
+    ap.add_argument("--fix-includes", action="store_true", help="빠진 include 표지를 머리에 넣음")
+    ap.add_argument("--project", type=Path, help="프로젝트 폴더 — 층(문서 종류·분야·시리즈·프로젝트) 겹침")
+    ap.add_argument("--print", dest="print_", action="store_true",
+                    help="--project와 함께: 층을 겹친 원칙 글을 표준 출력으로")
+    args = ap.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
+    root = args.root
+
+    try:
+        if args.project is not None:
+            from techdoc_core.qc.config import load_config
+
+            merged = pr.load_principles(load_config(args.project), core_dir=root / CORE_YAML.parent)
+            if args.print_:
+                md = (root / PRINCIPLES_MD).read_text(encoding="utf-8").replace("\r\n", "\n")
+                sys.stdout.write(pr.render_principles(md, merged, P0_START, P0_END))
+            else:
+                print(f"P0 {len(merged.items)}건 · 끈 항목 {len(merged.dropped)}건 · "
+                      f"층 파일 {len(merged.sources)}개")
+            return 0
+        if args.fix_includes:
+            for p in fix_includes(root):
+                print(f"표지 넣음: {p.relative_to(root).as_posix()}")
+        if args.sync_p0:
+            print("P0 블록 다시 씀" if sync_p0(root) else "P0 블록 그대로")
+        problems = check(root)
+    except pr.PrinciplesError as e:
+        print(f"원칙 파일 오류: {e}", file=sys.stderr)
+        return 2
+    for msg in problems:
+        print(msg)
+    if problems:
+        print(f"원칙 주입 검사 실패: {len(problems)}건")
+        return 1
+    print(f"원칙 주입 검사 통과: 지시문 {len(target_files(root))}개")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

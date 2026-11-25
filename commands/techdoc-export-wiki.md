@@ -3,6 +3,8 @@ description: TechDoc 보고서 산출물을 옵시디언 vault로 변환·누적
 allowed-tools: Bash
 argument-hint: "--vault <경로> [--doc <output>] [--create-vault] [--lint] [--no-enhance]"
 ---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
 # /techdoc-export-wiki — Obsidian/MkDocs LLM Wiki 변환
 
