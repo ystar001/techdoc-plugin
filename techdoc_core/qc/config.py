@@ -49,6 +49,7 @@ _LEVELS = get_args(Level)
 _STR_LIST = "문자열 목록"
 _STR = "문자열"
 _POS_INT = "1 이상 정수"
+_OFF_OR_2 = "0(끔) 또는 2 이상 정수"
 _INT_MAP = "{이름: 0 이상 정수} 표"
 _DICT = "표(dict)"
 _BOOL = "참·거짓"
@@ -69,7 +70,8 @@ EXTRA_SHAPES: dict[str, dict[str, str]] = {
     # V94 규칙별 수준 덮어쓰기 {규칙 id: 경고|막음|기록만|시범} — 문서 종류가 NC-02를 경고로 올린다(e3 리뷰)
     "style": {"levels": _DICT},
     "repeat": {"allow_heads": _STR_LIST, "block_heads": _STR_LIST, "max_repeats": _POS_INT,
-               "frame_heads": _POS_INT, "frame_chapters": _POS_INT},
+               "frame_heads": _POS_INT, "frame_chapters": _POS_INT,
+               "frame_repeats_in_chapter": _OFF_OR_2},
     "prose": {"meta_words": _STR_LIST, "guide_words": _STR_LIST,
               "overview_prefixes": _STR_LIST, "markers": _DICT,
               "selfref_nouns": _STR_LIST, "selfref_verbs": _STR_LIST},
@@ -177,6 +179,8 @@ def _shape_ok(shape: str, v) -> bool:
         return isinstance(v, str)
     if shape == _POS_INT:
         return _is_int(v) and v >= 1
+    if shape == _OFF_OR_2:
+        return _is_int(v) and (v == 0 or v >= 2)
     if shape == _INT_MAP:
         return isinstance(v, dict) and all(_is_int(x) and x >= 0 for x in v.values())
     if shape == _BOOL:

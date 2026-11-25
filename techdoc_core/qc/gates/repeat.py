@@ -18,6 +18,9 @@
   (장 안 3회씩 여러 장)을 원리상 못 본다. 그래서 서로 다른 머리 `extra.repeat.frame_heads`(기본 3)개가
   같은 차례로 이어진 묶음이 `extra.repeat.frame_chapters`(기본 4)개 이상의 장에 나오면 그 틀이 나온
   장마다 지적 하나를 더 낸다. 허용 머리는 차례에서 미리 빼므로 카드 블록 표제는 틀이 되지 않는다.
+- **장 안 틀 되풀이**(v1.12-f12, F113): 같은 틀(서로 다른 머리 `frame_heads`개가 같은 차례)이 한 장
+  안에서 `extra.repeat.frame_repeats_in_chapter`(기본 2, 0 = 끔)번 이상 나오면 그 장에 지적 하나 —
+  분할 L1~L3마다 6블록 표제를 되풀이하는 꼴. 같은 장의 같은 틀은 장을 가로지르는 지적으로 다시 세지 않는다.
 - 문서 종류 tech_report 묶음(`bundles/kinds/tech_report/kind.yaml`)이 플러그인 카드 블록 표제
   (`constants.DEFAULT_SECTION_TITLES` — 「정의·범위」「원리·구조」…)를 block_heads로 싣는다(v1.11-c Task 4,
   예전에는 이 게이트의 kind 분기였다).
@@ -44,6 +47,7 @@ SEPARATOR = re.compile(r"\s*[—:]\s*")
 DEFAULT_MAX = 3
 DEFAULT_FRAME_HEADS = 3  # 틀로 보는 머리 묶음의 길이
 DEFAULT_FRAME_CHAPTERS = 4  # 틀이 이만큼의 장에 나오면 지적
+DEFAULT_FRAME_REPEATS_IN_CHAPTER = 2  # 틀이 한 장 안에서 이만큼 나오면 지적(0 = 끔, F113)
 
 
 def _style(model: DocModel) -> str:
@@ -98,9 +102,13 @@ _FRAME = "".join(f"## {i}. 무엇을 정하나 — 항목 {i}\n\n본문.\n\n" fo
     Sample(sample_model(tree={"3장/3.1. 가.md": _FRAME},
                         extra={"repeat": {"allow_heads": ["무엇을 정하나"]}}), expect=0),
     Sample(sample_model(tree={"3장/3.1. 가.md": "## 1. 배경\n\n## 2. 방법\n\n## 3. 결과\n"}), expect=0),
+    # 장 안 틀 되풀이(F113) — 머리 하나는 2번뿐이지만 세 머리 틀이 장 안에서 두 번
+    Sample(sample_model(tree={"3장/3.1. 가.md": "### 배경\n\n### 방법\n\n### 결과\n\n" * 2}),
+           expect=1),
 ])
 def v88_repeated_frame(model: DocModel) -> GateOutput:
-    """같은 틀 되풀이 — 한 장 안에서 같은 표제 머리가 기준(기본 3회)을 넘게 되풀이됨."""
+    """같은 틀 되풀이 — 한 장 안에서 같은 표제 머리가 기준(기본 3회)을 넘게 되풀이됨 · 머리 틀이 장 안에서
+    되풀이(기본 2번) · 머리 틀이 여러 장(기본 4장)에 걸침."""
     style = _style(model)
     cfg = _cfg(model)
     allow = {re.sub(r"\s+", " ", str(a).strip()) for a in cfg.get("allow_heads") or [] if str(a).strip()}
@@ -125,18 +133,73 @@ def v88_repeated_frame(model: DocModel) -> GateOutput:
                 out.append(Finding(f"{tf.rel}:{i}",
                                    f"같은 틀 되풀이 — 표제 머리 「{head}」가 장 「{chap}」 안에서 "
                                    f"{k}번째({limit}회 넘음)"))
-    out += cross_chapter_frames(seq, cfg)
+    within, done = within_chapter_frames(seq, cfg)
+    out += within
+    out += cross_chapter_frames(seq, cfg, skip=done)
     return GateOutput(n, out)
 
 
-def cross_chapter_frames(seq: dict[str, list[tuple[str, str]]], cfg: dict) -> list[Finding]:
+def _grams(items: list[tuple[str, str]], k: int) -> dict[tuple[str, ...], list[str]]:
+    """서로 다른 머리 k개가 이어진 묶음 → 겹치지 않게 센 나온 위치들(차례대로)."""
+    pos: dict[tuple[str, ...], list[int]] = {}
+    for j in range(len(items) - k + 1):
+        g = tuple(h for h, _ in items[j:j + k])
+        if len(set(g)) != k:
+            continue
+        starts = pos.setdefault(g, [])
+        if not starts or j >= starts[-1] + k:  # 겹치는 나옴은 세지 않음
+            starts.append(j)
+    return {g: [items[j][1] for j in starts] for g, starts in pos.items()}
+
+
+def _frame_heads(hit: list[tuple[str, ...]]) -> str:
+    heads: list[str] = []
+    for g in hit:
+        heads += [h for h in g if h not in heads]
+    return " → ".join(heads[:6]) + (" …" if len(heads) > 6 else "")
+
+
+def within_chapter_frames(seq: dict[str, list[tuple[str, str]]],
+                          cfg: dict) -> tuple[list[Finding], dict[str, set[str]]]:
+    """장 안 틀 되풀이(v1.12-f12, F113) — 서로 다른 머리 k개(`frame_heads`, 기본 3)가 같은 차례로 한 장
+    안에서 `frame_repeats_in_chapter`(기본 2)번 이상 나오면 그 장에 지적 하나.
+
+    분할(L1~L3)마다 같은 6블록 표제를 되풀이하면 머리 하나는 장 안 3번이라 횟수 기준(3회 초과)에 안
+    걸린다 — 틀을 본다. 허용 머리는 차례에서 미리 뺐다. 0이면 끔(시리즈 층이 원본 판정으로 되돌림).
+    돌려주는 {장: 틀 머리}는 장을 가로지르는 틀이 같은 장의 같은 틀을 다시 세지 않게 쓴다(F111).
+    """
+    need = cfg.get("frame_repeats_in_chapter")
+    need = DEFAULT_FRAME_REPEATS_IN_CHAPTER if need is None else int(need)
+    if need <= 0:
+        return [], {}
+    k = int(cfg.get("frame_heads") or DEFAULT_FRAME_HEADS)
+    out: list[Finding] = []
+    done: dict[str, set[str]] = {}
+    for chap, items in seq.items():
+        grams = _grams(items, k)
+        hit = [g for g, locs in grams.items() if len(locs) >= need]
+        if not hit:
+            continue
+        times = max(len(grams[g]) for g in hit)
+        done[chap] = {h for g in hit for h in g}
+        # hit은 처음 나온 차례 — 지적 위치는 첫 틀이 두 번째로 나온 곳(되풀이가 시작되는 자리)
+        out.append(Finding(grams[hit[0]][1],
+                           f"같은 틀 되풀이 — 표제 머리 틀 「{_frame_heads(hit)}」이 장 「{chap}」 안에서 "
+                           f"{times}번 되풀이(기준 {need}번)"))
+    return out, done
+
+
+def cross_chapter_frames(seq: dict[str, list[tuple[str, str]]], cfg: dict,
+                         skip: dict[str, set[str]] | None = None) -> list[Finding]:
     """장을 가로지르는 표제 틀(F113) — 서로 다른 머리 k개(`frame_heads`, 기본 3)가 같은 차례로 이어진
     묶음이 `frame_chapters`(기본 4)개 이상의 장에 나오면, 그 틀이 나온 장마다 지적 하나.
 
     머리 하나의 장 안 횟수(위)로는 분할마다 한 번씩 되풀이되는 틀(장 안 3회씩 여러 장)을 못 본다.
     허용 머리(`allow_heads`·`block_heads`)는 차례에서 미리 뺐으므로 문서 종류의 카드 블록 표제는 틀이
-    되지 않는다.
+    되지 않는다. `skip`(장 → 장 안 되풀이로 이미 지적한 틀 머리)과 머리를 나누는 틀은 그 장에서 다시
+    세지 않는다(F111 — 같은 틀을 두 번 세지 않음, 머리가 겹치지 않는 다른 틀만 더 지적).
     """
+    skip = skip or {}
     k = int(cfg.get("frame_heads") or DEFAULT_FRAME_HEADS)
     need = int(cfg.get("frame_chapters") or DEFAULT_FRAME_CHAPTERS)
     grams: dict[str, dict[tuple[str, ...], str]] = {}  # 장 → {틀: 첫 위치}
@@ -151,13 +214,10 @@ def cross_chapter_frames(seq: dict[str, list[tuple[str, str]]], cfg: dict) -> li
     frequent = {g for g, c in count.items() if c >= need}
     out: list[Finding] = []
     for chap, found in grams.items():
-        hit = [g for g in found if g in frequent]
+        hit = [g for g in found if g in frequent and not set(g) & skip.get(chap, set())]
         if not hit:
             continue
-        heads: list[str] = []
-        for g in hit:
-            heads += [h for h in g if h not in heads]
-        shown = " → ".join(heads[:6]) + (" …" if len(heads) > 6 else "")
+        shown = _frame_heads(hit)
         n_ch = max(count[g] for g in hit)
         out.append(Finding(found[hit[0]],
                            f"같은 틀 되풀이 — 표제 머리 틀 「{shown}」이 {n_ch}개 장에 걸쳐 나옴"

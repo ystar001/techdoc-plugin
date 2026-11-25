@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-f12 — V88 장 안 틀 되풀이)
+
+- **V88 장 안 틀** — `repeat.within_chapter_frames`: 서로 다른 머리 `frame_heads`(기본 3)개가 같은 차례로 한 장 안에서 새 설정 `extra.repeat.frame_repeats_in_chapter`(기본 2, `0` = 끔, 1은 설정 오류)번 이상 나오면 그 장에 지적 하나(겹치지 않게 센 횟수를 글에). 분할 L1~L3마다 6블록 표제를 되풀이해 머리 하나는 장 안 3번이라 「3회 초과」에 안 걸리던 꼴을 잡는다. 허용 머리(`allow_heads`·`block_heads`)는 틀 차례에서 그대로 빠진다. 같은 장의 같은 틀(머리를 나누는 틀)은 장을 가로지르는 지적으로 다시 세지 않는다(F111). V88 자기검사 표본 하나 추가.
+- 시리즈 15편 읽기 전용 측정 — 새 지적 10건(R1 8·X1 2) 모두 참 검출, 오탐 0. 시리즈 회귀 설정(비공개 `regression/make_configs.py`·`configs`)은 `frame_repeats_in_chapter: 0`으로 V88 기록 건수를 원본 판정 그대로 둔다(판정 기록 `regression/new_gate_findings.md`).
+- V88이 분할마다 한 번씩 되풀이되는 표제 틀을 못 잡던 문제 — 장을 가로지르는 틀(v1.11)에 더해 장 안 틀 되풀이 (findings F113)
+- 테스트 `tests/test_qc_gates_repeat.py`(`test_f113_frame_repeated_within_chapter`·`test_f113_allow_heads_respected`·`test_f113_single_occurrence_ok`·`test_f113_within_and_cross_chapter_not_double_counted`·`test_f113_frame_repeats_config_shape`).
+
 ### Fixed (v1.12-f11 — 모든 게이트 지적을 (위치, 글) 고유로)
 
 - **등록 단계에서 고유화** — `techdoc_core/qc/registry.unique_findings`: 같은 (위치, 글) 지적이 되풀이되면 두 번째부터 글 끝에 「(같은 자리 n번째)」를 단다(첫 지적·순서·`kind` 그대로, 건수는 줄지 않음 — 원본 「결손 수만큼 센다」). `@gate` 데코레이터가 모든 등록 게이트의 결과에 적용하므로 새 게이트도 따른다. 자기검사·「두 번 되풀이」 표본에서 중복이 나던 V2·V15·V17·V18·V22·V23이 고유해졌다. 엔진 `[중복]` 알림은 등록 밖 함수용 안전망으로 남김(결과 JSON 꼴 그대로).
