@@ -12,6 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **standard 어댑터 경계 사례** — `document_draft.json`·`document_final.json` 중 수정 시각이 최신인 것 우선(예전엔 draft 고정이라 승격 뒤 final을 못 읽음; writer_state에 단계 필드가 없어 시각으로 가름), 카드 0장·깨진 파일·비 UTF-8은 다음 후보(→ `sections/`)로 넘기고 깨진 파일은 보고, id 없는 카드는 경고 + 위치 기반 id, `blocks`가 문자열·리스트여도 읽음(리스트는 예전에 버려졌음), 별첨(`tech_appendices`·`project_appendices`)도 읽음. 테스트 `tests/test_qc_standard_adapter.py`(`test_standard_draft_wins_over_final`은 최신 우선으로 바뀜).
 - **V90 기본 꼴·선형 시간(F75 후속)** — 기본 코드 꼴을 「한 글자 + 숫자(하이픈 선택)」·「2~3글자 + 하이픈 + 숫자」로 좁혀 `CO2`·`PM10` 같은 화학식·단위를 코드로 세지 않음(`extra.code_namespace.pattern`으로 넓힘), 범용 허용 사전 `bundles/core/dicts/code_namespace_allow.json` 추가, 절 쌍 이중 루프를 토큰별 뜻 집합(가장 긴 뜻 기준)으로 바꿔 시간이 정의 수에 비례. 시리즈 15편 V90 건수 변화 없음(74 → 74, 측정). 테스트 `tests/test_qc_codes.py`.
 - **카드 분량 하한 문구가 유효 설정 값을 따름** — standard 모드 PLG-CQ-undersized_cards가 상수 1500·1800을 박아 쓰던 것을 `extra.check_quality.card_min_chars`(`tech_report` 800) 하나로 판정과 문구에 같이 씀(qc 문서 종류 하한 800·경고와 어긋나던 문제). 설정이 없는 CLI(`check_quality`)는 기존 `CARD_LENGTH_RULES` 하한·문구 그대로. 테스트 `tests/test_qc_card_floor.py`.
+- **공개 문서의 사적 구조 예시 정리** — README·USAGE·명령 문서·프롬프트·`select_design`·`models.py` 주석·디자인 미리보기 5종·테스트 fixture의 예시 주제를 분야 중립(스마트시티·정밀 관개 같은 공개 일반 주제)으로 바꿈. 비공개 낱말 목록에 남은 꼴을 더하고 baseline 0 유지. 테스트 `tests/test_public_boundary.py::test_public_docs_no_private_structure_examples`(낱말 목록으로 `techdoc-plugin/` 전 파일 검사, 목록 없는 공개 미러에서는 건너뜀).
 
 ### Added (v1.12-e3 — 원고·출력물 대조 게이트 V93·V94)
 

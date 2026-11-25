@@ -347,7 +347,7 @@ def test_stamp_width_uses_text_length(tmp_path, owner_env):  # noqa: F811
     """긴 기관 이름도 쪽 안에 들어간다(글자 폭 실측으로 가운데 정렬)."""
     fitz = pytest.importorskip("pymupdf")
     src = _sample_pdf(tmp_path / "src.pdf")
-    org = "한국스마트농업융합연구기관협의회"
+    org = "한국스마트시티융합연구기관협의회"
     rep = pr.make_release(src, tmp_path / "out", stamp_org=org)
     doc = fitz.open(str(rep.distribution))
     doc.authenticate("")

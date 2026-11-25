@@ -51,7 +51,7 @@ class Outline:
     document_type: str = "기술보고서"
     target_audience: str = "관련 분야 전문가 및 실무자"
     sections: list[Section] = field(default_factory=list)
-    glossary: dict[str, str] = field(default_factory=dict)  # {"스마트농업": "정의..."}
+    glossary: dict[str, str] = field(default_factory=dict)  # {"스마트시티": "정의..."}
 
     def to_dict(self) -> dict:
         return {
@@ -88,7 +88,7 @@ class Outline:
 class KeyData:
     """레퍼런스의 핵심 데이터 포인트."""
 
-    data: str  # "스마트농업 보급률 12.3%"
+    data: str  # "스마트시티 보급률 12.3%"
     context: str = ""  # "전체 농가 대비"
     cross_verified: bool = False  # 교차 검증 여부
 

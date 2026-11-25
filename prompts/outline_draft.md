@@ -25,7 +25,7 @@
 
 ```json
 {
-  "title": "스마트농업 기술 보고서",
+  "title": "스마트시티 기술 보고서",
   "document_type": "기술보고서",
   "domain": "tech",
   "style": "서술형",

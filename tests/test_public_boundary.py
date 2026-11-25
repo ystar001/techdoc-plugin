@@ -107,3 +107,22 @@ def test_real_vendor_manifest_matches():
     root = Path(__file__).resolve().parent.parent
     verified, problems = vendor_integrity(root)
     assert problems == [] and len(verified) >= 4
+
+
+def test_public_docs_no_private_structure_examples():
+    """v1.12-f5 — 공개 플러그인 전 파일(문서·프롬프트·예시·fixture·미리보기)에 낱말 목록의 비공개 이름이 없다.
+
+    낱말 목록은 비공개 레포 루트(`.boundary_words.txt`)에만 있다 — 공개 미러에서는 건너뛴다.
+    """
+    from pathlib import Path
+
+    import pytest
+
+    from scripts.check_public_boundary import _read_lines
+
+    root = Path(__file__).resolve().parent.parent
+    words_file = root.parent / ".boundary_words.txt"
+    if not words_file.is_file():
+        pytest.skip("낱말 목록(.boundary_words.txt)이 없음 — 공개 미러")
+    hits = scan(root, _read_lines(words_file), set())
+    assert hits == [], "\n".join(f"{k} (줄 {n})" for k, n in hits[:20])

@@ -163,10 +163,10 @@ python -m scripts.export_notion --doc "$OUTPUT_DIR" --parent-page "$NOTION_PAREN
 품질: overall 4.3/5.0, FAIL 0, WARN 3
 
 출력:
-  스마트농업기술보고서_202604231430.html (2.1 MB, 287페이지)
-  스마트농업기술보고서_202604231430.pdf  (7.8 MB)
-  스마트농업기술보고서_202604231430.docx (3.4 MB)
-  스마트농업기술보고서_202604231430.md   (518 KB)
+  스마트시티기술보고서_202604231430.html (2.1 MB, 287페이지)
+  스마트시티기술보고서_202604231430.pdf  (7.8 MB)
+  스마트시티기술보고서_202604231430.docx (3.4 MB)
+  스마트시티기술보고서_202604231430.md   (518 KB)
 
 특정 카드 재작성: /techdoc-rewrite <id>
 별첨 추가·재작성: /techdoc-deepdive <card-id>

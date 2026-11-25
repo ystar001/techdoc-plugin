@@ -34,7 +34,7 @@ from scripts.wiki.builders.log import append_log
 def test_pytest_infra(fake_vault_dir: Path, fake_document_final: dict):
     """fixtures 정상 로드 확인."""
     assert fake_vault_dir.exists()
-    assert fake_document_final["title"] == "노지 스마트농업 기술 분석"
+    assert fake_document_final["title"] == "스마트시티 교통 기술 분석"
     assert len(fake_document_final["tech_cards"]) == 1
 
 
@@ -256,7 +256,7 @@ def test_entity_filename():
 
 def test_build_tech_page(fake_document_final: dict):
     card = fake_document_final["tech_cards"][0]
-    page = build_tech_page(card, report_title="노지 스마트농업", existing_page=None)
+    page = build_tech_page(card, report_title="스마트시티 교통", existing_page=None)
     assert "type: tech" in page
     assert "점적관개" in page
     assert "Drip Irrigation" in page  # name_en
@@ -265,7 +265,7 @@ def test_build_tech_page(fake_document_final: dict):
 
 def test_build_project_page_meta(fake_document_final: dict):
     card = fake_document_final["project_cards"][0]
-    page = build_project_page(card, report_title="노지 스마트농업", existing_page=None)
+    page = build_project_page(card, report_title="스마트시티 교통", existing_page=None)
     assert "type: project" in page
     assert "MIT CSAIL" in page  # institution
     assert "$3.2M" in page  # budget
@@ -275,7 +275,7 @@ def test_build_project_page_appendix_uses_plural_dir(fake_document_final: dict):
     """spec §3.1: Projects/ (복수) 디렉토리 매칭 검증 (Project/ 단수 X)."""
     card = fake_document_final["project_cards"][0]
     page = build_project_page(
-        card, report_title="노지 스마트농업", existing_page=None, has_appendix=True
+        card, report_title="스마트시티 교통", existing_page=None, has_appendix=True
     )
     assert "[[Projects/" in page  # 복수형 정확
     assert "[[Project/" not in page  # 단수형 X
@@ -283,7 +283,7 @@ def test_build_project_page_appendix_uses_plural_dir(fake_document_final: dict):
 
 def test_build_product_page_meta(fake_document_final: dict):
     card = fake_document_final["product_cards"][0]
-    page = build_product_page(card, report_title="노지 스마트농업", existing_page=None)
+    page = build_product_page(card, report_title="스마트시티 교통", existing_page=None)
     assert "type: product" in page
     assert "AgroTech" in page  # maker
     assert "USA" in page  # country
@@ -294,7 +294,7 @@ def test_build_tech_page_with_appendix_link(fake_document_final: dict):
     card = fake_document_final["tech_cards"][0]  # id=1.1.1, appendix A.1 존재
     page = build_tech_page(
         card,
-        report_title="노지 스마트농업",
+        report_title="스마트시티 교통",
         existing_page=None,
         has_appendix=True,
     )
@@ -313,7 +313,7 @@ def test_appendix_filename_uses_parent_name():
 def test_build_tech_appendix_page(fake_document_final: dict):
     appendix = fake_document_final["tech_appendices"][0]
     page = build_tech_appendix_page(
-        appendix, parent_name="점적관개", report_title="노지 스마트농업", existing_page=None,
+        appendix, parent_name="점적관개", report_title="스마트시티 교통", existing_page=None,
     )
     assert "type: tech_appendix" in page
     assert "A.1" in page
@@ -331,7 +331,7 @@ def test_build_project_appendix_page_uses_plural_dir():
         "chronicle": "...", "structure": "...",
     }
     page = build_project_appendix_page(
-        appendix, parent_name="SMART-IRRI-2024", report_title="노지 스마트농업", existing_page=None,
+        appendix, parent_name="SMART-IRRI-2024", report_title="스마트시티 교통", existing_page=None,
     )
     assert "[[Projects/SMART-IRRI-2024]]" in page  # 복수형 정확
     assert "[[Project/" not in page  # 단수형 X
@@ -347,7 +347,7 @@ def test_build_concept_page():
 def test_build_report_moc(fake_document_final: dict):
     moc = build_report_moc(fake_document_final, existing_page=None)
     assert "type: report" in moc
-    assert "노지 스마트농업" in moc
+    assert "스마트시티 교통" in moc
     assert "[점적관개](../Tech/점적관개.md)" in moc
     assert "[SMART-IRRI-2024](../Projects/SMART-IRRI-2024.md)" in moc
     assert "[AgriLink X2](../Products/AgriLink X2.md)" in moc
@@ -372,11 +372,11 @@ def test_append_log_new_entry():
     log = append_log(
         existing_log=None,
         date="2026-04-29",
-        report_title="노지 스마트농업",
+        report_title="스마트시티 교통",
         stats={"new_pages": 5, "updated_pages": 2, "conflicts": 0},
     )
     assert "[2026-04-29]" in log
-    assert "노지 스마트농업" in log
+    assert "스마트시티 교통" in log
     assert "신규: 5" in log or "5" in log
     from scripts.wiki.markers import AUTO_START
     assert AUTO_START in log
@@ -386,16 +386,16 @@ def test_append_log_idempotent_same_day_same_report():
     """같은 날짜·보고서 두 번 append하면 한 항목만 유지 (중복 방지)."""
     first = append_log(
         existing_log=None, date="2026-04-29",
-        report_title="노지 스마트농업",
+        report_title="스마트시티 교통",
         stats={"new_pages": 5, "updated_pages": 2, "conflicts": 0},
     )
     second = append_log(
         existing_log=first, date="2026-04-29",
-        report_title="노지 스마트농업",
+        report_title="스마트시티 교통",
         stats={"new_pages": 7, "updated_pages": 3, "conflicts": 1},
     )
     # 두 번째 append 시 첫 항목 갱신 (중복 항목 X)
-    assert second.count("[2026-04-29] 노지 스마트농업") == 1 or second.count("2026-04-29") <= 2
+    assert second.count("[2026-04-29] 스마트시티 교통") == 1 or second.count("2026-04-29") <= 2
 
 
 # ---------------------------------------------------------------------------

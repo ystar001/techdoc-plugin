@@ -23,14 +23,14 @@
 ### 시나리오 A: TOC 없음 — AI가 구조 생성
 
 ```
-/techdoc-outline "스마트농업 기술 동향 보고서"
+/techdoc-outline "스마트시티 기술 동향 보고서"
 ```
 
 결과: `./output/draft_outline.json` 생성 (AI가 10개 섹션 자동 설계).
 
 **사용자 검토·수정 후**:
 ```
-/techdoc "스마트농업 기술 동향 보고서" --outline ./output/draft_outline.json --domain tech
+/techdoc "스마트시티 기술 동향 보고서" --outline ./output/draft_outline.json --domain tech
 ```
 
 ### 시나리오 B: 기존 TOC 사용 (가장 일반적)
@@ -64,13 +64,13 @@
 
 **통합 실행**:
 ```
-/techdoc "스마트농업 기술 보고서" --toc ./my_toc.txt --domain tech
+/techdoc "스마트시티 기술 보고서" --toc ./my_toc.txt --domain tech
 ```
 
 ### 시나리오 C: TOC + AI 보완 모드
 
 ```
-/techdoc "스마트농업 기술 보고서" --toc ./my_toc.txt --mode enhance --domain tech
+/techdoc "스마트시티 기술 보고서" --toc ./my_toc.txt --mode enhance --domain tech
 ```
 
 AI가 기존 subtopic을 보강·재배열. 섹션 제목은 유지.
@@ -362,7 +362,7 @@ matplotlib가 차트 생성 시 한글 폰트를 못 찾음. 운영체제별:
 ```bash
 # 1. 프로젝트 디렉토리에서 시작
 cd ~/my-reports
-mkdir 2026_스마트농업_보고서 && cd $_
+mkdir 2026_스마트시티_보고서 && cd $_
 
 # 2. TOC 파일 작성
 cat > toc.txt <<'EOF'
@@ -389,7 +389,7 @@ EOF
 Claude Code 세션에서:
 
 ```
-/techdoc "스마트농업 기술 보고서 2026" \
+/techdoc "스마트시티 기술 보고서 2026" \
   --toc ./toc.txt \
   --domain tech \
   --style 서술형 \

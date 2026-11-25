@@ -93,7 +93,7 @@ researcher subagent가 생성한 YAML이 KeyRefSchema 검증 실패 시:
 ```
 KeyRef/
 ├── index.json           # 모든 REF의 인덱스 (build_reflist.py 출력)
-├── 001_농식품부_스마트농업.md
+├── 001_국토부_스마트시티.md
 ├── 002_FAO_SmartIrrigation.md
 ├── 023_MIT_LoRaMesh.md
 └── ...

@@ -1,7 +1,7 @@
 """문서 제목 키워드 → 디자인 타입 자동 판별.
 
 사용법:
-    python -m scripts.select_design --title "스마트농업 기술보고서"
+    python -m scripts.select_design --title "스마트시티 기술보고서"
     python -m scripts.select_design --title "..." --type tech_report  # 수동 지정
 """
 

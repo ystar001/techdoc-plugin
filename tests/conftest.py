@@ -62,7 +62,7 @@ def fake_vault_dir(tmp_path: Path) -> Path:
 def fake_document_final() -> dict:
     """document_final.json의 in-memory 표현 — 카드·별첨·메타 포함."""
     return {
-        "title": "노지 스마트농업 기술 분석",
+        "title": "스마트시티 교통 기술 분석",
         "subtitle": "보고서 부제",
         "metadata": {
             "date": "2026-04-29",
@@ -198,6 +198,6 @@ def fake_keyref_dir(tmp_path: Path) -> Path:
 def fake_outline_glossary() -> dict[str, str]:
     """outline glossary in-memory."""
     return {
-        "스마트농업": "ICT를 활용한 정밀 농업",
+        "스마트시티": "ICT를 활용한 정밀 농업",
         "점적관개": "토양·작물 수분 상태에 따른 정밀 급수 방식",
     }

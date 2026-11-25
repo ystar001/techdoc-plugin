@@ -39,7 +39,7 @@ def _card(d: Path, cid: str, title: str, body: str, sec2: str = "") -> None:
     (d / f"{cid}_card.json").write_text(json.dumps(card, ensure_ascii=False), encoding="utf-8")
 
 
-_PARA = ("노지 스마트농업 기술은 관측·판단·실행의 고리를 현장에 맞게 잇는 체계이며, 이 문단은 "
+_PARA = ("스마트시티 교통 기술은 관측·판단·실행의 고리를 현장에 맞게 잇는 체계이며, 이 문단은 "
          "본문 글자 크기를 실측하기 위한 합성 문단이다. 같은 글을 여러 번 이어 본문 글자가 다른 "
          "글자보다 많게 한다. ")
 

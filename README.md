@@ -707,7 +707,7 @@ name: 점적관개
 **상황**: TOC 확정. 본문만 빠르게 (별첨 없음).
 
 ```bash
-/techdoc "스마트농업 기술 보고서" \
+/techdoc "스마트시티 기술 보고서" \
   --toc ./my_toc.txt \
   --domain tech \
   --style 서술형 \
@@ -745,16 +745,16 @@ name: 점적관개
 
 ```bash
 # 첫 보고서 + 같은 vault에 누적
-/techdoc "노지 스마트농업 분석" --toc ./toc1.txt --domain tech \
-  --export-wiki ~/Obsidian/스마트농업
+/techdoc "스마트시티 교통 분석" --toc ./toc1.txt --domain tech \
+  --export-wiki ~/Obsidian/스마트시티
 
 # 다른 보고서 — 같은 vault에 추가 → 같은 엔티티 페이지에 정보 합쳐짐
 /techdoc "스마트팜 로드맵 2030" --toc ./toc2.txt --domain tech \
-  --export-wiki ~/Obsidian/스마트농업
+  --export-wiki ~/Obsidian/스마트시티
 
 # 기존 보고서를 사후 vault로 통합
 /techdoc-export-wiki --doc ./output/v1_final \
-                     --vault ~/Obsidian/스마트농업 \
+                     --vault ~/Obsidian/스마트시티 \
                      --create-vault \
                      --mkdocs   # 정적 사이트 옵션
 ```
@@ -766,7 +766,7 @@ name: 점적관개
 
 **MkDocs 정적 사이트 옵션**:
 ```bash
-cd ~/Obsidian/스마트농업
+cd ~/Obsidian/스마트시티
 pip install mkdocs-material
 mkdocs build
 # → ./site/ 정적 HTML 사이트 (GitHub Pages·Netlify·S3 배포 가능)
@@ -774,7 +774,7 @@ mkdocs build
 
 **lint** (vault 점검):
 ```bash
-/techdoc-export-wiki --vault ~/Obsidian/스마트농업 --lint
+/techdoc-export-wiki --vault ~/Obsidian/스마트시티 --lint
 # → vault/_lint_report.md (충돌 callout 잔존·끊어진 링크 등)
 ```
 
