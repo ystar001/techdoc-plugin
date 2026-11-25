@@ -101,6 +101,17 @@ def strip_callouts(body: str) -> str:
     return "\n".join(out)
 
 
+def uncalled_captions(whole: str, caps: list | None = None) -> list[tuple[str, str]]:
+    """카드 글에서 본문(캡션 줄 밖)이 번호로 부르지 않는 도표 [(종류, 번호)] — V6와 교정기
+    `FX-figure_call`이 같은 판정을 쓴다. 표는 「표 N」, 나머지는 그림·차트·사진·다이어그램 「N」."""
+    caps = cap_defs(whole) if caps is None else caps
+    body_only = _CAP_LINE_STRIP.sub("", whole)
+    return [(k, n.rstrip(".")) for k, n in caps
+            if not re.search(
+                rf"{'(?:그림|차트|사진|다이어그램)' if k != '표' else '표'}\s*"
+                rf"{re.escape(n.rstrip('.'))}(?![\d\-.])", body_only)]
+
+
 def _is_front(cid: str, model: DocModel) -> bool:
     """앞부분(0.x) 카드 — 표에 번호 없는 제목을 단다(원본 `cid.startswith("0.")`)."""
     return cid.startswith("0.") or parse_card_id_parts(cid, model.numbering).kind == "front"
@@ -134,11 +145,7 @@ def v6_caption_links(model: DocModel) -> GateOutput:
             out += [Finding(f"{loc}: 캡션 길이",
                             f"{cid} 캡션 {MAX_CAPTION_CHARS}자 초과 {i}/{short}: {t[:24]}…")
                     for i, t in enumerate(longs, 1)]
-        body_only = _CAP_LINE_STRIP.sub("", whole)
-        uncalled = [f"{k} {n.rstrip('.')}" for k, n in caps
-                    if not re.search(
-                        rf"{'(?:그림|차트|사진|다이어그램)' if k != '표' else '표'}\s*"
-                        rf"{re.escape(n.rstrip('.'))}(?![\d\-.])", body_only)]
+        uncalled = [f"{k} {n}" for k, n in uncalled_captions(whole, caps)]
         out += [Finding(f"{loc}: 부르지 않음",
                         f"{cid} 본문이 부르지 않는 도표 {name} ({i}/{len(uncalled)}, 도표 {vis}개)")
                 for i, name in enumerate(uncalled, 1)]

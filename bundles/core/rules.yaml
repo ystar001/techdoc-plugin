@@ -19,7 +19,8 @@
   area: P
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - fixer: FX-terms
 - id: P-004
   title: 품질 우선 — 판단에 필요한 설명은 쪽수보다 앞섬
   rule: 판단에 필요한 설명과 근거는 그 자리에서 완결되게 남기고, 쪽수 목표를 넘더라도 지킨다. 줄이는 것은 되풀이뿐이며 다른 문서 안내로 설명을 대신하지 않는다.
@@ -41,6 +42,8 @@
   enforce:
   - gate: V35
     level: 막음
+  - tool: 검사기
+    level: 기록만
 - id: P-006
   title: 필요한 것만 넣는다
   rule: 독자가 그 자리에서 쓰지 않는 내용(형식을 채우는 규범 설명·일반론·나열)은 부족해 보여도 넣지 않고 되살림 자료에만 남긴다. 「값·REF 손실 0」은 쓰는 값이 사라지지 않게 하라는 뜻이다.
@@ -69,7 +72,9 @@
   area: P
   layer: 본체
   status: 적용됨
-  enforce: []
+  enforce:
+  - tool: 생성기
+    level: 막음
 - id: P-015
   title: 검사는 산출물의 마지막 형태에서 한다
   rule: 검사는 조립 전 중간물이 아니라 표지까지 붙인 최종 산출물에서 다시 잰다.
@@ -78,7 +83,9 @@
   area: P
   layer: 본체
   status: 적용됨
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 경고
 - id: P-016
   title: 품질점검은 영역 × 방법 × 시점, 한 항목 한 자리
   rule: 품질점검은 무엇을(영역 Q1~Q9) × 어떻게(방법 A·B·C) × 언제(시점) 세 축으로 짜고, 한 항목은 세 축 위에 한 자리만 갖는다.
@@ -734,6 +741,7 @@
     level: 막음
   - gate: V18
     level: 막음
+  - fixer: FX-abbr_origin
   edition: 플러그인 판 문구
 - id: Q3-011
   title: 표·괄호 속 약어는 「주:」 줄로
@@ -918,6 +926,9 @@
   - review: 조정자
     level: 사람
     perspective: consistency
+  - tool: 교정기
+    level: 기록만
+    pending: 본체 교정기 없음 — 아래 층 교정기 판정(사람) 대기
   edition: 플러그인 판 문구
 - id: Q4-004
   title: 지워도 판단이 안 바뀌는 문단은 없앰
@@ -2026,6 +2037,7 @@
   enforce:
   - gate: V6
     level: 막음
+  - fixer: FX-figure_call
 - id: Q7-008
   title: 표의 줄을 이름으로 부름·행 나열 서두 허용
   rule: 표의 줄을 번호로 세지 말고 그 줄의 이름을 불러라(「「언제 드러나나」 줄이 ~이다」). 판독이 따라붙는 행 나열 서두는 위반이 아니다.
@@ -2077,6 +2089,8 @@
   enforce:
   - gate: AT-pdf-mermaid
     level: 경고
+  - tool: 검사기
+    level: 막음
 - id: Q7-016
   title: 넘치는 도형을 다시 그리는 법
   rule: 넘치는 flowchart LR 은 TB 로 바꾸거나 subgraph 로 접고, 상자 글은 짧게(긴 설명은 아래 문단), 담을 것이 많으면 둘로 나눈다. 뜻·차례·화살표는 바꾸지 않는다.
@@ -2264,7 +2278,9 @@
   area: Q7
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 기록만
 - id: Q7-037
   title: 내용 성격별 그림 꼴
   rule: 내용 성격별 그림 꼴(유형 비교 레이더, 성장 곡선 선 그래프, 단계 타임라인, 적합성 매트릭스 히트맵, 개선 전후 짝 막대, 순환·흐름 mermaid, 제품 비교 표)을 미리 정하고 중심 명제에 시각화를 몰아 둔다.
@@ -2614,6 +2630,9 @@
   enforce:
   - gate: V81
     level: 기록만
+  - tool: 교정기
+    level: 기록만
+    pending: 본체 교정기 없음 — 아래 층 교정기 판정(사람) 대기
   edition: 플러그인 판 문구
   design_class: readability
   basis: 표 칸 굵게가 문서마다 달라지면 위계가 흐려진다 — 표 꼴 한 규칙으로 통일
@@ -2741,7 +2760,9 @@
   area: Q8
   layer: 본체
   status: 적용됨
-  enforce: []
+  enforce:
+  - tool: 생성기
+    level: 기록만
   edition: 플러그인 판 문구
   design_class: function
   basis: 인쇄 시 인터넷이 필요한 CDN 글꼴 대신 로컬 글꼴 — 오프라인 렌더 동작
@@ -2793,7 +2814,9 @@
   area: Q8
   layer: 본체
   status: 적용됨
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 경고
   design_class: function
   basis: 카드 완결성 검증 시점·판정은 품질 검증 절차 기능
 - id: Q9-001
@@ -2805,7 +2828,9 @@
   area: Q9
   layer: 본체
   status: 전 편 완료
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 기록만
   edition: 플러그인 판 문구
   design_class: readability
   basis: 산출물 사이 글꼴 한 벌로 글자 모양이 갈리지 않는다 — 정본은 토큰
@@ -2818,7 +2843,9 @@
   area: Q9
   layer: 본체
   status: 적용됨
-  enforce: []
+  enforce:
+  - tool: 생성기
+    level: 구조
   edition: 플러그인 판 문구
   design_class: function
   basis: 의미색(위험·주의·보조)은 강조색을 바꿔도 고정이어야 의미가 전달된다 — 정체성 값이 아니라 의미 전달 규칙
@@ -2923,7 +2950,9 @@
   area: W
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 막음
 - id: W-004
   title: 생성물은 손으로 고치지 않는다 — 원천을 고쳐 다시 만든다
   rule: 카드·spec·팔레트 원본 같은 원천이 정본이다. 렌더·웹북·PDF·팔레트 파일 같은 생성물은 직접 고치지 않고 원천을 고쳐 다시 만든다(손으로 고친 것은 다음 빌드에서 사라진다).
@@ -2937,6 +2966,8 @@
   - review: 조정자
     level: 사람
     perspective: consistency
+  - tool: 검사기
+    level: 막음
   edition: 플러그인 판 문구
 - id: W-005
   title: REF ID 를 다시 매기지 않는다
@@ -2967,7 +2998,9 @@
   area: W
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 기록만
 - id: W-018
   title: 역할 설명 게이트(V67)는 사람 판정
   rule: V67 은 꼴을 잡아 사람이 판정하며 0 이 목표가 아니다. 남긴 곳은 까닭을 문서 기록에 적고, 지운 자리 앞뒤 연결과 번호 목록을 다시 본다.
@@ -2989,7 +3022,12 @@
   area: W
   layer: 본체
   status: 일부
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 막음
+  - tool: 검사기
+    level: 기록만
+  - fixer: FX-ledger
 - id: W-028
   title: 절 번호 대응표와 문서 사이 호출
   rule: 절이 합쳐지거나 나뉘면 절 번호를 다시 매기고 옛→새 대응표를 남기며, 문서 안 호출과 다른 문서가 부르는 곳을 함께 고친다.
@@ -3079,7 +3117,9 @@
   area: W
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 기록만
 - id: W-044
   title: 게이트 0 이 다 된 것이 아님
   rule: 게이트는 금지어가 있는지를, 리뷰는 그 말이 맞는지를 본다. 게이트가 0 이어도 전문가 리뷰를 거친다.
@@ -3158,7 +3198,9 @@
   area: W
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 기록만
 - id: W-069
   title: 정리 착수 전 스냅샷과 기준 검증
   rule: 정리 작업 착수 전에 커밋으로 스냅샷을 만들고 카드 검증 FAIL 0 을 확인하며 대상 현황을 파악한다.
@@ -3167,7 +3209,9 @@
   area: W
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 막음
 - id: W-071
   title: 정리 검증 묶음과 로컬 서버 정리
   rule: 정리 뒤 카드 검증 FAIL 0·mermaid 파싱 실패 0·제어문자 0·판본 잔재 0·브라우저 실측을 통과하고, 띄운 로컬 서버는 끝나면 반드시 정리한다.
@@ -3176,7 +3220,9 @@
   area: W
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 막음
 - id: W-073
   title: 개정 검증은 네 가지, 서로 대체되지 않음
   rule: 개정 검증은 ① 명세 일치 ② 규약 준수 ③ 무결성 ④ 회귀 없음을 보며, 넷은 서로 대체되지 않는다.
@@ -3209,7 +3255,9 @@
   area: W
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 막음
 - id: W-077
   title: 공용 수정기를 검사기로 게이트에 물림
   rule: 공용 수정 스크립트는 기본 dry-run 이라 그대로 검사기로 쓰며, 표·링크·디자인 드리프트·mermaid 파싱 검사(T1~T8)를 게이트로 돌리고 「건너뜀」도 실패로 센다.
@@ -3218,7 +3266,17 @@
   area: W
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - tool: 교정기
+    level: 기록만
+  - tool: 생성기
+    level: 막음
+  - tool: 검사기
+    level: 막음
+  - fixer: FX-ledger
+  - fixer: FX-terms
+  - fixer: FX-abbr_origin
+  - fixer: FX-figure_call
 - id: W-080
   title: 개정 명세서는 살아 있는 계약
   rule: 실제 카드 상태가 개정 명세서의 처분과 일치해야 하며, 옮길 것을 스크립트에 다시 적지 않고 명세서를 읽게 한다. 명세서가 틀렸으면 명세서를 고친다.
@@ -3238,7 +3296,9 @@
   area: W
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 막음
 - id: W-082
   title: 카드 생성 호출 동시성 상한
   rule: '카드 생성·재작성 호출은 동시성 상한(값: tok.card_call_concurrency_max)을 넘지 않는다.'
@@ -3274,7 +3334,9 @@
   area: W
   layer: 본체
   status: 알 수 없음
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 막음
 - id: W-091
   title: 캡션 표기는 통일부터 하고 센다
   rule: 캡션 표기가 갈려 있으면 한 꼴로 통일부터 하고 게이트로 센다.
@@ -3316,7 +3378,9 @@
   area: W
   layer: 본체
   status: 적용됨
-  enforce: []
+  enforce:
+  - tool: 검사기
+    level: 경고
 - id: W-134
   title: 다른 프로젝트 고유 규칙은 공통 도구로 옮기지 않는다
   rule: 공통 도구로 범용화할 때 원 프로젝트 고유 협의 규칙은 빼고 인자로 바꾼다.
@@ -3398,6 +3462,10 @@
   - review: 분야 전문가
     level: 사람
     perspective: domain
+  - tool: 검사기
+    level: 막음
+  - tool: 검사기
+    level: 기록만
 - id: W-189
   title: 결함 분류·재점검·승격
   rule: 결함을 등급(지금 막음·고침·제안)으로 나누고, 고친 뒤 같은 방법으로 다시 점검하며, 기계로 잡히면 게이트로 올리고 다른 문서에도 쓰일 유형이면 도구 발견 대장에 한 줄 올린다.

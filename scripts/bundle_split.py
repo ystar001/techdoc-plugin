@@ -28,6 +28,7 @@ from pathlib import Path
 import yaml
 
 from techdoc_core.bundles.review import public_review_entries, review_entries
+from techdoc_core.qc.fixers import public_tool_entries, rule_fixers, tool_kind
 
 LAYER_KEY = {"본체": "core", "문서종류": "kind", "분야": "domain", "시리즈": "series"}
 SUPERSEDED = "대체됨"
@@ -176,14 +177,26 @@ def wording_hash(rule: dict) -> str:
 
 
 def public_rule(rule: dict) -> dict:
-    """대장 행 → 공개 행. status 괄호 메모를 떼고, enforce는 게이트 연결({gate, level})과
-    사람 검토 연결({review, level, perspective} — 관점마다 하나, v1.12-f8 F104 ③)만 남긴다."""
+    """대장 행 → 공개 행. status 괄호 메모를 떼고, enforce는 게이트 연결({gate, level}),
+    사람 검토 연결({review, level, perspective} — 관점마다 하나, v1.12-f8 F104 ③),
+    도구 집행 종류({tool: 교정기·검사기·생성기, level[, pending]})와 본체 교정기 연결({fixer})
+    (v1.12-f2-2 F104 ④)만 남긴다. 세부 도구·검토자 이름은 비공개 대장에 남는다."""
     out = {k: rule[k] for k in PUBLIC_FIELDS if k in rule}
     out["status"] = str(rule.get("status", "")).split("(")[0].strip()
     out["enforce"] = [{"gate": e["gate"], "level": e.get("level", "")}
                       for e in rule.get("enforce") or [] if isinstance(e, dict) and e.get("gate")]
     out["enforce"] += public_review_entries(rule)
+    out["enforce"] += public_tool_entries(rule)
     return out
+
+
+def tool_rule_index(rules: list[dict]) -> list[dict]:
+    """도구 집행 규칙 전부(층 무관) — 규칙 id·층·도구·종류·수준·본체 교정기 (F104 ④, private 보고)."""
+    return [{"id": r["id"], "layer": r.get("layer", ""), "tool": str(e["tool"]),
+             "kind": tool_kind(str(e["tool"])), "level": e.get("level", ""),
+             "fixers": rule_fixers(r["id"])}
+            for r in _live(rules) for e in r.get("enforce") or []
+            if isinstance(e, dict) and e.get("tool")]
 
 
 def read_public_map(path: Path) -> dict:
@@ -252,7 +265,7 @@ def apply_public_map(core: list[dict], mapping: dict, must_judge: set[str]) -> d
             if "enforce" in e:  # 플러그인 동작이 시리즈 게이트·수준과 다를 때(대장 원문은 그대로)
                 row["enforce"] = ([{"gate": x["gate"], "level": x.get("level", "")}
                                    for x in e["enforce"]]
-                                  + [x for x in row["enforce"] if "review" in x])  # 검토 연결은 유지
+                                  + [x for x in row["enforce"] if "gate" not in x])  # 검토·도구 연결은 유지
             row["edition"] = "플러그인 판 문구"  # 시리즈 대장 원문과 다름 — 차이는 매핑 파일에
             out["reworded"].append(r["id"])
         elif r["id"] in entries:
@@ -416,6 +429,7 @@ def main() -> int:
     report["domain_word_hits"] = [list(h) for h in domain_word_hits(rules, words)]
     report["convention_rules"] = convention_hits(rules)
     report["gate_rule_index"] = gate_rule_index(rules)
+    report["tool_rules"] = tool_rule_index(rules)
     if args.public_map:
         must = {h[0] for h in report["domain_word_hits"]} | \
             {h["id"] for h in report["convention_rules"]}

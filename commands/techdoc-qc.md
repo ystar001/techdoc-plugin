@@ -303,3 +303,22 @@ V94(문체 금지 목록 — 본체 `bundles/core/style.yaml` + 아래 층·설�
 | VC-E | citation_count 0 | 본체 | 막음 |
 
 standard 모드 산출물 읽기와 기존 품질 도구 흡수는 v1.11-c에서 들어왔다.
+
+## 교정기 제안 — 게이트가 찾고 교정기가 고친다 (v1.12-f2-2)
+
+fail 게이트의 규칙 id(규칙이 없는 신규 게이트는 게이트 id)로 맞는 본체 교정기를 결과 끝 `[교정기 제안]` 줄과
+`qc_report.json`의 `fix_suggestions`로 **제안만** 한다. qc는 교정기를 실행하지 않는다.
+
+| 교정기 | 규칙 | 게이트 | 하는 일 |
+|---|---|---|---|
+| `FX-ledger` | W-021 | — | 사람이 쓴 치환 대장(`--ledger`) 적용 — 행마다 정확히 한 곳, 값·출처·도표 번호 불변 |
+| `FX-terms` | P-003 | V93 | 용어 대장 버린 말 → 핵심어, 단위 변이 꼴 → 정본 꼴(조사를 갈라야 하면 보류) |
+| `FX-abbr_origin` | Q3-010 | V64 | 약어 장 첫 풀이에 영문 원어(사전 `dicts/abbr_origin.json` 또는 `--abbr-dict`) |
+| `FX-figure_call` | Q7-006 | V6 | 본문이 부르지 않는 도표 — 아래 설명 문단 첫 문장 끝에 「(표 N)」 |
+
+실행은 사람이 한다. 기본은 dry-run(파일을 쓰지 않고 바꿀 자리만 지적 꼴로), `--apply`일 때만 카드를 고친다.
+
+```bash
+python -m scripts.qc_fix "$PROJECT_ROOT" --fixers FX-figure_call            # dry-run
+python -m scripts.qc_fix "$PROJECT_ROOT" --fixers FX-figure_call --apply    # 적용
+```

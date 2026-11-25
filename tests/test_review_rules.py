@@ -78,7 +78,8 @@ def test_f104_public_rule_keeps_review_with_perspective():
                                    {"review": "사용자 확인", "level": "사람"},
                                    {"tool": "x.py", "level": "구조"}]})
     assert row["enforce"] == [{"gate": "V1", "level": "막음"},
-                              {"review": "분야 전문가", "level": "사람", "perspective": "domain"}]
+                              {"review": "분야 전문가", "level": "사람", "perspective": "domain"},
+                              {"tool": "검사기", "level": "구조"}]  # 도구는 종류만(F104 ④)
 
 
 def test_f104_layers_overlap_project_rules(tmp_path):

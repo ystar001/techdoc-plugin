@@ -80,9 +80,12 @@ def test_public_core_rules_have_no_private_fields():
     rows = yaml.safe_load((core_bundle_dir() / "rules.yaml").read_text(encoding="utf-8"))
     leaked = {r["id"]: sorted(PRIVATE_FIELDS & set(r)) for r in rows}
     assert {k: v for k, v in leaked.items() if v} == {}
-    # enforce는 게이트 연결과 사람 검토 연결(관점, v1.12-f8 F104 ③)만 — 도구·세부 검토자 이름은 비공개
+    # enforce는 게이트 연결·사람 검토 연결(관점, v1.12-f8 F104 ③)·도구 종류와 본체 교정기 연결
+    # (v1.12-f2-2 F104 ④)만 — 세부 도구·검토자 이름은 비공개
     assert all(set(e) <= {"gate", "level"} or set(e) == {"review", "level", "perspective"}
+               or set(e) in ({"tool", "level"}, {"tool", "level", "pending"}) or set(e) == {"fixer"}
                for r in rows for e in r["enforce"])
+    assert {e["tool"] for r in rows for e in r["enforce"] if "tool" in e} <= {"교정기", "검사기", "생성기"}
 
 
 def test_reworded_rules_are_marked(rules):

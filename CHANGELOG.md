@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-f2-2 — 본체 교정기·qc_fix, 도구 규칙 ↔ 교정기 대응표)
+
+- **본체 교정기** 새 `techdoc_core/qc/fixers/`(설계 D18) — 게이트가 찾고 교정기가 고친다. 공통 규약: 규칙 id 동반 · 기본 dry-run · 바꾼 자리를 D9 지적 꼴(`{id, source: fix, rules[], layer, severity, nature, loc, msg, suggestion, decision}`, `techdoc-fix/1`)로 · 멱등(두 번째 변경 0) · 렌더되는 카드 칸만(설정 `render.fields` 포함) · 코드 울타리 안은 두기(W-088) · 덧붙이는 교정기는 원문 글자 다중집합 보존 확인 · 직렬화 왕복이 안 되는 카드 파일은 쓰지 않고 보류.
+  - `FX-ledger`(W-021) — 사람이 쓴 치환 대장 `{id, card, before, after, field?, values_change?}` 적용. 행마다 그 카드에서 정확히 한 곳, 이미 적용된 행은 건너뜀, 값·출처·도표 번호(숫자·`REF-…`)가 바뀌면 보류(사실 정정은 `values_change: true`).
+  - `FX-terms`(P-003·V93) — 용어 대장 버린 말 → 핵심어, 단위 변이 꼴 → 정본 꼴. 받침이 달라져 뒤 조사를 갈라야 하면 보류(W-008), 뜻 한정 버린 말은 두기.
+  - `FX-abbr_origin`(Q3-010·V64) — 약어 장 첫 풀이에 영문 원어(「풀이(약어, 원어)」·「주: 약어(원어):」). 사전은 층 사전 `dicts/abbr_origin.json` 또는 `--abbr-dict`, 같은 약어가 뜻마다 다르면 `[{ko, origin}]` 문맥표(못 고르면 보류). 「(원어, 약어)」도 첫 풀이로 셈, 약어표 카드(`extra.terms.abbr_rule_sentence`)·표 행 제외.
+  - `FX-figure_call`(Q7-006·V6) — 본문이 부르지 않는 도표에, 아래 설명 문단 첫 문장 끝(인용 표기 앞)에 「(표 N)」을 덧붙임. 설명 문단이 없거나 목록·상자면 보류(설명은 사람이). V6와 같은 판정(`captions.uncalled_captions`).
+- **`scripts/qc_fix.py`** — `python -m scripts.qc_fix <root> [--fixers …] [--apply] [--ledger …] [--abbr-dict …] [--json …] [--list]`. 종료 코드 0(고칠 것 없음·적용함)·1(dry-run에 고칠 자리 — 검사기로 쓸 때, W-077)·2(입력 없음)·4(설정·입력 오류).
+- **qc 교정기 제안** — `/techdoc-qc`가 fail 게이트의 규칙 id(규칙 없는 게이트는 게이트 id)로 맞는 교정기를 `[교정기 제안]` 줄과 `qc_report.json` `fix_suggestions`로 제안만 한다(실행 안 함).
+- **도구 규칙 ↔ 교정기 대응표** — `bundle_split` 공개판이 도구 집행 항목을 종류 `{tool: 교정기|검사기|생성기, level}`(세부 도구 이름은 비공개, 교정기 종류인데 본체 교정기가 없으면 `pending`)와 본체 교정기 연결 `{fixer: FX-…}`로 싣고 `bundles/core/rules.yaml` 재생성(차이는 이 항목뿐 — 도구 집행 규칙 25건·교정기 연결 규칙 5건, 모두 28건). private 분할 보고 `tool_rules`(대장 도구 집행 106건의 종류·교정기). 사람 검토 연결과 함께 F104 기대 ③④가 채워짐 (findings F104)
+- F105 부분 대응 — 5편 이상 공통 교정기 40종(카드 표기 33종은 고유 664종 = 539 + 85 + 40과 맞지 않아 다시 셈)을 편 사이 diff로 가르고 같은 일을 하는 엔진 넷을 본체로 옮김(나머지는 편 데이터·일회성·내용 삭제·서지 외부 확인이라 편 고유). 남은 것: 2~4편 85종 본체/편 고유 판정(사람, 목록은 private `regression/fixers_survey.py`) · 1편 539종 보관(T8).
+- 테스트 `tests/test_qc_fixers.py`(`test_f105_fixer_idempotent`(교정기마다)·`test_f105_dry_run_default`·`test_f105_dry_run_default_cli`·`test_f105_fix_findings_format`·`test_f104_tool_rules_mapped_to_fixers` 외 교정기별 보존·보류·문맥 시험), `tests/test_bundle_split.py::test_f104_reword_enforce_override_keeps_tool_and_fixer_links`. 기존 시험 `test_public_rule_keeps_only_public_fields`·`test_f104_public_rule_keeps_review_with_perspective`·`test_public_core_rules_have_no_private_fields`를 의도적으로 고침(도구 집행은 종류로 남김).
+
 ### Added (v1.12-f2-1 — 원칙 주입·P0 최우선 규칙·지시문 틀·include lint)
 
 - **원칙 파일** 새 `prompts/_shared/principles.md` — P0 블록 · 핵심 규칙 셋(품질·일관성·쉬운 말, 중복성 배제는 품질 아래) · 세 물음(지금 / 미래 / 그 분야의 실무자 — 인공지능 시대 전제) · 판단 우선순위(원문 > 확정 규칙 > 사용자 결정 > 검토자 제안 > 작성자 판단) · 세부 규칙 대응표(no_ai_inference·style.yaml replace_hint·citation_rules·terminology_rules·data_boundary·design_review). 본체 문구에 분야 낱말 없음.

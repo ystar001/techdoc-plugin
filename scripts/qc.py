@@ -23,6 +23,7 @@ from techdoc_core.bundles.loader import BundleError, load_gate_specs
 from techdoc_core.qc.adapters import build_model
 from techdoc_core.qc.config import ConfigError, layer_dirs, load_config, validate_gate_ids
 from techdoc_core.qc.engine import exit_code, format_report, run_qc, run_selftests
+from techdoc_core.qc.fixers import suggest_fixers
 from techdoc_core.qc.registry import REGISTRY
 
 
@@ -69,11 +70,16 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     report = run_qc(build_model(root, cfg), specs, funcs, cfg)
     report["selftest_errors"] = errors
+    # fail 게이트에 맞는 본체 교정기 — 제안만 한다(실행은 사람이 `scripts.qc_fix`로, v1.12-f2-2 D18)
+    report["fix_suggestions"] = suggest_fixers(report)
 
     out = Path(args.json) if args.json else cfg.paths.cards.parent / "qc_report.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(format_report(report, top=10**9 if args.all else 8))
+    for sug in report["fix_suggestions"]:
+        print(f"  [교정기 제안] {sug['gate']} → {', '.join(sug['fixers'])} — "
+              f"python -m scripts.qc_fix {root} --fixers {','.join(sug['fixers'])} (기본 dry-run)")
     print(f"→ {out}")
     return exit_code(report)
 

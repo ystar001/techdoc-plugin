@@ -206,6 +206,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── keyref_tidy.py                            # v1.12 긴 KeyRef 발췌를 본문 「## 발췌」 절로 — 자르지 않음 (F106)
 │   ├── qc.py   bundle_split.py   check_public_boundary.py   # v1.11.0 (F85)
 │   ├── review_rules.py                           # v1.12 관점별 사람 검토 규칙 → reviewer 지시문 자리 (F104 ③)
+│   ├── qc_fix.py                                 # v1.12 본체 교정기 실행 — 기본 dry-run·지적 꼴·멱등 (F105 부분·F104 ④)
 │   ├── check_prompts.py                          # v1.12 원칙 include 표지 lint·P0 블록 동기·층 겹친 원칙 출력 (F103·R1-1)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
 │   ├── migrate.py         generate_chart.py
@@ -241,7 +242,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
 │   ├── qc/       config · model · adapters · card_text · registry · engine · numbering · prose · dicts · math_hangul   # v1.11 게이트 엔진
 │   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms   # 게이트 100종
-│   │   └── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
+│   │   ├── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
+│   │   └── fixers/ ledger · terms · abbr_origin · figure_call   # v1.12 본체 교정기 4종(규칙 id·멱등·dry-run 기본, D18)
 │   ├── bundles/  schema · loader · review                 # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트) · v1.12 검토 관점(D9)
 │   ├── design/   tokens                                   # v1.12 디자인 토큰 층 로더 — 렌더러는 값을 여기서만 읽음(F92)
 │   ├── render/   ir                                       # v1.12 중간 표현 IR(book.json·장 md·그림 manifest) — 카드·md 두 경로, 결정론적(D5.1)
@@ -350,6 +352,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │     verify_cards 측정 공유 — 세 CLI는 래퍼, v1.11.0)     │
 │   techdoc_core.terms (용어 대장·문체 목록 로더, v1.12)   │
 │   review_rules.py (관점별 사람 검토 규칙, v1.12)         │
+│   qc_fix.py + techdoc_core.qc.fixers (본체 교정기, v1.12)│
 │   check_prompts.py (원칙 include lint·P0 동기, v1.12)    │
 │   doctor.py (환경 진단 20항목)                           │
 │   migrate.py (schema_version 변환)                       │
@@ -1040,6 +1043,8 @@ techdoc_auto: true
 | `/techdoc-qc --gates` | (전부) | `V8,V68,…` | 지정한 게이트만 실행 |
 | `/techdoc-qc --json` | 카드 폴더의 부모/`qc_report.json` | 파일 경로 | 결과 JSON 위치 |
 | `/techdoc-qc --selftest` · `--all` | — | — | 게이트 자기검사만 · 지적을 게이트마다 전부 출력 |
+| `/techdoc-qc` 교정기 제안 | — | — | fail 게이트마다 맞는 본체 교정기를 `[교정기 제안]` 줄·`qc_report.json` `fix_suggestions`로 — 실행하지 않음 (v1.12-f2-2) |
+| `python -m scripts.qc_fix <root>` | dry-run | `--apply` | 본체 교정기 실행 — 기본은 파일을 쓰지 않고 지적만. `--fixers FX-…`(쉼표) · `--ledger <json·yaml>`(FX-ledger 대장) · `--abbr-dict <json>`(층 사전 위에 덮음) · `--json <out>` · `--list` (v1.12-f2-2) |
 
 ### Wiki 옵션 (v1.1.0 신규)
 

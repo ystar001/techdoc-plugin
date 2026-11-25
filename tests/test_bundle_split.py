@@ -113,7 +113,20 @@ def test_public_rule_keeps_only_public_fields():
                        "enforce": [{"gate": "V1", "level": "막음"}, {"tool": "x.py", "level": "구조"}]})
     assert set(row) == {"id", "title", "rule", "core", "area", "layer", "status", "enforce"}
     assert row["status"] == "보류"
-    assert row["enforce"] == [{"gate": "V1", "level": "막음"}]
+    # 도구 집행은 종류만(세부 도구 이름은 비공개) — v1.12-f2-2 F104 ④
+    assert row["enforce"] == [{"gate": "V1", "level": "막음"}, {"tool": "검사기", "level": "구조"}]
+
+
+def test_f104_reword_enforce_override_keeps_tool_and_fixer_links():
+    """F104 ④ — reword가 게이트 연결을 바꿔도 도구 종류·본체 교정기 연결은 남는다."""
+    row = {**_ledger_row("Q7-006"),
+           "enforce": [{"gate": "V6", "level": "막음"}, {"tool": "fix_x.py", "level": "기록만"}]}
+    mapping = _map(**{"Q7-006": {"action": "reword", "reason": "문구", "rule": "새 문구",
+                                 "enforce": [{"gate": "V6", "level": "경고"}],
+                                 "hash": wording_hash(row)}})
+    pub = apply_public_map([row], mapping, must_judge=set())["public"][0]
+    assert pub["enforce"] == [{"gate": "V6", "level": "경고"}, {"tool": "교정기", "level": "기록만"},
+                              {"fixer": "FX-figure_call"}]
 
 
 def test_apply_public_map_keep_reword_move():
