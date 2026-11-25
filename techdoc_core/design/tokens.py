@@ -21,6 +21,7 @@ CLASSES = ("readability", "identity", "kind_layout")
 THEME_ALIASES = {"classic": "green"}
 TOKENS_FILE = "tokens.yaml"
 _KEYS = {"name", "value", "unit", "class", "why", "override"}
+_CSS_UNSAFE = re.compile(r"[;{}\n\r]")
 _PT_PER_MM = 72 / 25.4
 _PT_PER_PX = 0.75
 
@@ -96,6 +97,9 @@ class Tokens:
             text = _css_value(self._e[name])
             if text is None:
                 continue
+            if _CSS_UNSAFE.search(text):
+                raise TokenLayerError(
+                    f"{name}: CSS 변수 값에 `;`·`{{`·`}}`·줄바꿈을 쓸 수 없음 ({text!r})")
             lines.append(f"{prefix}{re.sub(r'[^a-zA-Z0-9]+', '-', name)}: {text};")
         return "\n".join(lines) + ("\n" if lines else "")
 
@@ -173,17 +177,17 @@ def _apply(entries: dict[str, Token], layer: str, rows: list[dict], where: Path)
                               str(e["why"]).strip(), layer)
 
 
-def load_tokens(config=None, theme: str = "light") -> Tokens:
+def load_tokens(config=None, theme: str | None = None) -> Tokens:
     """토큰 겹쳐 읽기 — 설정이 없으면 본체 + 테마만.
 
-    theme이 기본값("light")이고 설정에 `design.theme`가 있으면 그 테마를 쓴다.
+    테마 우선순위: 인자 theme → 설정 `design.theme` → "light".
     옛 이름 `classic`은 `green`의 별칭. 모르는 테마는 `TokenLayerError`.
     """
     # 지연 import — qc.config가 이 모듈을 import 하지 않으므로 순환은 없지만 가볍게 유지
     from techdoc_core.qc.config import kind_dir
 
-    if config is not None and getattr(config, "design_theme", None) and theme == "light":
-        theme = config.design_theme
+    if theme is None:
+        theme = config.design_theme if config is not None and config.design_theme else "light"
     theme = THEME_ALIASES.get(theme, theme)
     entries: dict[str, Token] = {}
     core = core_tokens_path()

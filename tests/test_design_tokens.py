@@ -234,3 +234,23 @@ def test_bad_layer_file(tmp_path):
     cfg.design_tokens = _write(p, [{"name": "x.y", "value": 1, "unit": "px", "class": "readability"}])
     with pytest.raises(TokenLayerError, match="why"):
         load_tokens(cfg)
+
+
+def test_explicit_theme_beats_config(tmp_path):
+    (tmp_path / "techdoc.project.yaml").write_text("design:\n  theme: green\n", encoding="utf-8")
+    cfg = load_config(tmp_path)
+    accent = lambda t: t.get("color.theme.accent")  # noqa: E731
+    assert accent(load_tokens(cfg, theme="light")) == accent(load_tokens(theme="light"))
+    assert accent(load_tokens(cfg)) == accent(load_tokens(theme="green"))
+    assert accent(load_tokens(cfg, theme=None)) == accent(load_tokens(theme="green"))
+    assert accent(load_tokens(default_config(tmp_path), theme=None)) == accent(load_tokens(theme="light"))
+    assert accent(load_tokens(None, theme=None)) == accent(load_tokens(theme="light"))
+
+
+@pytest.mark.parametrize("bad", ["a;b", "x{y", "x}y", "a\nb"])
+def test_css_vars_rejects_injection(tmp_path, bad):
+    cfg = default_config(tmp_path)
+    cfg.design_tokens = _write(tmp_path / "p.yaml", [
+        {"name": "color.book.900", "value": bad, "unit": "css", "class": "identity", "why": "x"}])
+    with pytest.raises(TokenLayerError, match=r"color\.book\.900"):
+        load_tokens(cfg).css_vars()
