@@ -74,6 +74,14 @@ def _termbook(cfg, warnings: list[str]):
     return book if (book.terms or book.units) else None
 
 
+def decision_label(f: dict) -> str:
+    """사람이 읽는 결정 — dry-run 「제안」을 근거 있는 「적용 예정(근거)」과 승인이 있어야 쓰는
+    「제안(승인 필요)」으로 가른다(보고 JSON의 decision 값은 그대로)."""
+    if f["decision"] == "제안":
+        return "제안(승인 필요)" if "확인 필요" in f["msg"] else "적용 예정(근거)"
+    return f["decision"]
+
+
 def format_fix_report(rep: dict, top: int = 30) -> str:
     lines = [f"[qc_fix] {rep['cards_dir']} · 카드 {rep['cards']} · {rep['mode']}"]
     lines += [f"  [WARN] {w}" for w in rep.get("warnings", [])]
@@ -87,7 +95,7 @@ def format_fix_report(rep: dict, top: int = 30) -> str:
         lines.append(f"{fx['id']:<16} {verb} {s.get('proposed', 0)} · 보류 {s.get('held', 0)}"
                      f"  [{', '.join(fx['rules'])}]")
     for f in rep["findings"][:top]:
-        lines.append(f"  {f['decision']}  {f['fixer']}  {f['loc']}  {f['msg']}")
+        lines.append(f"  {decision_label(f)}  {f['id']}  {f['fixer']}  {f['loc']}  {f['msg']}")
     if len(rep["findings"]) > top:
         lines.append(f"  … 외 {len(rep['findings']) - top}건 (--json으로 전부)")
     if rep["mode"] == "dry-run" and any(f["decision"] == "제안" for f in rep["findings"]):

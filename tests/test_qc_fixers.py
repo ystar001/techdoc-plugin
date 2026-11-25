@@ -56,8 +56,8 @@ CASES = {
         {"1.1": _card("표준 운영 절차(SOP)를 먼저 둔다. 다시 표준 운영 절차(SOP)라 한다."),
          "1.2": _card("SOP를 따른다.\n\n주: FAO: 식량농업기구"),
          "2.1": _card("표준 운영 절차(SOP)는 장마다 처음에 푼다."),
-         "9.1": _card("표준 운영 절차(SOP, Standard Operating Procedure)와 "
-                      "식량농업기구(FAO, Food and Agriculture Organization).")},
+         "9.1": _card("표준 운영 절차(SOP, Standard Operating Procedure)를 둔다. "
+                      "식량농업기구(FAO, Food and Agriculture Organization)도 있다.")},
         FixContext()),
     "FX-terms": (
         {"1.1": _card("이 섹션에서는 25℃를 다룬다. 다음 파트를 본다.")},
@@ -321,6 +321,48 @@ def test_n1b_match_needing_a_cut_is_only_suggested(tmp_path, site, definition):
     rep, got = _apply(tmp_path, "FX-abbr_origin", cards, FixContext())
     assert _body(got["1.1"]) == site
     assert ("1.1", "제안") in _decisions(rep)
+
+
+_WMS = "관리 시스템(WMS, Warehouse Management System)이다."
+_WMS2 = "창고 관리 시스템(WMS, Warehouse Management System)이다."
+
+
+@pytest.mark.parametrize("site,definition", [
+    ("(토양)의 관리 시스템(WMS)을 쓴다.", _WMS),
+    ("‘수분’ 관리 시스템(WMS)을 쓴다.", _WMS),  # noqa: RUF001 — 둥근 작은따옴표가 시험 대상
+    ("IoT 관리 시스템(WMS)을 쓴다.", _WMS),
+    ("토양/창고 관리 시스템(WMS)을 쓴다.", _WMS2),
+    ("(토양)와 창고 관리 시스템(WMS)을 쓴다.", _WMS2),
+    ("(토양) 및 관리 시스템(WMS)을 쓴다.", _WMS),
+])
+def test_n1c_gloss_with_unclean_left_boundary_is_only_suggested(tmp_path, site, definition):
+    """N1'' — 풀이 왼쪽이 한글 밖 글자(괄호·따옴표·영문·빗금)나 이음말에 붙어 있으면 꾸밈이 잘린 것일 수
+    있다 — 경계가 깨끗할 때만 적용, 아니면 제안."""
+    cards = {"1.1": _card(site), "9.1": _card(definition)}
+    rep, got = _apply(tmp_path, "FX-abbr_origin", cards, FixContext())
+    assert _body(got["1.1"]) == site
+    assert ("1.1", "제안") in _decisions(rep)
+
+
+def test_n1c_definition_with_unclean_boundary_is_not_apply_evidence(tmp_path):
+    """정의 쪽도 같은 경계 규칙 — 「…Procedure)와 식량농업기구(FAO, …)」는 적용 근거가 아니다."""
+    cards = {"1.1": _card("식량농업기구(FAO)가 있다."),
+             "9.1": _card("절차(SOP, Standard Operating Procedure)와 식량농업기구(FAO, Food and "
+                          "Agriculture Organization).")}
+    rep, got = _apply(tmp_path, "FX-abbr_origin", cards, FixContext())
+    assert _body(got["1.1"]) == "식량농업기구(FAO)가 있다."
+    assert ("1.1", "제안") in _decisions(rep)
+
+
+def test_dry_run_label_distinguishes_planned_apply_from_approval(tmp_path):
+    from scripts.qc_fix import format_fix_report
+
+    cards = {"1.1": _card("표준 운영 절차(SOP)를 둔다."), "2.1": _card("폴리프로필렌(PP) 관이다."),
+             "9.1": SOP_DEF}
+    d = _write_cards(tmp_path, cards)
+    rep = run_fixers(d, ["FX-abbr_origin"], FixContext(abbr={"PP": "Polypropylene"}))
+    text = format_fix_report(rep)
+    assert "적용 예정(근거)" in text and "제안(승인 필요)" in text
 
 
 def test_n2_accept_ids_are_content_addressed_and_stale_ids_refused(tmp_path):

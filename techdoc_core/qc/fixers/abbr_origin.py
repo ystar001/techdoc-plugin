@@ -97,18 +97,15 @@ def gloss(s: str) -> str:
 
 
 def gloss_exact(s: str) -> str:
-    """자르지 않은 풀이(빈칸 무시) — 풀이 글 맨 앞에 홀로 남은 이음 토막(「)와 식량농업기구」의 「와」처럼
-    앞 글이 한글이 아니어서 붙어 온 것)만 걷는다. 내용 토막은 하나도 자르지 않는다."""
-    toks = s.split()
-    while toks and toks[0] in _GLOSS_STOP:
-        toks = toks[1:]
-    return _key("".join(toks))
+    """자르지 않은 풀이 — 빈칸·문장부호만 걷는다. 어떤 토막도 걷지 않는다(N1'·N1'')."""
+    return _key(s)
 
 
 def _same_ko(a: str, b: str) -> bool:
     """두 한글 풀이가 **그대로** 같은가 — 빈칸만 무시하고 아무것도 자르지 않는다(N1'). 꾸밈·이음말을
     잘라 내야 같아지는 풀이(「토양의 관리 시스템」·「창고의 관리 시스템」, 「토양 및 …」·「창고 및 …」)는 다른
-    뜻일 수 있어 적용하지 않는다(`_cut_same`이면 제안). 같음 관계라 멱등이다."""
+    뜻일 수 있어 적용하지 않는다(`_cut_same`이면 제안). 같음 관계라 멱등이다. 왼쪽 경계가 깨끗한지는
+    `_ko_before`가 따로 판정한다(둘 다 깨끗해야 적용)."""
     ga, gb = gloss_exact(a), gloss_exact(b)
     return len(ga) >= 2 and ga == gb
 
@@ -119,22 +116,46 @@ def _cut_same(a: str, b: str) -> bool:
     return len(ga) >= 2 and ga == gb
 
 
-def _ko_before(text: str, pos: int) -> str:
-    """`pos` 앞 한글 풀이 말(빈칸·가운뎃점 포함 끝 토막, 30자 안)."""
-    m = _KO_TAIL.search(text[max(0, pos - 30):pos])
-    return m.group(0).strip() if m else ""
+# 풀이 왼쪽이 깨끗한 경계 — 이 글자(빈칸 건너뜀) 뒤에서 풀이가 시작하면 앞 꾸밈이 잘리지 않았다
+_CLEAN_LEFT = frozenset(".!?。:;,\n")
+_KO_WINDOW = 40
 
 
-def doc_definitions(cards: dict[str, dict], ctx: FixContext) -> dict[str, list[tuple[str, str]]]:
-    """문서 안 약어 정의 {약어: [(한글 풀이, 원어)]} — 본문 괄호 두 꼴·「주:」 줄·약어표 행."""
-    out: dict[str, list[tuple[str, str]]] = {}
+def _ko_before(text: str, pos: int) -> tuple[str, bool]:
+    """`pos` 앞 한글 풀이 말과 그 왼쪽 경계가 깨끗한가(N1'').
 
-    def add(abbr: str, ko: str, origin: str) -> None:
+    풀이는 `pos` 앞 한글·숫자·가운뎃점·빈칸이 이어진 토막이다. 깨끗함 = 토막 왼쪽(빈칸 건너뜀)이 글 처음·줄
+    처음·문장부호(`. ! ? : ; ,`)이고, 토막 첫 낱말이 이음말(「와·및·의…」)이 아니다. 한글 밖 글자(괄호·따옴표·
+    영문·빗금)에 붙어 있으면 꾸밈(「(토양)의 …」·「IoT …」·「토양/창고 …」)이 잘린 것일 수 있어 깨끗하지 않다.
+    창(40자)을 넘어 이어지는 토막도 잘린 것이라 깨끗하지 않다."""
+    lo = max(0, pos - _KO_WINDOW)
+    m = _KO_TAIL.search(text[lo:pos])
+    if not m:
+        return "", False
+    run = m.group(0).strip()
+    if lo > 0 and m.start() == 0:
+        return run, False
+    i = lo + m.start() - 1
+    while i >= 0 and text[i] in " \t":
+        i -= 1
+    toks = run.split()
+    clean = (i < 0 or text[i] in _CLEAN_LEFT) and bool(toks) and toks[0] not in _GLOSS_STOP
+    return run, clean
+
+
+def doc_definitions(cards: dict[str, dict], ctx: FixContext
+                    ) -> dict[str, list[tuple[str, str, bool]]]:
+    """문서 안 약어 정의 {약어: [(한글 풀이, 원어, 풀이 경계 깨끗함)]} — 본문 괄호 두 꼴·「주:」 줄·약어표 행.
+    경계가 깨끗하지 않은 정의(「…Procedure)와 식량농업기구(FAO, …)」)는 적용 근거가 되지 못한다(제안 근거만)."""
+    out: dict[str, list[tuple[str, str, bool]]] = {}
+
+    def add(abbr: str, ko_clean: tuple[str, bool], origin: str) -> None:
+        ko, clean = ko_clean[0].strip(), ko_clean[1]
         origin = origin.strip()
         if not acronym_like(abbr, origin):
             return
-        if (ko, origin) not in out.setdefault(abbr, []):
-            out[abbr].append((ko.strip(), origin))
+        if (ko, origin, clean) not in out.setdefault(abbr, []):
+            out[abbr].append((ko, origin, clean))
 
     for card in cards.values():
         for _, text in text_leaves(card, render_fields=ctx.render_fields):
@@ -145,7 +166,7 @@ def doc_definitions(cards: dict[str, dict], ctx: FixContext) -> dict[str, list[t
                     add(m.group(2), _ko_before(text, m.start()), m.group(1))
             for line in _NOTE_LINE.finditer(text):
                 for m in _DEF_NOTE.finditer(line.group(0)):
-                    add(m.group(1), m.group(3).rstrip(". "), m.group(2))
+                    add(m.group(1), (m.group(3).rstrip(". "), True), m.group(2))
             for row in _TABLE_ROW.finditer(text):
                 cells = [c.strip() for c in row.group(0).strip().strip("|").split("|")]
                 abbrs = [c for c in cells if re.fullmatch(_ABBR, c)]
@@ -153,8 +174,8 @@ def doc_definitions(cards: dict[str, dict], ctx: FixContext) -> dict[str, list[t
                     continue
                 for c in cells:
                     m = re.search(r"([가-힣][^()|]*?)\s?\(([A-Za-z][^()가-힣]*)\)", c)
-                    if m:
-                        add(abbrs[0], m.group(1), m.group(2))
+                    if m:  # 칸 처음에서 시작한 풀이만 깨끗함(「양분(질소)이용효율」의 「이용효율」은 아님)
+                        add(abbrs[0], (m.group(1), not c[:m.start(1)].strip()), m.group(2))
     return out
 
 
@@ -226,7 +247,7 @@ class AbbrOrigin(Fixer):
         return out
 
     def _decide(self, cid, path, text, start, at, form, abbr, options, doc_defs) -> Change | Hold:
-        ko = _note_ko(text, at) if form == "note" else _ko_before(text, start)
+        ko, ko_clean = (_note_ko(text, at), True) if form == "note" else _ko_before(text, start)
         heading = self.is_heading(path, text, start)
         if form == "paren" and not re.search(r"[가-힣]\s?$", text[:start]):
             return Hold(cid, path, start, f"약어 {abbr} — 괄호 앞이 한글 풀이가 아님(이름·기호 뒤 괄호) — 둔다")
@@ -235,7 +256,7 @@ class AbbrOrigin(Fixer):
             kos = "·".join(k for k, _ in options)
             return Hold(cid, path, start, f"약어 {abbr} — 풀이가 사전의 뜻({kos})과 맞지 않아 원어를 "
                                           "고르지 못함 — 사람이 가른다")
-        origins = {_key(o): o for _, o in doc_defs}
+        origins = {_key(o): o for _, o, _clean in doc_defs}
         if len(origins) > 1:
             return Hold(cid, path, start, f"약어 {abbr} — 문서 안 정의가 여럿({' · '.join(origins.values())})"
                                           " — 사람이 가른다")
@@ -255,14 +276,16 @@ class AbbrOrigin(Fixer):
         add = f", {origin}" if form == "paren" else f"({origin})"
         msg = f"약어 {abbr} 장 첫 풀이에 원어 「{origin}」 덧붙임"
         if origins:
-            same = [d for d, _ in doc_defs if _same_ko(ko, d)]
+            # 적용 근거: 양쪽 풀이 경계가 깨끗하고(잘린 꾸밈 없음) 풀이가 그대로 같다
+            same = [d for d, _, d_clean in doc_defs if ko_clean and d_clean and _same_ko(ko, d)]
             if same and not heading:
                 return Change(cid, path, at, "", add, msg + " (문서 안 정의와 같은 풀이)")
             if same:
                 return Change(cid, path, at, "", add, msg + " (제목·상자 제목 — 원어는 넣지 않는 것이 "
                                                          "기본)", confirmed=False)
-            near_same = [d for d, _ in doc_defs
-                         if _cut_same(ko, d) or (ko.split() or [""])[-1:] == (d.split() or [""])[-1:]]
+            near_same = [d for d, _, _c in doc_defs
+                         if _same_ko(ko, d) or _cut_same(ko, d)
+                         or (ko.split() or [""])[-1:] == (d.split() or [""])[-1:]]
             if dict_origin or near_same:
                 return Change(cid, path, at, "", add, msg + " (사전·문서 정의, 풀이 말이 다름)",
                               confirmed=False)
