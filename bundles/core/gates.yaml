@@ -483,6 +483,33 @@
   core: [쉬운 말]
   level: 경고   # 가독성·문체 — 본체 기본은 첫 문서를 막지 않는다(E18 ④)
   inputs: [cards, tree, output]
+# ── v1.12-p2: 기획서 완전성(결정 E24, 설계 노트 2.2~2.4·4절 ④) — 입력 `<out>/plan/기획서.md` ──
+# 기획서가 없으면 대상 없음(단계 거부는 plan_gate). 원고 없이 기획서만 있으면(S0) 엔진이 원고 게이트를 끄고 이 셋만 돈다.
+# 경고 항목(메시지 수 3~7 밖·파서 알림·「이해」 칸 배치 나열)은 알림 지적 — 그것만 있으면 엔진이 경고로 낮춘다.
+- id: V101
+  title: 기획서 필수 항목 — 절마다 찼다는 기준·자리표시·[추정]·물을 질문의 답·메시지 수
+  rules: []   # 신규 게이트(E24) — 자리표시 사전 dicts/plan_placeholders.json(층이 덮음)
+  layer: 본체
+  core: [품질]
+  level: 막음   # 온전한 기획서 승인 전 작업 금지(E24) — 승인 조건 ①
+  exemptable: false   # 지적이 카드 위치가 아니다(기획서 절)
+  inputs: [plan]
+- id: V102
+  title: 기획서 연결 — 메시지↔장↔근거↔조사 질문↔시각 계획·예비 조사 no 장
+  rules: []   # 신규 게이트(E24) — 시각 없음은 이유와 디자이너 관점 검토 동의가 있어야
+  layer: 본체
+  core: [품질, 일관성]
+  level: 막음
+  exemptable: false
+  inputs: [plan]
+- id: V103
+  title: 기획서 변형 일관 — 독자 수준⊆형식·덱 절·판 절·「이해」 칸 배치 나열
+  rules: []   # 신규 게이트(E24) — 「이해」 칸 판정은 V95 사전 dicts/caption_layout_words.json(경고, R6-2)
+  layer: 본체
+  core: [일관성, 쉬운 말]
+  level: 막음
+  exemptable: false
+  inputs: [plan]
 # ── v1.12-c5: 그림 설명(요구 R6-2)·웹 그림 글자 실측(F91)·가독성(F71⑤) ──
 - id: V95
   title: 그림 설명 구성 나열 — 배치·구성만 적고 해석(결론·읽는 법)이 없음

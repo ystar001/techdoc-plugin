@@ -174,7 +174,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── techdoc-resume.md     techdoc-rewrite.md
 │   ├── techdoc-deepdive.md   techdoc-doctor.md
 │   ├── techdoc-enrich.md                                 # ⭐ v1.9.x (서식 소급 개선, F25)
-│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 100종 (F85·F86·F75·F82·F71)
+│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 103종 (F85·F86·F75·F82·F71)
 │   ├── techdoc-demo.md       techdoc-update.md          # ⭐ v1.1.0
 │   ├── techdoc-export-wiki.md                           # ⭐ v1.1.0
 │   ├── techdoc-export-notion.md                         # ⭐ v1.2.0
@@ -227,7 +227,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │           └── log.py
 │
 ├── bundles/                                     # v1.11.0 규칙·게이트 묶음 (배포 ZIP 포함)
-│   ├── core/     gates.yaml · rules.yaml · dicts/        # 본체 게이트 명세 100종 · 공개 본체 규칙 298건 · 사전
+│   ├── core/     gates.yaml · rules.yaml · dicts/        # 본체 게이트 명세 103종 · 공개 본체 규칙 298건 · 사전
 │   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
 │   │             style.yaml · terms.schema.yaml           # v1.12 문체 금지 목록(번역투·명사 나열, R5)·용어 대장 형식 (D6)
 │   │             principles.yaml                          # v1.12 P0 최우선 규칙(반드시 하지 말 것·반드시 할 것, R1-1·F103)
@@ -242,8 +242,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── plan/     model · parse · hashing                # v1.12 기획서 techdoc-plan/1 모델·결정적 파서·정규화 해시 (결정 E24)
 │   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
 │   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
-│   ├── qc/       config · model · adapters · card_text · registry · engine · numbering · prose · dicts · math_hangul · recurring   # v1.11 게이트 엔진 (recurring: v1.12 반복 실수 후보 집계 --recurring)
-│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms   # 게이트 100종
+│   ├── qc/       config · model · adapters · adapters_plan · card_text · registry · engine · numbering · prose · dicts · math_hangul · recurring   # v1.11 게이트 엔진 (recurring: v1.12 반복 실수 후보 집계 --recurring · adapters_plan: v1.12 기획서 → V101~V103)
+│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms · plan   # 게이트 103종
 │   │   ├── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
 │   │   └── fixers/ ledger · terms · abbr_origin · figure_call   # v1.12 본체 교정기 4종(규칙 id·멱등·dry-run 기본, D18)
 │   ├── bundles/  schema · loader · review                 # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트) · v1.12 검토 관점(D9)
@@ -349,7 +349,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │ Layer 3  품질·진단·마이그레이션                          │
 │   check_quality.py (Phase A 23지표)                      │
 │   verify_cards.py (카드 분량·종결부, v1.10.2)            │
-│   qc.py + techdoc_core.qc (게이트 엔진 100종, v1.11.0~)   │
+│   qc.py + techdoc_core.qc (게이트 엔진 103종, v1.11.0~)   │
 │   techdoc_core.qc.legacy (check_quality·format_gate·     │
 │     verify_cards 측정 공유 — 세 CLI는 래퍼, v1.11.0)     │
 │   techdoc_core.terms (용어 대장·문체 목록 로더, v1.12)   │
@@ -974,7 +974,7 @@ techdoc_auto: true
 | **재실행** | `/techdoc-resume` | 단계 단위 | 가변 |
 | | `/techdoc-rewrite` | **카드 단위** ⭐ | 2~3분 |
 | | `/techdoc-enrich` | **서식 소급 개선** (내용 보존, F25) ⭐ | 1~2분 |
-| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 100종(가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함) (v1.11.0) | 수 초~1분 |
+| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 103종(가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함) (v1.11.0) | 수 초~1분 |
 | | `/techdoc-deepdive` | **별첨 개별** ⭐ | 10~15분 |
 | **Wiki** ⭐ | `/techdoc-export-wiki` | LLM Wiki 변환·누적 | 1~2분 |
 | **Notion** ⭐ | `/techdoc-export-notion` (v1.2.0) | TechDoc 보고서 → Notion publish (페이지 계층 + KeyRef DB) | 30초~3분 |

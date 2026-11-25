@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-p2 — 기획서 완전성 게이트 V101~V103, 결정 E24)
+
+- **완전성 게이트 3종**(본체 막음, 입력 `plan`) 새 `techdoc_core/qc/gates/plan.py` — 문서 폴더 `plan/기획서.md`를 결정적 파서로 읽은 `PlanDoc`을 본다. **V101 필수 항목**: 설계 노트 2.2 표의 「찼다」 기준(목적·독자·형식·메시지·범위·장/원고 진단·조사 질문과 예비 조사 판정·문체·디자인·완료 조건·위험 대응·물을 질문의 답·필수 관점 검토와 「반드시」 미해결 0·개정 이력 판 1) · 자리표시(`미정`·`TBD`·`추후`·`검토 중`·`??`·`…`·`○○`)·`[추정]`은 그 절을 빈 것으로 · 메시지 0개 막음, 3~7개 밖은 경고(「묶기 권장」 — 자르지 않음, P0-02) · 파서 알림 가운데 필수 절의 `malformed_row`·`empty_value`는 막음, 그 밖은 경고 · 읽지 못한 숫자(`None`)는 0이 아님. **V102 연결**: 메시지마다 장 ≥1·장마다 메시지 ≥1·장마다 근거 ≥1과 그 근거의 조사 질문 ≥1·장마다 시각 계획 ≥1(「보여 주는 것」+「독자가 이해하게 되는 것」 둘 다, `시각 없음`은 이유 + 디자이너 관점 검토 동의)·예비 조사 `no` 장은 범위 밖 또는 위험 대응. **V103 변형 일관**: 독자 수준 ⊆ 형식 수준 · 종류 ↔ 덱 형식 · 덱 형식 ⇒ 덱 절(청중·분·흐름 항목마다 메시지 id, 모든 메시지가 흐름에 ≥1) · 일반용·요약본 ⇒ 판 절(그 수준 키) · 「이해」 칸이 V95 배치 표지어(`caption_layout_words`)뿐이면 경고(요구 R6-2 앞당김). 경고 항목은 알림 지적이라 그것만 있으면 행이 경고로 낮아진다. 지적 위치 `기획서:<절>[/<장>[/<시각>]]`, (위치, 글) 고유(F111 규약).
+- **기획서 어댑터** 새 `techdoc_core/qc/adapters_plan.py`(`build_plan_model(out_dir) -> PlanDoc | None`·`load_plan`) — 문서 모델에 `plan`·`plan_error`. 기획서가 없으면 V101~V103 「대상 없음」(단계 거부는 `plan_gate` 몫), 읽지 못하면 V101 막음 1건. 자리표시 층 사전 `bundles/core/dicts/plan_placeholders.json`.
+- **기획 단계 qc** — 원고(카드·렌더 트리·md 원고) 없이 기획서만 있으면 입력 없음(종료 2)이 아니고, 엔진이 원고 게이트를 「기획 단계 — 원고 없음」(skip)으로 끄고 기획 게이트만 판정한다. 게이트 명세 입력 값에 `plan` 추가. 게이트 100 → 103종.
+- 테스트 `tests/test_qc_plan.py`(`test_r_plan_placeholder_and_guess_marker_block`·`test_r_plan_message_count_outside_3_7_warns_not_blocks`·`test_r_plan_visual_needs_reader_understands`·`test_r_plan_visual_none_needs_designer_agree`·`test_r_plan_deck_flow_covers_all_messages`·`test_r_plan_levels_match_editions`·`test_r_plan_layout_only_understanding_warns`·`test_r_plan_absent_is_no_target`·`test_r_plan_gates_unique_findings` 외).
+
 ### Added (v1.12-p1 — 기획서 형식 `techdoc-plan/1`·결정적 파서·틀, 결정 E24)
 
 - **기획서 형식** 새 `techdoc_core/plan/`(`model`·`parse`·`hashing`) — 정본 `plan/기획서.md`(사람이 고침)를 `parse_plan_md`가 `PlanDoc`(`schema: techdoc-plan/1`: 목적·독자 수준·형식·메시지·범위·장(메시지·주장·근거·시각 계획 「보여 주는 것」+「독자가 이해하게 되는 것」)·조사 계획·문체·디자인·품질·위험과 물을 질문·덱?·판?·검토·개정 이력·`source_sha256`)으로 읽고, `write_plan_json`이 `plan/plan.json`(키 정렬·`\n`·시각 없음 — 같은 기획서 → 같은 바이트)을 쓴다. 덱만 만드는 기획(`종류: deck`)은 「장 구성」 자리에 「원고 진단」(`manuscript`). 모르는 절·라벨·표·줄은 조용히 버리지 않고 `PlanParseWarning`, 무조건 필수 13절 제목 누락·절 중복·머리말(제목·종류) 오류는 `PlanParseError(절 id)`. 빈 칸·조건부 절(덱·판)·열거 값 판정은 완전성 검사(V101~V103) 몫 — 파서는 너그럽게 읽고 읽지 못한 숫자는 0이 아니라 빈 값(`None`).

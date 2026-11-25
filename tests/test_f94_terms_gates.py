@@ -306,14 +306,14 @@ def test_f94_v94_project_style_layer_and_narration(tmp_path):
 
 
 def test_v93_v94_selftests_and_specs():
-    """게이트 표본 자기검사·명세(본체·경고·입력)·게이트 수 100."""
+    """게이트 표본 자기검사·명세(본체·경고·입력)·게이트 수 103(p2 V101~V103 포함)."""
     assert not run_selftests({g: REGISTRY[g] for g in ("V93", "V94")})
     specs = load_gate_specs([("core", core_bundle_dir())])
     for gid in ("V93", "V94"):
         s = specs[gid]
         assert s.layer == "본체" and s.level == "경고"
         assert {"cards", "tree", "output"} <= set(s.inputs)
-    assert len(specs) == 100
+    assert len(specs) == 103  # v1.12-p2: V101~V103
     assert load_style(default_config(Path(".")))  # 본체 문체 목록은 늘 있다
 
 

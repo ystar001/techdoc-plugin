@@ -13,7 +13,7 @@ Level = Literal["막음", "경고", "기록만", "시범", "구조"]
 Layer = Literal["본체", "문서종류", "분야", "시리즈", "프로젝트"]
 Core = Literal["품질", "일관성", "쉬운 말"]
 Scope = Literal["문서 안", "문서 사이", "산출물"]
-Input = Literal["cards", "tree", "references", "reference_md", "output"]
+Input = Literal["cards", "tree", "references", "reference_md", "output", "plan"]
 
 
 class RuleSpec(BaseModel):

@@ -12,6 +12,7 @@ import contextlib
 import json
 from pathlib import Path
 
+from techdoc_core.qc.adapters_plan import load_plan
 from techdoc_core.qc.config import ProjectConfig, layer_dirs
 from techdoc_core.qc.model import DocModel, TreeFile
 
@@ -313,6 +314,7 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         if raw_doc is not None:
             standard = _standard_inputs(out_dir, cfg.paths.references, raw_doc)
     termbook, style_rules, terms_errors = _load_terms(cfg)
+    plan, plan_error = load_plan(cfg.paths.cards.parent)
     return DocModel(
         root=Path(root),
         kind=cfg.kind,
@@ -334,4 +336,6 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         style_rules=style_rules,
         terms_errors=terms_errors,
         render_fields=tuple(cfg.render_fields),
+        plan=plan,
+        plan_error=plan_error,
     )

@@ -92,7 +92,7 @@ def test_f89_v92_registered_and_spec():
     assert len(REGISTRY["V92"].samples) >= 2
     specs = load_gate_specs(layer_dirs(default_config(Path("."))))
     assert specs["V92"].level == "막음"
-    assert len(specs) == 100  # v1.12-c5: V95·PLG-FIG-web_min_text·PLG-RD 4종 · e3: V93·V94
+    assert len(specs) == 103  # v1.12-c5: V95·PLG-FIG-web_min_text·PLG-RD 4종 · e3: V93·V94 · p2: V101~V103
 
 
 # ── render 앞 게이트 ──────────────────────────────────────────────

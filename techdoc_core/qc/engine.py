@@ -93,6 +93,7 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
                                          "sections/section_*.json 중 카드가 든 파일이 없음")
         return report
 
+    plan_stage = not model.has_manuscript()
     for gid in sorted(specs, key=_natural):
         spec = specs[gid]
         level = cfg.level_overrides.get(gid, spec.level)
@@ -106,6 +107,10 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
             row.update(verdict="skip", reason="설정으로 끔")
         elif spec.kinds and model.kind not in spec.kinds:
             row.update(verdict="skip", reason=f"문서 종류 밖({model.kind})")
+        elif plan_stage and "plan" not in spec.inputs:
+            # 원고 없이 기획서만 있는 S0 기획 단계(v1.12-p2) — 원고 게이트는 판정하지 않는다
+            # (「있어야 함」 게이트가 원고 없음을 실패로 세지 않게). 기획 게이트(V101~V103)만 돈다
+            row.update(verdict="skip", reason="기획 단계 — 원고 없음")
         elif fn is None:
             row.update(verdict="skip", reason="구현 없음")
         else:

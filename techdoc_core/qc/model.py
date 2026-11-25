@@ -64,6 +64,14 @@ class DocModel:
     terms_errors: list[str] = field(default_factory=list)  # 대장·문체 목록을 읽지 못한 까닭
     # 설정 `render.fields` — 프로젝트 렌더러가 기본(`RENDERED_CARD_FIELDS`) 밖에 더 싣는 카드 칸(F117)
     render_fields: tuple[str, ...] = ()
+    # 기획서(`<out>/plan/기획서.md` → `techdoc_core.plan.PlanDoc`, v1.12-p2 V101~V103). None = 기획서 없음
+    # (대상 없음). 파일은 있는데 읽지 못하면 plan None·plan_error에 까닭 — V101이 막는다
+    plan: object | None = None
+    plan_error: str | None = None
+
+    def has_manuscript(self) -> bool:
+        """원고(카드·렌더 트리·md 원고)가 있나 — 없고 기획서만 있으면 S0 기획 단계."""
+        return bool(self.cards or self.tree or self.draft)
 
     def field_rendered(self, name: str) -> bool:
         """카드 칸 `name`(하위 칸은 `quick_summary.summary` 꼴)이 렌더 산출물에 실리는가 (F117).
@@ -80,7 +88,7 @@ class DocModel:
         return any(f.startswith(f"{name}.") for f in fields)
 
     def is_empty(self) -> bool:
-        return not self.cards and not self.tree and not self.draft
+        return not self.has_manuscript() and self.plan is None and not self.plan_error
 
     def card_items(self):
         """(카드id, 섹션키, 표제, 본문) — 원본 check_v2.texts 순서(카드 수준 필드 → 섹션)."""
