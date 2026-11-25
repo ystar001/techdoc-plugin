@@ -16,7 +16,8 @@
 5. 조립 뒤 실측(`PdfReport`): 본문 글자 크기 최빈값·비율, Type3 글꼴, 제목 메타, 책갈피·링크 수,
    장 시작 면 위반, 빈 쪽, 합성 기울임(P21), 잘린 글자(P01 — 인쇄 전 넘침 상자 실측), 판면 채움 미만 쪽.
 6. 그림 실측 배치(v1.12-d3, F91): 1회차에서 그림(mermaid·차트)마다 인쇄된 최소 글자 pt를 재서
-   흐름 → 90° 돌림 → 한 쪽 순으로 하한(`print.size.min`)을 지키는 자리에 둔다(`measure.place_figures`).
+   흐름, 아니면 한 쪽·90° 돌림 가운데 하한(`print.size.min`)을 지키는 자리(둘 다 되면 바로 선 한 쪽)에
+   둔다(`measure.place_figures`). `print.size.small` 미만 그림은 목록(`figures_below_small`, 측정).
    그래도 미달이면 줄이지 않고 그대로 둔 채 `figures_below_min` 실패(렌더 종료 1). 쪼개기 없음.
 
 LLM 호출 0회·결정론적(같은 입력 → 같은 메타·같은 쪽 구성). 원본·배포본 두 벌은 d2(`pdf_release`).
@@ -42,7 +43,7 @@ import yaml
 
 from techdoc_core.design.tokens import Tokens
 from techdoc_core.render.ir import IRBook
-from techdoc_core.render.measure import FIG_PAGE_FILL, below_min, place_figures
+from techdoc_core.render.measure import FIG_PAGE_FILL, below_min, below_small, place_figures
 from techdoc_core.renderers.markdown_tree import safe_dirname, series_key_of
 from techdoc_core.renderers.webbook import (
     _MATHJAX_CONFIG,
@@ -52,6 +53,7 @@ from techdoc_core.renderers.webbook import (
     _asset_text,
     _css,
     _plain,
+    mermaid_config_js,
 )
 from techdoc_core.renderers.webbook_md2html import has_math
 
@@ -412,8 +414,7 @@ def _page_name(u: Unit) -> str:
             "part": _BODY_BARE, "back": _BACK_PAGE}.get(u.kind, f"c{u.page}")
 
 
-_BOOT = """\
-<script>
+_BOOT = "<script>\n" + mermaid_config_js() + """\
 window.__tdDone = false;
 // mermaid는 기본(startOnLoad)으로 load 때 스스로 자기 기본 글꼴·크기로 그린다 — 먼저 끄고 아래에서
 // 토큰 글꼴·크기로 그린다(F91: 그림 글자는 본문 글꼴 토큰)
@@ -425,10 +426,10 @@ window.addEventListener('load', async function () {
       var cs = getComputedStyle(document.documentElement);
       var small = parseFloat(cs.getPropertyValue('--tok-print-size-small'));
       var min = parseFloat(cs.getPropertyValue('--tok-print-size-min'));
-      var vars = {fontFamily: cs.getPropertyValue('--tok-font-body').trim()};
-      if (isFinite(small)) vars.fontSize = (Math.max(small, isFinite(min) ? min : small) * 4 / 3) + 'px';
-      window.mermaid.initialize({startOnLoad: false, securityLevel: 'strict', theme: 'neutral',
-                                 themeVariables: vars});
+      var size = isFinite(small) ? (Math.max(small, isFinite(min) ? min : small) * 4 / 3) + 'px' : '';
+      // 웹북과 같은 공용 설정(assets/mermaid-config.js) — 도표 종류별(간트·시퀀스·파이·여정 등) 글꼴·크기 키까지
+      window.mermaid.initialize(window.tdMermaidConfig(
+        cs.getPropertyValue('--tok-font-body').trim(), size, 'neutral'));
       await window.mermaid.run({querySelector: 'pre.mermaid', suppressErrors: true});
     }
   } catch (e) { window.__tdFigMsg = String((e && e.message) || e).split('\\n')[0]; }
@@ -480,13 +481,14 @@ _FIG_JS = """() => {
   const out = [];
   document.querySelectorAll('[data-td-fig]').forEach(w => {
     const r = {fig: w.getAttribute('data-td-fig'), min_pt: null, w_pt: 0, h_pt: 0, cap_h_pt: 0,
-               fonts: []};
+               fonts: [], text_pt: []};
     const pg = w.closest('[id^="pg-"]');
     r.unit = pg ? pg.id : '';
     const svg = w.querySelector('svg');
     if (!svg || svg.getAttribute('aria-roledescription') === 'error') { out.push(r); return; }
     let min = null;
     const fonts = new Set();
+    const sizes = new Set();  // 글자 CSS 크기(배율 전) — 한 크기인지
     const scaleOf = (m) => Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
     const take = (el, ctmEl) => {
       const m = ctmEl.getScreenCTM();
@@ -494,6 +496,7 @@ _FIG_JS = """() => {
       const cs = getComputedStyle(el);
       const px = parseFloat(cs.fontSize) * scaleOf(m);
       fonts.add(cs.fontFamily);
+      sizes.add(pt(parseFloat(cs.fontSize)));
       if (isFinite(px) && px > 0 && (min === null || px < min)) min = px;
     };
     svg.querySelectorAll('text, tspan').forEach(el => {
@@ -523,6 +526,7 @@ _FIG_JS = """() => {
     r.h_pt = pt(ch);
     r.cap_h_pt = pt(cap);
     r.fonts = Array.from(fonts).sort();
+    r.text_pt = Array.from(sizes).sort((a, b) => a - b);
     out.push(r);
   });
   return out;
@@ -533,6 +537,12 @@ _FIG_RE = re.compile(
     r'<pre class="mermaid"[^>]*>.*?</pre>(?:\s*<p class="caption">(?:(?!</p>).)*</p>)?'
     r'|<figure class="chart-fig(?:\s[^"]*)?"[^>]*>.*?</figure>', re.S)
 _FIG_CLASS = {"flow": "", "rotate90": " td-fig-rot", "own_page": " td-fig-own"}
+
+
+# 하한 미달 그림을 원고에서 고치는 길 — 보고 줄·render stderr가 함께 쓴다
+FIGURE_FIX_HINT = ("가로로 긴 도표는 방향 바꾸기(graph LR ↔ graph TD), 한 그림에 너무 많은 단계·칸은 "
+                   "원고에서 두 그림으로 나누기, 마디·칸 글을 줄여 짧게 쓰기, 차트는 항목 수를 줄이거나 표로 옮기기 "
+                   "— 그림을 축소해 맞추지 않는다")
 
 
 def fig_id(page_idx: int, n: int) -> str:
@@ -1026,6 +1036,7 @@ class PdfReport:
     figures_split: list[str] = field(default_factory=list)  # 두 쪽에 걸친 그림(있으면 안 됨)
     figure_fonts_off: list[dict] = field(default_factory=list)  # 본문 글꼴 토큰이 아닌 그림 글꼴
     allow_small_figures: bool = False  # --allow-small-figures — 하한 미달을 경고로 강등
+    figures_below_small: list[str] = field(default_factory=list)  # print.size.small 미만 그림(측정 목록)
 
     def problems(self) -> bool:
         """점검 지적이 있는가 — render는 이때 종료 1."""
@@ -1063,8 +1074,12 @@ class PdfReport:
         for f in self.figures_below_min:
             out.append(f"  그림 글자 하한 미달({level}): {f['fig']} {f.get('page') or '-'}쪽 — "
                        f"가장 작은 글자 {f['min_pt']:g}pt < 하한 {f['floor_pt']:g}pt "
-                       f"(돌림·한 쪽에 두어도 최대 {f['best_pt']:g}pt — 줄여 맞추지 않고 그대로 둠, "
-                       f"그림 원문의 글자·폭을 고칠 것)")
+                       f"(돌림·한 쪽에 두어도 최대 {f['best_pt']:g}pt — 줄여 맞추지 않고 그대로 둠)")
+        if self.figures_below_min:
+            out.append(f"    원고에서 고치는 길: {FIGURE_FIX_HINT}")
+        if self.figures_below_small:
+            out.append(f"  그림 글자가 표·그림 단계보다 작은 그림(측정) {len(self.figures_below_small)}: "
+                       + ", ".join(self.figures_below_small))
         if self.figures_split:
             out.append(f"  두 쪽에 걸친 그림 {len(self.figures_split)}: "
                        + ", ".join(self.figures_split))
@@ -1165,6 +1180,7 @@ class PdfBookExporter:
                         rep.figures_below_min += r.figures_below_min
                         rep.figures_split += r.figures_split
                         rep.figure_fonts_off += r.figure_fonts_off
+                        rep.figures_below_small += r.figures_below_small
                     rep.volumes.append(per)
                 rep.path = out.name
                 rep.blank_ratio = round(rep.blank_pages / rep.pages, 4) if rep.pages else 0.0
@@ -1284,7 +1300,8 @@ class PdfBookExporter:
             blank_ratio=round(m["blank_pages"] / m["pages"], 4) if m["pages"] else 0.0,
             figure_errors=list(figs), even_pad=int(padded), figures=figures,
             figures_below_min=below_min(figures, ctx["fig_pass1"], ctx["placements"], self.t),
-            figures_split=split, figure_fonts_off=fonts_off)
+            figures_split=split, figure_fonts_off=fonts_off,
+            figures_below_small=below_small(figures, self.t))
 
     def _figure_rows(self, figm: list[dict], dests: dict, ctx: dict
                      ) -> tuple[list[dict], list[str], list[dict]]:
@@ -1300,7 +1317,8 @@ class PdfBookExporter:
                    "page": start + 1 if start is not None else None,
                    "end_page": end + 1 if end is not None else None,
                    "placement": ctx["placements"].get(fid, "flow"), "min_pt": f["min_pt"],
-                   "flow_min_pt": p1.get("min_pt", f["min_pt"]), "fonts": list(f["fonts"])}
+                   "flow_min_pt": p1.get("min_pt", f["min_pt"]), "fonts": list(f["fonts"]),
+                   "text_pt": list(f.get("text_pt") or [])}
             rows.append(row)
             if start is not None and end is not None and end != start:
                 split.append(fid)

@@ -79,7 +79,7 @@ playwright install chromium
 /techdoc-doctor
 ```
 
-15개 항목 모두 `[OK]`이면 설치 완료.
+16개 항목 모두 `[OK]`이면 설치 완료.
 
 ---
 
@@ -140,7 +140,7 @@ claude --plugin-dir /path/to/techdoc-plugin
 ```
 /techdoc-doctor
 ```
-기대 결과: 15개 항목 `[OK]`.
+기대 결과: 16개 항목 `[OK]`.
 
 ### 3분 smoke test
 ```

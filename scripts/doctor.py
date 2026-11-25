@@ -230,6 +230,9 @@ def check_output_dir(r: DoctorResult, output_dir: str = "./output") -> None:
 
 
 def main() -> int:
+    from scripts._cli_utf8 import ensure_utf8_streams
+
+    ensure_utf8_streams()  # cp949 콘솔에서 상세의 「—」·한글로 진단 전체가 멈추지 않게 (G14)
     ap = argparse.ArgumentParser(description="TechDoc environment doctor")
     ap.add_argument("--output", default="./output", help="output 디렉토리 (확인용)")
     args = ap.parse_args()

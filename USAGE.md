@@ -9,7 +9,7 @@
 설치 직후 권장 순서:
 
 ```
-1. /techdoc-doctor       # 환경 진단 (15개 항목)
+1. /techdoc-doctor       # 환경 진단 (16개 항목)
 2. /techdoc-demo         # 3분 smoke test (실제 파이프라인 축소판)
 3. /techdoc-outline "테스트 제목"  # 실제 구조 생성 시험
 ```

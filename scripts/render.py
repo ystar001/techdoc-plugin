@@ -341,7 +341,12 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
     """
     from techdoc_core.design.tokens import TokenLayerError, load_tokens
     from techdoc_core.renderers.markdown_tree import safe_dirname
-    from techdoc_core.renderers.pdf_book import PdfBookError, PdfBookExporter, load_pdf_profile
+    from techdoc_core.renderers.pdf_book import (
+        FIGURE_FIX_HINT,
+        PdfBookError,
+        PdfBookExporter,
+        load_pdf_profile,
+    )
 
     cfg = None
     if args.project:
@@ -394,9 +399,9 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
         head = "경고" if allow_small else "오류"
         print(f"{head}: 그림 글자 하한 미달 {len(small)}건 — 돌림·한 쪽 배치로도 "
               f"하한 {small[0]['floor_pt']:g}pt를 못 지켜 줄이지 않고 그대로 찍었다 "
-              f"({where}; 그림 원문의 글자·폭을 고칠 것"
-              + ("" if allow_small else ", 경고로 낮추려면 --allow-small-figures")
-              + ")", file=sys.stderr)
+              f"({where}). 원고에서 고치는 길: {FIGURE_FIX_HINT}"
+              + ("" if allow_small else ". 경고로 낮추려면 --allow-small-figures"),
+              file=sys.stderr)
     return 1 if rep.problems() or release_bad else 0
 
 

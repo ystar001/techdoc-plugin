@@ -128,7 +128,7 @@ playwright install chromium
 /plugin marketplace add ~/.claude/plugins/techdoc-plugin
 /plugin install techdoc-plugin@techdoc-marketplace
 /reload-plugins
-/techdoc-doctor                       # 15개 항목 모두 [OK] 확인
+/techdoc-doctor                       # 16개 항목 모두 [OK] 확인
 ```
 
 ### B. 5분 안에 첫 목차 생성
@@ -242,7 +242,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │   ├── pdf_export.py     docx_export.py     md_export.py
 │   │   ├── paragraph.py      section_heading.py  markdown_tree.py
 │   │   └── webbook.py        webbook_md2html.py           # 웹북 (F52·F38·F48) — v1.12 IR에서 렌더·상자 5종
-│   │       assets/  webbook-reader.css  webbook.js  search.js  # v1.12 읽기 층 CSS(토큰 var만)·쪽 동작·전문 검색
+│   │       assets/  webbook-reader.css  webbook.js  search.js  mermaid-config.js  # v1.12 읽기 층 CSS(토큰 var만)·쪽 동작·전문 검색·mermaid 공용 설정(웹북·PDF, d3)
 │   │       assets/vendor/  mermaid/  mathjax/  MANIFEST.sha256  # v1.12 동봉 mermaid 11.4.1·MathJax 3.2.2(tex-svg-full) + LICENSE
 │   │       webbook_cover.py                               # v1.12 책 표지(표지만·내용 맞춤 모티프 8종)
 │   │       pdf_book.py   assets/print.css                 # v1.12 책 조판 PDF(웹북 인쇄·책갈피 3단·TwoPageRight·조립 뒤 실측)
@@ -940,7 +940,7 @@ techdoc_auto: true
 
 | 그룹 | 명령 | 핵심 역할 | 소요 |
 |---|---|---|---|
-| **유틸** | `/techdoc-doctor` | 환경 진단 (15개 항목) | 5초 |
+| **유틸** | `/techdoc-doctor` | 환경 진단 (16개 항목) | 5초 |
 | | `/techdoc-demo` | 3분 smoke test | 3분 |
 | | `/techdoc-update` ⭐ | plugin 자체 자동 갱신 | 30초 |
 | **파이프라인** | `/techdoc-outline` | Step 1 구조 설계 | 30초~2분 |
@@ -1013,7 +1013,7 @@ techdoc_auto: true
 | `/techdoc-render --measure` | 꺼짐 | 플래그 | `--webbook` 뒤 실제 브라우저(Playwright chromium)로 도표·차트 그림의 가장 작은 글자 크기를 화면 400·1280px에서 재어 `<출력>/figure_report.json`(게이트 `PLG-FIG-web_min_text`)에 쓴다. 하한(`web.size.diagram_min`, 11px) 미달은 실패(종료 1)로 보고하고 글자를 줄이거나 지우지 않는다. 브라우저가 없으면 종료 2. 웹북 HTML은 이 옵션과 무관하게 같다 (v1.12-c4, F91 부분 대응) |
 | `/techdoc-render --pdf` | 꺼짐 | 플래그 | 웹북(`--cards-dir`·`--from-md`)을 만든 뒤 그 HTML을 IR 순서로 이어 책 조판 PDF를 `<출력>/pdf/<제목>.pdf`로 찍는다(Playwright 2회 인쇄). 판면·글자(본문 10.5pt·표·캡션 9.5pt·주 8.5pt·최소 7pt·A4 거울 여백·글 폭 178mm·양끝 맞춤·어절 줄바꿈)는 토큰, 쪽 구성은 문서 종류 프로필 `bundles/kinds/<kind>/pdf_profile.yaml`(`chapter_start: any|odd`·`recto_level: part|chapter|none`·`dividers`·`volume_max_pages`·`blank_pages`) — 기본 `tech_report`는 빈 쪽·간지 없음, `methodology`는 부·간지 홀수 시작·반표제지(장은 아무 쪽 — 장마다 빈 쪽을 넣지 않음, 장 층까지 홀수로 하려면 `recto_level: chapter`). 분권 쪽 수는 분야·시리즈 층 `pdf_profile.yaml`이 준다(부 경계, 작은 쪽이 30% 미만이면 장 경계 — 글은 자르지 않음). 장 첫 쪽에는 머리글을 찍지 않는다. 후처리(pypdf): 책갈피 3단(부·장·절)·앞붙이 로마 숫자 PageLabels·`TwoPageRight`·제목 메타·고정 시각(`SOURCE_DATE_EPOCH` 또는 IR 원천 해시). 조립 뒤 다시 재어 `pdf_report.json`(본문 pt 최빈값·Type3·제목 메타·책갈피·링크·장 시작 면 위반·빈 쪽 비율·못 그린 도표·그림 실측 배치와 하한 미달·잘린 글자 P01·합성 기울임 P21, 분권이면 권마다)에 쓰고 지적이 있으면 종료 1, 인쇄 불가 2. 색은 웹북 테마와 무관하게 중립 `light` (v1.12-d1·d2, F90 — 원본·배포본은 `--release`) |
 | `/techdoc-render --pdf-channel` | `chromium` | 브라우저 이름 | `--pdf` 인쇄 브라우저(예: `msedge`). `@page` 여백 상자를 지원하지 않는 판(Chromium 131 미만)이면 다른 길로 가지 않고 실패 (v1.12-d1) |
-| `/techdoc-render --allow-small-figures` | 꺼짐 | 플래그 | `--pdf` 그림 실측 배치(F91): 1회차 인쇄에서 그림(mermaid·차트)마다 인쇄된 가장 작은 글자 pt를 재서 흐름(판면 안) → 90° 돌림(눕힌 한 쪽) → 한 쪽(세로 판면 전체) 순으로 하한 `print.size.min`(7pt)을 처음 지키는 자리에 둔다(쪼개지 않음). 어디서도 못 지키면 줄여 맞추지 않고 그대로 찍은 채 `pdf_report.json` `figures_below_min`에 **실패**로 남기고 종료 1 — 이 플래그는 그것만 경고로 낮춘다. 그림 글자 글꼴은 본문 글꼴 토큰(`font.body`) 그대로이고 다르면 `figure_fonts_off` 지적, 두 쪽에 걸친 그림은 `figures_split` 지적 (v1.12-d3) |
+| `/techdoc-render --allow-small-figures` | 꺼짐 | 플래그 | `--pdf` 그림 실측 배치(F91): 1회차 인쇄에서 그림(mermaid·차트)마다 인쇄된 가장 작은 글자 pt를 재서 흐름(판면 안)에서 하한 `print.size.min`(7pt)을 지키면 흐름, 아니면 한 쪽(세로 판면 전체)·90° 돌림(눕힌 한 쪽) 가운데 지키는 자리(둘 다 되면 바로 선 한 쪽)에 둔다(쪼개지 않음). `print.size.small` 미만 그림은 `figures_below_small` 목록(측정). 어디서도 못 지키면 줄여 맞추지 않고 그대로 찍은 채 `pdf_report.json` `figures_below_min`에 **실패**로 남기고 종료 1 — 이 플래그는 그것만 경고로 낮춘다. 실패 문구는 원고에서 고치는 길(방향 바꾸기·두 그림으로 나누기·글 줄이기)을 알린다. mermaid 설정은 웹북·PDF 공용(`assets/mermaid-config.js` — 간트·시퀀스·파이 등 도표 종류별 키까지), 그림 글자 글꼴은 본문 글꼴 토큰(`font.body`) 그대로이고 다르면 `figure_fonts_off` 지적, 두 쪽에 걸친 그림은 `figures_split` 지적 (v1.12-d3) |
 | `/techdoc-render --release` | 꺼짐 | 플래그 | `--pdf` 결과를 `<출력>/원본/`(d1 PDF 그대로)·`<출력>/배포본/`(pypdf AES-256 권한 암호 — 인쇄·고품질 인쇄·접근성 추출만 허용, 편집·글 복사·주석·양식·쪽 조립 막음, 열기 암호 없음) 두 벌로 낸다(분권이면 권마다, 전부 성공해야만 내놓고 이번 빌드 산출물만 쓴다 — 낡은 파일은 쓰지 않고, 이 도구가 이전에 낸 옛 권만 매니페스트 `.techdoc_release.json` 출처 확인으로 치우며 목록은 `release_report.json`의 `removed`에 남긴다. 매니페스트 항목은 폴더 안 순수 `.pdf` 이름일 때만 따르고 아니면 건너뛰고 `skipped_manifest_entries`로 알린다. 이번 산출물과 이름이 정확히 같은 기존 파일은 덮어쓴다(실행 중 백업, 복원 실패 시 백업 위치를 stderr로 알림). 이번 실행이 만든 파일은 대소문자·8.3 짧은 이름 별칭으로 가리켜도 지우지 않는다. `원본/`·`배포본/` 자체가 junction/심볼릭 링크이면 정리는 그 대상 폴더 안에서 일어난다). 폴더 이름은 설정 `render.release_dirs`(`original`·`distribution`). 권한 암호는 **환경 변수 `TECHDOC_PDF_OWNER_PW`(12자 이상)로만** 받고 없으면 빌드 전에 종료 1(값은 어디에도 찍지 않음). 점검 `release_report.json`(쪽·책갈피·링크 같음·권한 표). AES 난수 때문에 배포본 바이트는 실행마다 다르다 (v1.12-d2) |
 | `/techdoc-render --stamp-org NAME` | — | 기관 이름 | `--release` 배포본에만 기관 워터마크(바닥글+옅은 대각선). PyMuPDF 필요(core 의존) — 없으면 `pip install pymupdf` 안내와 함께 종료 1 (v1.12-d2) |
 | `/techdoc-render --webbook` 본문 쪽 (v1.12) | 켜짐 | (옵션 없음) | IR(`render/ir`)에서 렌더. **전문 검색**: 쪽마다 `{u, t, h: [소제목], x: 쪽 전문}`(글자 상한 없음), `assets/search/manifest.js` + 쪽 경계 조각 `NN.js`를 검색창을 처음 쓸 때 불러옴, 결과는 제목·소제목·문맥 한 줄, 누르면 그 쪽의 첫 자리 표시(`/`·Ctrl+K) · **경로** 부 › 장 › 절(장은 routing `chapters` 라벨이 있을 때) · 오른쪽 **「이 페이지」** 레일(h2·h3, 현재 절 표시·인쇄 단추) · **상자 5종** `!!! 정의|주의|수식|핵심|예시 "제목"` → class `definition`·`caution`·`formula`·`key`·`example`(영문 이름도 받음, 모르는 종류는 기본 상자) · **글자 단계** 본문(`web.size.body`) > 표 = 캡션 = 그림(`web.size.small`), 그림·표 옆 `*캡션*` 줄은 `p.caption` · mermaid·MathJax는 **동봉본**을 그 쪽에 필요할 때만 실음(CDN 없음, 오프라인·인쇄). 같은 입력 → 같은 바이트 (F93 부분 대응) |
@@ -1101,7 +1101,7 @@ unzip techdoc-plugin-v1.11.0-wrapped.zip -d ~/.claude/plugins/
 
 ```bash
 /techdoc-doctor
-# → 15개 항목 [OK] 확인 (Python·의존성·디자인·한글폰트·playwright)
+# → 16개 항목 [OK] 확인 (Python·의존성·디자인·한글폰트·playwright)
 ```
 
 ## 26. 자체 업데이트 (v1.1.0 신규)

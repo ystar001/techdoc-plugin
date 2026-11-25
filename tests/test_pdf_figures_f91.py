@@ -130,6 +130,41 @@ def test_f91_place_rotate_then_own_page_then_keep():
                                                     (tw - 20) / (tw * 0.25)), abs=0.01)
 
 
+def test_f91_place_prefers_upright_own_page_when_both_pass():
+    """돌림·한 쪽 둘 다 하한을 지키면 바로 선 한 쪽(돌리지 않아도 읽힘)을 고른다(리뷰 1차)."""
+    t = load_tokens()
+    m = _m("both", 6.0, 200, 100)  # 제 크기로 찍힌 작은 그림 — 어느 상자에 맞춰 넣어도 커진다
+    p = predict_figure(m, t)
+    assert p["rotate90"] >= 7 and p["own_page"] >= 7
+    assert place_figures([m], t) == {"both": "own_page"}
+
+
+def test_f91_public_rule_q8_064_says_failure():
+    """공개 규칙 Q8-064가 코드와 같은 말을 한다 — 하한 미달은 실패, 허용 옵션만 경고, small 미만은 목록."""
+    import yaml
+
+    rules = yaml.safe_load((Path(pb.__file__).resolve().parents[2] / "bundles" / "core" / "rules.yaml")
+                           .read_text(encoding="utf-8"))
+    r = next(x for x in rules if x["id"] == "Q8-064")
+    assert "실패" in r["title"] and "빌드는 막지 않" not in r["rule"]
+    assert "tok.print.size.small" in r["rule"] and "tok.print.size.min" in r["rule"]
+    assert all(e.get("level") != "경고" for e in r["enforce"])
+
+
+def test_f91_below_small_listed_and_advice():
+    """print.size.small 미만 그림은 목록(측정), 실패 문구는 원고에서 고칠 길을 구체적으로 안내한다."""
+    rep = pb.PdfReport(path="o.pdf", kind="tech_report", pages=1, body_pt_mode=10.5, body_share=1,
+                       type3_fonts=0, title_meta=True, outline_count=0, link_count=0,
+                       chapter_start_wrong=[], overflow=[],
+                       figures=[{"fig": "a", "page": 1, "placement": "flow", "min_pt": 8.0},
+                                {"fig": "b", "page": 2, "placement": "flow", "min_pt": 9.5}],
+                       figures_below_min=[{"fig": "c", "page": 3, "min_pt": 5.0, "floor_pt": 7.0,
+                                           "best_pt": 6.0, "placement": "flow"}])
+    assert pb.below_small(rep.figures, load_tokens()) == ["a"]
+    text = "\n".join(rep.lines())
+    assert "graph LR" in text and "나누" in text and "줄이" in text
+
+
 def test_f91_figure_css_from_tokens_and_unsplittable():
     css = pb.figure_css()
     assert "break-inside:avoid" in css.replace(" ", "")
@@ -213,6 +248,46 @@ def test_f91_figure_font_is_body_font(tmp_path):
     assert rep.figure_fonts_off == []
 
 
+_KINDS = {
+    "gantt": "gantt\n dateFormat YYYY-MM-DD\n title 일정\n section 준비\n 설치 :a1, 2024-01-01, 10d\n"
+             " 시험 :after a1, 5d",
+    "sequence": "sequenceDiagram\n 농가-&gt;&gt;센서: 요청\n Note right of 센서: 메모\n"
+                " 센서--&gt;&gt;농가: 응답",
+    "pie": 'pie title 비중\n "관수" : 40\n "방제" : 60',
+}
+
+
+def test_f91_mermaid_kinds_token_font_and_size(tmp_path):
+    """간트·시퀀스·파이도 그림 글자 = 본문 글꼴 토큰·한 크기(print.size.small) — 종류별 기본값이 새지 않는다
+    (리뷰 1차: 간트 축이 다른 글꼴이면 figure_fonts_off로 정상 원고가 종료 1)."""
+    figs = [f'<pre class="mermaid">{src}</pre>' for src in _KINDS.values()]
+    _o, rep = _export(tmp_path, _body(*figs), allow=True)
+    t = load_tokens()
+    assert len(rep.figures) == 3 and not rep.figure_errors
+    assert rep.figure_fonts_off == [], rep.figure_fonts_off
+    for f, kind in zip(rep.figures, _KINDS, strict=True):
+        assert f["text_pt"] == [t.pt("print.size.small")], (kind, f["text_pt"])
+
+
+def test_f91_webbook_and_pdf_share_mermaid_config(tmp_path):
+    """웹북(webbook.js)과 PDF 인쇄 HTML이 같은 mermaid 설정 함수(assets/mermaid-config.js)를 쓴다."""
+    from techdoc_core.renderers.webbook import ASSETS_DIR, WebbookExporter
+
+    shared = (ASSETS_DIR / "mermaid-config.js").read_text(encoding="utf-8")
+    assert "window.tdMermaidConfig" in shared
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    card = {"card_id": "1.1", "title": "도표",
+            "sections": {"s1": {"title": "개요", "body": "본문.\n\n```mermaid\ngraph LR\n  A --> B\n```"}}}
+    (cards / "1.1_card.json").write_text(json.dumps(card, ensure_ascii=False), encoding="utf-8")
+    wb = tmp_path / "wb"
+    WebbookExporter().export(cards, wb, title="공용")
+    js = (wb / "assets" / "webbook.js").read_text(encoding="utf-8")
+    assert "window.tdMermaidConfig = function" in js and "tdMermaidConfig(" in js.split(
+        "window.tdMermaidConfig = function", 1)[1]
+    assert "window.tdMermaidConfig = function" in pb._BOOT
+
+
 def test_f91_pdf_figures_deterministic(placed, tmp_path):
     """G13 — 돌림·한 쪽 배치가 든 PDF도 두 번 만들면 같은 바이트."""
     out, _rep = placed
@@ -257,6 +332,25 @@ def test_f91_doctor_warns_when_body_font_missing():
     first = load_tokens().get("font.body")[0]
     check_body_font(r2, available={first})
     assert r2.checks[-1]["status"] == "OK"
+
+
+def test_f91_doctor_survives_cp949_console(monkeypatch, tmp_path):
+    """글꼴 경고 상세의 「—」·한글이 cp949 콘솔에서 진단 전체를 멈추지 않는다(리뷰 1차, G14 공용 가드)."""
+    import io
+    import sys
+
+    from scripts import doctor
+
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp949"))
+    monkeypatch.setattr(sys, "argv", ["doctor", "--output", str(tmp_path)])
+    monkeypatch.setattr(doctor, "check_playwright_chromium", lambda r: None)
+    real = doctor.check_body_font
+    monkeypatch.setattr(doctor, "check_body_font", lambda r: real(r, available={"Malgun Gothic"}))
+    doctor.main()
+    sys.stdout.flush()
+    out = raw.getvalue().decode("utf-8", errors="replace")
+    assert "body font" in out and "Malgun Gothic" in out
 
 
 def test_f91_prediction_matches_math():

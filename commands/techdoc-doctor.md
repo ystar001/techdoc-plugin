@@ -6,7 +6,7 @@ argument-hint: "[--output DIR]"
 
 # /techdoc-doctor — 환경 진단
 
-플러그인이 정상 동작할 수 있는지 15개 항목을 검사합니다. 설치 직후 첫 실행을 **강력 권장**합니다.
+플러그인이 정상 동작할 수 있는지 16개 항목을 검사합니다. 설치 직후 첫 실행을 **강력 권장**합니다.
 
 ## 실행
 
@@ -37,6 +37,7 @@ cd <plugin-install-dir> && python -m scripts.doctor $ARGUMENTS
 4. 디자인 템플릿 5종 (tech_report, business_plan, policy_report, research_report, education_material)
 5. _shared CSS 2개 (cards.css, appendix.css)
 6. 한글 폰트 (Malgun Gothic / Pretendard / NanumGothic)
+   - 본문·그림 글꼴(토큰 `font.body` 첫 글꼴) 설치 — 없으면 실제로 쓰일 대체 글꼴 이름과 함께 [WARN] (v1.12-d3, F91)
 7. Playwright chromium (선택, PDF 생성용)
 8. python-docx (선택, DOCX 생성용)
 9. 출력 디렉토리

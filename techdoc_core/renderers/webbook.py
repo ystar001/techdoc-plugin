@@ -291,6 +291,11 @@ def _write(path: Path, text: str) -> None:
     path.write_bytes(text.encode("utf-8"))
 
 
+def mermaid_config_js() -> str:
+    """mermaid 초기화 공용 함수 `window.tdMermaidConfig`(assets/mermaid-config.js) — 웹북·책 PDF가 함께 쓴다(F91)."""
+    return (ASSETS_DIR / "mermaid-config.js").read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
 def _asset_text(name: str, t: Tokens) -> str:
     """assets/<name> 원본 → `$tok(이름)`(@media 조건처럼 var()를 못 쓰는 자리)을 토큰 값으로."""
     src = (ASSETS_DIR / name).read_bytes().decode("utf-8").replace("\r\n", "\n")
@@ -547,7 +552,7 @@ class WebbookExporter:
         assets.mkdir(parents=True, exist_ok=True)
         _write(assets / "webbook.css", _css(t))  # 기본 층(표지·목차·본문 공통) — 이전과 같다
         _write(assets / _READER_CSS, _asset_text(_READER_CSS, t))  # 본문 쪽 읽기 층
-        _write(assets / "webbook.js", _asset_text("webbook.js", t))
+        _write(assets / "webbook.js", mermaid_config_js() + _asset_text("webbook.js", t))
         _write(assets / "search.js", _asset_text("search.js", t))
         self._write_search(assets, records)
         self._copy_vendor(assets, records)

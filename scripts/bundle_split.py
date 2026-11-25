@@ -154,7 +154,7 @@ def convention_hits(rules: list[dict]) -> list[dict]:
 # 판정 매핑(비공개, `<판정 매핑>.yaml` — `--public-map`)을 대장 본체 규칙에 적용해
 # 플러그인 `bundles/core/rules.yaml`(public)을 만든다. 대장 원문은 바꾸지 않는다.
 #   keep    — 그대로 공개(수치가 예시·토큰 참조·외부 표준 이름일 뿐인 경우)
-#   reword  — 플러그인 판 문구로 공개(`rule`, 필요하면 `title`) — 분야 낱말·시리즈 흔적만 걷음
+#   reword  — 플러그인 판 문구로 공개(`rule`, 필요하면 `title`·`enforce`) — 분야 낱말·시리즈 흔적만 걷음
 #   kind / domain / series — 아래 층으로 옮김(공개하지 않음, private 묶음에 붙음)
 MAP_SCHEMA = "techdoc-core-public-map/1"
 MOVE_LAYER = {"kind": "문서종류", "domain": "분야", "series": "시리즈"}
@@ -200,6 +200,10 @@ def fill_map_hashes(mapping: dict, rules: list[dict]) -> int:
     return n
 
 
+def _valid_enforce(v) -> bool:
+    return isinstance(v, list) and all(isinstance(x, dict) and x.get("gate") for x in v)
+
+
 def apply_public_map(core: list[dict], mapping: dict, must_judge: set[str]) -> dict:
     """본체 규칙 + 판정 매핑 → {"public", "moved": {kind·domain·series: [행]}, "reworded", "kept"}.
 
@@ -221,6 +225,8 @@ def apply_public_map(core: list[dict], mapping: dict, must_judge: set[str]) -> d
                           " — 다시 판정")
         elif e["action"] == "reword" and not e.get("rule"):
             errors.append(f"{rid}: reword에는 rule(플러그인 판 문구)이 필요")
+        elif "enforce" in e and not _valid_enforce(e["enforce"]):
+            errors.append(f"{rid}: enforce는 {{gate, level}} 목록(빈 목록이면 게이트 연결을 걷음)")
         elif not e.get("reason"):
             errors.append(f"{rid}: reason 없음")
     if errors:
@@ -239,6 +245,8 @@ def apply_public_map(core: list[dict], mapping: dict, must_judge: set[str]) -> d
         if act == "reword":
             row["title"] = e.get("title") or row["title"]
             row["rule"] = e["rule"]
+            if "enforce" in e:  # 플러그인 동작이 시리즈 게이트·수준과 다를 때(대장 원문은 그대로)
+                row["enforce"] = [{"gate": x["gate"], "level": x.get("level", "")} for x in e["enforce"]]
             row["edition"] = "플러그인 판 문구"  # 시리즈 대장 원문과 다름 — 차이는 매핑 파일에
             out["reworded"].append(r["id"])
         elif r["id"] in entries:

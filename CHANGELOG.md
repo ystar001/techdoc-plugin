@@ -11,7 +11,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **그림마다 최소 글자 실측 배치** — `pdf_book`이 1회차 인쇄에서 그림(mermaid·차트)을 `div.td-fig`로 감싸 인쇄된 가장 작은 글자 pt(돌림·배율 포함)·내용 크기·캡션 높이를 재고, `techdoc_core/render/measure.py`의 새 `place_figures(measures, tokens) -> {그림 id: flow|rotate90|own_page}`·`predict_figure`·`below_min`이 흐름 → 90° 돌림(눕힌 한 쪽, 캡션도 함께) → 한 쪽(세로 판면 전체) 순으로 하한 `print.size.min`(7pt)을 처음 지키는 자리를 고른다. 옮긴 그림이 있으면 1회차를 다시 재고 마지막 인쇄에서 다시 실측한다. **쪼개기 없음** — 그림은 통째로(`break-inside:avoid`), 시작·끝 자리가 다른 쪽이면 `figures_split` 지적.
 - **하한 미달은 실패** — 어디에 두어도 7pt를 못 지키면 줄이지 않고 흐름 그대로 찍은 채 `PdfReport.figures_below_min`(자리·잰 값·하한·돌림/한 쪽으로 얻을 수 있던 최댓값)에 싣고 `render --pdf`는 stderr로 알리고 종료 1. 새 플래그 **`--allow-small-figures`**만 경고로 낮춘다. `pdf_report.json`에 `figures`(그림마다 자리·쪽·최소 pt·흐름 pt·글꼴)·`figures_below_min`·`figures_split`·`figure_fonts_off`·`allow_small_figures`.
 - **그림 글꼴 = 본문 글꼴 토큰** — PDF 인쇄에서 mermaid가 스스로 먼저(`startOnLoad`) 기본 글꼴·크기로 그리던 결함을 고쳐 토큰 글꼴·크기(`print.size.small`, 하한 위)로 그린다. 그림 글자의 글꼴이 `font.body`와 다르면 `figure_fonts_off` 지적. `/techdoc-doctor`에 「body font (token)」 항목(토큰 첫 글꼴 미설치면 실제로 쓰일 대체 글꼴 이름과 함께 경고) — 진단 16항목.
-- F91 — 웹(c3·c4·c5)과 PDF(d3)로 기대 전부 충족 (findings F91)
+- **d3 리뷰 1차** — mermaid 설정을 공용 함수 `window.tdMermaidConfig`(새 `renderers/assets/mermaid-config.js`)로 모아 웹북(`webbook.js` 앞에 붙임)·책 PDF가 같이 쓴다: 최상위 `fontFamily`·`fontSize`, 시퀀스·간트·여정 글꼴·크기 키, 파이 글자 크기, 테마 CSS로 간트 축 눈금·제목·여정/타임라인 제목까지 본문 글꼴 토큰·한 크기(전에는 간트 축이 다른 글꼴이라 정상 원고가 `figure_fonts_off`로 종료 1, 시퀀스·파이가 큰 기본 크기). 그림마다 글자 CSS 크기 목록 `text_pt`. 돌림·한 쪽 둘 다 하한을 지키면 바로 선 한 쪽. `print.size.small` 미만 그림 목록 `figures_below_small`(측정). 실패 문구에 원고에서 고치는 길(방향 바꾸기·두 그림으로 나누기·글 줄이기·표로 옮기기, `FIGURE_FIX_HINT`). doctor 진입부에 공용 UTF-8 가드(cp949 콘솔에서 「—」로 진단이 멈추던 것). 공개 규칙 Q8-064를 코드와 같게 — 하한 미달은 실패·허용 옵션만 경고·small 미만은 목록(비공개 판정 매핑 reword로 재생성, `bundle_split` reword가 `enforce`도 정할 수 있게).
+
+### Changed (v1.12-d3)
+
+- 책 PDF의 mermaid 도표 글자가 12pt(mermaid 기본 16px)에서 토큰 `print.size.small` 9.5pt로 — 그림 글자는 표·캡션과 같은 단계(E18). 기존 원고의 큰 도표가 흐름에서 하한 아래로 내려가면 이제 돌림·한 쪽 배치 또는 실패 보고로 드러난다.
 
 ### Added (v1.12-d2 — 원본·배포본 두 벌)
 

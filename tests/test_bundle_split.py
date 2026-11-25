@@ -153,6 +153,27 @@ def test_apply_public_map_rejects_reword_without_rule_and_unknown_action():
         apply_public_map(core, bad, must_judge=set())
 
 
+def test_f91_reword_can_set_plugin_enforce():
+    """reword가 플러그인 판 집행(enforce)도 정할 수 있다 — 시리즈 게이트·수준과 플러그인 동작이 다를 때
+    (Q8-064: 시리즈는 경고, 플러그인은 렌더 실패). 빈 목록이면 게이트 연결을 걷는다. 대장 원문은 그대로."""
+    core = [_ledger_row("Q1-001"), _ledger_row("Q1-002")]
+    core[0]["enforce"] = [{"gate": "AT-x", "level": "경고"}]
+    h = {r["id"]: wording_hash(r) for r in core}
+    mapping = _map(**{
+        "Q1-001": {"action": "reword", "reason": "동작", "rule": "새 문구", "enforce": [],
+                   "hash": h["Q1-001"]},
+        "Q1-002": {"action": "reword", "reason": "동작", "rule": "새 문구 2",
+                   "enforce": [{"gate": "PLG-y", "level": "막음"}], "hash": h["Q1-002"]}})
+    pub = {r["id"]: r for r in apply_public_map(core, mapping, must_judge=set())["public"]}
+    assert pub["Q1-001"]["enforce"] == [] and pub["Q1-002"]["enforce"] == [
+        {"gate": "PLG-y", "level": "막음"}]
+    assert core[0]["enforce"] == [{"gate": "AT-x", "level": "경고"}]
+    bad = _map(**{"Q1-001": {"action": "reword", "reason": "x", "rule": "r", "enforce": "막음",
+                             "hash": h["Q1-001"]}})
+    with pytest.raises(PublicMapError, match="enforce"):
+        apply_public_map(core, bad, must_judge=set())
+
+
 def test_gate_rules_not_public():
     gates = [{"id": "V1", "rules": ["Q1-001", "Q6-009"]}, {"id": "V2", "rules": ["Q1-001"]}]
     assert gate_rules_not_public(gates, {"Q1-001"}) == {"V1": ["Q6-009"]}

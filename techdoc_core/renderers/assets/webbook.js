@@ -65,11 +65,10 @@
     var small = cs.getPropertyValue('--tok-web-size-small').trim();
     var dmin = cs.getPropertyValue('--tok-web-size-diagram-min').trim();
     var fam = cs.getPropertyValue('--tok-font-body').trim();
-    var vars = {};
-    if (fam) vars.fontFamily = fam;
+    var size = '';
     if (small) {
       var sp = parseFloat(small), dp = parseFloat(dmin);
-      vars.fontSize = (isFinite(sp) && isFinite(dp) && sp < dp) ? dmin : small;
+      size = (isFinite(sp) && isFinite(dp) && sp < dp) ? dmin : small;
     }
     // mermaid는 svg를 폭 100%·max-width로 줄여 싣는다 — 줄이지 않고 고유 크기 그대로 두어 가로로 이동하게 한다
     var keepSize = function () {
@@ -99,11 +98,9 @@
       });
     };
     try {
-      window.mermaid.initialize({
-        startOnLoad: false, securityLevel: 'strict',
-        theme: isDark(cs.getPropertyValue('--sheet')) ? 'dark' : 'neutral',
-        themeVariables: vars
-      });
+      // 설정은 PDF 인쇄와 같은 공용 함수(assets/mermaid-config.js — 이 파일 앞에 붙는다): 도표 종류별 글꼴·크기 키까지
+      window.mermaid.initialize(window.tdMermaidConfig(
+        fam, size, isDark(cs.getPropertyValue('--sheet')) ? 'dark' : 'neutral'));
       var ran = window.mermaid.run({ querySelector: 'pre.mermaid' });
       if (ran && typeof ran.then === 'function') {
         ran.then(function () { keepSize(); markFailed(null); }, markFailed);

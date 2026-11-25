@@ -129,8 +129,9 @@ def write_report(report: dict, out_dir) -> Path:
 
 # ── PDF 그림 배치 (v1.12-d3 — F91 PDF 부분) ─────────────────────────
 # 1회차 인쇄에서 그림마다 잰 값(인쇄된 최소 글자 pt·그림 내용 크기 pt·캡션 높이 pt)으로 놓을 자리를 정한다.
-# 흐름(판면 폭·그림 높이 상한 안) → 90° 돌림(판면을 눕혀 한 쪽) → 한 쪽(세로 판면 전체) 순서로,
-# 하한(`print.size.min`)을 처음 지키는 자리. 어디서도 못 지키면 흐름 그대로 두고 실패로 보고한다 —
+# 흐름(판면 폭·그림 높이 상한 안)에서 하한(`print.size.min`)을 지키면 흐름, 아니면 90° 돌림(판면을 눕혀
+# 한 쪽)·한 쪽(세로 판면 전체) 가운데 지키는 자리 — 둘 다 되면 바로 선 한 쪽. 어디서도 못 지키면 흐름
+# 그대로 두고 실패로 보고한다 —
 # 글자를 줄이거나 그림을 쪼개 맞추지 않는다. 한 쪽·돌림 상자는 판면 x FIG_PAGE_FILL(반올림 오차로
 # 쪽이 넘지 않게 남기는 몫 — 구조 비율이지 디자인 값이 아니다).
 PLACEMENTS = ("flow", "rotate90", "own_page")
@@ -164,12 +165,19 @@ def place_figures(measures: list[dict], tokens) -> dict[str, str]:
         p = predict_figure(m, tokens)
         choice = "flow"
         if p["flow"] is not None and p["flow"] < floor - _PT_EPS:
-            for alt in ("rotate90", "own_page"):
-                if p.get(alt) is not None and p[alt] >= floor - _PT_EPS:
-                    choice = alt
-                    break
+            ok = [alt for alt in ("own_page", "rotate90")
+                  if p.get(alt) is not None and p[alt] >= floor - _PT_EPS]
+            if ok:  # 둘 다 되면 바로 선 한 쪽(돌리지 않아도 읽힌다)
+                choice = ok[0]
         out[m["fig"]] = choice
     return out
+
+
+def below_small(figures: list[dict], tokens) -> list[str]:
+    """그림 글자가 `print.size.small`(그림·표 글자 단계) 미만인 그림 id — 측정 목록(실패 아님)."""
+    small = tokens.pt("print.size.small")
+    return [f["fig"] for f in figures
+            if f.get("min_pt") is not None and f["min_pt"] < small - _PT_EPS]
 
 
 def below_min(final: list[dict], pass1: dict[str, dict], placements: dict[str, str],
