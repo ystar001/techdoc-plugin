@@ -372,9 +372,12 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
     print(f"OK: {out} ({profile.kind} 프로필)")
     for line in rep.lines():
         print(line)
-    bad = rep.type3_fonts or rep.chapter_start_wrong or rep.overflow or rep.synthetic_italic \
-        or not rep.title_meta
-    return 1 if bad else 0
+    if rep.figure_errors:  # 원문 코드가 PDF에 그대로 찍혔다 — 조용히 넘기지 않는다
+        where = ", ".join(f"{f.get('page') or '-'}#{f.get('index', '')}" for f in rep.figure_errors)
+        print(f"오류: 못 그린 도표 {len(rep.figure_errors)}건 — PDF에 도표 원문이 그대로 찍혔다 "
+              f"({where}; 도표 원문을 고칠 것, 자세한 것은 {out.parent / 'pdf_report.json'})",
+              file=sys.stderr)
+    return 1 if rep.problems() else 0
 
 
 def _measure_figures(out_dir: Path) -> int:

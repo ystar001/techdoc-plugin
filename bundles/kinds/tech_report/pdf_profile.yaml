@@ -6,6 +6,8 @@
 schema: techdoc-pdf-profile/1
 # 장 시작 면: any(아무 쪽 — 새 쪽에서 시작만) | odd(홀수 = 오른쪽 쪽, 모자라면 앞에 빈 쪽)
 chapter_start: any
+# 홀수 시작을 거는 단위: part(간지·부 첫 장) | chapter(routing `chapters` 층의 장) | none
+recto_level: none
 # 부 간지 쪽(부 이름만 있는 쪽)
 dividers: false
 # 분권 쪽 수 — null이면 나누지 않는다. 상한으로 글을 자르지 않고 나눌 자리만 정한다(E18)

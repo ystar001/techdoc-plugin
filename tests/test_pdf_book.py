@@ -47,7 +47,8 @@ _PARA = ("노지 스마트농업 기술은 관측·판단·실행의 고리를 �
 def _sample_cards(d: Path) -> None:
     d.mkdir(parents=True, exist_ok=True)
     body = (_PARA * 6) + "\n\n*핵심 정의*는 기울임 대신 굵기로 강조한다."
-    _card(d, "1.1", "관측 체계", body, _PARA * 4)
+    fig = "\n\n```mermaid\ngraph LR\n  A[관측] --> B[판단]\n```\n\n*그림 1. 관측과 판단*"
+    _card(d, "1.1", "관측 체계", body + fig, _PARA * 16)  # 두 쪽 이상 — 장 첫 쪽·이은 쪽 머리글 시험
     _card(d, "1.2", "판단 체계", body)
     _card(d, "2.1", "실행 체계", body, _PARA * 3)
     _card(d, "A-1", "별첨 사례", body)
@@ -148,14 +149,30 @@ def _levels(reader: PdfReader) -> list[int]:
 def test_pdf_profiles_by_kind():
     """기본 tech_report는 빈 쪽·간지·분권 없음, 책 꼴 methodology만 책 관례(Review Focus 6)."""
     t = load_pdf_profile("tech_report")
-    assert (t.chapter_start, t.dividers, t.volume_max_pages, t.blank_pages) == \
-        ("any", False, None, False)
+    assert (t.chapter_start, t.dividers, t.volume_max_pages, t.blank_pages, t.recto_level) == \
+        ("any", False, None, False, "none")
     m = load_pdf_profile("methodology")
-    assert (m.chapter_start, m.dividers, m.volume_max_pages, m.blank_pages) == \
-        ("odd", True, 1000, True)
+    # 홀수 시작은 부·간지 단위(장마다 빈 쪽을 넣지 않음), 분권 쪽 수는 시리즈 층 몫(토큰 결정 노트)
+    assert (m.chapter_start, m.dividers, m.volume_max_pages, m.blank_pages, m.recto_level) == \
+        ("odd", True, None, True, "part")
     assert "Q8-061" in m.layout_rules  # kind.yaml 주석이던 책 조판 규칙이 실제로 읽힌다
     # 프로필이 없는 문서 종류는 tech_report 기본
     assert load_pdf_profile("policy_report").chapter_start == "any"
+
+
+def test_pdf_profile_series_layer_sets_volume_pages(tmp_path):
+    """분권 쪽 수(1,000)는 시리즈 층 pdf_profile.yaml이 준다 — 문서 종류 값을 키마다 덮는다."""
+    from techdoc_core.qc.config import load_config
+
+    series = tmp_path / "series"
+    series.mkdir()
+    (series / "pdf_profile.yaml").write_text(
+        "schema: techdoc-pdf-profile/1\nvolume_max_pages: 1000\n", encoding="utf-8")
+    (tmp_path / "techdoc.project.yaml").write_text(
+        "kind: methodology\nseries: series\n", encoding="utf-8")
+    p = load_pdf_profile(config=load_config(tmp_path))
+    assert (p.kind, p.volume_max_pages, p.chapter_start, p.dividers) == \
+        ("methodology", 1000, "odd", True)
 
 
 def test_pdf_profile_rejects_bad_values(tmp_path):
@@ -163,6 +180,51 @@ def test_pdf_profile_rejects_bad_values(tmp_path):
     p.write_text("schema: techdoc-pdf-profile/1\nchapter_start: left\n", encoding="utf-8")
     with pytest.raises(ValueError, match="chapter_start"):
         pb.read_pdf_profile(p)
+    p.write_text("schema: techdoc-pdf-profile/1\nrecto_level: section\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="recto_level"):
+        pb.read_pdf_profile(p)
+
+
+def _ir_two_parts(labels: dict | None):
+    chs = [IRChapter(cid, cid, f"md/{cid}.md") for cid in ("1.1", "1.2", "2.1")]
+    parts = [IRPart("body", "본문", chs), IRPart("appendix", "별첨",
+                                                [IRChapter("A-1", "A-1", "md/A-1.md")])]
+    front = {"chapter_labels": labels} if labels else {}
+    book = IRBook("책", parts, [], front, [], "sha256:" + "00" * 32)
+    pages = [pb.PageBody(f"{i}.html", i, "", t) for i, t in enumerate(["1.1", "1.2", "2.1", "A-1"])]
+    return book, pages
+
+
+def _recto(units) -> list[str]:
+    return [u.key for u in units if u.recto and not u.front]
+
+
+def test_plan_units_recto_level():
+    """recto_level — part: 간지·부 첫 장만 홀수 시작 / chapter: 독자가 보는 장(routing `chapters` 층)
+    첫 쪽, 층 라벨이 없으면 부 단위 / none: 없음. 장(카드 묶음)마다 빈 쪽을 넣지 않는다."""
+    book, pages = _ir_two_parts(None)
+    part = pb.PdfProfile(kind="x", chapter_start="odd", dividers=True, recto_level="part")
+    assert _recto(pb.plan_units(book, pages, part, "책")) == ["u-part-1", "u-part-2"]
+    nodiv = pb.PdfProfile(kind="x", chapter_start="odd", dividers=False, recto_level="part")
+    assert _recto(pb.plan_units(book, pages, nodiv, "책")) == ["pg-0", "pg-3"]
+    chap = pb.PdfProfile(kind="x", chapter_start="odd", dividers=False, recto_level="chapter")
+    assert _recto(pb.plan_units(book, pages, chap, "책")) == ["pg-0", "pg-3"]  # 라벨 없음 → 부 단위
+    book_l, pages_l = _ir_two_parts({"1": "제1장 관측", "2": "제2장 실행"})
+    assert _recto(pb.plan_units(book_l, pages_l, chap, "책")) == ["pg-0", "pg-2", "pg-3"]
+    none = pb.PdfProfile(kind="x", chapter_start="odd", dividers=True, recto_level="none")
+    assert _recto(pb.plan_units(book, pages, none, "책")) == []
+    anyp = pb.PdfProfile(kind="x", chapter_start="any", dividers=True, recto_level="part")
+    assert _recto(pb.plan_units(book, pages, anyp, "책")) == []
+
+
+def test_skew_uses_combined_matrix():
+    """합성 기울임 판별은 글자 행렬(tm)과 그래픽 행렬(cm)을 합친 행렬로 — 어느 쪽에 기울기가 있어도 잡는다."""
+    upright_cm = [0.75, 0, 0, -0.75, 0, 800]
+    assert not pb.is_skewed(upright_cm, [1, 0, 0, -1, 10, 20])
+    assert pb.is_skewed(upright_cm, [1, 0, 0.25, -1, 10, 20])
+    assert pb.is_skewed([0.75, 0, 0.2, -0.75, 0, 800], [1, 0, 0, -1, 10, 20])
+    # 90° 돌린 글은 기울임이 아니다
+    assert not pb.is_skewed([0, 0.75, -0.75, 0, 0, 0], [1, 0, 0, 1, 0, 0])
 
 
 # ── 빈 쪽·분권 (순수 함수) ─────────────────────────────────────────
@@ -301,9 +363,100 @@ def test_f90_body_pt_equals_token(tech):
 def test_f90_chapter_start_follows_profile(tech, method):
     _, t, _ = tech
     assert t.blank_pages == 0 and t.dividers == 0  # 기본: 빈 쪽·간지 없음
+    assert t.blank_ratio == 0.0
     _, m, _ = method
     assert m.chapter_start_wrong == []
-    assert m.dividers == 2 and m.chapter_starts and all(p % 2 == 1 for p in m.chapter_starts)
+    # 홀수 시작은 간지(부) 단위 — 장마다 빈 쪽을 넣지 않는다
+    assert m.dividers == 2 and m.recto_starts and all(p % 2 == 1 for p in m.recto_starts)
+    assert len(m.recto_starts) == 2 + 3  # 간지 2 + 반표제지·표제지·차례
+    assert m.blank_ratio == pytest.approx(m.blank_pages / m.pages, abs=1e-4)
+    assert m.blank_pages <= len(m.recto_starts)  # 홀수 시작 단위마다 많아야 빈 쪽 하나
+
+
+def _texts(path: Path) -> list[str]:
+    return [p.extract_text() or "" for p in PdfReader(path).pages]
+
+
+def test_f90_chapter_first_page_has_no_running_head(tech):
+    """장 첫 쪽에는 머리글(장 제목·책 제목)을 찍지 않는다 — 본문 제목과 겹쳐 보인다. 이은 쪽에는 찍는다."""
+    out, rep, _ = tech
+    texts = _texts(out)
+    first = rep.chapter_starts[0] - 1  # 1.1 (인쇄 쪽 번호 1부터)
+    assert texts[first].count("1.1 — 관측 체계") == 1  # 본문 제목만, 머리글 없음
+    assert "합성 기술보고서" not in texts[first]
+    nxt = texts[first + 1]  # 1.1이 두 쪽 이상 — 이은 쪽은 머리글(왼쪽 쪽 = 책 제목)
+    assert "합성 기술보고서" in nxt or "1.1 — 관측 체계" in nxt
+
+
+def test_f90_no_screen_only_text(tech):
+    """화면 전용 문구(가로 이동 안내·검색·「이 페이지」·인쇄 단추)가 PDF에 없다."""
+    out, _rep, _ = tech
+    text = "\n".join(_texts(out))
+    for s in ("좌우로 밀어", "본문 전체 검색", "이 페이지", "인쇄 · PDF로 저장", "처음부터 읽기"):
+        assert s not in text
+
+
+def _min_x(page) -> float:
+    xs: list[float] = []
+
+    def visit(text, cm, tm, _fd, _fs):
+        if text.strip():
+            xs.append(tm[4] * cm[0] + tm[5] * cm[2] + cm[4])
+    page.extract_text(visitor_text=visit)
+    return min(xs)
+
+
+def test_f90_mirrored_margins(tech):
+    """거울 여백 — 오른쪽(홀수) 쪽 왼쪽 여백 = 안쪽(19mm), 왼쪽(짝수) 쪽 = 바깥쪽(13mm)."""
+    out, rep, tokens = tech
+    r = PdfReader(out)
+    first = rep.chapter_starts[0] - 1  # 쪽 0부터
+    right, left = (first, first + 1) if first % 2 == 0 else (first + 1, first)
+    assert _min_x(r.pages[right]) == pytest.approx(tokens.pt("print.page.margin.inner"), abs=1.5)
+    assert _min_x(r.pages[left]) == pytest.approx(tokens.pt("print.page.margin.outer"), abs=1.5)
+
+
+def _fake_book(wb: Path, body: str, title: str = "시험") -> IRBook:
+    (wb / "P").mkdir(parents=True)
+    (wb / "P" / "a.html").write_text(
+        f'<main class="article" id="main">\n{body}\n</main>', encoding="utf-8")
+    return IRBook(title, [IRPart("P", "부", [IRChapter("1", "장", "md/1.md")])],
+                  [], {}, [], "sha256:" + "00" * 32)
+
+
+def _fake_export(tmp_path: Path, body: str):
+    _require_browser()
+    wb = tmp_path / "wb"
+    book = _fake_book(wb, body)
+    try:
+        return PdfBookExporter(load_tokens(), load_pdf_profile("tech_report")).export(
+            wb, book, tmp_path / "o.pdf", page_urls=["P/a.html"])
+    except PdfUnavailableError as e:
+        pytest.skip(f"PDF 인쇄 불가 — {e}")
+
+
+def test_f90_table_caption_note_pt(tmp_path):
+    """표·캡션 글자 = print.size.small, 주(위첨자) = print.size.note — 조립 뒤 PDF에서 잰다."""
+    rows = "".join(f"<tr><td>표 칸 글자 {i}</td><td>값 {i}</td></tr>" for i in range(8))
+    body = ('<h1 id="t">크기</h1><p>본문 문단은 본문 글자로 찍힌다.<sup>주1</sup></p>'
+            f'<div class="table-wrap"><table><thead><tr><th>이름</th><th>값</th></tr></thead>'
+            f"<tbody>{rows}</tbody></table></div>"
+            '<p class="caption"><em>표 1. 캡션 글자</em></p>')
+    _fake_export(tmp_path, body)
+    t = load_tokens()
+    sizes = inspect_pdf(tmp_path / "o.pdf")["size_chars"]
+    assert sizes.get(t.pt("print.size.small"), 0) >= 40  # 표 칸·캡션
+    assert sizes.get(t.pt("print.size.note"), 0) >= 2  # 위첨자 주
+
+
+def test_f90_mermaid_failure_reported(tmp_path):
+    """도표를 못 그리면 원문이 조용히 찍히지 않게 PdfReport에 건수·자리를 싣는다."""
+    body = ('<h1 id="t">도표</h1><pre class="mermaid">graph LR\n  A[[[ --&gt;&gt;&gt; ((B</pre>'
+            "<p>본문.</p>")
+    rep = _fake_export(tmp_path, body)
+    assert len(rep.figure_errors) == 1
+    assert rep.figure_errors[0]["page"] == "pg-0"
+    assert "점검 필요" in rep.lines()[0] and any("도표" in x for x in rep.lines())
 
 
 def test_f84_outline_three_levels(tech):
@@ -317,7 +470,7 @@ def test_f90_toc_links_exist(tech):
     out, rep, _ = tech
     assert rep.link_count >= 4  # 장 4개(1.1·1.2·2.1·A-1)로 가는 차례 링크
     r = PdfReader(out)
-    toc_links = [a for a in (r.pages[rep.toc_page].get("/Annots") or [])
+    toc_links = [a for a in (r.pages[rep.toc_page - 1].get("/Annots") or [])
                  if a.get_object().get("/Subtype") == "/Link"]
     assert len(toc_links) >= 4
 
@@ -404,3 +557,41 @@ def test_render_cli_pdf_uses_project_kind(tmp_path, monkeypatch, capsys):
     assert code == 0 and rep["kind"] == "methodology" and rep["dividers"] == 2
     assert rep["chapter_start_wrong"] == []
     assert (out / "pdf" / "명령줄 시험.pdf").is_file()
+
+
+def test_volume_report_per_volume(tmp_path):
+    """분권하면 권마다 파일과 점검 값(쪽·본문 pt·장 시작 면·빈 쪽·도표 실패)을 따로 보고한다."""
+    _require_browser()
+    wb, book, urls = _webbook(tmp_path)
+    prof = pb.PdfProfile(kind="tech_report", volume_max_pages=5)
+    out = tmp_path / "out" / "book.pdf"
+    try:
+        rep = PdfBookExporter(load_tokens(), prof).export(wb, book, out, page_urls=urls)
+    except PdfUnavailableError as e:
+        pytest.skip(f"PDF 인쇄 불가 — {e}")
+    assert len(rep.volumes) == 2
+    for n, v in enumerate(rep.volumes, 1):
+        assert (out.parent / v["path"]).is_file() and v["path"].endswith(f"_{n}권.pdf")
+        for key in ("pages", "body_pt_mode", "chapter_start_wrong", "blank_pages",
+                    "figure_errors", "type3_fonts", "outline_count", "link_count"):
+            assert key in v
+    assert rep.pages == sum(v["pages"] for v in rep.volumes)
+    assert sum("분권" in x for x in rep.lines()) == 2
+
+
+def test_render_cli_reports_figure_errors_to_stderr(tmp_path, monkeypatch, capsys):
+    """도표 실패는 render 끝에 stderr로 알리고 종료 1."""
+    _require_browser()
+    from scripts import render
+
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    _card(cards, "1.1", "도표", "본문.\n\n```mermaid\ngraph LR\n  A[[[ -->>> ((B\n```")
+    out = tmp_path / "o"
+    monkeypatch.setattr("sys.argv", ["render", "--pdf", "--cards-dir", str(cards), "-o", str(out),
+                                     "--title", "도표 시험", "--gate", "off"])
+    code = render.main()
+    if code == 2:
+        pytest.skip("PDF 인쇄 불가")
+    err = capsys.readouterr().err
+    assert code == 1 and "도표" in err and "1건" in err

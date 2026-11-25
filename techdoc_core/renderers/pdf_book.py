@@ -39,7 +39,7 @@ import yaml
 
 from techdoc_core.design.tokens import Tokens
 from techdoc_core.render.ir import IRBook
-from techdoc_core.renderers.markdown_tree import safe_dirname
+from techdoc_core.renderers.markdown_tree import safe_dirname, series_key_of
 from techdoc_core.renderers.webbook import (
     _MATHJAX_CONFIG,
     _MATHJAX_FILE,
@@ -66,7 +66,8 @@ _FRONT_BARE = "tdfb"  # 앞붙이 맨 쪽(반표제지·표제지·빈 쪽 — �
 _BODY_BARE = "tdb"  # 본문 맨 쪽(간지·빈 쪽 — 쪽수는 세되 찍지 않음)
 _BACK_PAGE = "tdr"  # 뒷붙이(참고문헌)
 _PROFILE_KEYS = {"schema", "chapter_start", "dividers", "volume_max_pages", "blank_pages",
-                 "layout_rules", "fill_min"}
+                 "layout_rules", "fill_min", "recto_level"}
+RECTO_LEVELS = ("part", "chapter", "none")
 
 
 class PdfBookError(RuntimeError):
@@ -81,7 +82,10 @@ class PdfUnavailableError(PdfBookError):
 @dataclass(frozen=True)
 class PdfProfile:
     kind: str = DEFAULT_KIND
-    chapter_start: str = "any"  # any | odd
+    chapter_start: str = "any"  # any | odd — 홀수(오른쪽) 시작을 쓰는가
+    # 홀수 시작을 거는 단위: part(간지·부 첫 장) | chapter(독자가 보는 장 — routing `chapters` 층
+    # 라벨이 있으면 그 첫 쪽, 없으면 부) | none. IR 장(카드 묶음)마다 걸면 빈 쪽이 절반 가까이 된다.
+    recto_level: str = "none"
     dividers: bool = False
     volume_max_pages: int | None = None
     blank_pages: bool = False
@@ -104,6 +108,9 @@ def read_pdf_profile(path: Path | str) -> dict:
     out = {k: v for k, v in raw.items() if k != "schema"}
     if "chapter_start" in out and out["chapter_start"] not in ("any", "odd"):
         raise ValueError(f"{path.name}: chapter_start는 any 또는 odd ({out['chapter_start']!r})")
+    if "recto_level" in out and out["recto_level"] not in RECTO_LEVELS:
+        raise ValueError(f"{path.name}: recto_level은 {'·'.join(RECTO_LEVELS)} 중 하나 "
+                         f"({out['recto_level']!r})")
     for key in ("dividers", "blank_pages"):
         if key in out and not isinstance(out[key], bool):
             raise ValueError(f"{path.name}: {key}는 true/false")
@@ -253,8 +260,16 @@ class Unit:
 
 def plan_units(ir: IRBook, pages: list[PageBody], profile: PdfProfile, title: str,
                *, back: PageBody | None = None) -> list[Unit]:
-    """IR(부·장 순서)·프로필 → 쪽 구성 단위 목록. 간지·반표제지는 프로필이 켤 때만."""
+    """IR(부·장 순서)·프로필 → 쪽 구성 단위 목록. 간지·반표제지는 프로필이 켤 때만.
+
+    홀수 시작(`chapter_start: odd`)은 `recto_level` 단위에만 건다 — part: 간지(없으면 부 첫 장)·뒷붙이,
+    chapter: 그것에 더해 독자가 보는 장(routing `chapters` 층 라벨, IR `front_matter.chapter_labels`)의
+    첫 쪽. IR 장(카드 묶음)은 쪽 단위일 뿐 장이 아니므로 그 자체로는 홀수 시작을 걸지 않는다.
+    """
     odd = profile.chapter_start == "odd"
+    level = profile.recto_level if odd else "none"
+    on_part = level in ("part", "chapter")
+    labels = (ir.front_matter or {}).get("chapter_labels") or {}
     units = []
     if profile.blank_pages:
         units.append(Unit("u-halftitle", "halftitle", title, True, True))
@@ -263,14 +278,20 @@ def plan_units(ir: IRBook, pages: list[PageBody], profile: PdfProfile, title: st
     n = 0
     for pi, part in enumerate(ir.parts):
         if profile.dividers:
-            units.append(Unit(f"u-part-{pi + 1}", "part", part.label or part.id, odd, False,
+            units.append(Unit(f"u-part-{pi + 1}", "part", part.label or part.id, on_part, False,
                               part=pi))
-        for _ch in part.chapters:
+        last_chapter = None
+        for ci, ch in enumerate(part.chapters):
             pg = pages[n]
-            units.append(Unit(f"pg-{pg.idx}", "chap", pg.title, odd, False, page=pg.idx, part=pi))
+            key = series_key_of(ch.id, 1)
+            chapter_start = level == "chapter" and key in labels and key != last_chapter
+            part_start = on_part and ci == 0 and not profile.dividers
+            last_chapter = key
+            units.append(Unit(f"pg-{pg.idx}", "chap", pg.title, chapter_start or part_start, False,
+                              page=pg.idx, part=pi))
             n += 1
     if back is not None:
-        units.append(Unit(f"pg-{back.idx}", "back", back.title or "참고문헌", odd, False,
+        units.append(Unit(f"pg-{back.idx}", "back", back.title or "참고문헌", on_part, False,
                           page=back.idx))
     return units
 
@@ -399,9 +420,21 @@ window.addEventListener('load', async function () {
       if (isFinite(small)) vars.fontSize = (Math.max(small, isFinite(min) ? min : small) * 4 / 3) + 'px';
       window.mermaid.initialize({startOnLoad: false, securityLevel: 'strict', theme: 'neutral',
                                  themeVariables: vars});
-      await window.mermaid.run({querySelector: 'pre.mermaid'});
+      await window.mermaid.run({querySelector: 'pre.mermaid', suppressErrors: true});
     }
-  } catch (e) { console.log('mermaid', e); }
+  } catch (e) { window.__tdFigMsg = String((e && e.message) || e).split('\\n')[0]; }
+  // 못 그린 도표 — 원문이 그대로 찍히므로 조용히 넘기지 않고 자리를 남긴다(PdfReport.figure_errors)
+  window.__tdFigErrors = [];
+  document.querySelectorAll('pre.mermaid').forEach(function (pre, i) {
+    var svg = pre.querySelector('svg');
+    var bad = !svg || svg.getAttribute('aria-roledescription') === 'error' ||
+              /Syntax error/i.test(pre.textContent || '');
+    if (!bad) return;
+    var pg = pre.closest('[id^="pg-"]');
+    window.__tdFigErrors.push({page: pg ? pg.id : '', index: i + 1, kind: 'mermaid',
+                               message: window.__tdFigMsg || '도표를 그리지 못함',
+                               source: (pre.textContent || '').trim().split('\\n')[0].slice(0, 60)});
+  });
   try { if (window.MathJax && MathJax.startup) { await MathJax.startup.promise; } } catch (e) {}
   if (document.fonts && document.fonts.ready) { await document.fonts.ready; }
   window.__tdDone = true;
@@ -515,8 +548,8 @@ def assemble_html(units: list[Unit], pages: dict[int, PageBody], *, tokens: Toke
 
 # ── 인쇄 (Playwright) ────────────────────────────────────────────
 def _print(html_path: Path, pdf_path: Path, *, channel: str, width_px: float, tol: float,
-           measure: bool) -> tuple[list[dict], str]:
-    """인쇄용 HTML → PDF. measure면 인쇄 매체 넘침(P01)을 잰다. → (넘침, 브라우저 판)."""
+           measure: bool) -> tuple[list[dict], str, list[dict]]:
+    """인쇄용 HTML → PDF. measure면 인쇄 매체 넘침(P01)을 잰다. → (넘침, 브라우저 판, 못 그린 도표)."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as e:
@@ -542,12 +575,13 @@ def _print(html_path: Path, pdf_path: Path, *, channel: str, width_px: float, to
             page.wait_for_function("window.__tdDone === true", timeout=600_000, polling=200)
             page.emulate_media(media="print")
             overflow = page.evaluate(_OVERFLOW_JS, tol) if measure else []
+            figs = page.evaluate("() => window.__tdFigErrors || []")
             page.pdf(path=str(pdf_path), prefer_css_page_size=True, print_background=True)
         finally:
             browser.close()
     finally:
         pw.stop()
-    return overflow, version
+    return overflow, version, figs
 
 
 def _dest_pages(pdf: Path) -> dict[str, tuple[int, float | None]]:
@@ -588,8 +622,13 @@ def fixed_pdf_date(source_hash: str) -> str:
 
 
 def finalize_pdf(src: Path | str, dst: Path | str, *, title: str, outline: list[OutlineItem],
-                 front_pages: int, source_hash: str, lang: str = "ko") -> None:
-    """Chromium PDF → 책갈피 3단·PageLabels·TwoPageRight·제목 메타·고정 시각·고정 파일 식별자."""
+                 front_pages: int, source_hash: str, lang: str = "ko",
+                 no_head_pages: set[int] | None = None, head_min_y: float | None = None) -> None:
+    """Chromium PDF → 책갈피 3단·PageLabels·TwoPageRight·제목 메타·고정 시각·고정 파일 식별자.
+
+    no_head_pages·head_min_y: 그 쪽들(0부터)에서 위 여백 띠(PDF 좌표 y > head_min_y)의 글을 걷는다 — 장 첫 쪽
+    머리글. Chromium은 이름 붙은 쪽의 `:first`(쪽 묶음 첫 쪽)를 지원하지 않아 CSS로는 못 뺀다.
+    """
     from pypdf import PdfReader, PdfWriter
     from pypdf.generic import (
         ArrayObject,
@@ -612,6 +651,10 @@ def finalize_pdf(src: Path | str, dst: Path | str, *, title: str, outline: list[
                 page[NameObject("/Annots")] = ArrayObject(keep)
             else:
                 del page["/Annots"]
+    if no_head_pages and head_min_y is not None:
+        for i in sorted(no_head_pages):
+            if 0 <= i < len(writer.pages):
+                _strip_text_above(writer, writer.pages[i], head_min_y)
     parents: dict[int, object] = {}
     prev = 0
     for it in outline:
@@ -640,6 +683,73 @@ def finalize_pdf(src: Path | str, dst: Path | str, *, title: str, outline: list[
     writer._ID = ArrayObject([ByteStringObject(ident), ByteStringObject(ident)])
     with open(dst, "wb") as f:
         writer.write(f)
+
+
+def _mul(m: list[float], n: list[float]) -> list[float]:
+    """PDF 행렬 곱 m·n(m 다음 n) ([a b c d e f])."""
+    return [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3],
+            m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3],
+            m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]]
+
+
+_SHOW_OPS = {b"Tj", b"TJ", b"'", b'"'}
+
+
+def _strip_text_above(writer, page, min_y: float) -> None:
+    """쪽 내용에서 글 묶음(BT…ET) 가운데 글자 자리가 모두 y > min_y(위 여백 띠)인 것만 걷는다."""
+    from pypdf.generic import ContentStream
+
+    cs = ContentStream(page.get_contents(), writer)
+    out: list = []
+    ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    stack: list[list[float]] = []
+    block: list | None = None
+    ys: list[float] = []
+    tlm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    changed = False
+    for operands, op in cs.operations:
+        if block is not None:
+            block.append((operands, op))
+            if op == b"Tm":
+                tlm = [float(x) for x in operands]
+            elif op in (b"Td", b"TD"):
+                tx, ty = float(operands[0]), float(operands[1])
+                tlm = _mul([1.0, 0.0, 0.0, 1.0, tx, ty], tlm)
+            elif op in _SHOW_OPS:
+                ys.append(_mul(tlm, ctm)[5])
+            elif op == b"ET":
+                if ys and min(ys) > min_y:
+                    changed = True
+                else:
+                    out.extend(block)
+                block = None
+            continue
+        if op == b"BT":
+            block, ys, tlm = [(operands, op)], [], [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+            continue
+        if op == b"q":
+            stack.append(list(ctm))
+        elif op == b"Q" and stack:
+            ctm = stack.pop()
+        elif op == b"cm":
+            ctm = _mul([float(x) for x in operands], ctm)
+        out.append((operands, op))
+    if block is not None:
+        out.extend(block)
+    if changed:
+        cs.operations = out
+        page.replace_contents(cs)
+
+
+def is_skewed(cm, tm) -> bool:
+    """글자 행렬(tm)과 그래픽 행렬(cm)을 합친 행렬의 두 축이 직교하지 않으면 기울인(합성 기울임) 글자다.
+    돌림·뒤집기·확대는 기울임이 아니다(P21)."""
+    a = tm[0] * cm[0] + tm[1] * cm[2]
+    b = tm[0] * cm[1] + tm[1] * cm[3]
+    c = tm[2] * cm[0] + tm[3] * cm[2]
+    d = tm[2] * cm[1] + tm[3] * cm[3]
+    scale = math.hypot(a, b) * math.hypot(c, d)
+    return scale > 0 and abs(a * c + b * d) > 1e-3 * scale
 
 
 def _zero_link(a) -> bool:
@@ -674,7 +784,8 @@ def inspect_pdf(path: Path | str, *, expected_title: str | None = None,
     """조립을 마친 PDF를 다시 잰다 — 글자 크기 최빈값·Type3·제목·책갈피·링크·빈 쪽·합성 기울임·채움.
 
     text_box: 판면 세로 범위(아래, 위 — pt, PDF 좌표). 주면 판면 밖 글자(머리글·쪽번호)를 크기 집계에서 빼고
-    판면 채움(fill_min 미만 쪽, 쪽 0부터)을 잰다. skip_fill: 채움을 재지 않는 쪽(단위 첫 쪽 등).
+    판면 채움(fill_min 미만 쪽 — 보고는 인쇄 쪽 번호 1부터)을 잰다. skip_fill: 채움을 재지 않는 쪽(0부터,
+    단위 첫 쪽 등).
     """
     from pypdf import PdfReader
 
@@ -702,7 +813,7 @@ def inspect_pdf(path: Path | str, *, expected_title: str | None = None,
             b = tm[0] * cm[1] + tm[1] * cm[3]
             y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
             chars[0] += n
-            if abs(tm[2]) > 1e-6:
+            if is_skewed(cm, tm):
                 italic += n
             if text_box and not (text_box[0] <= y <= text_box[1]):
                 return
@@ -714,7 +825,7 @@ def inspect_pdf(path: Path | str, *, expected_title: str | None = None,
             blank += 1
         elif (fill_min and text_box and ys and i not in (skip_fill or set())
               and (max(ys) - min(ys)) / (text_box[1] - text_box[0]) < fill_min):
-            under.append(i)
+            under.append(i + 1)  # 보고는 인쇄 쪽 번호(1부터)
         for a in page.get("/Annots") or []:
             o = a.get_object()
             if o.get("/Subtype") == "/Link" and not _zero_link(o) and \
@@ -732,7 +843,8 @@ def inspect_pdf(path: Path | str, *, expected_title: str | None = None,
             "body_share": round(count / total, 4) if total else 0.0, "type3_fonts": type3,
             "title_meta": title_ok, "outline_count": count_outline(r.outline),
             "link_count": links, "synthetic_italic": italic, "blank_pages": blank,
-            "underfilled_pages": under}
+            "underfilled_pages": under,
+            "size_chars": {k: sizes[k] for k in sorted(sizes)}}  # 판면 안 글자 크기(pt) → 글자 수
 
 
 # ── 보고 ─────────────────────────────────────────────────────────
@@ -752,13 +864,22 @@ class PdfReport:
     blank_pages: int = 0
     dividers: int = 0
     synthetic_italic: int = 0
+    # 쪽 번호는 모두 인쇄(PDF) 쪽 번호 1부터 — underfilled_pages·chapter_starts·recto_starts·toc_page
     underfilled_pages: list[int] = field(default_factory=list)
     layout_rules: list[str] = field(default_factory=list)
-    chapter_starts: list[int] = field(default_factory=list)  # 장 시작 쪽(1부터)
-    toc_page: int = 0  # 차례 첫 쪽(0부터)
+    chapter_starts: list[int] = field(default_factory=list)  # 장(IR 장) 시작 쪽
+    recto_starts: list[int] = field(default_factory=list)  # 홀수 시작을 건 단위의 시작 쪽
+    toc_page: int = 0  # 차례 첫 쪽
     front_pages: int = 0
+    blank_ratio: float = 0.0  # 빈 쪽 / 전체 쪽
+    figure_errors: list[dict] = field(default_factory=list)  # 못 그린 도표(원문이 찍힘) — 자리·까닭
     browser: str = ""
-    volumes: list[dict] = field(default_factory=list)
+    volumes: list[dict] = field(default_factory=list)  # 분권이면 권마다 점검 값
+
+    def problems(self) -> bool:
+        """점검 지적이 있는가 — render는 이때 종료 1."""
+        return bool(self.type3_fonts or self.chapter_start_wrong or self.overflow
+                    or self.synthetic_italic or not self.title_meta or self.figure_errors)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -770,12 +891,14 @@ class PdfReport:
         return path
 
     def lines(self) -> list[str]:
-        ok = "통과" if not (self.type3_fonts or self.chapter_start_wrong or self.overflow
-                            or self.synthetic_italic or not self.title_meta) else "점검 필요"
+        ok = "점검 필요" if self.problems() else "통과"
         out = [f"PDF 점검: {ok} — {self.pages}쪽 · 본문 {self.body_pt_mode:g}pt({self.body_share:.0%}) · "
                f"Type3 {self.type3_fonts} · 제목 메타 {'있음' if self.title_meta else '없음'} · "
-               f"책갈피 {self.outline_count} · 링크 {self.link_count} · 빈 쪽 {self.blank_pages} · "
-               f"간지 {self.dividers}"]
+               f"책갈피 {self.outline_count} · 링크 {self.link_count} · "
+               f"빈 쪽 {self.blank_pages}({self.blank_ratio:.0%}) · 간지 {self.dividers}"]
+        for f in self.figure_errors:
+            out.append(f"  못 그린 도표: {f.get('page') or '-'} {f.get('kind', '')} {f.get('index', '')}번째 "
+                       f"— {f.get('message', '')} 「{f.get('source', '')}」(원문이 그대로 찍힘)")
         if self.chapter_start_wrong:
             out.append(f"  장 시작 면 위반 {len(self.chapter_start_wrong)}: "
                        + ", ".join(self.chapter_start_wrong))
@@ -786,9 +909,11 @@ class PdfReport:
             out.append(f"  합성 기울임 글자(P21) {self.synthetic_italic}")
         if self.underfilled_pages:
             out.append(f"  판면 채움 미만 쪽({', '.join(self.layout_rules) or '측정'}) "
-                       f"{len(self.underfilled_pages)}: {self.underfilled_pages}")
+                       f"{len(self.underfilled_pages)} — 쪽 번호(1부터) {self.underfilled_pages}")
         for v in self.volumes:
-            out.append(f"  분권: {v['path']} ({v['pages']}쪽)")
+            out.append(f"  분권: {v['path']} — {v['pages']}쪽 · 본문 {v['body_pt_mode']:g}pt · "
+                       f"빈 쪽 {v['blank_pages']} · 장 시작 면 위반 {len(v['chapter_start_wrong'])} · "
+                       f"못 그린 도표 {len(v['figure_errors'])}")
         return out
 
 
@@ -839,10 +964,12 @@ class PdfBookExporter:
                     vout = out.with_name(f"{out.stem}_{n}권{out.suffix}")
                     vfirst, _t, _o, _v = self._pass1(work, vunits, vtitle, ctx)
                     r = self._typeset(work, vunits, vtitle, vout, ctx, vfirst)
+                    per = {k: v for k, v in r.to_dict().items() if k != "volumes"}
+                    per["title"] = vtitle
                     if rep is None:
                         rep = r
                         rep.volumes = []
-                    else:
+                    else:  # 합계는 권을 더한 값, 쪽 번호 목록은 권마다(volumes)에만
                         rep.pages += r.pages
                         rep.type3_fonts += r.type3_fonts
                         rep.outline_count += r.outline_count
@@ -851,9 +978,12 @@ class PdfBookExporter:
                         rep.dividers += r.dividers
                         rep.synthetic_italic += r.synthetic_italic
                         rep.chapter_start_wrong += r.chapter_start_wrong
+                        rep.figure_errors += r.figure_errors
                         rep.title_meta = rep.title_meta and r.title_meta
-                    rep.volumes.append({"path": vout.name, "pages": r.pages, "title": vtitle})
+                    rep.volumes.append(per)
                 rep.path = out.name
+                rep.blank_ratio = round(rep.blank_pages / rep.pages, 4) if rep.pages else 0.0
+                rep.underfilled_pages, rep.chapter_starts, rep.recto_starts = [], [], []
                 rep.overflow, rep.browser = overflow, version
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -892,14 +1022,14 @@ class PdfBookExporter:
                              math=ctx["math"], subtitle=ctx["subtitle"])
 
     def _print_html(self, work: Path, name: str, text: str, *, channel: str, measure: bool
-                    ) -> tuple[Path, list[dict], str]:
+                    ) -> tuple[Path, list[dict], str, list[dict]]:
         src = work / f"{name}.html"
         src.write_bytes(text.encode("utf-8"))
         pdf = work / f"{name}.pdf"
-        overflow, version = _print(src, pdf, channel=channel,
+        overflow, version, figs = _print(src, pdf, channel=channel,
                                    width_px=self.t.px("print.page.text_width"),
                                    tol=self.t.px("print.check.width_tolerance"), measure=measure)
-        return pdf, overflow, version
+        return pdf, overflow, version, figs
 
     def _unit_pages(self, pdf: Path, units: list[Unit]) -> tuple[dict[str, int], dict]:
         dests = _dest_pages(pdf)
@@ -909,7 +1039,7 @@ class PdfBookExporter:
         return {u.key: dests[u.key][0] for u in units}, dests
 
     def _pass1(self, work, units, title, ctx):
-        pdf, overflow, version = self._print_html(
+        pdf, overflow, version, _figs = self._print_html(
             work, "pass1", self._html(units, title, ctx, [], None),
             channel=ctx["channel"], measure=True)
         first, _d = self._unit_pages(pdf, units)
@@ -925,7 +1055,7 @@ class PdfBookExporter:
             front = next((final[u.key] for u in units if not u.front), None)
             numbers = {u.key: (str(final[u.key] - front + 1) if not u.front and front is not None
                                else _roman(final[u.key] + 1)) for u in units}
-            pdf, _o, _v = self._print_html(work, f"pass2_{attempt}",
+            pdf, _o, _v, figs = self._print_html(work, f"pass2_{attempt}",
                                            self._html(units, title, ctx, blanks, numbers),
                                            channel=ctx["channel"], measure=False)
             got, dests = self._unit_pages(pdf, units)
@@ -939,9 +1069,12 @@ class PdfBookExporter:
         total_pages = _page_count(pdf)
         front_pages = front if front is not None else total_pages
         outline = self._outline(units, ctx, dests)
-        finalize_pdf(pdf, out, title=title, outline=outline, front_pages=front_pages,
-                     source_hash=ctx["source_hash"] + ("" if title == ctx["ir"].title else title))
         box = self._text_box()
+        # 장 첫 쪽(장·뒷붙이 단위가 시작하는 쪽)은 머리글을 걷는다 — 본문 제목과 겹쳐 보인다
+        opening = {got[u.key] for u in units if u.kind in ("chap", "back")}
+        finalize_pdf(pdf, out, title=title, outline=outline, front_pages=front_pages,
+                     source_hash=ctx["source_hash"] + ("" if title == ctx["ir"].title else title),
+                     no_head_pages=opening, head_min_y=box[1])
         firsts = {final[u.key] for u in units}
         m = inspect_pdf(out, expected_title=title, text_box=box, fill_min=self.profile.fill_min,
                         skip_fill=firsts | {final[k] - 1 for k in blanks})
@@ -956,7 +1089,10 @@ class PdfBookExporter:
             synthetic_italic=m["synthetic_italic"], underfilled_pages=m["underfilled_pages"],
             layout_rules=list(self.profile.layout_rules),
             chapter_starts=[got[u.key] + 1 for u in units if u.kind == "chap"],
-            toc_page=got["u-toc"], front_pages=front_pages)
+            recto_starts=[got[u.key] + 1 for u in units if u.recto],
+            toc_page=got["u-toc"] + 1, front_pages=front_pages,
+            blank_ratio=round(m["blank_pages"] / m["pages"], 4) if m["pages"] else 0.0,
+            figure_errors=list(figs))
 
     def _outline(self, units: list[Unit], ctx: dict, dests: dict) -> list[OutlineItem]:
         """책갈피 3단 — 부(1) · 장(2) · 절(3), 앞붙이 차례·뒷붙이는 1단. 순서·이름은 IR에서."""
