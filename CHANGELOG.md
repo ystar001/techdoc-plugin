@@ -6,6 +6,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-d4 — DOCX·MD를 IR에서, 단일파일 기본 경로 → IR, 옛 경로는 `--legacy`)
+
+- **DOCX from IR** — 새 `techdoc_core/renderers/docx_ir.py`(`DocxExporter().from_ir(ir_dir, out, tokens, *, cite, rasterizer, asset_dirs) -> DocxReport`, `docx_export`에서도 부름). 장 md를 웹북과 같은 `md_to_html`로 풀고 그 구조를 Word로 옮긴다: 제목 단계(부가 둘 이상이면 부 = Heading 1), 표(`Table Grid`·머리 행 반복 `w:tblHeader`·머리 칸 음영 `color.theme.th-bg`), 중첩 목록(`List Bullet`/`List Bullet 2`…), 번호 목록(목록마다 1부터 — 새 번호 정의), 인용(`Quote`, 기울임은 `quote.style`), 코드(`Code`, `font.mono`), 상자 5종(왼쪽 선 색 = callout 토큰 + 굵은 제목), 캡션(`Caption`, 합성 기울임 없음), 그림(차트 SVG·mermaid는 새 `techdoc_core/render/raster.py` `PlaywrightRasterizer`로 PNG — 동봉 mermaid·공용 설정, 이미지 파일은 그대로, 글 폭 `print.page.text_width` 안). Word 차례 필드 `TOC \o "1-3" \h \z \u` + `w:updateFields`. 인용은 저자-연도(`renderers/cite.py`) → 참고문헌 항목 책갈피로 가는 문서 안 링크, 끝에 참고문헌 절(쓰인 문헌만·APA·발췌 전문, 내어쓰기 `Reference`). 갈 곳 없는 문서 안 링크는 글만 남긴다
+- **그림을 버리지 않음** — 못 그린 차트·도표·없는 이미지 파일은 「[그림을 넣지 못함: 사유]」(`Figure Note`, `color.semantic.caution`) + 도표 원문 코드 + 캡션을 자리에 남기고 `DocxReport.fallbacks`·stderr로 알린다. 브라우저를 못 띄우면 한 번만 시도
+- **결정성(G13)** — core properties `created`·`modified`와 zip 항목 시각을 `SOURCE_DATE_EPOCH` 또는 IR 원천 해시에서(책 PDF와 같은 규칙 — 새 `pdf_book.fixed_timestamp`), 같은 IR → 같은 DOCX 바이트(`test_docx_deterministic`)
+- **MD from IR** — `MarkdownExporter().from_ir(ir_dir, out, *, cite)`: IR 장 md 그대로(앞에 책 제목). 참고문헌 목록이 있으면 인용만 독자 표기 평문(`reader_md` — 코드 안 그대로, 수식 속 번호는 보고만) + 참고문헌 절
+- **단일 HTML from IR** — 새 `techdoc_core/renderers/single_html.py`(`SingleHtmlExporter(tokens).export(book, out, *, cite, attr_list, asset_dirs)`): 웹북과 같은 md 변환·CSS(값은 모두 토큰), 장을 `<main class="article">` 한 파일에 잇고 인용 링크는 같은 파일 끝 참고문헌으로. 도표·수식이 있을 때만 동봉 mermaid·MathJax를 `<출력>/assets/vendor/`로 복사(오프라인)
+- **Document → IR** — 새 `techdoc_core/render/document_ir.py`(`build_ir_from_document`): 절 개요(HTML 조각)·카드 3종(블록 헤딩은 옛 렌더러의 한국어 라벨, 프로젝트·제품 메타)·별첨 2종(블록·메타·도표·수식 — 옛 경로가 버리던 도표·수식도 싣는다)을 카드 경로와 같은 `render_group_md`·같은 조립으로. 원천 해시는 Document JSON(키 정렬)
+- `WebbookExporter.export_ir(book, output_dir, …)` — 이미 만든 IR로 웹북(단일파일 기본 경로의 PDF가 인쇄)
+- 테스트 `tests/test_docx_from_ir.py` 11종(`test_f84_docx_keeps_tables_lists_images` — 표 수·목록 항목 수·그림 수가 IR과 같음, `test_docx_toc_field`, `test_docx_deterministic`, `test_md_from_ir_equals_ir_md`, `test_render_legacy_flag_keeps_old_path`, `test_default_render_uses_ir`, `test_f92_default_render_project_tokens_and_theme` 등)
+- F84 — DOCX 구조 변환(①, 이번)·PDF 책갈피(②, d1 — 단일파일 기본 PDF도 이제 책 조판 PDF)로 기대 전부 충족 (findings F84)
+- F93 — 웹북 기능·편은 설정·토큰만(b6)에 DOCX·MD도 같은 IR에서(이번)로 기대 전부 충족 (findings F93)
+- F92 — 기본 단일파일 HTML·PDF·DOCX가 IR + 토큰(설정 층·`design.theme`)만 읽어 렌더러 값 복사가 남지 않는다. `design_templates/`는 `--legacy`에만 남고(v2.0 제거) 토큰화하지 않는다 (findings F92)
+
+### Changed (v1.12-d4) — 옮김 안내
+
+- **`render -i document_final.json`의 기본 경로가 IR로 바뀌었다** — 같은 명령이 `<출력>/render/ir/`(중간 표현)를 먼저 만들고 HTML·PDF·DOCX·MD가 모두 그것을 읽는다. 파일 이름 규칙(`<제목>_<YYYYMMDDhhmm>.<ext>`)은 같다. 달라지는 것: HTML은 `design_templates` 대신 토큰 CSS(테마 `--theme` → 설정 `design.theme` → `light`), 인용은 저자-연도 + 참고문헌 절(참고문헌 목록은 `--refs` → 설정 `paths.references` → 입력 폴더·위 두 단계 자동 찾기), PDF는 IR 웹북(`<출력>/render/webbook/`)을 인쇄한 책 조판 PDF(`pdf_report.json` 점검 지적이 있으면 종료 1 — playwright가 없거나 인쇄하지 못하면 이전처럼 건너뜀), DOCX는 표·목록·그림이 남는 구조 변환, MD는 IR 장 md(인용은 독자 표기). `--cards-dir`·`--from-md`도 단일파일 입력으로 받는다
+- **옛 경로는 `--legacy`** — 이전 출력이 꼭 필요하면 `--legacy`를 붙인다(`-i`만, `--type`도 여기서만 쓰인다 — 기본 경로에서 `--type`은 경고 한 줄). v2.0에서 없앤다(설계 Q6)
+
 ### Added (v1.12-d3 — PDF 그림 실측 배치: 흐름·돌림·한 쪽, 하한 미달은 실패)
 
 - **그림마다 최소 글자 실측 배치** — `pdf_book`이 1회차 인쇄에서 그림(mermaid·차트)을 `div.td-fig`로 감싸 인쇄된 가장 작은 글자 pt(돌림·배율 포함)·내용 크기·캡션 높이를 재고, `techdoc_core/render/measure.py`의 새 `place_figures(measures, tokens) -> {그림 id: flow|rotate90|own_page}`·`predict_figure`·`below_min`이 흐름 → 90° 돌림(눕힌 한 쪽, 캡션도 함께) → 한 쪽(세로 판면 전체) 순으로 하한 `print.size.min`(7pt)을 처음 지키는 자리를 고른다. 옮긴 그림이 있으면 1회차를 다시 재고 마지막 인쇄에서 다시 실측한다. **쪼개기 없음** — 그림은 통째로(`break-inside:avoid`), 시작·끝 자리가 다른 쪽이면 `figures_split` 지적.

@@ -755,15 +755,20 @@ class OutlineItem:
     top: float | None = None
 
 
-def fixed_pdf_date(source_hash: str) -> str:
-    """메타 시각 — SOURCE_DATE_EPOCH가 있으면 그것, 없으면 IR 원천 해시에서 정한 고정값(벽시계 금지, G13)."""
+def fixed_timestamp(source_hash: str) -> int:
+    """메타 시각(유닉스 초) — SOURCE_DATE_EPOCH가 있으면 그것, 없으면 IR 원천 해시에서 정한 고정값
+    (벽시계 금지, G13). 책 PDF·DOCX(v1.12-d4)가 같은 규칙을 쓴다."""
     sde = os.environ.get("SOURCE_DATE_EPOCH", "").strip()
     if sde.isdigit():
-        ts = int(sde)
-    else:
-        digest = hashlib.sha256(source_hash.encode("utf-8")).hexdigest()
-        base = 946_684_800  # 2000-01-01 UTC — 해시를 25년 범위의 시각으로 옮기는 기준
-        ts = base + int(digest[:12], 16) % (25 * 365 * 86_400)
+        return int(sde)
+    digest = hashlib.sha256(source_hash.encode("utf-8")).hexdigest()
+    base = 946_684_800  # 2000-01-01 UTC — 해시를 25년 범위의 시각으로 옮기는 기준
+    return base + int(digest[:12], 16) % (25 * 365 * 86_400)
+
+
+def fixed_pdf_date(source_hash: str) -> str:
+    """메타 시각 — `fixed_timestamp`를 PDF 날짜 꼴로."""
+    ts = fixed_timestamp(source_hash)
     return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("D:%Y%m%d%H%M%S+00'00'")
 
 
@@ -1371,5 +1376,5 @@ def _roman(n: int) -> str:
 
 __all__ = ["ASSETS_DIR", "OutlineItem", "PdfBookError", "PdfBookExporter", "PdfProfile",
            "PdfReport", "PdfUnavailableError", "assemble_html", "collect_pages", "finalize_pdf",
-           "fixed_pdf_date", "inspect_pdf", "load_pdf_profile", "page_css", "page_urls_for",
+           "fixed_pdf_date", "fixed_timestamp", "inspect_pdf", "load_pdf_profile", "page_css", "page_urls_for",
            "place_blanks", "plan_units", "read_pdf_profile", "split_volumes"]

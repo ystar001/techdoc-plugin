@@ -14,8 +14,48 @@ from techdoc_core.renderers.paragraph import format_paragraphs
 console = Console()
 
 
+def reader_md(md: str, cite: CiteIndex) -> str:
+    """원고 md의 인용 `[REF-xxx]` → 독자 표기 평문 `(지은이, 연도)` (v1.12-d4). 그 밖의 글은 그대로.
+
+    웹북과 같은 규칙 — 코드 펜스·인라인 코드 속은 원고 글자 그대로, 수식 속 번호는 바꾸지 않고
+    `cite.in_math`에 보고한다(수식 보호가 먼저).
+    """
+    from techdoc_core.renderers.cite import protect_refs, restore_plain
+    from techdoc_core.renderers.webbook_md2html import _restore_math, protect_math
+
+    masked, store = protect_math(md)
+    cite.note_in_math(i for raw in store for i in cited_ids(raw, cite))
+    masked, tokens = protect_refs(masked, cite)
+    return _restore_math(restore_plain(masked, tokens, cite), store)
+
+
 class MarkdownExporter:
     """Document를 편집 가능한 Markdown 파일로 변환."""
+
+    def from_ir(self, ir_dir: Path | str, out: Path | str, *,
+                cite: CiteIndex | None = None) -> Path:
+        """IR(`render/ir/`) → 한 파일 Markdown (v1.12-d4, F93 — 웹북·DOCX와 같은 IR).
+
+        본문 = IR 장 md 그대로(장 순서대로 이음, 앞에 책 제목 한 줄). cite가 있으면 인용만 독자 표기
+        평문으로 바꾸고(`reader_md`, 독자에게 REF 번호 없음) 끝에 쓰인 문헌만 참고문헌 절(APA 순서).
+        UTF-8·`\\n` 줄끝, 시각 없음 — 같은 IR이면 같은 바이트(G13).
+        """
+        from techdoc_core.render.ir import load_ir
+
+        book = load_ir(ir_dir)
+        mds = [ch.md for ch in book.chapters()]
+        tail = ""
+        if cite is not None:
+            used = list(dict.fromkeys(i for md in mds for i in cited_ids(md, cite)))
+            sub = cite.subset(i for i in used if i in cite)
+            mds = [reader_md(md, sub) for md in mds]
+            tail = sub.references_md(sub.by_id) if sub.by_id else ""
+        parts = ([f"# {book.title}\n"] if book.title else []) + mds + ([tail] if tail else [])
+        text = "\n".join(p if p.endswith("\n") else p + "\n" for p in parts)
+        out = Path(out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(text.encode("utf-8"))
+        return out
 
     def export(
         self,

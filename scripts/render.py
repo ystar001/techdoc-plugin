@@ -1,4 +1,7 @@
-"""최종 렌더링 오케스트레이터 — Document → HTML + PDF + DOCX + MD.
+"""최종 렌더링 오케스트레이터 — Document(또는 카드·md) → IR → HTML + PDF + DOCX + MD.
+
+v1.12-d4부터 단일파일 기본 경로는 IR(`<출력>/render/ir/`)을 거친다(설계 Q6). 옛 경로
+(`document_final.json` → design_templates HTML → PDF·DOCX)는 `--legacy`로 남기고 v2.0에서 없앤다.
 
 사용법:
     python -m scripts.render --input ./output/document_final.json \
@@ -334,10 +337,11 @@ def print_webbook_scan(out_dir: Path, top: int = 10) -> int:
 
 
 def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
-              out_dir: Path) -> int:
+              out_dir: Path, out: Path | None = None) -> int:
     """웹북 → 책 조판 PDF(v1.12-d1, F90). 통과 0 · 점검 지적(잘린 글자·Type3·장 시작 면 등) 1 · 인쇄 불가 2.
 
     색은 중립 light 토큰(웹북 테마와 무관, Review Focus 6), 설정 층(--project)은 그대로 겹친다.
+    out: PDF 경로(단일파일 기본 경로 v1.12-d4). 없으면 `<웹북>/pdf/<제목>.pdf`.
     """
     from techdoc_core.design.tokens import TokenLayerError, load_tokens
     from techdoc_core.renderers.markdown_tree import safe_dirname
@@ -366,7 +370,8 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
         return 2
     if not book.title:
         book.title = args.title
-    out = out_dir / "pdf" / f"{safe_dirname(book.title) or 'book'}.pdf"
+    if out is None:
+        out = out_dir / "pdf" / f"{safe_dirname(book.title) or 'book'}.pdf"
     allow_small = bool(getattr(args, "allow_small_figures", False))
     try:
         rep = PdfBookExporter(tokens, profile).export(out_dir, book, out,
@@ -377,7 +382,7 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
     except PdfBookError as e:
         print(f"오류: 책 조판 PDF — {e}", file=sys.stderr)
         return 2
-    print(f"OK: {out} ({profile.kind} 프로필)")
+    print(f"OK: {out} ({profile.kind} 프로필, 점검 보고 {out.parent / 'pdf_report.json'})")
     for line in rep.lines():
         print(line)
     release_bad = False
@@ -447,6 +452,153 @@ def _measure_figures(out_dir: Path) -> int:
     return 1 if report["verdict"] == "fail" else 0
 
 
+def _single_tokens(ap: argparse.ArgumentParser, args: argparse.Namespace, cfg):
+    """단일파일 IR 경로 토큰 — 웹북과 같은 우선순위: --theme → 설정 design.theme → light (F92·a3 몫)."""
+    from techdoc_core.design.tokens import TokenLayerError, load_tokens
+    from techdoc_core.renderers.webbook import resolve_theme
+
+    try:
+        return load_tokens(cfg, theme=resolve_theme(args.theme) if args.theme else None)
+    except (TokenLayerError, OSError, ValueError, yaml.YAMLError) as e:
+        ap.error(f"디자인 토큰을 읽지 못함 — {e} (테마는 light·green·premium·slate, 옛 이름 classic)")
+
+
+def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """단일파일 기본 경로(v1.12-d4, 설계 Q6) — 입력 → IR(`<출력>/render/ir/`) → HTML·PDF·DOCX·MD.
+
+    입력: `-i document_final.json`(Document → IR) · `--cards-dir`(카드 → IR) · `--from-md`(편집된 md → IR).
+    HTML은 IR 한 파일(웹북 CSS·토큰), PDF는 IR 웹북을 인쇄한 책 조판 PDF(책갈피·쪽 표지, d1),
+    DOCX는 IR md 구조 그대로(표·목록·그림·차례 필드, F84①), MD는 IR md 그대로. 디자인 값은 토큰만
+    (`design_templates/`는 `--legacy`에서만, F92). 인용은 저자-연도 + 참고문헌 절(F89).
+    """
+    from techdoc_core.models import Document
+    from techdoc_core.render import build_ir_from_cards, build_ir_from_md
+    from techdoc_core.render.document_ir import build_ir_from_document
+    from techdoc_core.routing_config import load_routing_config
+
+    if sum(bool(x) for x in (args.input, args.cards_dir, args.from_md)) != 1:
+        ap.error("-i/--input·--cards-dir·--from-md 중 하나만 필수 (또는 --tree·--webbook·--ir)")
+    if args.design_type:
+        print("경고: --type(디자인 템플릿)은 --legacy 경로에만 쓰인다 — 기본 경로는 토큰"
+              "(--project·--theme)으로 꾸민다", file=sys.stderr)
+    cfg = None
+    if args.project:
+        from techdoc_core.qc.config import load_config
+        try:
+            cfg = load_config(Path(args.project))
+        except (OSError, ValueError, yaml.YAMLError) as e:
+            ap.error(f"--project 설정을 읽지 못함 — {e}")
+    tokens = _single_tokens(ap, args, cfg)
+    formats = [f.strip() for f in args.formats.split(",") if f.strip()]
+    if args.input:
+        src = Path(args.input).resolve()
+        src_dir = src.parent
+        assets = [src_dir, src_dir / "cards"]
+        cards, draft = src_dir / "cards", None
+    else:
+        src = Path(args.cards_dir or args.from_md).resolve()
+        src_dir = src
+        assets = [src]
+        cards, draft = (None, src) if args.from_md else (src, None)
+    cite, refs_path = _webbook_citation(ap, args, src_dir, strict=False)
+    if {"html", "pdf", "docx"} & set(formats):  # md 출력은 이 앞 게이트 대상 밖(웹북·HTML·PDF·DOCX)
+        stop = _pregate(ap, args, cards=cards, refs=refs_path, draft_dir=draft,
+                        anchor=src_dir if args.input else src_dir.parent)
+        if stop is not None:
+            return stop
+    out_dir = Path(args.output)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    routing = load_routing_config(args.routing_config) if args.routing_config else None
+    try:
+        if args.input:
+            book = build_ir_from_document(Document.load(src), out_dir, routing_config=routing,
+                                          refs=refs_path, project=cfg)
+        elif args.cards_dir:
+            book = build_ir_from_cards(src, out_dir, routing_config=routing, refs=refs_path,
+                                       project=cfg)
+        else:
+            book = build_ir_from_md(src, out_dir, routing_config=routing, refs=refs_path,
+                                    project=cfg)
+    except ValueError as e:
+        print(f"오류: {e}", file=sys.stderr)
+        return 2
+    if not book.title and args.title:
+        book.title = args.title
+        book.write(out_dir)
+    ir_dir = out_dir / "render" / "ir"
+    print(f"IR: {ir_dir / 'book.json'} ({len(book.chapters())} 장, 그림 {len(book.figures)})")
+    timestamp = datetime.now().strftime("%Y%m%d%H%M")
+    base = f"{re.sub(r'[^0-9A-Za-z가-힣_]', '', book.title)[:40] or 'document'}_{timestamp}"
+    attr_list = _project_attr_list(ap, args)
+    code = 0
+    if "html" in formats:
+        from techdoc_core.renderers.single_html import SingleHtmlExporter
+        path = out_dir / f"{base}.html"
+        stats = SingleHtmlExporter(tokens).export(book, path, cite=cite, attr_list=attr_list,
+                                                  asset_dirs=assets)
+        print(f"OK: {path} ({stats['chapters']} 장, {tokens.theme} 테마)")
+        for e in stats.get("chart_errors", []):
+            print(f"경고: 그리지 못한 차트 — {e}", file=sys.stderr)
+    if "pdf" in formats:
+        code = max(code, _single_pdf(ap, args, book, cite, attr_list, out_dir / f"{base}.pdf"))
+    if "docx" in formats:
+        try:
+            import docx  # noqa: F401
+        except ImportError:
+            print("  [SKIP] DOCX: python-docx 미설치 — `pip install techdoc-plugin[docx]`",
+                  file=sys.stderr)
+        else:
+            from techdoc_core.renderers.docx_export import DocxExporter
+            path = out_dir / f"{base}.docx"
+            rep = DocxExporter().from_ir(ir_dir, path, tokens, cite=cite, asset_dirs=assets,
+                                         attr_list=attr_list, title=args.title)
+            print(f"OK: {path} (그림 {rep.figures}개)")
+            for f in rep.fallbacks:  # 그림을 버리지 않았다 — 표지·원문·캡션이 자리에 남는다
+                print(f"경고: DOCX 그림을 넣지 못함 — {f} (자리에 표지·원문·캡션을 남김)",
+                      file=sys.stderr)
+    if "md" in formats:
+        from techdoc_core.renderers.md_export import MarkdownExporter
+        path = MarkdownExporter().from_ir(ir_dir, out_dir / f"{base}.md", cite=cite)
+        print(f"OK: {path}")
+    if cite is None:
+        print("경고: 참고문헌 목록(reference_list.json)을 찾지 못함 — 인용이 원고 번호 꼴로 보이고 "
+              "참고문헌 절이 없다 (--refs로 지정, F89)", file=sys.stderr)
+    else:
+        from techdoc_core.renderers.cite import cited_ids
+        missing = sorted({i for ch in book.chapters() for i in cited_ids(ch.md, cite)
+                          if i not in cite})
+        if missing:
+            print(f"경고: 참고문헌 목록에 없는 인용 {len(missing)}건 — 「[출처 미확인]」로 표시함: "
+                  f"{', '.join(missing)}", file=sys.stderr)
+    return code
+
+
+def _single_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, book, cite, attr_list: bool,
+                out: Path) -> int:
+    """단일파일 기본 경로 PDF — IR 웹북(`<출력>/render/webbook/`)을 책 조판 PDF로 인쇄(d1).
+
+    playwright·브라우저가 없으면 이전처럼 건너뛰고 알린다(종료 코드 그대로). 점검 지적은 종료 1.
+    """
+    import importlib.util
+
+    if importlib.util.find_spec("playwright") is None:
+        print("  [SKIP] PDF: playwright 미설치 — `pip install techdoc-plugin[pdf]`", file=sys.stderr)
+        return 0
+    from techdoc_core.renderers.webbook import WebbookExporter
+    from techdoc_core.routing_config import DEFAULT_ROUTING, load_routing_config
+
+    routing = load_routing_config(args.routing_config) if args.routing_config else DEFAULT_ROUTING
+    wb_dir = out.parent / "render" / "webbook"
+    exporter = WebbookExporter(routing)
+    exporter.export_ir(book, wb_dir, title=book.title or args.title, attr_list=attr_list,
+                       refs=cite)
+    code = _book_pdf(ap, args, exporter, wb_dir, out=out)
+    if code == 2:
+        print("  [SKIP] PDF: 인쇄하지 못했다(위 오류) — 다른 형식은 그대로 만든다", file=sys.stderr)
+        return 0
+    return code
+
+
 def main() -> int:
     ensure_utf8_streams()  # Windows cp949 콘솔에서 「—」·한글 메시지로 죽지 않게 (G14)
     ap = argparse.ArgumentParser(description="Render Document to HTML/PDF/DOCX/MD")
@@ -495,6 +647,10 @@ def main() -> int:
     ap.add_argument("--gate", choices=["on", "off"], default="on",
                     help="렌더 앞 서지 게이트(V68·V8·V13·V92) — 막음 수준 지적이 있으면 렌더하지 않고 "
                          "종료 1, 경고는 표만 내고 진행 (기본 on, v1.12)")
+    ap.add_argument("--legacy", action="store_true",
+                    help="옛 단일파일 경로(document_final.json → design_templates HTML → PDF·DOCX 평문·MD) — "
+                         "v1.12 기본은 IR 경로(HTML·책 조판 PDF·구조 DOCX·MD가 <출력>/render/ir/에서). "
+                         "v2.0에서 없앤다 (설계 Q6)")
     # ── D5.1: 중간 표현 IR 단독 생성 (opt-in) ──
     ap.add_argument("--measure", action="store_true",
                     help="--webbook 뒤 실제 브라우저(Playwright)로 그림 글자 크기를 재어 "
@@ -652,8 +808,12 @@ def main() -> int:
         print(f"OK: {out_dir / 'INDEX.md'} ({sum(stats.values())} 문서)")
         return 0
 
+    if not args.legacy:  # v1.12-d4 기본 — IR 경로 (설계 Q6)
+        return _main_single(ap, args)
     if not args.input:
-        ap.error("-i/--input 필수 (또는 --tree 사용)")
+        ap.error("-i/--input 필수 (--legacy는 document_final.json만 읽는다)")
+    print("알림: --legacy — 옛 단일파일 경로(design_templates). v2.0에서 없앤다 — 기본 경로(IR)를 쓸 것",
+          file=sys.stderr)
 
     doc = Document.load(Path(args.input))
     ref_list = None

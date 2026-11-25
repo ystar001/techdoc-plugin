@@ -1,7 +1,10 @@
-"""DOCX Exporter — HTML → DOCX 변환.
+"""DOCX Exporter.
 
-색·글자 크기·판형·여백은 토큰에서만 읽는다(v1.12-a3, F92): 판형 `print.page.*`,
-여백 `legacy.page.margin.*`, 색 `color.legacy.*`, 표지 글자 `legacy.docx.size.*`.
+- `DocxExporter.from_ir` (v1.12-d4 기본, F84①) — IR 장 md를 구조 그대로 Word로(표·목록·그림·캡션·
+  상자·차례 필드·저자-연도 인용). 구현은 `docx_ir.py`.
+- `DOCXExporter.export` (옛 경로, `render --legacy`에서만 — v2.0 제거) — HTML → 문장 평문.
+  색·글자 크기·판형·여백은 토큰에서만 읽는다(v1.12-a3, F92): 판형 `print.page.*`,
+  여백 `legacy.page.margin.*`, 색 `color.legacy.*`, 표지 글자 `legacy.docx.size.*`.
 """
 
 from __future__ import annotations
@@ -158,10 +161,7 @@ class DOCXExporter:
         parts = re.split(r'<div class="doc-section"[^>]*>', html)
         for part in parts[1:]:
             end = part.find('</div>')
-            if end == -1:
-                content = part
-            else:
-                content = part[:end]
+            content = part if end == -1 else part[:end]
 
             title_match = re.search(r'<h2[^>]*>(.*?)</h2>', content, re.DOTALL)
             if title_match:
@@ -169,3 +169,9 @@ class DOCXExporter:
                 sections.append((title, content))
 
         return sections
+
+
+# 기본 경로(IR → DOCX, v1.12-d4) — 이 모듈 이름으로도 부른다
+from techdoc_core.renderers.docx_ir import DocxExporter, DocxReport  # noqa: E402
+
+__all__ = ["DOCXExporter", "DocxExporter", "DocxReport"]

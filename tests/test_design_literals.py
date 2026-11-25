@@ -204,7 +204,9 @@ _PRIMARY = [{"name": "color.legacy.primary", "value": "#112233", "unit": "hex",
 
 
 def test_single_file_render_uses_project_tokens(tmp_path, monkeypatch):
-    """F92 부분 대응 — 단일파일 HTML 인라인·DOCX가 --project 설정 층 토큰을 따른다."""
+    """F92 — 옛 단일파일 경로(--legacy)도 HTML 인라인·DOCX가 --project 설정 층 토큰을 따른다.
+
+    기본 경로(IR)는 tests/test_docx_from_ir.py::test_f92_default_render_project_tokens_and_theme."""
     pytest.importorskip("docx")
     import json
 
@@ -218,10 +220,10 @@ def test_single_file_render_uses_project_tokens(tmp_path, monkeypatch):
     proj = _project(tmp_path, _PRIMARY)
     out = tmp_path / "out"
     monkeypatch.setattr(sys, "argv", ["render", "-i", str(doc), "--formats", "html,docx",
-                                      "--project", str(proj), "-o", str(out)])
+                                      "--legacy", "--project", str(proj), "-o", str(out)])
     assert main() == 0
     html = next(out.glob("*.html")).read_text(encoding="utf-8")
-    # design_templates CSS(<style>)의 값 중복은 F92 남은 몫(d4) — 인라인 style만 본다
+    # design_templates CSS(<style>)는 --legacy 전용(v2.0 제거, 토큰화하지 않음) — 인라인 style만 본다
     body = re.sub(r"<style>.*?</style>", "", html, flags=re.DOTALL)
     assert "#112233" in body and "#445566" in body
     assert "#1B3A5C" not in body and "#64748B" not in body

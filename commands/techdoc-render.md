@@ -1,17 +1,25 @@
 ---
 description: Step 12 - document_final.json → HTML + PDF + DOCX + MD 렌더링 (카드·별첨 포함)
 allowed-tools: Bash, Read, Write, Glob
-argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,docx,md] [--project ROOT] [--gate on|off] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE] [--refs FILE] [--project ROOT] [--measure] [--pdf [--pdf-channel NAME] [--allow-small-figures]]"
+argument-hint: "--input FILE | --cards-dir DIR | --from-md DIR [--refs FILE] [--legacy [--type DESIGN]] [--formats html,pdf,docx,md] [--project ROOT] [--gate on|off] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE] [--refs FILE] [--project ROOT] [--measure] [--pdf [--pdf-channel NAME] [--allow-small-figures]]"
 ---
 
 # /techdoc-render — 4종 출력 생성
 
-`scripts/render.py` 오케스트레이터가 수행. HTML을 마스터로 PDF·DOCX·MD 병렬 생성. 카드·별첨 자동 포함.
+`scripts/render.py` 오케스트레이터가 수행. **v1.12-d4부터 입력을 먼저 중간 표현 IR(`<출력>/render/ir/`)로 만들고 HTML·PDF·DOCX·MD가 모두 IR을 읽는다**(설계 Q6). 카드·별첨 자동 포함.
+
+- **HTML** — 한 파일. 웹북과 같은 md 변환·CSS(값은 모두 토큰), 인용은 저자-연도 링크 → 같은 파일 끝 참고문헌. 도표·수식이 있으면 동봉 mermaid·MathJax를 `<출력>/assets/vendor/`로 복사(오프라인)
+- **PDF** — IR 웹북(`<출력>/render/webbook/`)을 인쇄한 책 조판 PDF(아래 `--pdf`와 같은 판면·프로필·책갈피 3단·쪽 표지·`pdf_report.json` 점검, 지적이 있으면 종료 1). playwright가 없거나 인쇄하지 못하면 이전처럼 건너뛰고 알린다
+- **DOCX** — IR md 구조 그대로(F84①): 제목 단계, 표(머리 행 반복·머리 칸 음영), 중첩 목록·번호 목록(목록마다 1부터), 인용, 코드, 상자 5종(왼쪽 선 + 제목), 캡션, 그림(차트 SVG·mermaid는 Playwright로 PNG, 이미지 파일은 그대로), Word 차례 필드(열 때 갱신), 저자-연도 인용 → 참고문헌 항목 책갈피 링크, 참고문헌 절(발췌 전문). 그림을 못 넣으면 **버리지 않고** 「[그림을 넣지 못함: 사유]」 + 도표 원문 코드 + 캡션을 남기고 stderr로 알린다. 같은 IR이면 같은 바이트(zip 시각·core properties = `SOURCE_DATE_EPOCH` 또는 IR 원천 해시)
+- **MD** — IR 장 md 그대로(앞에 책 제목). 참고문헌 목록이 있으면 인용만 독자 표기 평문 `(지은이, 연도)`로 바꾸고 끝에 참고문헌 절. 코드·차트 명세 펜스 안은 원고 글자 그대로
+- 글꼴·크기·색은 토큰(`--project` 설정 층 · 테마 `--theme` → 설정 `design.theme` → `light`, 웹북과 같은 우선순위). `design_templates/`는 쓰지 않는다(F92)
+- **옛 경로는 `--legacy`** (v2.0에서 제거) — `document_final.json` → `design_templates` HTML → PDF·DOCX(HTML 평문)·MD. 옮길 때는 플래그만 빼면 된다(파일 이름 규칙 같음)
 
 ## 입력 분석
-- `--input FILE` (필수, document_final.json 또는 document_draft.json)
+- `--input FILE` (document_final.json 또는 document_draft.json) — 또는 `--cards-dir DIR`(카드 JSON)·`--from-md DIR`(편집된 md 트리) 중 하나. 셋 다 IR로 간다
+- `--legacy` (옵션) — 옛 단일파일 경로(`--input`만). v1.12에서 남기고 v2.0에서 없앤다
+- `--type DESIGN` — 디자인 템플릿 이름. `--legacy`에서만 쓰인다(기본 경로에서는 경고 한 줄)
 - `--refs FILE` (옵션, 참고문헌·각주 생성용)
-- `--type DESIGN` (옵션, 자동 판별 안 할 때 명시)
 - `--formats LIST` (기본: `html,pdf,docx,md`)
 - `-o DIR` (기본: `./output`)
 - `--gate on|off` (기본 on, v1.12-c2 F89·F80①) — 웹북·HTML·PDF·DOCX를 만들기 전에 **서지 게이트 V68·V8·V13·V45·V92**를 돈다. **v1.12부터 기본으로 켜져 있다 — 막히면 원고를 고치거나 `--gate off`**(이전 판에서 렌더되던 원고도 수식 속 인용 번호·범위/발췌 속 목록 밖 번호·`[REF-n](…)`가 있으면 막힐 수 있다). 막음 수준 지적이 있으면 렌더하지 않고 종료 1 + 지적 표, 경고는 표만 내고 진행한다. 수준은 `/techdoc-qc`와 같은 설정(`--project`의 `techdoc.project.yaml` — 문서 종류·시리즈가 V68을 막음으로 올릴 수 있다)을 따른다. 목록에만 있고 안 쓰인 문헌(V8 고아 REF)은 참고문헌 쪽이 쓰인 문헌만 싣기에 렌더에 영향이 없어 뺀다. V92는 `[REF-n](…)` 뒤 괄호·수식 속 번호·범위/발췌 속 목록 밖 번호를 잡는다. 참고문헌 목록이 없으면 건너뛰고, `md`만 낼 때와 `--tree`·`--ir`에는 돌지 않는다. `off`는 이 점검만 끈다
@@ -21,7 +29,7 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 - `--allow-small-figures` (`--pdf` 전용, v1.12-d3 F91) — 그림 실측 배치: 1회차 인쇄에서 그림(mermaid·차트)마다 인쇄된 최소 글자 pt를 재서 흐름, 아니면 한 쪽·90° 돌림 가운데 하한 `print.size.min`(7pt)을 지키는 자리(둘 다 되면 바로 선 한 쪽)에 둔다(쪼개지 않음, 캡션도 함께; `print.size.small` 미만은 `figures_below_small` 목록). 실패 문구는 원고에서 고치는 길(방향 바꾸기·두 그림으로 나누기·글 줄이기)을 알린다. 어디서도 못 지키면 **줄이지 않고 그대로 찍고 실패**(`pdf_report.json` `figures_below_min`, stderr, 종료 1) — 이 플래그는 그 실패만 경고로 낮춘다. 그림 글자는 본문 글꼴 토큰(`font.body`) 그대로(다르면 `figure_fonts_off`), `/techdoc-doctor`가 토큰 첫 글꼴 미설치를 경고한다
 - `--release` (`--pdf` 필수, v1.12-d2 F90) — `--pdf` 결과를 `<출력>/원본/<이름>.pdf`(d1 산출 그대로)와 `<출력>/배포본/<이름>.pdf`(pypdf AES-256 권한 암호: 인쇄·고품질 인쇄·접근성 추출만 허용, 편집·글 복사·주석·양식·쪽 조립 막음, 열기 암호 없음)로 낸다. 폴더 이름은 설정 `render.release_dirs`(`original`·`distribution`). **권한 암호는 환경 변수 `TECHDOC_PDF_OWNER_PW`(12자 이상)로만** 받으며, 없거나 짧으면 빌드 전에 종료 1(값은 stdout·stderr·보고·로그 어디에도 찍지 않는다). 점검(쪽 수·책갈피·링크 같음, 권한 표 그대로)은 `release_report.json`. 분권이면 권마다 두 벌(이번 빌드 산출물만, 전부 성공해야 내놓음). 이 도구가 이전에 낸 옛 권만 매니페스트 `.techdoc_release.json`으로 확인해 치우고 `release_report.json`의 `removed`에 남긴다(비슷한 이름의 사용자 파일은 둠; 폴더 안 순수 `.pdf` 이름이 아닌 항목은 건너뛰고 `skipped_manifest_entries`로 알림; 이번 산출물과 이름이 정확히 같은 파일은 덮어씀; 이번 실행이 만든 파일은 대소문자·8.3 별칭으로도 지우지 않음; `원본/`·`배포본/`이 junction/심볼릭 링크면 정리는 그 대상 안에서 일어남). AES가 난수를 쓰므로 배포본 바이트는 실행마다 다르다(점검 값은 결정적)
 - `--stamp-org NAME` (`--release`와 함께, 암시) — 배포본에만 기관 이름 워터마크. PyMuPDF(core 의존)가 없으면 `pip install pymupdf` 안내와 함께 종료 1
-- `--project ROOT` (옵션, v1.12 F92) — 디자인 토큰 층을 읽을 프로젝트 루트(`techdoc.project.yaml`). 본체 토큰(`bundles/core/tokens*.yaml`) 위에 문서 종류·분야·시리즈·프로젝트(`design.tokens`) 토큰을 겹쳐 **단일파일 HTML 인라인 색·PDF 여백·DOCX 색·글자 크기**와 웹북에 쓴다. 설정의 `design.theme`이 모르는 이름이거나 토큰 파일이 잘못되면 오류로 멈춘다(종료 2). `--tree`나 md만 낼 때는 쓰이지 않는다는 경고 한 줄. 단일파일 경로의 `design_templates/` CSS는 아직 토큰을 읽지 않는다(v1.12-d에서 IR 경로로 옮김)
+- `--project ROOT` (옵션, v1.12 F92) — 디자인 토큰 층을 읽을 프로젝트 루트(`techdoc.project.yaml`). 본체 토큰(`bundles/core/tokens*.yaml`) 위에 문서 종류·분야·시리즈·프로젝트(`design.tokens`) 토큰을 겹쳐 **단일파일 HTML 인라인 색·PDF 여백·DOCX 색·글자 크기**와 웹북에 쓴다. 설정의 `design.theme`이 모르는 이름이거나 토큰 파일이 잘못되면 오류로 멈춘다(종료 2). `--tree`에는 쓰이지 않는다는 경고 한 줄. v1.12-d4부터 단일파일 기본 경로(IR)의 HTML·PDF·DOCX는 값을 토큰에서만 읽고 테마도 설정 `design.theme`을 따른다. `design_templates/` CSS는 `--legacy`에만 남으며 토큰을 읽지 않는다(v2.0에서 경로째 제거)
 
 ### 트리 디렉토리 출력 (--tree, F15·F17)
 - `--tree` — 단일파일 대신 config 기반 트리 디렉토리 출력 (`--input` 대신 `--cards-dir` 사용)
@@ -77,14 +85,16 @@ argument-hint: "--input FILE [--refs FILE] [--type DESIGN] [--formats html,pdf,d
 # 웹북 (표지 설계 cover.json을 먼저 쓴 뒤)
 python -m scripts.render --webbook --cards-dir "$CARDS_DIR" -o "$OUTPUT_DIR/webbook"   --title "$TITLE" --cover "$DOC_DIR/cover.json" ${THEME:+--theme "$THEME"} ${PROJECT:+--project "$PROJECT"} ${REFS:+--refs "$REFS"}
 
-# 단일 파일 4종
+# 단일 파일 4종 (IR 경로 — v1.12-d4 기본)
 python -m scripts.render \
   --input "$INPUT" \
   ${REFS:+--refs "$REFS"} \
-  ${DESIGN:+--type "$DESIGN"} \
   --formats "$FORMATS" \
   ${PROJECT:+--project "$PROJECT"} \
   -o "$OUTPUT_DIR"
+
+# 옛 경로가 꼭 필요할 때만 (v2.0에서 없어짐)
+python -m scripts.render --legacy --input "$INPUT" ${DESIGN:+--type "$DESIGN"} --formats "$FORMATS" -o "$OUTPUT_DIR"
 
 # 예: 프로젝트 설정(techdoc.project.yaml의 design.theme·design.tokens)을 겹쳐 렌더
 python -m scripts.render --webbook --cards-dir ./cards -o ./out/webbook --project .
@@ -96,22 +106,22 @@ python -m scripts.render --input ./output/document_final.json --formats html,doc
 파일명 규칙: `<제목_정리>_<YYYYMMDDhhmm>.<ext>`
 
 예시:
-- `스마트농업기술보고서_202604231430.html` (마스터, 카드+별첨 포함)
-- `스마트농업기술보고서_202604231430.pdf`
+- `스마트농업기술보고서_202604231430.html` (카드+별첨+참고문헌 한 파일)
+- `스마트농업기술보고서_202604231430.pdf` (책 조판, 점검 보고 `pdf_report.json`)
 - `스마트농업기술보고서_202604231430.docx`
 - `스마트농업기술보고서_202604231430.md`
+- `render/ir/` (중간 표현 — 네 형식의 공통 입력) · `render/webbook/` (PDF가 인쇄한 웹북, pdf 형식일 때)
 
 ## 의존성 선택적
 
-- **playwright 없음** → PDF 스킵, 경고만
+- **playwright 없음** → PDF 스킵, 경고만. DOCX 그림(차트·도표)도 PNG로 못 바꿔 자리에 표지·원문·캡션을 남기고 알린다(이미지 파일은 그대로 들어감)
 - **python-docx 없음** → DOCX 스킵, 경고만
 - HTML + MD는 항상 생성 (core 의존성만 필요)
 
 ## 별첨·수식 렌더링
 
-- 별첨 내 MathJax LaTeX → HTML에 CDN 로더 자동 주입
-- Mermaid 다이어그램 → HTML에 CDN 로더 자동 주입
-- PDF 변환 시 playwright가 페이지 로드하며 수식·다이어그램 확정 렌더
+- 기본 경로: 수식·도표가 있으면 동봉 MathJax·mermaid를 `<출력>/assets/vendor/`로 복사해 HTML이 오프라인으로 그린다(CDN 없음). PDF는 웹북 인쇄가 그린다
+- `--legacy`: 별첨 내 MathJax LaTeX·Mermaid → HTML에 CDN 로더 자동 주입, PDF 변환 시 playwright가 확정 렌더
 
 ## 실행 시간
 

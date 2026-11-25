@@ -725,6 +725,19 @@ class WebbookExporter:
             stats["citations"] = cite_stats
         return stats
 
+    def export_ir(self, book: IRBook, output_dir: Path | str, *, title: str = "기술보고서",
+                  theme: str = _DEFAULT_THEME, tokens: Tokens | None = None,
+                  attr_list: bool = False, refs: Path | str | CiteIndex | None = None,
+                  citation: str = DEFAULT_CITATION) -> dict:
+        """이미 만든 IR → 웹북 (v1.12-d4 — 단일파일 기본 경로의 책 PDF가 인쇄할 웹북).
+
+        카드 경로와 같은 쪽 주소(`<부 폴더>/<장 id>.html`)·같은 렌더. `last_book`·`last_page_urls`를 둔다.
+        """
+        return self._write_book_from_ir(
+            Path(output_dir), book, title=title, term_map=None, attr_list=attr_list,
+            md_path=False, version="", edition="", theme=theme, tokens=tokens, refs=refs,
+            citation=citation)
+
     def export(self, cards_dir: Path | str, output_dir: Path | str,
                title: str = "기술보고서", variant: str = "full",
                version: str = "", edition: str = "", term_map: dict | None = None,
