@@ -31,6 +31,12 @@ import yaml
 from rapidfuzz import fuzz
 
 from scripts.merge_research import url_canonical
+from techdoc_core.keyref_normalize import (
+    LONG_EXCERPT_CHARS,
+    body_excerpt,
+    excerpt_section,
+    keyref_excerpt,
+)
 
 TITLE_SIMILARITY_THRESHOLD = 90
 _MIN_TITLE_LEN = 10
@@ -175,8 +181,16 @@ def apply_pairs(keyref_dir: Path, pairs: list[dict]) -> list[dict]:
             continue
         c_path, c_fm = idx[c_id]
         a_path, a_fm = idx.pop(a_id)
-        merged, rep = merge_pair(c_fm, a_fm)
         _, body = _read(c_path)
+        _, a_body = _read(a_path)
+        # F106: 발췌는 본문 `## 발췌` 절에 있을 수 있다 — 두 쪽 모두 전문으로 견주어 병합
+        c_ex, a_ex = keyref_excerpt(c_fm, body), keyref_excerpt(a_fm, a_body)
+        merged, rep = merge_pair({**c_fm, "excerpt": c_ex}, {**a_fm, "excerpt": a_ex})
+        if body_excerpt(body) is not None and not str(c_fm.get("excerpt") or "").strip():
+            merged["excerpt"] = c_fm.get("excerpt", "")  # 정본 발췌는 본문 절에 그대로
+        elif rep["excerpt"] and len(a_ex) > LONG_EXCERPT_CHARS:
+            merged["excerpt"] = ""  # 별칭의 긴 발췌는 정본 본문 맨 앞 절로(자르지 않음)
+            body = "\n" + excerpt_section(a_ex) + "\n" + body.lstrip("\n")
         _write(c_path, merged, body.rstrip("\n") + f"\n\n<!-- alias: {a_id} 이월 -->\n")
         dup_dir.mkdir(exist_ok=True)
         shutil.move(str(a_path), str(dup_dir / a_path.name))

@@ -114,6 +114,8 @@ projects:
 
 **모든 수치·고유명사는 KeyRef에서 직접** 가져와야 함. 확실하지 않으면 해당 서술 제외.
 
+**발췌는 두 자리(F106)** — 짧은 발췌는 frontmatter `excerpt`, 2,000자를 넘는 원문 발췌는 본문 맨 앞 `## 발췌` 절에 있다(이때 frontmatter `excerpt`는 빈 문자열). `excerpt`가 비었다고 근거가 없는 것이 아니다 — 본문 `## 발췌` 절도 근거로 읽는다.
+
 ## writer_state.json 업데이트 (카드 단위 resume 핵심)
 
 카드 시작·완료마다 `./output/writer_state.json` 갱신:

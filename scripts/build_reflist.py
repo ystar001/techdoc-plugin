@@ -21,7 +21,12 @@ import yaml
 from pydantic import ValidationError
 
 from techdoc_core.constants import get_ref_targets
-from techdoc_core.keyref_normalize import normalize_keyref
+from techdoc_core.keyref_normalize import (
+    LONG_EXCERPT_CHARS,
+    body_excerpt,
+    normalize_keyref,
+    split_keyref,
+)
 from techdoc_core.schemas import KeyRefSchema, format_error
 
 
@@ -84,14 +89,24 @@ def build_reflist(keyref_dir: Path, document_type: str = "기술보고서") -> d
     skipped_files: list[str] = []
     normalize_notes: list[str] = []
     normalized = 0
+    long_candidates: list[str] = []
     for mp in md_files:
         fm = extract_frontmatter(mp)
         if not isinstance(fm, dict):
             print(f"  [WARN] {mp.name}: frontmatter 없음·깨짐 — skip", file=sys.stderr)
             skipped_files.append(mp.name)
             continue
+        exc = fm.get("excerpt")
+        if isinstance(exc, str) and len(exc) > LONG_EXCERPT_CHARS:
+            long_candidates.append(mp.name)  # F106: keyref_tidy로 본문에 옮길 후보
         # F61·F78: 버리기 전에 정규화(key_numbers dict·reliability 별칭/강등)
         fm, notes = normalize_keyref(fm)
+        if not (isinstance(fm.get("excerpt"), str) and fm["excerpt"].strip()):
+            # F106: 긴 발췌를 본문 `## 발췌` 절로 옮긴 KeyRef — 참고문헌에는 같은 전문을 싣는다
+            _fm, body = split_keyref(mp.read_text(encoding="utf-8"))
+            moved = body_excerpt(body)
+            if moved:
+                fm["excerpt"] = moved
         if notes:
             normalized += 1
             for n in notes:
@@ -155,6 +170,8 @@ def build_reflist(keyref_dir: Path, document_type: str = "기술보고서") -> d
             "skipped_files": skipped_files,
             "normalized": normalized,
             "normalize_notes": normalize_notes,
+            # F106: frontmatter 발췌가 길어 본문으로 옮길 후보(keyref_tidy) — 데이터는 그대로 실림
+            "long_excerpt_candidates": long_candidates,
             "targets": {
                 "min_total": targets.get("min_total"),
                 "per_section": targets.get("per_section"),
@@ -196,6 +213,9 @@ def main() -> int:
     meta = result["_meta"]
     if meta["normalized"]:
         print(f"  normalized: {meta['normalized']}건 (내용은 stderr [NORM])")
+    if meta["long_excerpt_candidates"]:
+        print(f"  긴 발췌 옮길 후보 {len(meta['long_excerpt_candidates'])}건 — "
+              f"python -m scripts.keyref_tidy {args.keyref} --apply (본문 「## 발췌」 절로, 자르지 않음)")
     if meta["skipped"] and not args.allow_skip:
         print(f"  [FAIL] KeyRef {meta['skipped']}건이 참고문헌에서 빠짐: "
               f"{', '.join(meta['skipped_files'][:10])} → 종료 코드 2 (--allow-skip로 무시 가능)",

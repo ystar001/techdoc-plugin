@@ -98,6 +98,13 @@ python -m scripts.dedupe_keyref "$OUTPUT_DIR/KeyRef" --report
 ```
 병렬 researcher가 같은 출처를 다른 REF로 만든 **후보만** 표로 낸다. URL이 같아도 다른 문헌(기관 랜딩 페이지)일 수 있으므로 자동 병합하지 않는다. 확인한 쌍을 `pairs.json`(`[{"canonical": "REF-012", "alias": "REF-207"}]`)으로 적어 `--apply --pairs pairs.json --cards "$OUTPUT_DIR/cards"`로 병합한다. `key_numbers`는 합집합으로 이월되고 정본별 이월 건수가 출력된다. 범위 꼴 인용(`REF-205~208`)에 걸린 별칭은 `[MANUAL]`로 보고되니 손으로 고친다. 병합 뒤 `--check`로 고아 수치가 없는지 확인한다.
 
+### 4-2. (선택) 긴 발췌를 본문으로 — `keyref_tidy` (F106)
+```bash
+python -m scripts.keyref_tidy "$OUTPUT_DIR/KeyRef"            # 후보 보고(dry-run, 기본)
+python -m scripts.keyref_tidy "$OUTPUT_DIR/KeyRef" --apply    # 옮김
+```
+frontmatter `excerpt`가 2,000자를 넘는 KeyRef는 발췌를 본문 맨 앞 `## 발췌` 절로 **글자 그대로** 옮기고 `excerpt: ""`로 둔다(스키마 그대로, **자르지 않음**). 원본은 `KeyRef_backup_tidy/`, 옮긴 파일마다 `[NORM]` 한 줄, 다시 돌려도 바뀌는 것이 없다(멱등). 본문에 이미 `## 발췌` 절이 있으면 건드리지 않고 `[WARN]`(종료 코드 3). 옮기지 않아도 데이터는 그대로 실리며, 다음 단계 `build_reflist`가 후보 수를 알려 준다. 참고문헌 쪽은 옮긴 발췌도 전문을 접은 상자로 싣는다(보일 때만 줄임).
+
 ### 5. Reference List 생성
 ```bash
 python -m scripts.build_reflist \

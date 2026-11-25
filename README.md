@@ -202,6 +202,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── parse_toc.py       select_design.py
 │   ├── build_reflist.py   merge_research.py
 │   ├── dedupe_keyref.py   verify_cards.py            # v1.10.2 (F63·F72·F101)
+│   ├── keyref_tidy.py                            # v1.12 긴 KeyRef 발췌를 본문 「## 발췌」 절로 — 자르지 않음 (F106)
 │   ├── qc.py   bundle_split.py   check_public_boundary.py   # v1.11.0 (F85)
 │   ├── review_rules.py                           # v1.12 관점별 사람 검토 규칙 → reviewer 지시문 자리 (F104 ③)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
@@ -353,6 +354,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   merge_research.py (3 researcher 출력 dedup·병합)       │
 │   build_reflist.py (KeyRef → reference_list 분류)        │
 │   dedupe_keyref.py (KeyRef 중복 후보·병합, v1.10.2)      │
+│   keyref_tidy.py (긴 발췌 → 본문 절, v1.12 F106)         │
 │   generate_chart.py (차트 5종)                           │
 │   wiki/builders/* (vault 페이지 빌더 7종, v1.1.0)        │
 │   wiki/conflict.py (충돌 감지, v1.1.0)                   │

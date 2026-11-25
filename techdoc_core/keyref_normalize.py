@@ -7,7 +7,10 @@ reliability 표현, 숫자 문자열 연도)을 스키마가 받는 꼴로 바�
 from __future__ import annotations
 
 import copy
+import re
 from typing import get_args
+
+import yaml
 
 from techdoc_core.schemas import Category, Reliability
 
@@ -86,8 +89,9 @@ def normalize_keyref(data: dict) -> tuple[dict, list[str]]:
     exc = out.get("excerpt")
     if isinstance(exc, str) and len(exc) > LONG_EXCERPT_CHARS:
         # F106: 자르지 않는다 — 보고만 하고 데이터는 그대로 통과
-        notes.append(f"excerpt {len(exc):,}자 > {LONG_EXCERPT_CHARS:,}자 — 긴 원문은 본문으로 "
-                     "옮기기를 권함 (데이터는 그대로 둠)")
+        notes.append(f"excerpt {len(exc):,}자 > {LONG_EXCERPT_CHARS:,}자 — 본문 「{EXCERPT_HEADING}」 "
+                     "절로 옮기기를 권함: python -m scripts.keyref_tidy <KeyRef> --apply "
+                     "(데이터는 그대로 둠)")
 
     year = out.get("year")
     if isinstance(year, str) and year.strip().isdigit():
@@ -95,3 +99,121 @@ def normalize_keyref(data: dict) -> tuple[dict, list[str]]:
         notes.append(f"year '{year}' → {out['year']}")
 
     return out, notes
+
+
+# ── 긴 발췌를 본문으로 (v1.12-f10, F106) ─────────────────────────────────────
+# frontmatter `excerpt`가 LONG_EXCERPT_CHARS를 넘으면 본문 맨 앞 `## 발췌` 절로 글자 그대로 옮기고
+# frontmatter는 빈 문자열(스키마 그대로 — `excerpt: str = ""`). 절 끝은 표지 주석으로 닫아 발췌 안의
+# 「## 」 줄도 그대로 되읽는다. 읽는 쪽은 `keyref_excerpt(fm, body)`로 같은 전문을 얻는다. 자르지 않는다.
+EXCERPT_HEADING = "## 발췌"
+EXCERPT_END = "<!-- techdoc:excerpt-end -->"
+_FM_RE = re.compile(r"\A---\n(.*?)\n---\n?", re.DOTALL)
+_TOP_KEY = re.compile(r"^excerpt\s*:")
+
+
+def _lf(text: str) -> tuple[str, str]:
+    """(LF로 맞춘 글, 원래 줄바꿈). CRLF 파일은 쓸 때 되돌린다."""
+    nl = "\r\n" if "\r\n" in text[:1024] else "\n"
+    return text.replace("\r\n", "\n"), nl
+
+
+def split_keyref(text: str) -> tuple[dict | None, str]:
+    """KeyRef md → (frontmatter dict 또는 None, 본문). 줄바꿈은 LF로 맞춰 돌려준다."""
+    text, _nl = _lf(text)
+    m = _FM_RE.match(text)
+    if not m:
+        return None, text
+    try:
+        fm = yaml.safe_load(m.group(1))
+    except yaml.YAMLError:
+        return None, text
+    return (fm if isinstance(fm, dict) else None), text[m.end():]
+
+
+def body_excerpt(body: str) -> str | None:
+    """본문의 `## 발췌` 절 내용(글자 그대로) — 없으면 None.
+
+    keyref_tidy가 쓴 절(끝 표지 있음)은 표지 앞까지 정확히, 사람이 쓴 절(표지 없음)은 다음 `## ` 제목
+    앞까지(앞뒤 빈 줄은 뗌)."""
+    body, _nl = _lf(body)
+    lines = body.split("\n")
+    for i, line in enumerate(lines):
+        if line.rstrip() != EXCERPT_HEADING:
+            continue
+        start = sum(len(x) + 1 for x in lines[: i + 1])
+        rest = body[start:]
+        if rest.startswith("\n"):
+            rest = rest[1:]
+        end = rest.find("\n\n" + EXCERPT_END)
+        if end >= 0:
+            return rest[:end]
+        if rest.startswith(EXCERPT_END):
+            return ""
+        nxt = re.search(r"^## ", rest, re.M)
+        return (rest[: nxt.start()] if nxt else rest).strip("\n")
+    return None
+
+
+def keyref_excerpt(fm: dict | None, body: str) -> str:
+    """읽는 쪽이 쓰는 발췌 전문 — frontmatter `excerpt`, 비었으면 본문 `## 발췌` 절."""
+    exc = (fm or {}).get("excerpt")
+    if isinstance(exc, str) and exc.strip():
+        return exc
+    return body_excerpt(body) or ""
+
+
+def excerpt_section(excerpt: str) -> str:
+    """본문 맨 앞에 넣는 절 — 제목 · 빈 줄 · 발췌 글자 그대로 · 빈 줄 · 끝 표지."""
+    return f"{EXCERPT_HEADING}\n\n{excerpt}\n\n{EXCERPT_END}\n"
+
+
+def _blank_excerpt(fm_text: str) -> str | None:
+    """frontmatter 글에서 최상위 `excerpt:` 값(이어지는 들여쓴 줄 포함)만 `excerpt: ""`로 — 못 찾으면 None."""
+    lines = fm_text.split("\n")
+    for i, line in enumerate(lines):
+        if not _TOP_KEY.match(line):
+            continue
+        j = i + 1
+        while j < len(lines) and (lines[j].startswith((" ", "\t")) or not lines[j].strip()):
+            j += 1
+        while j > i + 1 and not lines[j - 1].strip():  # 값 뒤 빈 줄은 다음 칸 몫
+            j -= 1
+        return "\n".join([*lines[:i], 'excerpt: ""', *lines[j:]])
+    return None
+
+
+def plan_excerpt_move(text: str) -> tuple[str, str]:
+    """KeyRef 글 → (새 글, 상태). 상태: moved · short(옮길 것 없음) · no_frontmatter ·
+    has_section(본문에 이미 `## 발췌` 절 — 건드리지 않음) · unsafe(frontmatter를 그대로 다시 쓸 수 없음)."""
+    norm, nl = _lf(text)
+    m = _FM_RE.match(norm)
+    fm, body = split_keyref(norm)
+    if m is None or fm is None:
+        return text, "no_frontmatter"
+    exc = fm.get("excerpt")
+    if not isinstance(exc, str) or len(exc) <= LONG_EXCERPT_CHARS:
+        return text, "short"
+    if body_excerpt(body) is not None:
+        return text, "has_section"
+    if EXCERPT_END in exc:
+        return text, "unsafe"
+    new_fm = _blank_excerpt(m.group(1))
+    try:
+        ok = new_fm is not None and yaml.safe_load(new_fm) == {**fm, "excerpt": ""}
+    except yaml.YAMLError:
+        ok = False
+    if not ok:
+        return text, "unsafe"
+    rest = body.lstrip("\n")
+    new = f"---\n{new_fm}\n---\n\n{excerpt_section(exc)}" + (f"\n{rest}" if rest else "")
+    # 되읽어 같은 전문인지 확인 — 어긋나면 옮기지 않는다
+    nfm, nbody = split_keyref(new)
+    if nfm != {**fm, "excerpt": ""} or keyref_excerpt(nfm, nbody) != exc:
+        return text, "unsafe"
+    return (new.replace("\n", "\r\n") if nl == "\r\n" else new), "moved"
+
+
+def move_long_excerpt(text: str) -> tuple[str, bool]:
+    """긴 frontmatter 발췌를 본문 `## 발췌` 절로 글자 그대로 옮긴다 → (글, 옮겼는가). 멱등."""
+    new, status = plan_excerpt_move(text)
+    return new, status == "moved"

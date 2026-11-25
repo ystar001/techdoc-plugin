@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-f10 — 긴 KeyRef 발췌를 본문으로 옮기는 keyref_tidy, 자르지 않음)
+
+- **새 `scripts/keyref_tidy.py`** — frontmatter `excerpt`가 `LONG_EXCERPT_CHARS`(2,000자)를 넘는 KeyRef의 발췌를 본문 맨 앞 `## 발췌` 절로 **글자 그대로** 옮기고 frontmatter는 `excerpt: ""`(스키마 그대로 — 기존 필드와 본문만 씀). 기본 dry-run(후보 보고만), `--apply`로 옮기고 원본은 `KeyRef_backup_tidy/`(이미 있으면 덮지 않음), 옮긴 파일마다 `[NORM]` 한 줄, 두 번째 실행은 바뀌는 것 없음(멱등). 본문에 이미 `## 발췌` 절이 있거나 frontmatter를 그대로 다시 쓸 수 없으면 건드리지 않고 `[WARN]`·종료 코드 3. frontmatter는 `excerpt` 줄만 바꾸고(다른 칸의 글 꼴 보존) 되읽어 전문·다른 칸이 같을 때만 쓴다. CRLF 파일은 CRLF로.
+- **`techdoc_core/keyref_normalize`** — `move_long_excerpt(text) -> (text, moved)`·`plan_excerpt_move`(상태 moved·short·has_section·unsafe·no_frontmatter)·`split_keyref`·`body_excerpt`·`keyref_excerpt(fm, body)`(읽는 쪽 공통 — frontmatter가 비면 본문 절)·`excerpt_section`. 절 끝 표지 `<!-- techdoc:excerpt-end -->`로 발췌 안의 `## ` 줄도 그대로 되읽는다. 긴 발췌 `[NORM]` 안내가 `keyref_tidy` 명령을 알려 준다.
+- **읽는 쪽이 같은 전문을 봄** — `build_reflist`는 frontmatter 발췌가 비면 본문 `## 발췌` 절을 `reference_list.json`에 싣고(참고문헌 쪽 `cite.py`는 전문을 접은 상자 `<details class="ref-excerpt">`로 — 보일 때만 줄임), `_meta.long_excerpt_candidates`와 출력 한 줄로 옮길 후보를 보고. `dedupe_keyref` 병합은 두 쪽 발췌를 전문으로 견주어 정본의 본문 발췌가 별칭의 frontmatter 발췌에 밀리지 않게 하고, 발췌 없는 정본은 별칭의 긴 발췌를 본문 절로 받는다. wiki 출처 쪽은 KeyRef 전문을 그대로 싣고, Notion KeyRef DB는 발췌를 싣지 않아 영향 없음.
+- **지시문** — `prompts/keyref_schema.md`(「2000자 상한」 → 2,000자를 넘는 발췌는 본문 `## 발췌` 절, 자르지 않음)·`agents/techdoc-researcher.md`(필드 상한으로 자르던 안내 제거)·`agents/techdoc-writer.md`(본문 `## 발췌` 절도 근거로 읽음)·`commands/techdoc-research.md` 4-2단계.
+- KeyRef 긴 발췌가 검증 상한 때문에 참고문헌에서 빠지던 문제 — 상한 제거(v1.11)에 더해 긴 발췌를 본문으로 옮기고 `[NORM]` 보고, 렌더에서는 접기만 (findings F106)
+- 테스트 `tests/test_f106_keyref_tidy.py`(`test_f106_long_excerpt_moved_verbatim`·`test_f106_dry_run_default`·`test_f106_idempotent`·`test_f106_dedupe_merge_keeps_body_excerpt`·`test_f106_reference_page_folds_not_truncates`·`test_f106_crlf_file_moved_verbatim`·`test_f106_wiki_source_page_keeps_full_text`·`test_f106_prompts_point_long_excerpt_to_body` 등).
+
 ### Fixed (v1.12-f9 — 렌더되지 않는 칸은 막음에서 뺌·핵심요약 칸을 작성기와 맞춤)
 
 - **렌더되지 않는 칸의 지적은 기록만** — 새 상수 `techdoc_core/renderers/markdown_tree.RENDERED_CARD_FIELDS`(렌더러가 실제로 싣는 카드 칸: 제목·`sections`/`blocks`·`figures`·`diagrams`·`formal_blocks`·참고문헌, 웹북도 같은 값을 `webbook.RENDERED_CARD_FIELDS`로 내보냄)와 새 설정 `render.fields`(프로젝트 렌더러가 더 싣는 칸, 하위 칸은 `quick_summary.summary` 꼴)를 `DocModel.field_rendered`가 합쳐 본다. V21은 지적마다 칸(`quick_summary`·`.goal`·`.summary`·폐지 칸)이 실리지 않으면 지적을 「기록만」(엔진 확인 목록 `records`, 건수·판정 밖, 글 끝 「렌더되지 않는 칸 …(기록만)」)으로 낸다 — 지적은 사라지지 않는다. 기본 렌더러는 `quick_summary`를 싣지 않으므로 플러그인 methodology 문서의 V21은 막지 않는다. V87 카드 칸 판정(독자 글이 없을 때 메모 칸 `scope_note` 등)도 같은 판정을 써서 실리지 않는 칸의 흔적은 기록만(F109 원칙과 일관). `render.fields`는 qc 설정 지문에 들어간다(없으면 이전 지문 그대로). 형식 오류는 설정 오류(종료 코드 4).
