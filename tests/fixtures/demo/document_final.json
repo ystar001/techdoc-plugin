@@ -4,13 +4,13 @@
   "subtitle": "기획 승인부터 렌더까지 — /techdoc-demo 동봉 원고",
   "sections": [
     {
-      "section_id": "1",
+      "section_id": "C1",
       "title": "기획서와 승인",
       "html_content": "<p>이 문서는 <code>/techdoc-demo</code>가 동봉한 데모 원고다. 플러그인은 승인된 기획서가 있어야 조사·작성·렌더 단계를 연다.</p>",
       "order": 0
     },
     {
-      "section_id": "2",
+      "section_id": "C2",
       "title": "데모 렌더 결과",
       "html_content": "<p>데모는 이 원고를 렌더해 결과 파일을 출력 폴더에 남긴다. 결과 파일의 위치와 형식을 확인하면 점검이 끝난다.</p>",
       "order": 1
@@ -18,7 +18,7 @@
   ],
   "tech_cards": [
     {
-      "id": "1.1",
+      "id": "C1.1",
       "name": "기획서",
       "name_en": "Plan",
       "importance": "medium",
@@ -37,7 +37,7 @@
       "diagrams": []
     },
     {
-      "id": "1.2",
+      "id": "C1.2",
       "name": "승인 도장",
       "name_en": "Approval",
       "importance": "medium",
@@ -56,7 +56,7 @@
       "diagrams": []
     },
     {
-      "id": "2.1",
+      "id": "C2.1",
       "name": "렌더 형식",
       "name_en": "Formats",
       "importance": "medium",
@@ -75,7 +75,7 @@
       "diagrams": []
     },
     {
-      "id": "2.2",
+      "id": "C2.2",
       "name": "결과 파일",
       "name_en": "Outputs",
       "importance": "medium",

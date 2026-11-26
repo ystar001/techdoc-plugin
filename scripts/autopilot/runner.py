@@ -53,22 +53,47 @@ def _halt(output_dir: Path, state: dict, reason: str, phase: str) -> dict:
     return {"status": "halt", "reason": reason}
 
 
+def _derive_outline(output_dir: Path, state: dict) -> str | None:
+    """outline chunk — 승인된 폴더의 목차는 기획서 6절에서 결정적으로 파생한다(`plan_gate outline`, LLM 0회).
+    `/techdoc-outline`로 보내지 않는다(승인된 폴더에서 그 명령은 파생 안내만 하므로 같은 chunk가 되풀이됨,
+    p6 리뷰 1차 I1). 반환: halt 사유 또는 None."""
+    from scripts.plan_gate import write_outline
+
+    try:
+        write_outline(output_dir)
+    except PlanGateError as e:
+        return "plan_stale" if e.result.reason == "stale" else triggers.PLAN_NOT_APPROVED
+    except ValueError as e:  # 장 구성이 없는 기획서(덱 단독) — 책 목차를 만들지 않는다
+        state_module.update_stage(state, "outline", "skipped")
+        notify.append_log(output_dir, f"outline skipped — {e}")
+        return None
+    state_module.update_stage(state, "outline", "completed")
+    notify.append_log(output_dir, "outline derived from plan (plan_gate outline)")
+    return None
+
+
 def run_iteration(
     output_dir: Path,
     dispatcher: Callable[[str, Path], dict] | None,
+    *,
+    plan_checked: bool = False,
 ) -> dict:
-    """단일 wake-up 처리. 트리거→다음 chunk 결정→dispatcher 호출→state 갱신."""
+    """단일 wake-up 처리. 트리거→다음 chunk 결정→dispatcher 호출→state 갱신.
+
+    `plan_checked=True`는 부르는 쪽(`autopilot_step`)이 이번 wake-up의 진입 게이트를 이미 통과했다는 뜻 —
+    같은 판정을 다시 셈하지 않는다(리뷰 1차 M7). chunk 작업 뒤의 낡음 검사는 그대로 한다."""
     output_dir = Path(output_dir)
     state = state_module.load_state(output_dir)
 
     # Phase 0: 기획 게이트(v1.12-p6, 결정 E24) — 승인된 최신 기획서가 없으면 시작·계속하지 않는다.
     # 낡음 = plan_stale, 그 밖의 막음 = plan_not_approved. 재개(resume)도 매 wake-up 이 검사를 다시 거친다.
-    plan_reason = _plan_gate_reason(output_dir)
-    if plan_reason:
-        return _halt(output_dir, state, plan_reason, "pre-flight")
+    if not plan_checked:
+        plan_reason = _plan_gate_reason(output_dir)
+        if plan_reason:
+            return _halt(output_dir, state, plan_reason, "pre-flight")
 
-    # Phase 1: pre-flight triggers (manual_stop·wall_clock·state_corruption·card_failures)
-    pre_trigger = triggers.evaluate_all(state, output_dir, quality_report=None)
+    # Phase 1: pre-flight triggers (manual_stop·wall_clock·state_corruption·card_failures) — 기획은 Phase 0이 봄
+    pre_trigger = triggers.evaluate_all(state, output_dir, quality_report=None, plan=False)
     if pre_trigger:
         state_module.mark_halted(state, pre_trigger)
         state_module.save_state(output_dir, state)
@@ -76,8 +101,14 @@ def run_iteration(
         _cleanup_lock(output_dir)
         return {"status": "halt", "reason": pre_trigger}
 
-    # Phase 2: 다음 chunk 선택
+    # Phase 2: 다음 chunk 선택 — outline은 기획서에서 파생하고 바로 다음 chunk로
     next_chunk = chunks.pick_next_chunk(state)
+    if next_chunk == "outline":
+        reason = _derive_outline(output_dir, state)
+        if reason:
+            return _halt(output_dir, state, reason, "outline")
+        state_module.save_state(output_dir, state)
+        next_chunk = chunks.pick_next_chunk(state)
     if next_chunk is None:
         state_module.mark_completed(state)
         state_module.save_state(output_dir, state)
@@ -166,7 +197,7 @@ def run_iteration(
 # ---------------------------------------------------------------------------
 
 CHUNK_TO_COMMAND_HINT: dict[str, str] = {
-    "outline": "/techdoc-outline ...",
+    "outline": "python -m scripts.plan_gate outline --doc <out> (러너가 직접 — 승인된 기획서 6절에서 파생)",
     "research_A": "/techdoc-research --group A ...",
     "research_B": "/techdoc-research --group B ...",
     "research_C": "/techdoc-research --group C ...",

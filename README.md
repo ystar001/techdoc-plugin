@@ -727,7 +727,7 @@ name: 점적관개
 
 - 기획서 `output/plan/기획서.md`를 손으로 고치면 승인이 낡아(`stale`) 하위 단계가 다시 막힌다 → `/techdoc-plan --revise --why "…"` → 다시 승인.
 - **autopilot**: 승인된 기획서가 없으면 시작하지 않는다(`halt_reason: plan_not_approved`). 실행 중 기획서가 바뀌면 7번째 트리거 `plan_stale`로 멈춘다.
-- **기존 출력 폴더(기획서 없음)**: 내용 단계가 막히고 이전 안내가 나온다 — `python -m scripts.plan_gate migrate --doc ./output` (제목·장·장 메모·조사 현황·기존 형식만 옮긴 골격, 판단 칸은 비움 · 카드·KeyRef 무변경) → `/techdoc-plan --from-existing` → 사용자가 승인.
+- **기존 출력 폴더(기획서 없음)**: 내용 단계가 막히고 이전 안내가 나온다 — `python -m scripts.plan_gate migrate --doc ./output` (먼저 「이전하면 승인 전까지 렌더·내보내기도 막힌다 — 되돌리려면 plan/ 삭제」를 알리고 멈춤 → 사용자 확인 뒤 `--yes`. 제목·장·장 메모·조사 현황·기존 형식만 옮긴 골격, 판단 칸은 비움 · 카드·KeyRef 무변경) → `/techdoc-plan --from-existing` → 사용자가 승인.
 - **3분 점검**: `/techdoc-demo`는 승인된 기획서 fixture를 동봉해 전체 게이트(`plan: approved rev1`)로 렌더한다.
 
 ## 17. 시나리오 A — 5분만에 목차 생성

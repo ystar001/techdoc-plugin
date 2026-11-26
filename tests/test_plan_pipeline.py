@@ -255,7 +255,7 @@ def test_r_plan_migrate_leaves_judgement_fields_empty(tmp_path, capsys):
     assert migrate(out).read_bytes() == text.encode("utf-8")
     # CLI
     shutil.rmtree(out / "plan")
-    assert cli.main(["migrate", "--doc", str(out)]) == 0
+    assert cli.main(["migrate", "--doc", str(out), "--yes"]) == 0
     printed = capsys.readouterr().out
     assert "/techdoc-plan --from-existing" in printed
     assert re.search(r"\b[0-9a-f]{8}\b", printed) is None  # 승인 토큰 같은 해시 글자를 싣지 않음
@@ -312,3 +312,87 @@ def test_r_plan_legacy_project_gets_migration_hint(tmp_path):
     # 변환은 legacy로 통과하되 보고에 같은 안내
     r = check_gate(out, "render", formats="html")
     assert (r.ok, r.plan) == (True, "legacy") and "plan_gate migrate --doc" in r.detail
+    assert MIGRATE_WARNING in r.detail  # 이전하면 변환도 막힌다는 것을 미리 알린다(리뷰 1차 I2)
+
+
+# ── 리뷰 1차 ──
+
+MIGRATE_WARNING = "이전하면 승인 전까지 렌더·내보내기도 막힌다 — 되돌리려면 plan/ 삭제"
+
+
+def test_r_plan_autopilot_outline_chunk_derives_from_plan(tmp_path, approved_plan):
+    """I1: 승인된 폴더의 outline chunk는 기획서에서 파생(plan_gate outline)하고 다음 chunk로 넘어간다."""
+    from scripts.autopilot.runner import CHUNK_TO_COMMAND_HINT, run_iteration
+    from scripts.autopilot.state import init_state, save_state
+
+    out = approved_plan(tmp_path / "out")
+    save_state(out, init_state(out, title="T", config={}, num_section_groups=2))
+    calls: list[str] = []
+
+    def rec(chunk_id, output_dir):
+        calls.append(chunk_id)
+        return {"result": "success", "duration_s": 1, "quality_fail": 0, "quality_warn": 0}
+
+    assert run_iteration(out, dispatcher=rec)["status"] == "continue"
+    assert calls == ["research_A"]  # outline은 dispatcher(옛 /techdoc-outline)로 가지 않는다
+    st = json.loads((out / "autopilot_state.json").read_text(encoding="utf-8"))
+    assert st["stages"]["outline"] == "completed"
+    assert check_gate(out, "research", outline=out / "draft_outline.json").ok
+    assert "plan_gate outline" in CHUNK_TO_COMMAND_HINT["outline"]
+    assert "techdoc-outline" not in CHUNK_TO_COMMAND_HINT["outline"]
+    doc = (PLUGIN / "commands" / "techdoc-autopilot.md").read_text(encoding="utf-8")
+    assert "TOC 파일 경로 (`/techdoc`과 동일)" not in doc and "기획서 6절" in doc
+
+
+def test_r_plan_autopilot_gate_once_per_side(tmp_path, monkeypatch, capsys, approved_plan):
+    """M7: 한 wake-up에 게이트는 앞(진입) 한 번 + chunk 뒤 한 번 — 같은 판정을 겹쳐 셈하지 않는다."""
+    from scripts import autopilot_step
+    from scripts.autopilot.state import init_state, save_state
+    from techdoc_core.plan import gate
+
+    out = approved_plan(tmp_path / "out", outline=True)
+    st = init_state(out, title="T", config={}, num_section_groups=2)
+    st["stages"]["outline"] = "completed"
+    save_state(out, st)
+    n = {"c": 0}
+    real = gate._check
+
+    def counting(*a, **k):
+        n["c"] += 1
+        return real(*a, **k)
+
+    monkeypatch.setattr(gate, "_check", counting)
+    assert autopilot_step.main(["--doc", str(out)]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "continue"
+    assert n["c"] == 2
+
+
+def test_r_plan_migrate_cli_requires_yes(tmp_path, capsys):
+    """I2: 이전은 변환까지 막으니 알림 + --yes 없이는 아무것도 쓰지 않는다."""
+    out = _legacy(tmp_path)
+    assert cli.main(["migrate", "--doc", str(out)]) == 1
+    err = capsys.readouterr().err
+    assert MIGRATE_WARNING in err and "--yes" in err
+    assert not (out / "plan").exists()
+    assert cli.main(["migrate", "--doc", str(out), "--yes"]) == 0
+    assert MIGRATE_WARNING in capsys.readouterr().out
+    # M4: 이전한 골격 폴더의 다음 명령은 --from-existing
+    r = check_gate(out, "write")
+    assert r.reason == "incomplete" and r.next_command.startswith("/techdoc-plan --from-existing")
+    plan_doc = (PLUGIN / "commands" / "techdoc-plan.md").read_text(encoding="utf-8")
+    assert "--yes" in plan_doc and MIGRATE_WARNING in plan_doc
+
+
+def test_r_plan_review1_docs_and_demo_ids():
+    """M3·M5·M6·M8."""
+    text = (PLUGIN / "commands" / "techdoc.md").read_text(encoding="utf-8")
+    assert "멈춤 규칙의 유일한 예외" in text and "`next_command`에 `plan_gate migrate`" in text
+    stamp = json.loads((DEMO / "plan" / "approval.json").read_text(encoding="utf-8"))
+    assert stamp["by"] == "user" and stamp["origin"] == "tests/demo_fixture.py"
+    demo = (PLUGIN / "commands" / "techdoc-demo.md").read_text(encoding="utf-8")
+    assert "승인된 폴더" in demo and "render가 종료 5" in demo
+    final = json.loads((DEMO / "document_final.json").read_text(encoding="utf-8"))
+    outline = json.loads((DEMO / "draft_outline.json").read_text(encoding="utf-8"))
+    assert [s["section_id"] for s in final["sections"]] == [s["id"] for s in outline["sections"]]
+    for c in final["tech_cards"]:
+        assert c["id"].split(".")[0] in {s["id"] for s in outline["sections"]}

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from techdoc_core.plan.gate import CARDS_DIR, MANUSCRIPT_MARKERS, PLAN_DIR, PLAN_FILE
 
-__all__ = ["MigrateError", "migrate", "skeleton_text"]
+__all__ = ["MigrateError", "check_migratable", "migrate", "skeleton_text"]
 
 TEMPLATE = Path(__file__).resolve().parents[2] / "bundles" / "core" / "plan" / "plan_template.md"
 # 출력 폴더의 기존 산출 파일 → 기획서 3절 매체(`gate.FORMAT_MEDIA`와 같은 이름). docx·md는 책 원고의
@@ -155,8 +155,8 @@ def skeleton_text(out_dir) -> str:
     return text.rstrip("\n") + "\n"
 
 
-def migrate(out_dir) -> Path:
-    """기획서 골격 `<out>/plan/기획서.md`를 만들고 그 경로를 돌려준다. 거부면 `MigrateError`(아무것도 안 씀)."""
+def check_migratable(out_dir) -> None:
+    """이전할 수 있는가 — 아니면 `MigrateError`(아무것도 쓰지 않음). CLI가 확인(--yes)을 묻기 전에 부른다."""
     out = Path(out_dir)
     plan_dir = out / PLAN_DIR
     if plan_dir.exists():
@@ -166,6 +166,16 @@ def migrate(out_dir) -> Path:
         raise MigrateError("no_manuscript", f"{out}에 옮길 기존 원고가 없음(writer_state.json·"
                                             "draft_outline.json·document_final.json·cards/*_card.json) — "
                                             "새 문서는 /techdoc-plan \"<제목>\"")
+
+
+def migrate(out_dir) -> Path:
+    """기획서 골격 `<out>/plan/기획서.md`를 만들고 그 경로를 돌려준다. 거부면 `MigrateError`(아무것도 안 씀).
+
+    골격이 생기면 그 폴더는 「기획 중」이라 승인 전까지 렌더·내보내기도 막힌다(`gate.MIGRATE_WARNING`) —
+    CLI는 이 알림을 보이고 `--yes`가 있을 때만 부른다."""
+    out = Path(out_dir)
+    check_migratable(out)
+    plan_dir = out / PLAN_DIR
     text = skeleton_text(out)
     plan_dir.mkdir(parents=True, exist_ok=False)
     md = plan_dir / PLAN_FILE

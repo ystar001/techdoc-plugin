@@ -35,7 +35,8 @@ def main(argv: list[str] | None = None) -> int:
                           "next_command": r.next_command}, ensure_ascii=False))
         return PLAN_REFUSED_EXIT
 
-    result = run_iteration(Path(args.doc), dispatcher=default_dispatcher)
+    # 진입 게이트는 위에서 봤다 — 러너가 같은 판정을 다시 셈하지 않게 넘긴다(chunk 뒤 낡음 검사는 러너가 함)
+    result = run_iteration(Path(args.doc), dispatcher=default_dispatcher, plan_checked=True)
     print(json.dumps(result, ensure_ascii=False))
     return 0
 

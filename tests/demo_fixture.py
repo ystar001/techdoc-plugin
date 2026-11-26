@@ -12,6 +12,7 @@ fixture를 사람이 승인할 때와 같은 길로 만든다 — 12절과 같�
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -27,6 +28,7 @@ FIXTURE_FILES = ("plan/plan.json", "plan/approval.json", "plan/derived.json",
                  "plan/reviews/디자이너.json", "draft_outline.json")
 EPOCH = "1795651200"  # 2026-11-26T00:00:00Z — 도장 시각 고정(결정성)
 QUOTE = "데모 동봉 기획서 rev1 — 플러그인 시험 자료로 이 판대로 진행한다"
+ORIGIN = "tests/demo_fixture.py"
 
 
 def build(dest) -> Path:
@@ -49,6 +51,12 @@ def build(dest) -> Path:
         check=False)
     if proc.returncode != 0:
         raise RuntimeError("승인 CLI 실패: " + proc.stderr.decode("utf-8", errors="replace"))
+    # 출처 표시(검사하지 않는 칸) — 이 도장은 사람의 문서 승인이 아니라 시험 자료 생성기가 찍은 것(리뷰 1차 M5).
+    # 도장 칸 검사(`stamp_problems`)는 정해진 칸만 보므로 더한 칸은 판정에 영향이 없다.
+    ap = dest / "plan" / "approval.json"
+    stamp = json.loads(ap.read_text(encoding="utf-8"))
+    stamp["origin"] = ORIGIN
+    ap.write_bytes((json.dumps(stamp, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8"))
     write_outline(dest)
     return dest
 

@@ -332,6 +332,10 @@ def _plan_mark_dir(path, project=None) -> Path | None:
     return next((d for d in _chain(path, project) if _has_plan_mark(d)), None)
 
 
+# 이전(migrate)의 부작용 알림 — 골격 `plan/`이 생기면 그 폴더는 「기획 중」이라 legacy 변환도 막힌다(노트 6.4)
+MIGRATE_WARNING = "이전하면 승인 전까지 렌더·내보내기도 막힌다 — 되돌리려면 plan/ 삭제"
+
+
 def _migrate_hint(base: Path) -> str:
     """기획서 없는 기존 원고의 이전 경로(노트 6.4) — 골격을 만든 뒤 인터뷰로 판단 칸을 채운다."""
     return f"python -m scripts.plan_gate migrate --doc {base} 뒤 /techdoc-plan --from-existing"
@@ -699,7 +703,8 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
         if planned is None and manuscript is not None:
             hint = _migrate_hint(manuscript)
             if stage in LEGACY_STAGES:
-                return res(True, "legacy", f"기존 원고, 새 작업 전 migrate 권장 — {hint}", plan="legacy")
+                return res(True, "legacy", f"기존 원고, 새 작업 전 migrate 권장({MIGRATE_WARNING}) — {hint}",
+                           plan="legacy")
             return res(False, "no_plan", f"기획서 없음(기존 원고 {_paths(manuscript)['md']}) — {hint}",
                        hint)
         base = planned or marker or given
@@ -713,14 +718,17 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
     revise_cmd = (f"/techdoc-plan --revise --why \"…\" -o {doc}  (개정 사유를 사용자에게 묻는다) "
                   "→ 사용자가 /techdoc-plan-approve")
 
+    # 기존 원고 옆의 승인 전 기획서 = 이전(migrate) 골격을 채우는 중 — 이어 채우기는 --from-existing(p6 리뷰 1차 M4)
+    plan_cmd = ("/techdoc-plan --from-existing" if _has_manuscript(out) and not p["approval"].is_file()
+                else "/techdoc-plan")
     # 도장이 있어도 매번 — 도장은 완전성·검토 막음을 덮지 못한다(리뷰 1차 I1)
     blocking = completeness_blocking(out, plan)
     if blocking:
         return res(False, "incomplete", f"완전성 검사 막음 {len(blocking)}건 — {blocking[0]}",
-                   f"/techdoc-plan  (보완 뒤 python -m scripts.plan_gate status --doc {doc})", **kw)
+                   f"{plan_cmd} -o {doc}  (보완 뒤 python -m scripts.plan_gate status --doc {doc})", **kw)
     problems = _review_problems(plan, out)
     if problems:
-        return res(False, "incomplete", "; ".join(problems), "/techdoc-plan  (다관점 검토)", **kw)
+        return res(False, "incomplete", "; ".join(problems), f"{plan_cmd} -o {doc}  (다관점 검토)", **kw)
 
     approve_cmd = ("/techdoc-plan-approve  (사용자가 직접 — 승인 토큰은 사람이 보는 기획서 요약 "
                    "`plan_gate show-token`에서 읽는다. 에이전트는 승인을 실행하지 않는다)")

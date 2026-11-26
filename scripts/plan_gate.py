@@ -10,7 +10,7 @@
     python -m scripts.plan_gate revise     --doc <out> --why "<개정 사유>"
     python -m scripts.plan_gate outline    --doc <out>              승인된 기획서 6절 → draft_outline.json
                                                                     + plan/derived.json (S1 목차 파생, p4)
-    python -m scripts.plan_gate migrate    --doc <out>              기획서 없는 기존 원고 → plan/기획서.md 골격
+    python -m scripts.plan_gate migrate    --doc <out> [--yes]      기획서 없는 기존 원고 → plan/기획서.md 골격
                                                                     (사실 칸만, 판단 칸은 비움 — p6)
 
 `approve`는 사용자가 직접 부르는 승인 명령(`/techdoc-plan-approve`) 경로에서만 쓴다 — 에이전트·autopilot·
@@ -154,6 +154,9 @@ def _build() -> argparse.ArgumentParser:
             q.add_argument("--quote-stdin", action="store_true",
                            help="승인 문구를 표준 입력에서 그대로 읽음(셸 펼침 없이 — 따옴표 heredoc과 함께)")
             sp.add_argument("--mode", default="직접", help="승인 방식 — 「직접」만 받는다")
+        elif name == "migrate":
+            sp.add_argument("--yes", action="store_true",
+                            help="이전하면 승인 전까지 렌더·내보내기도 막힌다는 것을 사용자가 확인함")
         elif name == "revise":
             sp.add_argument("--why", required=True, help="개정 사유")
     return ap
@@ -219,17 +222,25 @@ def _outline(args, out: Path) -> int:
 
 
 def _migrate(args, out: Path) -> int:
-    """기존 프로젝트 이전 골격(노트 6.4). 종료 0 만듦 · 1 거부(plan/이 이미 있음) · 2 옮길 기존 원고 없음."""
-    from techdoc_core.plan.migrate import MigrateError, migrate
+    """기존 프로젝트 이전 골격(노트 6.4). 종료 0 만듦 · 1 거부(plan/이 이미 있음, 또는 --yes 없음 — 알림만)
+    · 2 옮길 기존 원고 없음."""
+    from techdoc_core.plan.gate import MIGRATE_WARNING
+    from techdoc_core.plan.migrate import MigrateError, check_migratable, migrate
 
     try:
+        check_migratable(out)
+        if not args.yes:
+            print(f"확인 필요 — {MIGRATE_WARNING}", file=sys.stderr)
+            print(f"사용자에게 확인받은 뒤 다시: python -m scripts.plan_gate migrate --doc {out} --yes "
+                  "(아무것도 쓰지 않음)", file=sys.stderr)
+            return 1
         md = migrate(out)
     except MigrateError as e:
         print(f"거부 {e.reason}: {e}", file=sys.stderr)
         return 2 if e.reason == "no_manuscript" else 1
     plan = _read_plan(md.parent.parent)
     lines = [f"기획서 골격 — {md} (장 {len(plan.chapters)}개, 사실 칸만 옮김 · 판단 칸은 비움)",
-             "기존 카드·KeyRef·원고 JSON은 바꾸지 않았다. 이제 이 폴더는 기획 중 — 승인 전에는 하위 단계가 막힌다.",
+             f"기존 카드·KeyRef·원고 JSON은 바꾸지 않았다. 이제 이 폴더는 기획 중 — {MIGRATE_WARNING}.",
              f"다음: /techdoc-plan --from-existing -o {out}  (인터뷰로 목적·독자·메시지·시각 계획·디자인 방향을 채움)"]
     _emit(args, {"plan": str(md), "chapters": len(plan.chapters)}, lines)
     return 0

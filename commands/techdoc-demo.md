@@ -25,7 +25,9 @@ TechDoc 플러그인이 정상 동작하는지 **3분 이내**로 확인하는 �
 | `draft_outline.json` · `plan/derived.json` | 기획서 6절에서 파생한 목차와 그 해시 |
 | `document_final.json` · `reference_list.json` | 2섹션 × 2카드 데모 원고 |
 
-fixture 파일을 손으로 고치지 않는다 — 고치면 해시가 어긋나 낡음(`stale`)으로 거부된다. 이 명령은 승인을 실행하지 않는다(P0-14).
+fixture 파일을 손으로 고치지 않는다 — 고치면 해시가 어긋나 낡음(`stale`)으로 거부된다. 이 명령은 승인을 실행하지 않는다(P0-14). 도장에는 검사하지 않는 출처 칸 `origin: tests/demo_fixture.py`가 있다 — 사람의 문서 승인이 아니라 시험 자료 생성기가 찍은 도장이라는 표시다.
+
+**데모 출력 폴더는 승인된 폴더다** — fixture의 승인 도장이 함께 복사되므로 그 폴더에서는 조사·작성 같은 내용 단계도 게이트를 통과한다. 데모 폴더를 실제 보고서 작업에 쓰지 말고, 실제 문서는 새 폴더에서 `/techdoc-plan "제목"`으로 시작한다.
 
 ## 실행 단계
 
@@ -93,5 +95,5 @@ python -m scripts.render \
 ## 실패 처리
 
 - playwright 미설치 → HTML·MD만 생성 (정상 종료)
-- 기획 게이트 막힘(종료 5 또는 `plan_gate` 종료 1) → fixture 손상, 위 2단계 안내
+- 기획 게이트 막힘(render가 종료 5 — 렌더 진입점의 기획 게이트 거부, 또는 `plan_gate check`가 종료 1·2·4) → fixture 손상, 위 2단계 안내
 - Python·의존성 오류 → `/techdoc-doctor` 실행 권장

@@ -22,7 +22,11 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage research
 - 게이트를 끄는 플래그·환경 변수는 없다. 승인 도장은 사용자가 `/techdoc-plan-approve`를 직접 입력할 때만 찍힌다 — 이 명령과 서브에이전트는 승인을 실행하지 않고, 승인 토큰을 셈하거나 옮겨 적지 않는다(P0-14).
 - 승인 뒤 목차(`draft_outline.json`)는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가 기획서 6절에서 만든다. 손으로 고친 목차는 낡음(`stale`)으로 거부되니 목차를 바꾸려면 기획서를 개정한다.
 - **기존 원고(legacy)**: 기획서 없는 기존 원고 폴더는 이 명령이 막힌다(내용 단계) — 다음 명령은 이전 경로 `python -m scripts.plan_gate migrate --doc <출력 폴더>` 뒤 `/techdoc-plan --from-existing`.
-- **이 통합 명령만의 갈래(Phase 2 = 기획)**: 이유가 `no_plan`(새 문서 — 기존 원고가 아닐 때)·`incomplete`·`not_approved`이면 Phase 3 이후는 실행하지 않고, 아래 **Phase 2: 기획**(= `/techdoc-plan` 흐름)만 돌린 뒤 승인 안내에서 멈춘다. `stale`이면 Phase 2의 개정 흐름(`/techdoc-plan --revise`)만. 게이트가 통과(`ok`)하면 Phase 2는 목차 파생만 하고 Phase 3으로 간다.
+- **위 멈춤 규칙의 유일한 예외 — 이 통합 명령만의 갈래(Phase 2 = 기획)**: 게이트가 막혀도 기획 그 자체(`/techdoc-plan` 흐름, 막지 않는 명령 — 노트 6.1)는 돌릴 수 있다. 그 밖의 단계(Phase 3 이후)는 위 규칙대로 실행하지 않는다.
+  - 새 문서와 기존 원고 가르기: 이유가 `no_plan`이고 **`next_command`에 `plan_gate migrate`가 있으면 기존 원고(legacy)** — 예외가 아니다. 이전 안내(`python -m scripts.plan_gate migrate --doc <출력 폴더>` → 사용자 확인 → `--yes`)만 보고하고 멈춘다. `next_command`가 `/techdoc-plan "<제목>"`이면 새 문서 → Phase 2.
+  - `incomplete`·`not_approved` → Phase 2(①~⑦)만 돌리고 승인 안내에서 멈춘다(`next_command`가 `/techdoc-plan --from-existing`이면 이전한 골격 — Phase 2를 `--from-existing`으로).
+  - `stale` → Phase 2의 개정 흐름(`/techdoc-plan --revise`)만.
+  - 통과(`ok`) → Phase 2는 목차 파생만 하고 Phase 3으로 간다.
 
 ## 입력 분석
 

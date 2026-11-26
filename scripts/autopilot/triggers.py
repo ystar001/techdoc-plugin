@@ -105,11 +105,13 @@ def check_manual_stop(output_dir: Path) -> str | None:
     return None
 
 
-def evaluate_all(state: dict, output_dir: Path, quality_report: dict | None) -> str | None:
+def evaluate_all(state: dict, output_dir: Path, quality_report: dict | None, *,
+                 plan: bool = True) -> str | None:
     """7 트리거를 순차 평가. 첫 위반 reason 반환, 아니면 None.
 
     Priority order: manual_stop → state_corruption → plan_stale(기획 게이트) → wall_clock
                     → card_failures → quality_fail → quality_warn_exceeded.
+    `plan=False`는 부르는 쪽이 같은 wake-up에서 기획 게이트를 이미 본 경우(러너 Phase 0 — 겹쳐 셈하지 않음).
     """
     config = state.get("config", {})
     max_warnings = config.get("max_warnings", 10)
@@ -118,7 +120,7 @@ def evaluate_all(state: dict, output_dir: Path, quality_report: dict | None) -> 
     for check in (
         lambda: check_manual_stop(output_dir),
         lambda: check_state_corruption(output_dir),
-        lambda: check_plan_stale(output_dir),
+        lambda: check_plan_stale(output_dir) if plan else None,
         lambda: check_wall_clock(state),
         lambda: check_card_failures(state, max_card_failures),
     ):

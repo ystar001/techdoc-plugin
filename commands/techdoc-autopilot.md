@@ -1,7 +1,7 @@
 ---
 description: TechDoc 보고서를 자율 모드(walk-away)로 실행. /loop 기반 self-paced 에이전트. 매 wake-up 1 chunk (섹션 그룹) 처리. 7 safety 트리거(기획서 낡음 plan_stale 포함) + 이상 시 chat 알림. 승인된 기획서 없으면 시작 거부.
 allowed-tools: Bash, Read, Write, Agent
-argument-hint: "\"<title>\" --toc FILE --domain tech|market|policy [--deep-dive-auto N] [--max-wall-clock 4h] [--max-warnings 10] [--notify anomalies_only|each-wake-up] [--push-notion <id>] [--export-wiki <vault>] [--resume-from-disk] [-o OUTPUT]"
+argument-hint: "\"<title>\" [--toc FILE(기획 단계 재료일 뿐 — 장 구성은 승인된 기획서 6절)] --domain tech|market|policy [--deep-dive-auto N] [--max-wall-clock 4h] [--max-warnings 10] [--notify anomalies_only|each-wake-up] [--push-notion <id>] [--export-wiki <vault>] [--resume-from-disk] [-o OUTPUT]"
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
@@ -22,7 +22,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 
 `/techdoc`이 60~130분 동기 실행이라 사용자가 watching해야 하는 부담을 해소. autopilot은 매 wake-up마다 1 chunk(섹션 그룹)를 처리하고 다음 wake-up을 스스로 스케줄. 사용자는 walk-away 가능.
 
-chunk 파이프라인은 `outline → research_{A,B,C} → merge_research → write_{A,B,C} → review → deepdive → render` 순서로 진행한다. **deepdive(별첨)** chunk는 review와 render 사이에서 `--deep-dive-auto N`(또는 `--deep-dive <ids>`) 지정 시 `/techdoc-deepdive`로 자동 실행되며, 별첨 요청이 없으면 `skipped`되어 흐름이 그대로 render로 이어진다.
+chunk 파이프라인은 `outline → research_{A,B,C} → merge_research → write_{A,B,C} → review → deepdive → render` 순서로 진행한다. **outline** chunk는 러너가 직접 `python -m scripts.plan_gate outline`으로 승인된 기획서 6절에서 목차를 파생하고 같은 wake-up에 다음 chunk로 넘어간다(`/techdoc-outline`을 부르지 않음). **deepdive(별첨)** chunk는 review와 render 사이에서 `--deep-dive-auto N`(또는 `--deep-dive <ids>`) 지정 시 `/techdoc-deepdive`로 자동 실행되며, 별첨 요청이 없으면 `skipped`되어 흐름이 그대로 render로 이어진다.
 
 ## 사용법
 
@@ -59,7 +59,7 @@ chunk 파이프라인은 `outline → research_{A,B,C} → merge_research → wr
 | 인자 | 기본값 | 효과 |
 |---|---|---|
 | `"<title>"` | 필수 | 보고서 제목 |
-| `--toc FILE` | (없음) | TOC 파일 경로 (`/techdoc`과 동일) |
+| `--toc FILE` | (없음) | 장 구성을 정하지 않는다 — 장 구성의 정본은 승인된 기획서 6절이고, autopilot의 outline chunk는 `python -m scripts.plan_gate outline`으로 기획서에서 목차를 파생한다. TOC는 `/techdoc-plan --toc`에서 기획서 6절 초안 재료로 쓴다 |
 | `--domain tech\|market\|policy` | (없음) | 도메인 |
 | `--style 서술형\|개조식` | `서술형` | 문체 |
 | `--deep-dive-auto N`·`--deep-dive ...`·`--no-deep-dive` | — | 별첨 제어 |
