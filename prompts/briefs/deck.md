@@ -1,32 +1,37 @@
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 
-# 지시문 틀 — 발표자료 (덱, v1.12-h에서 명령과 지시문이 더해진다)
+# 지시문 틀 — 발표자료 (덱, `/techdoc-deck`)
 
-> 쓰는 법: 덱 콘티·설계를 맡길 때 이 틀의 `{…}` 자리를 채워 넘긴다. 덱 전용 지시문(`deck_*.md`)이 생기면 이 틀의 입력에 적는다. 빈자리는 「없음」이라 적는다.
+> 쓰는 법: `/techdoc-deck`이 콘티(②)·설계 YAML(④)을 writer에게 맡길 때 이 틀의 `{…}` 자리를 채워 넘긴다. 콘티는 `prompts/deck_storyboard.md`, 설계는 `prompts/deck_spec.md`를 지시문으로 붙인다. 빈자리는 「없음」이라 적는다.
 
 ## 목표
 
-{원본 문서 | 판}에서 「{발표 목적}」 발표자료를 만든다. 청중: {누구}. 시간: {분}. 한 장에 한 메시지.
+{원본 문서 | 판 `--edition` 수준}에서 「{기획서 덱 절 핵심 한 문장}」 발표자료의 {콘티 `storyboard_<장>.md` | 설계 `spec_<장>.yaml`}을 쓴다. 맡은 흐름 항목: {메시지 id 목록}. 쓰임새: {usage}. 청중: {누구}. 시간: {분}. 한 장에 한 메시지.
 
 ## 입력
 
-- 원고: `{render/ir/ 경로 | 판 경로}` · 그림·표: `{figs/manifest.json}`
-- 덱 지시문: `{prompts/deck_*.md | 아직 없음}`
-- 디자인 토큰: `{테마 | 토큰 파일}`
+- 기획서 덱 절: `{plan/기획서.md}` 14절 — 흐름(`plan.deck.how.flow`)·근거·시각·색의 뜻·질문과 답변
+- 덱 뼈대: `{render/deck/deck_outline.json}` · 원고: `{render/ir/md/ | editions/<수준>/md/}`
+- 덱 지시문: `prompts/deck_storyboard.md`(②) · `prompts/deck_spec.md`(④) — 본보기 `bundles/core/deck/samples.yaml`
+- 쓰임새·역할·원칙: `bundles/core/deck/usages.yaml` · `roles.yaml` · `principles.yaml`
+- 승인된 콘티(④만): `{render/deck/storyboard_*.md}` — `deck_storyboard check` 통과
+- 디자인 토큰: `{테마 light | green | premium | slate | 토큰 파일}`
 
 ## 산출
 
-- 콘티(장마다 메시지 한 줄·근거·시각 자료) → 설계 파일 `{경로}` → 덱 출력 `{경로}`
-- 끝에 한 줄 보고: 장 수 · 원고에 없어 비워 둔 장 · 넘침 검사 결과
+- ②: `render/deck/storyboard_<장>.md`(콘티 표·도표 배정표·장 끝 요약) · ④: `render/deck/spec_<장>.yaml`
+- 원고에서 찾은 문제: `render/deck/원고_확인사항.md`에 적기만(고치지 않음)
+- 끝에 한 줄 보고: 장 수 · 흐름 대응 · 원고에 없어 비워 둔 장 · 생성기 경고·넘침 결과
 
 ## 끝 기준
 
-- 장마다 메시지가 한 문장이고, 숫자·인용은 원고에 있는 것만
+- 장마다 메시지가 한 문장이고, 흐름에 없는 메시지 0 · 숫자·인용은 원고에 있는 것만
 - 그림·표 설명은 결론과 읽는 법(배치 나열 0)
-- 글이 넘치면 줄이지 않고 장을 나누거나 실패로 보고
+- 글이 넘치면 줄이지 않고 다른 헤드라인의 장으로 나누거나 실패로 보고(「(이어서)」 0)
+- 화면 글에 기획 낱말 0(기획 의도는 발표자 노트) · 본문 장마다 출처
 
 ## 관련 규칙 id
 
-- P0: P0-01 · P0-02 · P0-04 · P0-09 · P0-10 · P0-11 · P0-12
-- qc: V94 · V95 · {덱 게이트 id}
+- P0: P0-01 · P0-02 · P0-04 · P0-08 · P0-09 · P0-10 · P0-11 · P0-12 · P0-14 · P0-16
+- qc: V93 · V94 · V95 · V96 · V97 · V98 · V104

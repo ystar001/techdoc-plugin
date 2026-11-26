@@ -45,6 +45,7 @@ GATED = {
     "techdoc-autopilot-resume": "autopilot",
     "techdoc-export-wiki": "export_wiki",
     "techdoc-export-notion": "export_notion",
+    "techdoc-deck": "deck",  # v1.12-h5
 }
 STOP_PHRASE = "실패면 이 명령의 다른 단계를 실행하지 않고 이유와 next_command만 보고"
 _FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.S | re.M)

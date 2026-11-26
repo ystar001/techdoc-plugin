@@ -7,6 +7,7 @@
   - 지시문 틀(`prompts/briefs/*.md`)에 목표·입력·산출·끝 기준·관련 규칙 id 자리가 있고, 적은 P0 id가 있는가
   - 기획 게이트(v1.12-p4, 결정 E24): 막는 명령 문서마다 첫 실행 블록이 `plan_gate check --stage <단계>`이고
     멈춤 규칙이 바로 뒤에 있는가 · 승인 하위 명령(plan_gate의 approve) 글자가 승인 명령 문서 밖에 없는가
+    (콘티 승인 deck_storyboard의 approve도 같은 규칙 — `/techdoc-deck-approve` 문서에만, v1.12-h5)
   - 기획 발췌 자리(v1.12-p7): 검토 지시문 다섯에 `<!-- techdoc:plan-brief -->`가 한 번씩, 검토 명령이
     `review_rules --plan-brief` 출력을 그 자리에 넣는가
 
@@ -48,12 +49,14 @@ ASSEMBLY_COMMANDS = {
     "techdoc-deepdive": ("research", "write"), "techdoc-research": ("research",),
     "techdoc-review": ("review",), "techdoc-outline": ("outline",), "techdoc-plan": ("plan",),
     "techdoc": ("outline", "research", "write", "review"),
+    "techdoc-deck": ("deck",),
 }
 
 
 # 기획 게이트(v1.12-p4, 결정 E24) — 막는 명령 → 첫 실행 블록의 `plan_gate check --stage` 단계(노트 6.1).
-# `/techdoc-deck`·`/techdoc-edition`은 h5·i3에서 같은 머리 단계를 더한다.
+# `/techdoc-deck`은 h5에서 더했고, `/techdoc-edition`은 i3에서 같은 머리 단계를 더한다.
 GATED_COMMANDS = {
+    "techdoc-deck": "deck",
     "techdoc": "research",
     "techdoc-research": "research",
     "techdoc-write": "write",
@@ -74,6 +77,9 @@ _FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.S | re.M)
 # 승인 명령 글자 — 사용자가 직접 부르는 승인 명령 문서에만(에이전트·autopilot·다른 명령·지시문 0, P0-14)
 APPROVE_RE = re.compile(r"plan_gate(?:\.py)?\s+approve\b")
 APPROVE_ALLOWED = ("commands/techdoc-plan-approve.md",)
+# 콘티 승인(v1.12-h5, 결정 E25) — 같은 규칙: 승인 하위 명령 글자는 콘티 승인 명령 문서에만
+DECK_APPROVE_RE = re.compile(r"deck_storyboard(?:\.py)?\s+approve\b")
+DECK_APPROVE_ALLOWED = ("commands/techdoc-deck-approve.md",)
 APPROVE_SCOPE_GLOBS = ("commands/*.md", "agents/*.md", "prompts/**/*.md", "skills/**/*.md",
                        "scripts/autopilot/*.py", "scripts/autopilot_step.py")
 
@@ -111,11 +117,13 @@ def check_approve_scope(root: Path) -> list[str]:
     out = []
     for p in files:
         name = p.relative_to(root).as_posix()
-        if name in APPROVE_ALLOWED:
-            continue
-        if APPROVE_RE.search(p.read_text(encoding="utf-8", errors="replace")):
+        text = p.read_text(encoding="utf-8", errors="replace")
+        if name not in APPROVE_ALLOWED and APPROVE_RE.search(text):
             out.append(f"{name}: 승인 하위 명령(plan_gate의 approve) 글자는 {APPROVE_ALLOWED[0]}에만 — "
                        "에이전트·autopilot·다른 명령은 승인을 부르지 않는다(P0-14)")
+        if name not in DECK_APPROVE_ALLOWED and DECK_APPROVE_RE.search(text):
+            out.append(f"{name}: 콘티 승인 하위 명령(deck_storyboard의 approve) 글자는 "
+                       f"{DECK_APPROVE_ALLOWED[0]}에만 — 에이전트·autopilot·다른 명령은 승인을 부르지 않는다(P0-14)")
     return out
 
 

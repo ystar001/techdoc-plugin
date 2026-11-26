@@ -1,0 +1,54 @@
+---
+description: 덱 콘티 승인 도장 - 사용자가 콘티 표를 읽고 승인 토큰(콘티 묶음 해시 앞 8자)을 직접 입력할 때만 실행 (결정 E25)
+allowed-tools: Bash, Read
+argument-hint: "<승인 토큰 8자> [승인 문구…] [--doc OUTPUT]"
+disable-model-invocation: true
+---
+<!-- techdoc:include principles -->
+> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+
+# /techdoc-deck-approve — 덱 콘티 승인 (사용자 전용, 결정 E25)
+
+**이 명령은 사용자가 직접 입력했을 때만 실행한다. `/techdoc-deck`·autopilot·에이전트가 대신 부르지 않는다.** 앞머리의 `disable-model-invocation: true`가 모델의 호출을 막고, P0-14가 에이전트의 직접 실행을 금한다. 승인은 사람이 「이 콘티대로」라고 정하는 행위다 — 위임·일괄 승인은 없다.
+
+## 입력 분석
+
+`$ARGUMENTS`에서:
+- **승인 토큰** — 첫 낱말. 사용자가 이번 메시지에서 직접 친 값이고 `^[0-9a-f]{8}$`(소문자 16진 8자)이어야 한다. 이 꼴이 아니면 아무것도 실행하지 않고 형식을 알린 뒤 멈춘다. 인자에 없으면 아래 「토큰이 없을 때」.
+- `[승인 문구…]` — 토큰 뒤에 사용자가 쓴 말(예: `/techdoc-deck-approve 5c1e09ad 이 콘티대로 진행해 주세요`).
+- `--doc DIR` (기본 `./output`) → `$OUTPUT_DIR` — 콘티는 `$OUTPUT_DIR/render/deck/storyboard_*.md`
+
+승인 문구(`quote`)는 **`$ARGUMENTS` 원문 그대로**다(토큰·문구 모두, 바꾸거나 줄이지 않음). 문구를 셸 인자에 넣지 않는다 — `$()`·백틱·`$VAR`·따옴표가 펼쳐지지 않게 아래처럼 따옴표 heredoc으로 표준 입력에 넘긴다.
+
+## 토큰이 없을 때 — 콘티 표를 보이고 멈춘다
+
+```bash
+cd ${CLAUDE_PLUGIN_ROOT}
+python -m scripts.deck_storyboard show-token --doc "$OUTPUT_DIR"     # 콘티 표 전체 + 상태 + 승인 토큰
+```
+
+출력을 그대로 보이고 「콘티를 읽고 이대로 진행하려면 `/techdoc-deck-approve <승인 토큰>`을 직접 입력하세요」라고 안내한 뒤 **멈춘다.** 토큰을 사용자 대신 넣어 승인을 실행하지 않는다.
+
+## 승인
+
+```bash
+cd ${CLAUDE_PLUGIN_ROOT}
+python -m scripts.deck_storyboard approve --doc "$OUTPUT_DIR" --typed <사용자가 친 토큰> --quote-stdin <<'TECHDOC_QUOTE'
+$ARGUMENTS
+TECHDOC_QUOTE
+```
+
+- `$ARGUMENTS` 자리에는 사용자가 친 인자 원문을 한 글자도 바꾸지 않고 넣는다. `<<'TECHDOC_QUOTE'`(따옴표 붙은 끝 표지)라 셸이 아무것도 펼치지 않는다. 원문에 `TECHDOC_QUOTE`만 있는 줄이 있으면 승인하지 않고 문구를 바꿔 다시 입력해 달라고 한다.
+- `--typed`에는 사용자가 친 토큰만 넣고, 넣기 전에 `^[0-9a-f]{8}$` 꼴인지 본다(`deck_storyboard`도 먼저 다시 검사해 꼴이 틀리면 아무것도 쓰지 않고 종료 1). 셈하거나 다른 출력에서 옮겨 적지 않는다.
+- 도장 조건(`deck_storyboard`가 검사): 방식 「직접」 · 승인 문구 있음 · 콘티 있음 · 기획 게이트 통과(승인된 최신 기획서에 덱 절) · 콘티 표 칸이 다 있고 흐름에 없는 메시지 0·흐름 메시지 누락 0 · 토큰 = 지금 콘티 묶음 해시 앞 8자.
+- 거부되면(종료 1·2·5) 이유를 그대로 보이고 멈춘다 — 토큰이 틀렸으면 토큰 없이 `/techdoc-deck-approve`를 다시 입력해 지금 콘티를 보라고 안내하고, 콘티 막음이면 `/techdoc-deck --step storyboard`, 기획 게이트면 `/techdoc-plan`으로 돌아가라고 안내한다. 거부를 피하려고 콘티·도장 파일을 고치지 않는다.
+
+## 출력 보고
+
+```
+[techdoc-deck-approve 완료]
+- 승인: render/deck/storyboard_*.md N개 (render/deck/storyboard_approval.json)
+- 다음(사용자가 고름): /techdoc-deck --doc "$OUTPUT_DIR"   (③ 시안부터)
+```
+
+다음 단계는 안내만 하고 실행하지 않는다. 승인 뒤 콘티를 고치면 낡음(stale) → ④·⑤가 거부되므로 다시 이 명령으로 승인한다(옛 도장은 `render/deck/storyboard_history/`에 보관).

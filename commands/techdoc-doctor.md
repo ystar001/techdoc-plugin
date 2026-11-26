@@ -8,7 +8,7 @@ argument-hint: "[--output DIR]"
 
 # /techdoc-doctor — 환경 진단
 
-플러그인이 정상 동작할 수 있는지 20개 항목을 검사합니다. 설치 직후 첫 실행을 **강력 권장**합니다.
+플러그인이 정상 동작할 수 있는지 21개 항목을 검사합니다. 설치 직후 첫 실행을 **강력 권장**합니다.
 
 ## 실행
 
@@ -44,7 +44,8 @@ cd <plugin-install-dir> && python -m scripts.doctor $ARGUMENTS
    - pypdf(+cryptography)와 `TECHDOC_PDF_OWNER_PW` **설정 여부만**(값·길이 출력 없음 — 배포본 PDF 때만 필요, v1.12-d5)
    - 동봉 mermaid·MathJax 무결성(`MANIFEST.sha256` 대조, [WARN])
 8. python-docx (선택, DOCX 생성용)
-9. 출력 디렉토리
+9. 발표자료(덱, 선택 — v1.12-h5): python-pptx·Pillow·덱 글꼴(토큰 `deck.font.body`). 없으면 [WARN] + `pip install techdoc-plugin[deck]`·글꼴 설치 안내. PowerPoint는 선택 — 없으면 `/techdoc-deck` ⑥ 렌더 실측(`deck_render_check`)만 건너뜀
+10. 출력 디렉토리
 
 ## 문제 해결
 

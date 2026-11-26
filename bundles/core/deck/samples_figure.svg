@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 540" width="1600" height="540">
+  <!-- 본보기 그림(가상 평면) — samples.yaml T11 장. 바탕 투명, 제목 띠 없음(헤드라인이 대신한다), 글자 20px 이상. -->
+  <rect x="80" y="60" width="900" height="420" fill="none" stroke="#6b7280" stroke-width="4"/>
+  <text x="530" y="280" font-size="40" text-anchor="middle" fill="#374151">도서관 건물</text>
+  <rect x="980" y="230" width="40" height="100" fill="#ffffff" stroke="#6b7280" stroke-width="4"/>
+  <text x="1000" y="370" font-size="24" text-anchor="middle" fill="#374151">정문</text>
+  <rect x="1060" y="180" width="300" height="60" fill="none" stroke="#9ca3af" stroke-width="3" stroke-dasharray="10 8"/>
+  <text x="1210" y="165" font-size="24" text-anchor="middle" fill="#6b7280">처마</text>
+  <rect x="1100" y="250" width="120" height="120" fill="#2f855a" stroke="#22543d" stroke-width="4"/>
+  <text x="1160" y="400" font-size="28" text-anchor="middle" fill="#22543d">반납함</text>
+  <rect x="1260" y="270" width="80" height="80" fill="none" stroke="#6b7280" stroke-width="3"/>
+  <text x="1300" y="400" font-size="24" text-anchor="middle" fill="#374151">안내판</text>
+  <line x1="1020" y1="440" x2="1500" y2="440" stroke="#9ca3af" stroke-width="3"/>
+  <text x="1260" y="480" font-size="24" text-anchor="middle" fill="#6b7280">보도 — 정문에서 열 걸음</text>
+</svg>

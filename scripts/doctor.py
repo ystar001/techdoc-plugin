@@ -8,6 +8,7 @@
   - 선택 의존성 (playwright, python-docx) — 없으면 PDF/DOCX 비활성
   - techdoc_core 디자인 템플릿 5종 존재
   - 공통 CSS (_shared) 존재
+  - 발표자료(덱): python-pptx·Pillow·덱 글꼴, PowerPoint는 선택 (v1.12-h5 — 21번째 항목, 없으면 경고)
 
 사용법:
     python -m scripts.doctor
@@ -130,6 +131,53 @@ def check_body_font(r: DoctorResult, available: set[str] | None = None) -> None:
     r.add("body font (token)", "WARN",
           detail=f"{families[0]} 미설치 — 본문·그림이 {used}(으)로 대체되어 찍힘",
           fix=f"{families[0]} 글꼴 설치(PDF·웹북 본문·그림 글꼴, 토큰 font.body 첫 글꼴)")
+
+
+def _powerpoint_installed() -> bool:
+    """PowerPoint(COM) 등록 여부 — 띄우지 않고 레지스트리만 본다. Windows가 아니면 False."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, "PowerPoint.Application"):
+            return True
+    except OSError:
+        return False
+
+
+def check_deck(r: DoctorResult) -> None:
+    """발표자료(덱) — python-pptx·Pillow·덱 글꼴(토큰 deck.font.body), PowerPoint는 선택 (v1.12-h5).
+
+    덱은 선택 기능이라 실패로 세지 않는다(없으면 경고). PowerPoint가 없으면 렌더 실측(`deck_render_check`)만
+    건너뛴다 — 상태를 바꾸지 않고 상세에 적는다.
+    """
+    name = "deck (pptx·Pillow·fonts)"
+    ppt = "PowerPoint 있음(렌더 실측 가능)" if _powerpoint_installed() else \
+        "PowerPoint 없음(선택 — 렌더 실측 건너뜀)"
+    missing = []
+    for mod, label in (("pptx", "python-pptx"), ("PIL", "Pillow")):
+        try:
+            __import__(mod)
+        except ImportError:
+            missing.append(label)
+    if missing:
+        r.add(name, "WARN", detail=f"{'·'.join(missing)} 없음 · {ppt}",
+              fix="pip install techdoc-plugin[deck] — /techdoc-deck PPTX 생성 시")
+        return
+    try:
+        from techdoc_core.deck.measure import FontMissingError, resolve_fonts
+        from techdoc_core.design.tokens import load_tokens
+
+        fonts = resolve_fonts(load_tokens(media="deck"))
+    except FontMissingError as e:
+        r.add(name, "WARN", detail=f"덱 글꼴 없음 · {ppt}",
+              fix=f"덱 글꼴 설치(토큰 deck.font.body) — {str(e)[:80]}")
+        return
+    except Exception as e:  # 토큰을 못 읽으면 다른 점검이 잡는다
+        r.add(name, "WARN", detail=f"덱 토큰을 읽지 못함 — {str(e)[:40]} · {ppt}")
+        return
+    r.add(name, "OK", detail=f"{fonts.family} · {ppt}")
 
 
 def check_techdoc_core(r: DoctorResult) -> None:
@@ -308,6 +356,7 @@ def main() -> int:
     check_vendor_assets(r)
     check_import(r, "docx", required=False,
                  fix_hint="pip install techdoc-plugin[docx] — DOCX 생성 시")
+    check_deck(r)
     check_output_dir(r, args.output)
 
     r.print_summary()

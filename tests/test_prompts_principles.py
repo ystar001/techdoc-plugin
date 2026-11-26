@@ -327,7 +327,8 @@ ASSEMBLY = {"techdoc-write": ("write",), "techdoc-rewrite": ("write",), "techdoc
             "techdoc-deepdive": ("research", "write"), "techdoc-research": ("research",),
             "techdoc-review": ("review",), "techdoc-outline": ("outline",),
             "techdoc-plan": ("plan",),
-            "techdoc": ("outline", "research", "write", "review")}
+            "techdoc": ("outline", "research", "write", "review"),
+            "techdoc-deck": ("deck",)}  # v1.12-h5
 
 
 def test_f103_commands_assemble_brief():

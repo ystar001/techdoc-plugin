@@ -103,6 +103,7 @@ FORMAT_MEDIA: dict[str, tuple[str, ...]] = {
     "pptx": ("pptx",),
     "web_deck": ("web_deck",),
     "web-deck": ("web_deck",),
+    "web": ("web_deck",),  # `/techdoc-deck --formats web,pptx`의 웹 덱(v1.12-h5)
 }
 
 REASONS = ("ok", "external", "legacy", "no_plan", "incomplete", "not_approved", "stale",

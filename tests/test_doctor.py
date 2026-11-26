@@ -58,7 +58,8 @@ def test_owner_password_never_printed_by_doctor(monkeypatch, capsys):
     assert "TECHDOC_PDF_OWNER_PW" in out
 
 
-def test_doctor_item_count_20(monkeypatch):
+def test_doctor_item_count_21(monkeypatch):
+    """20항목 + 덱(python-pptx·Pillow·덱 글꼴·PowerPoint 선택, v1.12-h5)."""
     seen = []
     orig = doctor.DoctorResult.print_summary
 
@@ -71,7 +72,7 @@ def test_doctor_item_count_20(monkeypatch):
     monkeypatch.setattr(doctor.DoctorResult, "print_summary", spy)
     monkeypatch.setattr(sys, "argv", ["doctor"])
     doctor.main()
-    assert seen == [20]
+    assert seen == [21]
 
 
 def test_doctor_vendor_integrity_reports_tamper(tmp_path):

@@ -149,9 +149,10 @@ def test_r_plan_approve_command_user_only_wording():
     assert "plan_gate show-token" in t  # 토큰은 사람이 보는 요약에서 사용자가 읽고 직접 친다
     assert "plan_gate outline" in t  # 성공 뒤 목차 파생
     assert cp.APPROVE_RE.search(t)  # 승인 하위 명령은 이 문서에만
-    # 다른 명령 문서에는 모델 호출 금지가 없다(이 명령만 사용자 전용)
+    # 다른 명령 문서에는 모델 호출 금지가 없다(승인 명령만 사용자 전용 — 기획 승인, v1.12-h5부터 콘티 승인도)
     others = [p.name for p in CMD.glob("*.md")
-              if p.name != "techdoc-plan-approve.md" and _front(_read(p)).get("disable-model-invocation")]
+              if p.name not in ("techdoc-plan-approve.md", "techdoc-deck-approve.md")
+              and _front(_read(p)).get("disable-model-invocation")]
     assert others == []
 
 

@@ -39,7 +39,7 @@
   - [21. 자주 하는 작업 패턴 6종](#21-자주-하는-작업-패턴-6종)
   - [22. 핵심 파일 예시](#22-핵심-파일-예시)
 - [PART Ⅴ. 명령·옵션 레퍼런스](#part-ⅴ-명령옵션-레퍼런스)
-  - [23. 슬래시 명령 전체 (22종)](#23-슬래시-명령-전체-22종)
+  - [23. 슬래시 명령 전체 (23종)](#23-슬래시-명령-전체-23종)
   - [24. 주요 옵션 상세](#24-주요-옵션-상세)
 - [PART Ⅵ. 운영·배포](#part-ⅵ-운영배포)
   - [25. 설치 경로 4종](#25-설치-경로-4종)
@@ -67,7 +67,7 @@ TechDoc은 **AI 기술보고서 자동 생성 + LLM Wiki 누적을 지원하는 
 - ⭐ **LLM Wiki 누적** (D 하이브리드: 옵시디언·MkDocs·표준 마크다운 호환)
 - ⭐ **자체 업데이트** (`/techdoc-update`로 새 버전 자동 갱신)
 
-하도록 설계된 **22종 슬래시 명령 + 3종 Subagent + 32종 프롬프트(+공통 8종·지시문 틀 8종) + 60+ Python 모듈**의 종합 도구입니다.
+하도록 설계된 **23종 슬래시 명령 + 3종 Subagent + 34종 프롬프트(+공통 8종·지시문 틀 8종) + 60+ Python 모듈**의 종합 도구입니다.
 
 ## 2. 대상 사용자
 
@@ -128,7 +128,7 @@ playwright install chromium
 /plugin marketplace add ~/.claude/plugins/techdoc-plugin
 /plugin install techdoc-plugin@techdoc-marketplace
 /reload-plugins
-/techdoc-doctor                       # 20개 항목 모두 [OK] 확인
+/techdoc-doctor                       # 21개 항목 모두 [OK] 확인
 ```
 
 ### B. 5분 안에 첫 목차 생성
@@ -167,13 +167,14 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── plugin.json                              # 이름·버전·설명
 │   └── marketplace.json                         # 자체 마켓플레이스
 │
-├── commands/                                    # 22종 슬래시 명령
+├── commands/                                    # 23종 슬래시 명령
 │   ├── techdoc.md            techdoc-outline.md
 │   ├── techdoc-research.md   techdoc-write.md
 │   ├── techdoc-review.md     techdoc-render.md
 │   ├── techdoc-resume.md     techdoc-rewrite.md
 │   ├── techdoc-deepdive.md   techdoc-doctor.md
 │   ├── techdoc-plan.md       techdoc-plan-approve.md   # v1.12 S0 기획·승인(승인은 사용자 전용, 결정 E24)
+│   ├── techdoc-deck.md       techdoc-deck-approve.md   # v1.12-h5 발표자료·콘티 승인(승인은 사용자 전용, 결정 E23·E25)
 │   ├── techdoc-enrich.md                                 # ⭐ v1.9.x (서식 소급 개선, F25)
 │   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 107종 (F85·F86·F75·F82·F71)
 │   ├── techdoc-demo.md       techdoc-update.md          # ⭐ v1.1.0
@@ -189,7 +190,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── techdoc-writer.md                        # 카드·별첨 작성
 │   └── techdoc-reviewer.md                      # 도메인 검토
 │
-├── prompts/                                     # 32종 프롬프트(+공통 8종·지시문 틀 8종)
+├── prompts/                                     # 34종 프롬프트(+공통 8종·지시문 틀 8종)
 │   ├── _shared/                                 # 공통 (8종, principles.md(원칙·P0)·data_boundary.md 포함)
 │   ├── briefs/                                  # v1.12 단계별 지시문 틀 8종(plan·outline·research·write·review·render·deck·edition, F103)
 │   ├── tech_card.md  project_card.md  product_card.md
@@ -199,6 +200,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── webbook_cover.md                         # v1.12 웹북 책 표지 설계
 │   ├── review_tech.md  review_market.md  review_policy.md  review_consistency.md
 │   ├── design_review.md                         # v1.12 디자인 전문가 검토(표지·쪽·슬라이드·판별·덱 다섯 물음, 요구 R4·결정 E25)
+│   ├── deck_storyboard.md  deck_spec.md         # v1.12-h5 덱 콘티(기획서 덱 흐름·쓰임새 입력)·설계 YAML 지시문 (E23·E25)
 │   └── ... (기타 프롬프트)
 │
 ├── scripts/                                     # Python 유틸
@@ -213,7 +215,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── plan_gate.py                              # v1.12 기획 승인 도장·낡음·개정 영향 보고·단계 게이트·목차 파생 outline·기존 프로젝트 이전 migrate (결정 E24)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
 │   ├── deck_outline.py                           # v1.12 책 IR → 결정적 덱 뼈대 deck_outline.json, 기획서 덱 흐름 실음 (결정 E23-1)
-│   ├── deck_build.py                             # v1.12 설계 YAML → PPTX 덱(발표 생성기와 같은 인자, [deck] extra, --report-dir 넘침 예측) (E23-1)
+│   ├── deck_build.py                             # v1.12 설계 YAML → PPTX 덱(발표 생성기와 같은 인자, [deck] extra, --report-dir 넘침 예측) (E23-1) · h5 --doc·--formats web,pptx·--theme(기획 게이트·콘티 승인 관문 → 웹 덱·PPTX)
+│   ├── deck_storyboard.py                        # v1.12-h5 콘티 승인 관문 — status·check·show-token·approve(사용자 전용 /techdoc-deck-approve 경로만) (결정 E25)
 │   ├── deck_render_check.py                      # v1.12-h4 덱 렌더 실측 — PowerPoint COM 넘침(Windows·PowerPoint 있을 때만, 없으면 건너뜀)·웹 덱 넘침·--sheet 모음 이미지 → overflow_report.json (V97)
 │   ├── migrate.py         generate_chart.py
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
@@ -263,6 +266,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │             pptx_builder · measure · shapes          # v1.12-h2 PPTX 생성기(덱 IR·덱 토큰, 호환 지문·결정적 zip)·글자 폭 측정·편집 가능한 도판 ([deck])
 │   │             html_deck                                # v1.12-h3 웹 프레젠테이션(같은 IR·같은 토큰, 오프라인·키보드 이동·인쇄 한 장 한 쪽·넘침 재기)
 │   │             checks                                   # v1.12-h4 덱 검사 — 수치 대조·용량 상한·넘침 보고(overflow_report.json)·화면 글·강조 셈 (V96~V98)
+│   │             storyboard                               # v1.12-h5 콘티 묶음 해시·승인 도장·낡음(storyboard_approval.json, 결정 E25)
 │   ├── render/   ir                                       # v1.12 중간 표현 IR(book.json·장 md·그림 manifest) — 카드·md 두 경로, 결정론적(D5.1)
 │   ├── render/   variant                                  # v1.12 판본 제외 규칙 `techdoc-exclude/1`(카드·절·별첨 글자·문장 패치·배지, F62)
 │   ├── render/   pregate · measure                                  # v1.12 렌더 앞 서지 게이트 V68·V8·V13·V45·V92(`render --gate`, F89·F80①)
@@ -376,7 +380,9 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   check_prompts.py (원칙 include lint·P0 동기, v1.12)    │
 │   techdoc_core.plan.gate (기획 승인·단계 게이트, v1.12)  │
 │   deck_render_check.py (덱 렌더 실측, v1.12-h4)          │
-│   doctor.py (환경 진단 20항목)                           │
+│   deck_storyboard.py + techdoc_core.deck.storyboard      │
+│     (콘티 승인 관문, v1.12-h5 E25)                       │
+│   doctor.py (환경 진단 21항목)                           │
 │   migrate.py (schema_version 변환)                       │
 │   monitor.py (writer_state 실시간 폴링)                  │
 ├─────────────────────────────────────────────────────────┤
@@ -755,6 +761,23 @@ name: 점적관개
 - **검토·사후 대조**: `/techdoc-review`는 장마다 기획서 발췌(메시지·주장·시각 계획)를 reviewer에게 주고, 메시지가 실제로 말해졌는지는 reviewer가 판정한다(`nature: 답`). 렌더 뒤 qc **V104**(경고)가 기획 장이 결과물에 있는지·장별 계획 시각 수 대비 실제·덱 흐름 대응 장·판 수준을 구조로만 대조하고, 기획 밖 내용은 자르지 않고 「기획 개정 또는 별첨」으로 알린다.
 - **3분 점검**: `/techdoc-demo`는 승인된 기획서 fixture를 동봉해 전체 게이트(`plan: approved rev1`)로 렌더한다.
 
+### 시나리오 0-2 — 원고에서 발표자료: 콘티 승인 → 시안 → 덱 (v1.12-h5, 결정 E23·E25)
+
+**상황**: 승인된 기획서에 14절 덱 절(청중·시간·흐름·색의 뜻)이 있고 원고가 렌더돼 있다(`/techdoc-render --ir`).
+
+```text
+/techdoc-deck --doc ./output --formats web,pptx
+   → ⓪ 기획 게이트 → ① 덱 뼈대(deck_outline) → ② 콘티(storyboard_<장>.md)
+   → ②′ 콘티 표 전체를 보이고 멈춤 — 흐름에 없는 메시지·빠진 칸은 막음
+/techdoc-deck-approve <승인 토큰> 이 콘티대로 진행해 주세요      # 사용자가 직접
+/techdoc-deck --doc ./output
+   → ③ 시안 5~10장(웹 덱·PPTX)을 보이고 멈춤 → 사용자가 테마·밀도 확인
+/techdoc-deck --doc ./output --step spec      # ④ 설계 YAML → ⑤ 빌드 → ⑥ qc → ⑦ 디자인·내용 검토
+```
+
+- 판에서 덱을 만들려면 `--edition general`(요구 R2). 콘티를 고치면 승인이 낡아 ④·⑤(`deck_build`)가 거부된다(종료 5) → 다시 `/techdoc-deck-approve`.
+- 원고 오류는 덱에서 고치지 않고 `output/render/deck/원고_확인사항.md`에 모은다.
+
 ## 17. 시나리오 A — 5분만에 목차 생성
 
 **상황**: 주제만 있고 목차도 없는 상태. 빠르게 구조 설계.
@@ -1008,11 +1031,11 @@ techdoc_auto: true
 
 # PART Ⅴ. 명령·옵션 레퍼런스
 
-## 23. 슬래시 명령 전체 (22종)
+## 23. 슬래시 명령 전체 (23종)
 
 | 그룹 | 명령 | 핵심 역할 | 소요 |
 |---|---|---|---|
-| **유틸** | `/techdoc-doctor` | 환경 진단 (20개 항목) | 5초 |
+| **유틸** | `/techdoc-doctor` | 환경 진단 (21개 항목 — v1.12-h5 덱: python-pptx·Pillow·덱 글꼴, PowerPoint 선택) | 5초 |
 | | `/techdoc-demo` | 3분 smoke test — v1.12부터 승인된 기획서 fixture를 동봉해 전체 기획 게이트로 렌더(`plan: approved`) | 3분 |
 | | `/techdoc-update` ⭐ | plugin 자체 자동 갱신 | 30초 |
 | **기획** (v1.12) | `/techdoc-plan` | S0 기획 — 인터뷰(추정 금지)·예비 조사(공개 주제어)·기획서 초안·다관점 검토(독자·분야 전문가·편집자·디자이너·청중)·완전성 검사 V101~V103 → 승인 안내에서 멈춤 (결정 E24) | 10~30분(사용자 답 포함) |
@@ -1033,6 +1056,8 @@ techdoc_auto: true
 | | `/techdoc-autopilot-status` | 진행 상태 조회 | 즉시 |
 | | `/techdoc-autopilot-stop` | graceful halt 요청 | 즉시 |
 | | `/techdoc-autopilot-resume` | halt 후 재개 (`--resume-from-disk` 지원) | 즉시 |
+| **발표자료** (v1.12) | `/techdoc-deck` | 한 장 한 메시지 덱 — ⓪ 기획 게이트(기획서 덱 절) → ① 진단 `deck_outline`(`--edition`이면 판에서, 요구 R2) → ② 콘티(LLM) → ②′ 콘티 승인 관문에서 멈춤 → ③ 시안 5~10장 확인에서 멈춤 → ④ 설계 YAML(LLM) → ⑤ `deck_build` 웹·PPTX → ⑥ qc V96~V98·V93~V95 → ⑦ 디자인 검토(다섯 물음)·내용 전문가 검토 (결정 E23·E25) | 가변(사용자 확인 포함) |
+| | `/techdoc-deck-approve` | 콘티 승인 도장 — 사용자가 콘티 표를 읽고 승인 토큰을 직접 입력할 때만(모델 호출 금지). 콘티를 고치면 낡음 → 재승인 | 즉시 |
 | **통합** | `/techdoc` | 전체 파이프라인 — v1.12부터 Phase 2 = 기획, 승인에서 항상 멈춤(`--auto`·`a` 예외 없음) (`--export-wiki` / `--push-notion` 옵션) | 60~130분 |
 
 ## 24. 주요 옵션 상세
@@ -1180,7 +1205,7 @@ unzip techdoc-plugin-v1.11.0-wrapped.zip -d ~/.claude/plugins/
 
 ```bash
 /techdoc-doctor
-# → 20개 항목 [OK] 확인 (Python·의존성·디자인·한글폰트·playwright)
+# → 21개 항목 [OK] 확인 (Python·의존성·디자인·한글폰트·playwright·덱)
 ```
 
 ## 26. 자체 업데이트 (v1.1.0 신규)

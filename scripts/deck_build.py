@@ -16,8 +16,20 @@
   싣는다(덱 IR 지문 포함) — qc V97이 막음으로 읽는다. 주지 않으면 파일을 쓰지 않는다(원본 호환).
 - `--date`가 없으면 `SOURCE_DATE_EPOCH` 날짜, 그것도 없으면 오늘(원본 CLI 호환 — 라이브러리는 오늘을 쓰지 않음).
 
+TechDoc 덱(`/techdoc-deck` ⑤, v1.12-h5):
+    python -m scripts.deck_build --doc <out> --config <out>/render/deck/deck.yaml --formats web,pptx
+        [--theme light|green|premium|slate | --theme-file P]
+
+- `--doc`: 기획 게이트(`require_plan(<out>, "deck", formats)` — 형식 `web`은 기획서 매체 web_deck)와 콘티 승인
+  관문(`require_storyboard`, 결정 E25)을 먼저 본다. 막히면 아무것도 쓰지 않고 종료 5. 통과하면 덱 IR을
+  `<out>/render/deck/deck.json`에, PPTX를 같은 폴더(`--out`·설정 `out`이 없으면 `<덱 제목>.pptx`)에, 웹 덱을
+  `<out>/render/deck/web/index.html`에 쓰고 넘침 예측을 덱 폴더 `overflow_report.json`에 싣는다(`--report-dir` 기본).
+- `--doc`이 없어도 설정 폴더에 콘티(`storyboard_*.md`)가 있으면 그 폴더의 콘티 승인을 본다(같은 관문).
+  콘티가 없는 설정 폴더(스킬 껍데기 사용)는 예전 그대로다.
+- `--formats`(기본 pptx): `web`·`pptx` 쉼표 구분. `--theme`은 설정 `theme`을 덮는다.
+
 종료 코드: 0 성공(경고가 있어도) · 2 입력 없음 · 3 선택 의존성 [deck] 없음 · 4 설정·설계 파일 오류 ·
-6 덱 글꼴 없음. LLM 0회.
+5 기획 게이트·콘티 승인 관문 거부 · 6 덱 글꼴 없음. LLM 0회.
 """
 from __future__ import annotations
 
@@ -86,9 +98,13 @@ def _theme_path(name: str, base_dir: Path) -> Path:
 
 def load_deck(config_path: str | Path, specs: list[str | Path] | None = None, *,
               theme_file: str | Path | None = None,
-              word_wrap: bool | None = None) -> tuple[DeckConfig, DeckIR, Tokens]:
-    """설정·설계 파일 → (설정, 덱 IR, 덱 토큰). 용량 상한 경고는 생성기가 장마다 다시 알린다."""
+              word_wrap: bool | None = None,
+              theme: str | None = None) -> tuple[DeckConfig, DeckIR, Tokens]:
+    """설정·설계 파일 → (설정, 덱 IR, 덱 토큰). 용량 상한 경고는 생성기가 장마다 다시 알린다.
+    `theme`은 설정 `theme`을 덮는다(`/techdoc-deck --theme`)."""
     config = load_deck_config(config_path)
+    if theme:
+        config = config.model_copy(update={"theme": theme})
     paths = [Path(p) for p in specs] if specs else config.spec_paths()
     slides: list[SlideSpec] = []
     seen: set[str] = set()
@@ -143,8 +159,16 @@ def main(argv: list[str] | None = None) -> int:
                     help="한글 어절 단위 줄바꿈 (설정·설계 파일 options보다 우선)")
     ap.add_argument("--theme-file", help="원본 꼴 테마 파일(.yaml) — 덱 토큰을 덮는다")
     ap.add_argument("--report-dir", help="넘침 예측을 덱 폴더의 overflow_report.json에 싣는다(qc V97)")
+    ap.add_argument("--doc", help="TechDoc 출력 폴더 — 기획 게이트·콘티 승인을 보고 <out>/render/deck에 쓴다")
+    ap.add_argument("--formats", default="pptx", help="만들 형식 web·pptx (쉼표 구분, 기본 pptx)")
+    ap.add_argument("--theme", help="덱 테마(light·green·premium·slate) — 설정 theme을 덮는다")
     args = ap.parse_args(argv)
 
+    formats = [x.strip() for x in args.formats.split(",") if x.strip()]
+    bad = [x for x in formats if x not in DECK_FORMATS]
+    if not formats or bad:
+        print(f"오류: 형식은 {', '.join(DECK_FORMATS)} 중에서 — 받은 값 {args.formats!r}", file=sys.stderr)
+        return 4
     cfg = Path(args.config) if args.config else Path("deck.yaml")
     if not cfg.is_file():
         print(f"오류: 설정 파일이 없음 — {cfg}", file=sys.stderr)
@@ -153,12 +177,16 @@ def main(argv: list[str] | None = None) -> int:
         if not Path(sp).is_file():
             print(f"오류: 설계 파일이 없음 — {sp}", file=sys.stderr)
             return 2
-    try:
-        from techdoc_core.deck.measure import FontMissingError
-        from techdoc_core.deck.pptx_builder import PptxDeckBuilder
-    except ImportError as e:
-        print(f"오류: {e}", file=sys.stderr)
-        return 3
+    refused = _gates(args.doc, cfg.parent, formats)
+    if refused is not None:
+        return refused
+    if "pptx" in formats:
+        try:
+            from techdoc_core.deck.measure import FontMissingError
+            from techdoc_core.deck.pptx_builder import PptxDeckBuilder
+        except ImportError as e:
+            print(f"오류: {e}", file=sys.stderr)
+            return 3
     from techdoc_core.deck.spec import DeckSpecError
     from techdoc_core.design.tokens import TokenLayerError
 
@@ -167,31 +195,105 @@ def main(argv: list[str] | None = None) -> int:
         warnings.simplefilter("always")
         try:
             config, ir, tokens = load_deck(cfg, args.specs or None, theme_file=args.theme_file,
-                                           word_wrap=ww)
+                                           word_wrap=ww, theme=args.theme)
         except (DeckSpecError, TokenLayerError, FileNotFoundError) as e:
             print(f"오류: {e}", file=sys.stderr)
             return 4
-    try:
-        builder = PptxDeckBuilder(tokens, base_dir=config.base_dir, date=args.date or _cli_date())
-    except FontMissingError as e:
-        print(f"오류: {e}", file=sys.stderr)
-        return 6
-    out = resolve_out(config, args.out, args.specs or None)
-    report = builder.build(ir, out)
-    print(f"  → {out} ({report.slides}장)")
+    date_s = args.date or _cli_date()
+    report_dir = args.report_dir
+    if args.doc:
+        from techdoc_core.deck.storyboard import deck_dir
+
+        report_dir = report_dir or str(deck_dir(args.doc))
+    warns: list[dict] = []
+    if "pptx" in formats:
+        try:
+            builder = PptxDeckBuilder(tokens, base_dir=config.base_dir, date=date_s)
+        except FontMissingError as e:
+            print(f"오류: {e}", file=sys.stderr)
+            return 6
+        out = resolve_out(config, args.out, args.specs or None)
+        if args.doc and not args.out and not config.out:
+            out = Path(report_dir) / f"{_safe_name(config.title)}.pptx"
+        report = builder.build(ir, out)
+        warns = report.warnings
+        print(f"  → {out} ({report.slides}장)")
     for w in caught:
         print(f"  ! {w.message}")
-    for w in report.warnings:
+    for w in warns:
         print(f"  ! [{w['slide_id']}] {w['kind']}: {w['msg']}")
-    if args.report_dir:
+    if args.doc:
+        from techdoc_core.deck.ir import write_deck_ir
+
+        print(f"  → 덱 IR {write_deck_ir(ir, args.doc)}")
+    if "web" in formats:
+        if not args.doc:
+            print("오류: 웹 덱은 --doc <출력 폴더>가 있어야 만든다(<out>/render/deck/web/)", file=sys.stderr)
+            return 4
+        from techdoc_core.deck.html_deck import HtmlDeckExporter
+
+        web = HtmlDeckExporter(tokens, base_dir=config.base_dir, date=date_s)
+        index = web.export(ir, args.doc)
+        print(f"  → {index} ({len(ir.slides)}장)")
+        for w in web.warnings:
+            print(f"  ! [web {w['slide_id']}] {w['kind']}: {w['msg']}")
+    if report_dir and "pptx" in formats:
         from techdoc_core.deck.checks import ir_digest, items_from_build, write_overflow_report
         from techdoc_core.deck.ir import deck_ir_bytes, set_sources_base
 
-        set_sources_base(ir, args.report_dir)  # 덱 폴더에 쓸 deck.json과 같은 바이트의 지문
-        p = write_overflow_report(args.report_dir, "pred", items_from_build(report.warnings),
+        set_sources_base(ir, report_dir)  # 덱 폴더에 쓸 deck.json과 같은 바이트의 지문
+        p = write_overflow_report(report_dir, "pred", items_from_build(warns),
                                   digest=ir_digest(deck_ir_bytes(ir)))
         print(f"  → 넘침 예측 {p}")
     return 0
+
+
+DECK_FORMATS = ("web", "pptx")
+# 덱 형식 이름 → 기획서 매체(plan_gate FORMAT_MEDIA의 형식 이름)
+_PLAN_FORMAT = {"web": "web_deck", "pptx": "pptx"}
+
+
+def _safe_name(title: str) -> str:
+    name = "".join("_" if ch in '<>:"/\\|?*' or ord(ch) < 32 else ch for ch in (title or "").strip())
+    return name.strip(" .") or "deck"
+
+
+def _gates(doc: str | None, cfg_dir: Path, formats: list[str]) -> int | None:
+    """기획 게이트(`--doc`)·콘티 승인 관문. 막히면 종료 코드(5), 통과면 None. 아무것도 쓰지 않는다."""
+    from techdoc_core.deck.storyboard import (
+        StoryboardGateError,
+        deck_dir,
+        require_storyboard,
+        storyboard_files,
+    )
+    from techdoc_core.plan.gate import (
+        PLAN_REFUSED_EXIT,
+        PlanGateError,
+        plan_report_line,
+        require_plan,
+    )
+    from techdoc_core.qc.config import ConfigError
+
+    folders: list[tuple[Path, Path]] = []
+    try:
+        if doc:
+            r = require_plan(doc, "deck", formats=[_PLAN_FORMAT[f] for f in formats])
+            print(plan_report_line(r))
+            folders.append((Path(doc), deck_dir(doc)))
+        if storyboard_files(cfg_dir) and all(cfg_dir.resolve() != f.resolve() for _o, f in folders):
+            folders.append((Path(doc) if doc else cfg_dir, cfg_dir))
+        for out, folder in folders:
+            require_storyboard(out, folder=folder)
+    except PlanGateError as e:
+        print(f"오류: {e}", file=sys.stderr)
+        return PLAN_REFUSED_EXIT
+    except StoryboardGateError as e:
+        print(f"오류: {e}", file=sys.stderr)
+        return PLAN_REFUSED_EXIT
+    except ConfigError as e:
+        print(f"오류: 설정을 읽지 못함 — {' '.join(str(e).split())}", file=sys.stderr)
+        return 4
+    return None
 
 
 if __name__ == "__main__":
