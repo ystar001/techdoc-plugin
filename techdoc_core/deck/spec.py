@@ -561,6 +561,8 @@ class DeckConfig(BaseModel):
     show_source: bool = True
     editable: bool = False
     slide_types: list[str] = Field(default_factory=list)
+    # 수치 대조(qc V96)에서 뺄 장 유형 — 다른 검사가 원고와 대조하는 장(원본 설정 그대로, v1.12-h4)
+    numcheck_skip_types: list[str] = Field(default_factory=list)
     edition: str | None = None
     base_dir: Path = Field(default=Path("."), exclude=True)
 

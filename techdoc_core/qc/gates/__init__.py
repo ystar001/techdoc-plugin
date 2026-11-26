@@ -3,6 +3,7 @@ from techdoc_core.qc.gates import (  # noqa: F401
     captions,
     citation,
     codes,
+    deck,
     leak,
     legacy_quality,
     notation,

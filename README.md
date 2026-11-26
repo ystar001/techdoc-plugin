@@ -175,7 +175,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── techdoc-deepdive.md   techdoc-doctor.md
 │   ├── techdoc-plan.md       techdoc-plan-approve.md   # v1.12 S0 기획·승인(승인은 사용자 전용, 결정 E24)
 │   ├── techdoc-enrich.md                                 # ⭐ v1.9.x (서식 소급 개선, F25)
-│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 104종 (F85·F86·F75·F82·F71)
+│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 107종 (F85·F86·F75·F82·F71)
 │   ├── techdoc-demo.md       techdoc-update.md          # ⭐ v1.1.0
 │   ├── techdoc-export-wiki.md                           # ⭐ v1.1.0
 │   ├── techdoc-export-notion.md                         # ⭐ v1.2.0
@@ -213,7 +213,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── plan_gate.py                              # v1.12 기획 승인 도장·낡음·개정 영향 보고·단계 게이트·목차 파생 outline·기존 프로젝트 이전 migrate (결정 E24)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
 │   ├── deck_outline.py                           # v1.12 책 IR → 결정적 덱 뼈대 deck_outline.json, 기획서 덱 흐름 실음 (결정 E23-1)
-│   ├── deck_build.py                             # v1.12 설계 YAML → PPTX 덱(발표 생성기와 같은 인자, [deck] extra) (E23-1)
+│   ├── deck_build.py                             # v1.12 설계 YAML → PPTX 덱(발표 생성기와 같은 인자, [deck] extra, --report-dir 넘침 예측) (E23-1)
+│   ├── deck_render_check.py                      # v1.12-h4 덱 렌더 실측 — PowerPoint COM 넘침(Windows·PowerPoint 있을 때만, 없으면 건너뜀)·웹 덱 넘침·--sheet 모음 이미지 → overflow_report.json (V97)
 │   ├── migrate.py         generate_chart.py
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
 │   ├── render.py          monitor.py     doctor.py
@@ -232,7 +233,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │           └── log.py
 │
 ├── bundles/                                     # v1.11.0 규칙·게이트 묶음 (배포 ZIP 포함)
-│   ├── core/     gates.yaml · rules.yaml · dicts/        # 본체 게이트 명세 104종 · 공개 본체 규칙 298건 · 사전
+│   ├── core/     gates.yaml · rules.yaml · dicts/        # 본체 게이트 명세 107종 · 공개 본체 규칙 298건 · 사전
 │   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
 │   │             tokens_deck.yaml · themes/deck/          # v1.12 덱 토큰(16:9·본문 영역·글자 크기)·웹북과 같은 이름의 덱 테마 4종 (E23-1)
 │   │             style.yaml · terms.schema.yaml           # v1.12 문체 금지 목록(번역투·명사 나열, R5)·용어 대장 형식 (D6)
@@ -250,9 +251,10 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── principles.py                                    # v1.12 P0 최우선 규칙 층 로더·P0 블록 렌더 (D16, F103·R1-1)
 │   ├── plan/     model · parse · hashing · gate · migrate · trace   # v1.12 기획서 techdoc-plan/1 모델·결정적 파서·정규화 해시·승인 게이트·기존 프로젝트 이전 골격·사후 대조 V104 (결정 E24)
 │   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
+│   ├── textnum.py                                       # v1.12-h4 글 속 숫자 찾기·정규화(쉼표·전각·만/억/조) — 덱 수치 대조 V96과 판 사실 보존(i4)이 같은 함수
 │   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
 │   ├── qc/       config · model · adapters · adapters_plan · card_text · registry · engine · numbering · prose · dicts · math_hangul · recurring   # v1.11 게이트 엔진 (recurring: v1.12 반복 실수 후보 집계 --recurring · adapters_plan: v1.12 기획서 → V101~V104)
-│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms · plan · plan_trace   # 게이트 104종
+│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms · plan · plan_trace · deck   # 게이트 107종 (deck: v1.12-h4 V96~V98)
 │   │   ├── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
 │   │   └── fixers/ ledger · terms · abbr_origin · figure_call   # v1.12 본체 교정기 4종(규칙 id·멱등·dry-run 기본, D18)
 │   ├── bundles/  schema · loader · review                 # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트) · v1.12 검토 관점(D9)
@@ -260,6 +262,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── deck/     spec · ir · outline                      # v1.12 덱 설계 파일(유형 14종·상한)·덱 IR techdoc-deck/1·책 IR → 덱 뼈대 (E23-1)
 │   │             pptx_builder · measure · shapes          # v1.12-h2 PPTX 생성기(덱 IR·덱 토큰, 호환 지문·결정적 zip)·글자 폭 측정·편집 가능한 도판 ([deck])
 │   │             html_deck                                # v1.12-h3 웹 프레젠테이션(같은 IR·같은 토큰, 오프라인·키보드 이동·인쇄 한 장 한 쪽·넘침 재기)
+│   │             checks                                   # v1.12-h4 덱 검사 — 수치 대조·용량 상한·넘침 보고(overflow_report.json)·화면 글·강조 셈 (V96~V98)
 │   ├── render/   ir                                       # v1.12 중간 표현 IR(book.json·장 md·그림 manifest) — 카드·md 두 경로, 결정론적(D5.1)
 │   ├── render/   variant                                  # v1.12 판본 제외 규칙 `techdoc-exclude/1`(카드·절·별첨 글자·문장 패치·배지, F62)
 │   ├── render/   pregate · measure                                  # v1.12 렌더 앞 서지 게이트 V68·V8·V13·V45·V92(`render --gate`, F89·F80①)
@@ -364,7 +367,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │ Layer 3  품질·진단·마이그레이션                          │
 │   check_quality.py (Phase A 23지표)                      │
 │   verify_cards.py (카드 분량·종결부, v1.10.2)            │
-│   qc.py + techdoc_core.qc (게이트 엔진 104종, v1.11.0~)   │
+│   qc.py + techdoc_core.qc (게이트 엔진 107종, v1.11.0~)   │
 │   techdoc_core.qc.legacy (check_quality·format_gate·     │
 │     verify_cards 측정 공유 — 세 CLI는 래퍼, v1.11.0)     │
 │   techdoc_core.terms (용어 대장·문체 목록 로더, v1.12)   │
@@ -372,6 +375,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   qc_fix.py + techdoc_core.qc.fixers (본체 교정기, v1.12)│
 │   check_prompts.py (원칙 include lint·P0 동기, v1.12)    │
 │   techdoc_core.plan.gate (기획 승인·단계 게이트, v1.12)  │
+│   deck_render_check.py (덱 렌더 실측, v1.12-h4)          │
 │   doctor.py (환경 진단 20항목)                           │
 │   migrate.py (schema_version 변환)                       │
 │   monitor.py (writer_state 실시간 폴링)                  │
@@ -385,6 +389,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   wiki/builders/* (vault 페이지 빌더 7종, v1.1.0)        │
 │   techdoc_core.plan.{migrate,trace} (이전·사후 대조, v1.12)│
 │   deck_outline.py + techdoc_core.deck.outline (덱 뼈대)  │
+│   techdoc_core.deck.checks (덱 수치·용량·넘침, v1.12-h4) │
 │   wiki/conflict.py (충돌 감지, v1.1.0)                   │
 ├─────────────────────────────────────────────────────────┤
 │ Layer 1  기반                                            │
@@ -393,6 +398,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core.card_id · keyref_normalize (v1.10.2)      │
 │   techdoc_core.text.currency (v1.12, 웹북·qc 공용)       │
 │   techdoc_core.text.fence · ordering (v1.12, F83)        │
+│   techdoc_core.textnum (숫자 정규화, v1.12-h4 V96·i4)    │
 │   techdoc_core.principles (P0 층 로더, v1.12 F103)       │
 │   techdoc_core.plan.{model,parse,hashing} (v1.12 E24)    │
 │   techdoc_core.bundles + bundles/{core,kinds} (v1.11.0)  │
@@ -1019,7 +1025,7 @@ techdoc_auto: true
 | **재실행** | `/techdoc-resume` | 단계 단위 | 가변 |
 | | `/techdoc-rewrite` | **카드 단위** ⭐ | 2~3분 |
 | | `/techdoc-enrich` | **서식 소급 개선** (내용 보존, F25) ⭐ | 1~2분 |
-| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 104종(가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함) (v1.11.0) | 수 초~1분 |
+| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 107종(가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104·덱 V96~V98 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함) (v1.11.0) | 수 초~1분 |
 | | `/techdoc-deepdive` | **별첨 개별** ⭐ | 10~15분 |
 | **Wiki** ⭐ | `/techdoc-export-wiki` | LLM Wiki 변환·누적 | 1~2분 |
 | **Notion** ⭐ | `/techdoc-export-notion` (v1.2.0) | TechDoc 보고서 → Notion publish (페이지 계층 + KeyRef DB) | 30초~3분 |

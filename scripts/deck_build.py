@@ -2,7 +2,7 @@
 
 사용법 (발표 생성기와 같은 인자 — 스킬 껍데기가 그대로 넘긴다):
     python -m scripts.deck_build --config deck.yaml [spec.yaml …] [--out X.pptx]
-        [--date YYYY-MM-DD] [--word-wrap on|off] [--theme-file 테마.yaml]
+        [--date YYYY-MM-DD] [--word-wrap on|off] [--theme-file 테마.yaml] [--report-dir 덱 폴더]
 
 - 설계 파일을 주지 않으면 설정 `specs` 순서대로 읽는다. 출력은 `--out` > 설정 `out`(설정 폴더 기준) >
   첫 설계 파일 이름의 `.pptx`.
@@ -12,6 +12,8 @@
 - 그림 경로는 설계 파일 기준 상대 경로 → 설정 폴더 기준으로 바꿔 IR에 싣는다(생성기는 설정 폴더 기준으로 찾는다).
 - 경고는 원본처럼 `  ! …` 줄로 — 용량 상한(capacity)·넘침 예측(overflow_pred)·그림 없음(missing_image)·
   칸 맞춤 축소(shrink)·최소 크기 아래(below_min).
+- `--report-dir`(v1.12-h4): 넘침 예측(`overflow_pred` 경고)을 덱 폴더 `overflow_report.json`의 `pred` 출처로
+  싣는다(덱 IR 지문 포함) — qc V97이 막음으로 읽는다. 주지 않으면 파일을 쓰지 않는다(원본 호환).
 - `--date`가 없으면 `SOURCE_DATE_EPOCH` 날짜, 그것도 없으면 오늘(원본 CLI 호환 — 라이브러리는 오늘을 쓰지 않음).
 
 종료 코드: 0 성공(경고가 있어도) · 2 입력 없음 · 3 선택 의존성 [deck] 없음 · 4 설정·설계 파일 오류 ·
@@ -140,6 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--word-wrap", choices=["on", "off"],
                     help="한글 어절 단위 줄바꿈 (설정·설계 파일 options보다 우선)")
     ap.add_argument("--theme-file", help="원본 꼴 테마 파일(.yaml) — 덱 토큰을 덮는다")
+    ap.add_argument("--report-dir", help="넘침 예측을 덱 폴더의 overflow_report.json에 싣는다(qc V97)")
     args = ap.parse_args(argv)
 
     cfg = Path(args.config) if args.config else Path("deck.yaml")
@@ -180,6 +183,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  ! {w.message}")
     for w in report.warnings:
         print(f"  ! [{w['slide_id']}] {w['kind']}: {w['msg']}")
+    if args.report_dir:
+        from techdoc_core.deck.checks import ir_digest, items_from_build, write_overflow_report
+        from techdoc_core.deck.ir import deck_ir_bytes
+
+        p = write_overflow_report(args.report_dir, "pred", items_from_build(report.warnings),
+                                  digest=ir_digest(deck_ir_bytes(ir)))
+        print(f"  → 넘침 예측 {p}")
     return 0
 
 

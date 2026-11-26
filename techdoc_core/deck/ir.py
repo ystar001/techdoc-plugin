@@ -6,7 +6,9 @@
      options{word_wrap, show_source, editable}, cover{kicker, title1, title2, motif_labels, …},
      slides[{id, type, crumb, item?, headline, source, takeaway?, badge?, notes?, hidden, word_wrap,
              chap?, refs?, mark?, plan_msg?, body{…유형별}}],
-     sources{키: [원고 md 경로]}, source_hash}
+     sources{키: [원고 md 경로]}, source_hash, numcheck_skip_types?}
+
+- `numcheck_skip_types`: 설정의 수치 대조(qc V96)에서 뺄 장 유형 — 있을 때만 싣는다(v1.12-h4).
 
 - `options`: 덱 단위 설정 — 어절 줄바꿈·출처 줄 표시·편집 가능 도판. `cover`: 설정의 표지 값 그대로.
 - 슬라이드 `word_wrap`은 「슬라이드 > 설계 파일 options > 설정」 순으로 합친 값(모든 장에 있다).
@@ -54,6 +56,7 @@ class DeckIR:
     edition: str | None = None
     options: dict[str, bool] = field(default_factory=dict)
     cover: dict[str, Any] = field(default_factory=dict)
+    numcheck_skip_types: list[str] = field(default_factory=list)  # qc V96이 뺄 장 유형(있을 때만 싣는다)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"schema": DECK_SCHEMA, "title": self.title, "version": self.version,
@@ -65,6 +68,8 @@ class DeckIR:
             d["theme_file"] = self.theme_file
         if self.edition is not None:
             d["edition"] = self.edition
+        if self.numcheck_skip_types:
+            d["numcheck_skip_types"] = list(self.numcheck_skip_types)
         return d
 
 
@@ -128,7 +133,8 @@ def build_deck_ir(config: DeckConfig, specs: list[SlideSpec]) -> DeckIR:
                   theme_file=config.theme_file, edition=config.edition,
                   options={"word_wrap": config.word_wrap, "show_source": config.show_source,
                            "editable": config.editable},
-                  cover=dict(config.cover))
+                  cover=dict(config.cover),
+                  numcheck_skip_types=list(config.numcheck_skip_types))
 
 
 def deck_ir_bytes(ir: DeckIR) -> bytes:

@@ -272,15 +272,51 @@ def find_cover_spec(cfg: ProjectConfig) -> Path | None:
     return p if p.is_file() else None
 
 
+def find_deck(cfg: ProjectConfig) -> tuple[Path | None, Path | None]:
+    """덱 폴더와 덱 설정 — `extra.deck.dir`·`extra.deck.config`(프로젝트 루트 기준) 지정이 있으면 그것,
+    없으면 `<out>/render/deck`(덱 IR `deck.json`이 있을 때만). (덱 폴더, deck.yaml 또는 None)."""
+    from techdoc_core.plan.trace import DECK_IR
+
+    given = (cfg.extra or {}).get("deck") or {}
+
+    def opt(key: str) -> Path | None:
+        v = given.get(key)
+        if not v:
+            return None
+        p = Path(v)
+        return p if p.is_absolute() else cfg.root / p
+
+    deck_dir, config = opt("dir"), opt("config")
+    if deck_dir is None:
+        default = cfg.paths.cards.parent / DECK_IR
+        if default.is_file():
+            deck_dir = default.parent
+        elif config is not None:
+            deck_dir = config.parent
+    return deck_dir, config
+
+
 def _load_output(cfg: ProjectConfig, errors: list[str] | None = None):
-    """웹북 쪽·표지 설계 글·추가 출력 글 중 하나라도 있으면 출력 모델, 없으면 None(V91 대상 0)."""
-    from techdoc_core.qc.adapters_output import build_output_model, glob_extra_texts
+    """웹북 쪽·표지 설계 글·추가 출력 글·덱 중 하나라도 있으면 출력 모델, 없으면 None(V91 대상 0)."""
+    import dataclasses
+
+    from techdoc_core.qc.adapters_output import (
+        build_deck_model,
+        build_output_model,
+        glob_extra_texts,
+    )
 
     webbook, reachable = find_webbook(cfg)
     extras = glob_extra_texts(cfg.root, ((cfg.extra or {}).get("terms") or {}).get("extra_texts"))
     model = build_output_model(webbook, reachable, cover=find_cover_spec(cfg), extra_texts=extras,
                                errors=errors)
-    return model if (model.pages or model.cover_texts or model.extra_texts) else None
+    deck_dir, deck_cfg = find_deck(cfg)
+    if deck_dir is not None or deck_cfg is not None:
+        deck = build_deck_model(deck_dir, out_dir=cfg.paths.cards.parent, config=deck_cfg,
+                                errors=errors).deck
+        if deck is not None:
+            model = dataclasses.replace(model, deck=deck)
+    return model if (model.pages or model.cover_texts or model.extra_texts or model.deck) else None
 
 
 def _load_terms(cfg: ProjectConfig):

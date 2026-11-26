@@ -3,7 +3,7 @@
 원고만 보면 원고 밖에서 생긴 말(표지 설계 글·웹북 치환 결과·덱 글)을 놓친다(PD-03). 두 게이트는 같은 글
 덩이를 층마다 읽는다 — **원고**(카드, 없으면 산문 파일) → **웹북**(쪽마다 `<main>`, 목차·참고문헌 쪽 밖) →
 **표지**(표지 설계 `cover.json`의 글 필드) → **추가**(`extra.terms.extra_texts` 글롭 — 텍스트로 내보낸 덱 글
-등). 덱 출력 모델은 h4가 어댑터에 더한다(E23-1). 지적 위치에 층을 단다: 원고 `<카드>|<섹션>:<줄> (원고)`
+등) → **덱**(덱 IR 화면 글 — 발표자 노트·출처 줄 제외, v1.12-h4 E23-1, 위치 `덱:<장 id>:<칸>`). 지적 위치에 층을 단다: 원고 `<카드>|<섹션>:<줄> (원고)`
 (면제 키와 같은 머리), 출력 `웹북:<쪽>:<줄>`·`표지:<파일>:<필드>`·`추가:<파일>:<줄>`.
 
 - **같은 결함은 한 번**(F111): 원고에서 잡은 것과 같은 글(규칙·낱말과 앞뒤 한글·영숫자 6자 — 인용 표기·
@@ -331,6 +331,13 @@ def sources(model: DocModel, *, keep_tables: bool) -> list[Source]:
             out.append(Source("표지", lines))
         for tf in om.extra_texts:
             out.append(md_source("추가", lambda n, r=tf.rel: f"추가:{r}:{n}", tf.text))
+        if om.deck is not None:  # 덱 화면 글(v1.12-h4, E23-1) — 발표자 노트·출처 줄은 빼고
+            from techdoc_core.deck.checks import text_lines
+
+            for sl in om.deck.slides:
+                sid = str(sl.get("id", ""))
+                lines = [mk(f"덱:{sid}:{field}", k, t) for field, k, t in text_lines(sl) if k in kinds]
+                out.append(Source("덱", lines))
     return out
 
 

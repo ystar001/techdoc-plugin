@@ -22,6 +22,23 @@ class OutputPage:
 
 
 @dataclass(frozen=True)
+class DeckOutput:
+    """덱 출력(v1.12-h4, E23-1 — V96·V97·V98, V93~V95 덱 층). 슬라이드는 덱 IR(`techdoc-deck/1`) dict 그대로.
+
+    장 글·시사점(takeaway)·발표자 노트(notes)는 dict 칸으로 갈린다 — 게이트는 `techdoc_core.deck.checks`의
+    화면 글 함수로 읽고 노트는 화면 글에서 뺀다."""
+    path: str  # 덱 IR 위치 표시(프로젝트·출력 폴더 기준 상대 경로 또는 「deck.yaml」)
+    slides: tuple = ()
+    source_text: str | None = None  # 수치 대조 원고 글(이어 붙임). None = 원고를 못 찾음
+    source_files: tuple = ()  # 읽은 원고 파일(표시용 상대 경로)
+    source_kind: str = ""  # 「IR md」(TechDoc 덱 — 그 판의 책 IR md) · 「sources」(설정 원고 글롭)
+    skip_types: tuple = ()  # 설정 numcheck_skip_types
+    overflow: dict | None = None  # 넘침 보고(overflow_report.json) — 없으면 None, 깨졌으면 {"_error"}
+    ir_digest: str = ""  # 지금 덱 IR의 지문 — 넘침 보고가 낡았는지 가른다
+    errors: tuple = ()  # 읽지 못한 것(덱 IR·원고 파일)
+
+
+@dataclass(frozen=True)
 class OutputModel:
     pages: tuple = ()
     files: frozenset = frozenset()  # 웹북 폴더의 모든 파일 상대 경로 — 링크 대상 검사용
@@ -33,6 +50,8 @@ class OutputModel:
     cover_texts: tuple = ()
     cover_name: str = "cover.json"
     extra_texts: tuple = ()
+    # 덱 출력(`DeckOutput`, v1.12-h4) — None이면 덱 없음(V96·V97·V98 대상 없음)
+    deck: DeckOutput | None = None
 
 
 @dataclass

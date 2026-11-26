@@ -24,6 +24,7 @@ def test_core_gate_specs_load():
                           "V93", "V94",  # v1.12-e3 용어 대장 대조·문체 금지(F94·요구 R5)
                           "V101", "V102", "V103",  # v1.12-p2 기획서 완전성(결정 E24)
                           "V104",  # v1.12-p7 기획 이행 대조(결정 E24)
+                          "V96", "V97", "V98",  # v1.12-h4 덱 수치 대조·용량·넘침·기획 노출(E23-1·E25)
                           "PLG-FIG-web_min_text",  # v1.12-c5 웹 그림 글자 실측(F91, V80 계열)
                           *(f"PLG-RD-{m}" for m in (  # v1.12-c5 가독성(F71⑤)
                               "text_wall", "quick_summary_missing", "quick_summary_ref",

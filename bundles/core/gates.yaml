@@ -518,6 +518,31 @@
   level: 경고   # 막으면 처음 쓰는 문서가 멈춘다(노트 ⑧). 기획 밖 내용은 알림 — 자르지 않음(P0-02)
   exemptable: false   # 지적이 카드 위치가 아니다(기획서 장·IR 장)
   inputs: [plan, ir]
+# ── v1.12-h4: 덱 출력(결정 E23-1·E25) — 입력 `<out>/render/deck/deck.json`(덱 IR)·넘침 보고. 덱이 없으면 대상 없음 ──
+- id: V96
+  title: 덱 수치 대조 — 장 글의 숫자가 원고(그 판의 IR md·설정 sources)에 있나
+  rules: []   # 신규 게이트(E23-1) — 원본 수치 대조 그대로(SKIP 키·numcheck_skip_types·노트 제외), 값으로 맞춤(붙은 꼴 금지)
+  layer: 본체
+  core: [품질]
+  level: 경고   # 계산값일 수 있어 사람이 확인한다(원본 수치 대조와 같은 등급) — 문서 종류가 올린다
+  exemptable: false   # 지적이 카드 위치가 아니다(덱 장)
+  inputs: [output]
+- id: V97
+  title: 덱 용량·넘침 — 용량 상한(알림, 나눈다)·넘침 예측·웹·PowerPoint 실측(막음)
+  rules: []   # 신규 게이트(E23-1) — 상한은 spec.LIMITS(원본 3절 표), 측정은 덱 폴더 overflow_report.json
+  layer: 본체
+  core: [품질, 쉬운 말]
+  level: 막음   # 그려진 글이 상자 밖이면 결함. 용량 상한 넘음은 알림 지적 — 그것만 있으면 엔진이 경고로 낮춘다(자르지 않음, P0-02)
+  exemptable: false
+  inputs: [output]
+- id: V98
+  title: 덱 기획 노출·디자인 — 화면의 기획 낱말·자기 선언·구조 이름표·장마다 강조 2곳 이상·쓰임새 밀도 안내
+  rules: []   # 신규 게이트(E25 「기획은 무대 뒤에」) — 사전 dicts/deck_plan_words.json·meta_self_reference.json, 밀도 안내 gate_limits.json V98
+  layer: 본체
+  core: [쉬운 말, 품질]
+  level: 경고   # 디자인·가독성 — 본체 기본은 첫 문서를 막지 않는다(E18 ④). 발표자 노트는 보지 않는다
+  exemptable: false
+  inputs: [output]   # 쓰임새는 기획서 덱 절(있으면) 또는 설정 extra.deck.usage — 기획 단계(S0) 게이트가 아니다
 # ── v1.12-c5: 그림 설명(요구 R6-2)·웹 그림 글자 실측(F91)·가독성(F71⑤) ──
 - id: V95
   title: 그림 설명 구성 나열 — 배치·구성만 적고 해석(결론·읽는 법)이 없음

@@ -1056,4 +1056,33 @@ def v95_layout_only_description(model: DocModel) -> GateOutput:
     seen: set = set()
     n1, f1 = _v95_manuscript(model, layout, interp, seen)
     n2, f2 = _v95_output(model.output, layout, interp, seen)
-    return GateOutput(n1 + n2, f1 + f2)
+    n3, f3 = _v95_deck(model.output, layout, interp)
+    return GateOutput(n1 + n2 + n3, f1 + f2 + f3)
+
+
+def _v95_deck(out_model: OutputModel | None, layout, interp) -> tuple[int, list[Finding]]:
+    """덱 층(v1.12-h4, E23-1) — 시각이 있는 장의 설명 글(리드·글머리·시사점, 노트 제외)이 배치·구성 나열뿐인가.
+    헤드라인이 그 장 시각의 제목 자리다(판정은 원고와 같이 설명 문장만)."""
+    deck = out_model.deck if out_model is not None else None
+    if deck is None:
+        return 0, []
+    from techdoc_core.deck.checks import has_visual
+
+    out: list[Finding] = []
+    n = 0
+    for sl in deck.slides:
+        if not has_visual(sl):
+            continue
+        b = sl.get("body") or {}
+        expl = [str(x) for x in (b.get("lead"), *(b.get("bullets") or []), sl.get("takeaway"))
+                if isinstance(x, str) and x.strip()]
+        if not expl:
+            continue
+        n += 1
+        hit = _v95_judge([str(sl.get("headline", "")), *(_v95_norm(x) for x in expl)], layout, interp)
+        if hit:
+            sid = str(sl.get("id", ""))
+            out.append(Finding(f"덱:{sid}", f"덱 {sid} 「{_v95_norm(str(sl.get('headline', '')))[:30]}」 — "
+                                           f"설명이 배치·구성만 적고(「{hit}」) 무엇을 읽어야 하는지·"
+                                           "무엇을 뜻하는지가 없다"))
+    return n, out

@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-h4 — 덱 qc 게이트 V96·V97·V98, 결정 E23-1·결정 E25)
+
+- **새 게이트 V96 덱 수치 대조**(`techdoc_core/qc/gates/deck.py`, 본체 **경고**, 입력 `output`) — 장 글(헤드라인·글머리·표·차트·카드·takeaway)의 숫자가 원고에 없으면 지적. 원본 수치 대조의 SKIP 키·`numcheck_skip_types`(설정 `deck.yaml` 새 필드, 덱 IR에는 있을 때만)·발표자 노트 제외 그대로, 대표 참조 줄 `refs`·`plan_msg`도 뺀다. 원고는 TechDoc 덱이면 그 판의 책 IR md(판 덱은 `editions/<판>/md/`), 껍데기 사용이면 설정 `sources` 글롭. 숫자는 **값으로** 맞춘다 — 새 `techdoc_core/textnum.py`(`normalize_number`·`iter_numbers` — 쉼표·전각·소수 끝 0·만/억/조, i4 판 사실 보존과 같은 함수). 원본의 부분 글자 일치(「12」가 「123」 속에 있으면 통과)는 쓰지 않는다.
+- **새 게이트 V97 덱 용량·넘침**(본체 **막음**) — 용량 상한(`spec.check_limits`) 넘음은 알림(「넘치면 나눈다 — 자르지 말고 장을 나누거나 부록·원고 참조로」, 알림만 있으면 경고로 낮춤). 생성기 넘침 예측·웹 실측·PowerPoint 렌더 실측의 넘침은 막음. 측정은 덱 폴더 `overflow_report.json`(`techdoc-deck-overflow/1`, 출처 `pred`·`web`·`pptx`마다 덱 IR 지문) — 낡은 측정은 알림으로 낮추고 다시 재라고 알림, 건너뛴 측정은 확인 목록(기록만).
+- **새 게이트 V98 덱 기획 노출·디자인**(본체 **경고**, 결정 E25) — 화면 글(발표자 노트 제외)의 기획 낱말·메시지 id(사전 `deck_plan_words.json`의 적용 규칙 그대로)·자기 선언(V24·V56 꼴, F114 사전)·구조 이름표만 단 목차·간지 → 「내용으로 바꿔 쓰기」 · 장마다 강조 2곳 이상(차트 `highlight` 칸마다·회색 아닌 색 칸·굵게 — `roles.yaml emphasis_rule`) · 쓰임새 글 밀도 안내 넘음(`gate_limits.json` V98 `density_chars` 낮음 150·중간 300·높음 600자 — 상한 아님, 숨김 장·구조 장 제외). 게이트 104 → 107종.
+- **덱 출력 모델** `adapters_output.build_deck_model(deck_dir, out_dir=, config=)` → `OutputModel.deck`(`DeckOutput` — 덱 IR 슬라이드·원고 글·넘침 보고·IR 지문). 덱 폴더는 `<out>/render/deck`(설정 `extra.deck.dir`·껍데기 `extra.deck.config`, 쓰임새 `extra.deck.usage`). V93·V94·V95가 덱 화면 글을 층 `덱`으로 직접 읽는다(`extra.terms.extra_texts` 없이, F94 덱 부분). 새 `techdoc_core/deck/checks.py`(수치 대조·용량·넘침 보고·화면 글·강조 셈).
+- **CLI** 새 `scripts/deck_render_check.py <deck.pptx> [--png] [--limit 6.9] [--sheet [N]] [--web index.html] [--report-dir D] [--deck-json P]` — 원본 PowerPoint 렌더 검사(Windows·PowerPoint 있을 때만, 이번에 띄운 PID만 정리, 없으면 「건너뜀」 보고·종료 0)·모음 이미지(원본 contact_sheet 흡수)·웹 덱 실측. `deck_build --report-dir D`가 넘침 예측을 같은 보고에 싣는다.
+- 테스트 `tests/test_qc_deck.py`(V96·V97·V98·V93·V94·V95 덱 층·render_check 건너뜀·PID 정리·명세 번호·본보기 4종 V98 0건).
+
 ### Added (v1.12-h3 — 웹 프레젠테이션, 결정 E23-1)
 
 - **웹 덱 렌더러** 새 `techdoc_core/deck/html_deck.py` — `HtmlDeckExporter(tokens, base_dir=, date=).export(ir, out) -> <out>/render/deck/web/index.html` + `assets/{tokens.css, deck.css, deck.js}`. PPTX 생성기와 같은 덱 IR·같은 덱 토큰에서 유형 14종을 같은 필드 의미·같은 차례의 HTML 격자로 그린다(위치 수치 대신 같은 비율). 토큰 CSS는 웹북과 같은 `Tokens.css_vars()`(`--tok-*`), 새 자산 `renderers/assets/deck.css`·`deck.js`는 토큰 변수만(디자인 값 리터럴 lint 기본 대상에 더함 — `check_design_literals.EXTRA_TARGETS`). 16:9 장을 화면에 배율만 맞추고 키보드(←/→·PageUp/PageDown·Space·Home/End·숫자+Enter·`n` 발표자 노트·`o` 전체 보기)·주소 `#/<번호>`, 숨김 장은 넘김·인쇄에서 빠지고 인쇄는 `@page`(13.333in × 7.5in) 한 장 = 한 쪽. 외부 요청 0(SVG 그림 인라인, 그 밖의 그림은 `assets/img-<해시>`). 장 id = 내용 해시, 표지 기준일은 PPTX와 같이 `date` > `SOURCE_DATE_EPOCH` > 1980-01-01 — 같은 입력 → 같은 바이트. 내용을 자르거나 줄여 맞추지 않고 `measure_overflow(index)`(Playwright 선택)가 장마다 `scrollHeight > clientHeight`를 보고(h4 V97 입력). 쌍둥이 시험: 같은 IR → PPTX와 장 수·헤드라인·본문 글 차례·숫자 목록·숨김 장·발표자 노트가 같다(결정 E23).

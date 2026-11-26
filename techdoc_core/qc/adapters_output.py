@@ -6,7 +6,8 @@
 웹북 폴더에 웹 그림 글자 실측 보고(`figure_report.json`, `render --webbook --measure`)가 있으면 같이
 싣는다(v1.12-c5 — 게이트 PLG-FIG-web_min_text, V80 계열의 화면 측).
 웹북 밖 출력 글도 싣는다(v1.12-e3, F94 — V93·V94): 표지 설계 파일(`cover.json`)의 글 필드와
-추가 출력 글(`extra.terms.extra_texts` 글롭 — 텍스트로 내보낸 덱 글 등). 웹북이 없어도 실린다.
+추가 출력 글(`extra.terms.extra_texts` 글롭 — 텍스트로 내보낸 글). 웹북이 없어도 실린다.
+덱은 `build_deck_model`이 덱 IR(`<out>/render/deck/deck.json`)을 직접 읽는다(v1.12-h4 — V96·V97·V98, V93~V95 덱 층).
 """
 from __future__ import annotations
 
@@ -17,10 +18,10 @@ import re
 from pathlib import Path
 from urllib.parse import unquote
 
-from techdoc_core.qc.model import OutputModel, OutputPage, TreeFile
+from techdoc_core.qc.model import DeckOutput, OutputModel, OutputPage, TreeFile
 
-__all__ = ["OutputModel", "OutputPage", "build_output_model", "glob_extra_texts", "html_to_text",
-           "read_cover_texts"]
+__all__ = ["DeckOutput", "OutputModel", "OutputPage", "build_deck_model", "build_output_model",
+           "glob_extra_texts", "html_to_text", "read_cover_texts"]
 
 _MAIN = re.compile(r"<main\b[^>]*>(.*)</main>", re.S | re.I)
 _BODY = re.compile(r"<body\b[^>]*>(.*)</body>", re.S | re.I)
@@ -214,6 +215,159 @@ def build_output_model(webbook_dir: Path | None, reachable: bool = False, *,
     return OutputModel(pages=tuple(pages), files=files, figure_report=_figure_report(root),
                        cover_texts=cover_texts, cover_name=cover_name,
                        extra_texts=tuple(extra_texts))
+
+
+# ── 덱 출력 (v1.12-h4, E23-1 — V96·V97·V98, V93~V95 덱 층) ──
+
+DECK_IR_NAME = "deck.json"
+
+
+def _read_text(p: Path, errors: list[str], show: str) -> str | None:
+    try:
+        return p.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        errors.append(f"덱 원고 {show} — {type(e).__name__}")
+        return None
+
+
+def _ir_book_sources(out_dir: Path, edition: str | None,
+                     errors: list[str]) -> tuple[list[str], list[str]] | None:
+    """TechDoc 덱의 원고 — 그 판의 책 IR md(`render/ir/book.json`의 장 파일, 판이면
+    `editions/<판>/md/<같은 이름>`, 판 md가 없는 장은 원본 md). 책 IR이 없으면 None."""
+    from techdoc_core.plan.trace import EDITIONS_DIR, IR_DIR
+
+    ir_dir = out_dir / IR_DIR
+    book = ir_dir / "book.json"
+    if not book.is_file():
+        return None
+    try:
+        data = json.loads(book.read_bytes().decode("utf-8"))
+        files = [str(c["file"]) for p in data.get("parts") or [] for c in p.get("chapters") or []]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        errors.append(f"{IR_DIR.as_posix()}/book.json — {type(e).__name__} (V96 원고 못 읽음)")
+        return [], []
+    texts, shown = [], []
+    for f in files:
+        p = ir_dir / f
+        if edition:
+            ep = out_dir / EDITIONS_DIR / edition / "md" / Path(f).name
+            if ep.is_file():
+                p = ep
+        rel = p.relative_to(out_dir).as_posix() if p.is_relative_to(out_dir) else p.as_posix()
+        t = _read_text(p, errors, rel)
+        if t is not None:
+            texts.append(t)
+            shown.append(rel)
+    return texts, shown
+
+
+def _glob_sources(sources: dict, bases: list[Path], errors: list[str]) -> tuple[list[str], list[str]]:
+    """설정 원고 경로·글롭(덱 IR `sources` 또는 deck.yaml) — 경로마다 처음 파일이 있는 기준 폴더에서 푼다."""
+    import glob as _glob
+
+    texts, shown = [], []
+    for key in sources:
+        for pat in sources[key] if isinstance(sources[key], list) else [sources[key]]:
+            hits: list[Path] = []
+            for base in bases:
+                full = pat if Path(pat).is_absolute() else str(base / pat)
+                hits = [Path(h) for h in sorted(_glob.glob(full, recursive=True)) if Path(h).is_file()]
+                if hits:
+                    break
+            if not hits:
+                errors.append(f"덱 원고 없음 — {key}: {pat} (V96 대조에서 빠짐)")
+            for h in hits:
+                t = _read_text(h, errors, h.name)
+                if t is not None:
+                    texts.append(t)
+                    shown.append(Path(pat).as_posix() if not _glob.has_magic(pat) else h.name)
+    return texts, shown
+
+
+def build_deck_model(deck_dir: Path | None, *, out_dir: Path | None = None,
+                     config: Path | None = None, errors: list[str] | None = None) -> OutputModel:
+    """덱 폴더(`<out>/render/deck`)의 덱 IR → 덱 출력만 실은 출력 모델(`OutputModel.deck`).
+
+    - 슬라이드: `deck.json`. 없고 설정 `config`(deck.yaml — 껍데기 사용)가 있으면 설계 파일에서 덱 IR을 만든다.
+      둘 다 없으면 `deck` None(대상 없음).
+    - 수치 대조 원고: `out_dir`에 책 IR이 있으면 **그 판의 IR md**(TechDoc 덱), 없으면 설정 `sources` 글롭
+      (deck.yaml 폴더 기준, 덱 IR만 있으면 덱 폴더·출력 폴더 기준). 못 찾은 원고는 `errors`에 한 줄.
+    - 넘침 보고 `overflow_report.json`(덱 폴더)과 지금 덱 IR 지문을 싣는다(V97)."""
+    from techdoc_core.deck.checks import ir_digest, read_overflow_report
+
+    errs: list[str] = []
+    deck_dir = Path(deck_dir) if deck_dir is not None else None
+    ir_path = deck_dir / DECK_IR_NAME if deck_dir is not None else None
+    data: dict | None = None
+    digest = ""
+    cfg = None
+    if config is not None and Path(config).is_file():
+        import warnings
+
+        from techdoc_core.deck.spec import DeckSpecError, load_deck_config
+
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                cfg = load_deck_config(config)
+        except DeckSpecError as e:
+            errs.append(f"덱 설정 {Path(config).name} — {e}")
+    elif config is not None:
+        errs.append(f"덱 설정 파일이 없음 — {config}")
+    if ir_path is not None and ir_path.is_file():
+        try:
+            raw = ir_path.read_bytes()
+            data = json.loads(raw.decode("utf-8"))
+            if not isinstance(data, dict) or not isinstance(data.get("slides"), list):
+                raise ValueError("slides 목록이 없음")
+            digest = ir_digest(raw)
+        except (OSError, ValueError) as e:
+            errs.append(f"덱 IR {DECK_IR_NAME} — {type(e).__name__}: {e}")
+            data = None
+        where = DECK_IR_NAME
+    elif cfg is not None:
+        import warnings
+
+        from techdoc_core.deck.ir import build_deck_ir, deck_ir_bytes
+        from techdoc_core.deck.spec import DeckSpecError, load_specs
+
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                ir = build_deck_ir(cfg, load_specs(cfg))
+            data = ir.to_dict()
+            digest = ir_digest(deck_ir_bytes(ir))
+        except (DeckSpecError, OSError) as e:
+            errs.append(f"덱 설계 파일 — {e}")
+        where = Path(config).name
+    if errors is not None:
+        errors.extend(errs)
+    if data is None:
+        return OutputModel()
+    slides = tuple(s for s in data["slides"] if isinstance(s, dict))
+    found = _ir_book_sources(Path(out_dir), data.get("edition"), errs) if out_dir is not None else None
+    if found is not None:
+        kind = "IR md"
+        texts, shown = found
+    elif cfg is not None:
+        from techdoc_core.deck.ir import resolve_sources
+
+        kind = "sources"
+        texts, shown = _glob_sources(resolve_sources(cfg), [cfg.base_dir], errs)
+    else:
+        kind = "sources"
+        bases = [b for b in (deck_dir, Path(out_dir) if out_dir is not None else None) if b is not None]
+        texts, shown = _glob_sources(data.get("sources") or {}, bases, errs)
+    skip = data.get("numcheck_skip_types") or (cfg.numcheck_skip_types if cfg is not None else [])
+    if errors is not None:
+        errors.extend(e for e in errs if e not in errors)
+    deck = DeckOutput(
+        path=where, slides=slides,
+        source_text="\n".join(texts) if shown else None,
+        source_files=tuple(shown), source_kind=kind, skip_types=tuple(str(t) for t in skip),
+        overflow=read_overflow_report(deck_dir) if deck_dir is not None else None,
+        ir_digest=digest, errors=tuple(errs))
+    return OutputModel(deck=deck)
 
 
 def _figure_report(root: Path) -> dict | None:

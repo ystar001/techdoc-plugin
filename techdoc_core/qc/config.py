@@ -67,6 +67,8 @@ EXTRA_SHAPES: dict[str, dict[str, str]] = {
                       "size_fail_ratio": _POS_NUM},
     "verify_cards": {"thresholds": _INT_MAP},
     "terms": {"abbr_rule_sentence": _STR, "extra_texts": _STR_LIST, "cover": _STR},
+    # 덱(v1.12-h4 — V96·V97·V98): 덱 폴더(기본 <out>/render/deck)·껍데기 설정 deck.yaml·쓰임새(기획서가 없을 때 V98 밀도 안내)
+    "deck": {"dir": _STR, "config": _STR, "usage": _STR_LIST},
     # V94 규칙별 수준 덮어쓰기 {규칙 id: 경고|막음|기록만|시범} — 문서 종류가 NC-02를 경고로 올린다(e3 리뷰)
     "style": {"levels": _DICT},
     "repeat": {"allow_heads": _STR_LIST, "block_heads": _STR_LIST, "max_repeats": _POS_INT,
