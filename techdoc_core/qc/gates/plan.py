@@ -110,6 +110,19 @@ def _usages() -> dict[str, dict]:
     return load_deck_usages()
 
 
+def _persuasive(d) -> list[str]:
+    """덱이 고른 쓰임새 가운데 의사결정·설득 쓰임새(usages.yaml `persuasive`)."""
+    usages = _usages()
+    return [u for u in d.how.usage if (usages.get(u) or {}).get("persuasive")]
+
+
+def _reading_only(d) -> bool:
+    """고른 쓰임새가 모두 아는 키이고 모두 발표자 없이 읽는 것(`presenter: false`)인가."""
+    usages = _usages()
+    return bool(d.how.usage) and all(u in usages and not (usages[u] or {}).get("presenter", True)
+                                     for u in d.how.usage)
+
+
 @lru_cache(maxsize=16)
 def _headline_endings(layers: tuple = ()) -> tuple[str, ...]:
     """결론형 헤드라인으로 보는 끝 꼴(층 사전 `dicts/deck_headline.json`) — 결정적 꼴 대조."""
@@ -449,10 +462,13 @@ def _v101_deck(plan) -> list[Finding]:
     # ③ 어떻게
     if not d.how.usage:
         add("how", f"「쓰임새」 빈 칸 — {'·'.join(_usages())} 가운데 하나 이상")
-    need("how", d.how, (("delivery", "발표 방식"), ("venue", "장소"), ("opening", "도입"),
-                        ("closing", "끝맺음"), ("notes_policy", "발표자 노트 방침")))
-    if d.how.minutes is None:
-        add("how", "「시간(분)」을 숫자로 읽지 못함")
+    need("how", d.how, (("opening", "도입"), ("closing", "끝맺음"), ("notes_policy", "발표자 노트 방침")))
+    # 발표 상황(발표 방식·장소·시간)은 말로 이끄는 쓰임새일 때만 필수 — 읽기용(handout)만이면 선택(리뷰 1차 I2,
+    # 없는 상황을 짐작으로 채우게 하지 않음)
+    if not _reading_only(d):
+        need("how", d.how, (("delivery", "발표 방식"), ("venue", "장소")))
+        if d.how.minutes is None:
+            add("how", "「시간(분)」을 숫자로 읽지 못함")
     if not d.how.structure:
         add("how", "「이야기 구조」가 비어 있음 — 단계 이름을 차례로")
     if not d.how.flow:
@@ -486,8 +502,10 @@ def _v101_deck(plan) -> list[Finding]:
             if _blank(s.reveal.why):
                 add("well", f"{name} 「드러내는 순서」를 쓰면 「드러내는 까닭」이 필수 — 효과는 까닭이 있어야 쓴다")
     # ⑤ 질문과 답변
-    if not d.qa:
-        add("qa", "예상 질문이 하나도 없음 — `| 예상 질문 | 답 요지 | 근거 | 백업 장 |` 표")
+    # 질문 수는 경고만(노트 3절) — 설득 쓰임새는 V102가 3개 미만(0개 포함)을 경고하므로 여기서는 그 밖만
+    if not d.qa and not _persuasive(d):
+        add("qa", "예상 질문이 하나도 없음 — 받을 만한 질문이 있으면 `| 예상 질문 | 답 요지 | 근거 | 백업 장 |` 표로",
+            advisory=True)
     for i, q in enumerate(d.qa, 1):
         if _blank(q.q) or _blank(q.answer):
             add("qa", f"질문 {i}행 「예상 질문」·「답 요지」 빈 칸")
@@ -686,8 +704,7 @@ def _v102_deck(plan, ch_ids: set[str]) -> tuple[list[Finding], int]:
             f.append(Finding(loc("well"), f"흐름 {i}의 장 계획이 {covered[i]}행 — 한 행으로 합치기 권장",
                              ADVISORY_KIND))
     # ⑤ 설득 쓰임새의 질문 수 — 경고만
-    usages = _usages()
-    persuasive = [u for u in d.how.usage if (usages.get(u) or {}).get("persuasive")]
+    persuasive = _persuasive(d)
     if persuasive and len(d.qa) < QA_MIN_PERSUASIVE:
         f.append(Finding(loc("qa"), f"예상 질문 {len(d.qa)}개 — 의사결정·설득 쓰임새({', '.join(persuasive)})는 "
                                     f"{QA_MIN_PERSUASIVE}개 이상 준비하기 권장", ADVISORY_KIND))

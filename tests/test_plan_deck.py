@@ -159,10 +159,9 @@ def test_e25_v101_deck_fields_required_when_deck_format():
     ):
         found = _deck_blocks("V101", _edit(_full(), old, new))
         assert [f.loc for f in found] == [f"기획서:덱 기획/{where}"], (old, found)
-    # 질문과 답변 칸이 비면 막음
-    no_qa = _full().split("### 5. 질문과 답변")[0] + "### 5. 질문과 답변\n\n## 15. 판 기획" + \
-        _full().split("## 15. 판 기획")[1]
-    assert any(f.loc == "기획서:덱 기획/질문과 답변" for f in _deck_blocks("V101", no_qa))
+    # 질문과 답변 칸이 비면 경고만(리뷰 1차 I2 — test_e25_qa_zero_warns_not_blocks_for_persuasive), 행의 빈 칸은 막음
+    half_qa = _edit(_full(), QA2, "| 지금 검색을 버려야 하나 | - | C2 | - |\n")
+    assert [f.loc for f in _deck_blocks("V101", half_qa)] == ["기획서:덱 기획/질문과 답변"]
     # 뺄 것 빔 = 경고(막지 않음)
     out = _run("V101", _edit(_full(), OMIT, ""))
     assert _blocks(out) == []
@@ -295,7 +294,7 @@ def test_e25_usages_yaml_four_usages():
     u = load_deck_usages()
     assert list(u) == ["briefing", "lecture", "seminar", "handout"]
     for key, spec in u.items():
-        assert spec["label"] and spec["purpose"], key
+        assert spec["label"], key
         assert isinstance(spec["persuasive"], bool) and isinstance(spec["presenter"], bool)
         # 안내만 — 장 수·글자 수 상한 칸이 없다(P0-02)
         flat = json.dumps(spec, ensure_ascii=False)
@@ -303,6 +302,64 @@ def test_e25_usages_yaml_four_usages():
     assert [k for k, s in u.items() if s["persuasive"]] == ["briefing", "seminar"]
     assert [k for k, s in u.items() if not s["presenter"]] == ["handout"]
     assert "상한이 아니다" in USAGES.read_text(encoding="utf-8")
+
+
+NOTE = PLUGIN.parent / "docs" / "superpowers" / "notes" / "2026-11-26-deck-planning.md"
+
+
+@pytest.mark.skipif(not NOTE.is_file(), reason="비공개 결정 노트(공개 미러에는 없음)")
+def test_e25_usages_yaml_matches_note_table():
+    """리뷰 1차 I1 — usages.yaml은 노트 부록 A 표 그대로(구조·밀도·노트·끝맺음·이름) + 섞임 안내·이름표 금지."""
+    import yaml
+
+    note = NOTE.read_text(encoding="utf-8")
+    sec = note.split("## 부록 A.", 1)[1]
+    rows = [ln for ln in sec.splitlines() if ln.startswith("| `")]
+    u = load_deck_usages()
+    assert len(rows) == 4
+    for ln in rows:
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        key, label = cells[0].split("`")[1], cells[0].split("`")[2].strip()
+        spec = u[key]
+        assert (spec["label"], spec["structure"], spec["density"], spec["notes"], spec["closing"]) == (
+            label, cells[1], cells[2], cells[3], cells[4]), key
+        assert spec["density_level"] == cells[2].split("(")[0]
+    assert {s["density_level"] for s in u.values()} == {"낮음", "중간", "높음"}
+    raw = yaml.safe_load(USAGES.read_text(encoding="utf-8"))
+    assert "따로 기획" in raw["mixed_advice"] and "섞지 않" in raw["mixed_advice"]
+    assert "이름표를 화면에 달지 않는다" in raw["stage_labels"]
+
+
+def test_e25_handout_needs_no_talk_situation():
+    """리뷰 1차 I2 — 읽기용(handout)만이면 시간·장소·발표 방식은 선택, 질문 0개는 경고."""
+    h = _edit(_full(), "- 쓰임새: briefing", "- 쓰임새: handout")
+    for line in ("- 발표 방식: 발표자가 말하고, 끝난 뒤 배포본을 나눈다", "- 장소: 회의실 큰 화면",
+                 "- 시간(분): 20"):
+        h = _edit(h, line, line.split(":")[0] + ":")
+    h = h.split("### 5. 질문과 답변")[0] + "### 5. 질문과 답변\n\n## 15. 판 기획" + h.split("## 15. 판 기획")[1]
+    out = _run("V101", h)
+    assert _deck_blocks("V101", h) == [], _deck_blocks("V101", h)
+    assert any("예상 질문" in f.msg for f in _advisories(out))
+    # 발표용이 하나라도 섞이면 시간·장소·발표 방식은 다시 필수
+    mixed = _edit(h, "- 쓰임새: handout", "- 쓰임새: handout, lecture")
+    assert len(_deck_blocks("V101", mixed)) == 3
+
+
+def test_e25_qa_zero_warns_not_blocks_for_persuasive():
+    """리뷰 1차 I2 — 설득 쓰임새도 질문 0개는 막지 않고 경고(노트 3절 「경고」)."""
+    zero = _full().split("### 5. 질문과 답변")[0] + "### 5. 질문과 답변\n\n## 15. 판 기획" + \
+        _full().split("## 15. 판 기획")[1]
+    for gid in ("V101", "V102", "V103"):
+        assert _deck_blocks(gid, zero) == [], gid
+    assert any("질문" in f.msg for f in _advisories(_run("V102", zero)))
+
+
+@pytest.mark.parametrize("head", ["어느 쪽을 고를 것인가", "왜 지금 정리해야 하나", "함께 시작합시다",
+                                  "다음 달까지 승인해 주십시오", "이 순서로 하면 되지"])
+def test_e25_question_request_headlines_no_warn(head):
+    """리뷰 1차 M1 — 물음·요청 꼴 헤드라인은 결론형으로 본다."""
+    text = _edit(_full(), "| 혼합 검색이 가장 균형이 좋다 |", f"| {head} |")
+    assert not [f for f in _advisories(_run("V103", text)) if "결론형" in f.msg], head
 
 
 # ── 기획 검토: 청중·디자이너 ──
