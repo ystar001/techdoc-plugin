@@ -315,6 +315,11 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
             standard = _standard_inputs(out_dir, cfg.paths.references, raw_doc)
     termbook, style_rules, terms_errors = _load_terms(cfg)
     plan, plan_error = load_plan(cfg.paths.cards.parent)
+    trace = None
+    if plan is not None:  # 사후 대조(V104) — 기획서 없는 기존 원고(legacy)는 대상 없음
+        from techdoc_core.plan.trace import load_trace_inputs
+
+        trace = load_trace_inputs(cfg.paths.cards.parent)
     return DocModel(
         root=Path(root),
         kind=cfg.kind,
@@ -338,4 +343,5 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         render_fields=tuple(cfg.render_fields),
         plan=plan,
         plan_error=plan_error,
+        plan_trace=trace,
     )

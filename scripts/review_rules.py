@@ -11,9 +11,15 @@
     python -m scripts.review_rules --perspective tech [--project <root>]
     python -m scripts.review_rules --perspective design --project <root>
     python -m scripts.review_rules --unassigned [--project <root>]   # 「검토 관점 없음」 목록
+    python -m scripts.review_rules --plan-brief <장·카드 id> --doc <out>   # 기획서 발췌(v1.12-p7)
+
+`--plan-brief`는 승인된 기획서(`<out>/plan/기획서.md`)에서 그 장의 메시지·주장·근거·시각 계획을 뽑아
+검토 지시문의 `<!-- techdoc:plan-brief -->` 자리에 넣을 글을 낸다(결정 E24 ⑧ — 메시지가 실제로 말해졌는지는
+reviewer가 판정, `nature: 답`). 카드 id(`C2.1`)는 그 위 장(`C2`)으로 찾는다. 기획서가 없으면(기존 원고)
+「기획서 없음 — 기획 대조 생략」을 내고 0.
 
 관점 이름: tech·market(→ 분야) · policy · consistency · design · domain·field·prose ·
-한국어 관점 이름. 종료 코드: 0 · 2 인자·관점 오류 · 4 설정·묶음 오류. LLM 호출 0회.
+한국어 관점 이름. 종료 코드: 0 · 2 인자·관점·장 오류 · 4 설정·묶음·기획서 읽기 오류. LLM 호출 0회.
 """
 from __future__ import annotations
 
@@ -70,14 +76,42 @@ def render_unassigned(specs: Mapping) -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_plan_brief(doc: Path, target: str) -> tuple[int, str]:
+    """(종료 코드, 출력 글) — 기획서 발췌. 기획서 없음은 0과 생략 안내."""
+    from techdoc_core.plan.trace import plan_brief
+    from techdoc_core.qc.adapters_plan import load_plan
+
+    plan, err = load_plan(doc)
+    if err:
+        return 4, f"[ERR] {err}\n"
+    if plan is None:
+        return 0, ("<!-- techdoc:plan-brief 없음 -->\n"
+                   "기획서 없음 — 기획 대조 생략(기존 원고). 지시문 체크리스트로만 검토한다.\n")
+    try:
+        return 0, plan_brief(plan, target)
+    except KeyError:
+        ids = ", ".join(c.id for c in plan.chapters if c.id) or "없음"
+        return 2, f"[ERR] 기획서에 장 {target!r}이 없음 — 기획 장: {ids}\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     ensure_utf8_streams()
-    ap = argparse.ArgumentParser(description="검토 관점별 사람 검토 규칙 목록")
+    ap = argparse.ArgumentParser(description="검토 관점별 사람 검토 규칙 목록 · 기획서 발췌")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--perspective", help="관점(tech·market·policy·consistency·design·…)")
     g.add_argument("--unassigned", action="store_true", help="「검토 관점 없음」 목록")
+    g.add_argument("--plan-brief", metavar="CHAPTER",
+                   help="기획서에서 이 장(또는 카드 id의 위 장)의 메시지·주장·시각 계획 발췌")
     ap.add_argument("--project", help="프로젝트 루트(techdoc.project.yaml) — 아래 층 규칙도 겹침")
+    ap.add_argument("--doc", help="--plan-brief와 함께: 출력 폴더(plan/기획서.md가 있는 곳)")
     args = ap.parse_args(argv)
+    if args.plan_brief is not None:
+        if not args.doc:
+            print("[ERR] --plan-brief는 --doc <출력 폴더>가 필요함", file=sys.stderr)
+            return 2
+        code, text = render_plan_brief(Path(args.doc), args.plan_brief)
+        (sys.stdout if code == 0 else sys.stderr).write(text)
+        return code
     try:
         specs = load_specs(Path(args.project) if args.project else None)
     except (BundleError, ValueError) as e:  # ConfigError는 ValueError 하위

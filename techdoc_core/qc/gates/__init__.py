@@ -7,6 +7,7 @@ from techdoc_core.qc.gates import (  # noqa: F401
     legacy_quality,
     notation,
     plan,
+    plan_trace,
     readability,
     render_scan,
     repeat,

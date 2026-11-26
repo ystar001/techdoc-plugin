@@ -7,6 +7,8 @@
   - 지시문 틀(`prompts/briefs/*.md`)에 목표·입력·산출·끝 기준·관련 규칙 id 자리가 있고, 적은 P0 id가 있는가
   - 기획 게이트(v1.12-p4, 결정 E24): 막는 명령 문서마다 첫 실행 블록이 `plan_gate check --stage <단계>`이고
     멈춤 규칙이 바로 뒤에 있는가 · 승인 하위 명령(plan_gate의 approve) 글자가 승인 명령 문서 밖에 없는가
+  - 기획 발췌 자리(v1.12-p7): 검토 지시문 다섯에 `<!-- techdoc:plan-brief -->`가 한 번씩, 검토 명령이
+    `review_rules --plan-brief` 출력을 그 자리에 넣는가
 
   python -m scripts.check_prompts                    # 검사
   python -m scripts.check_prompts --sync-p0          # yaml → principles.md P0 블록 다시 씀(id 정렬, 결정적)
@@ -237,6 +239,33 @@ def check(root: Path) -> list[str]:
     problems += check_assembly(root)
     problems += check_plan_gate(root)
     problems += check_approve_scope(root)
+    problems += check_plan_brief_slots(root)
+    return problems
+
+
+PLAN_BRIEF_CMD = "scripts.review_rules --plan-brief"
+REVIEW_COMMAND = Path("commands") / "techdoc-review.md"
+
+
+def check_plan_brief_slots(root: Path) -> list[str]:
+    """검토 지시문마다 기획 발췌 자리가 한 번, 검토 명령이 그 자리를 채우는가 (v1.12-p7, 결정 E24 ⑧)."""
+    from techdoc_core.plan.trace import PLAN_BRIEF_MARK, PLAN_BRIEF_PROMPTS
+
+    root = Path(root)
+    problems = []
+    for name in PLAN_BRIEF_PROMPTS:
+        p = root / "prompts" / name
+        if not p.is_file():  # 다른 검사처럼 없는 파일은 넘긴다(일부만 둔 시험 폴더)
+            continue
+        n = p.read_text(encoding="utf-8").count(PLAN_BRIEF_MARK)
+        if n != 1:
+            problems.append(f"prompts/{name}: 기획 발췌 자리 {PLAN_BRIEF_MARK} {n}개(1개여야 함)")
+    cmd = root / REVIEW_COMMAND
+    if cmd.is_file():
+        t = cmd.read_text(encoding="utf-8")
+        if PLAN_BRIEF_CMD not in t or PLAN_BRIEF_MARK not in t:
+            problems.append(f"{REVIEW_COMMAND.as_posix()}: 기획 발췌(`{PLAN_BRIEF_CMD}`)를 "
+                            f"{PLAN_BRIEF_MARK} 자리에 넣는 단계 없음")
     return problems
 
 

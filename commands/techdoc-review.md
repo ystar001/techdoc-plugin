@@ -61,6 +61,16 @@ python -m scripts.review_rules --unassigned --project "$PROJECT_ROOT"   # 문장
 
 관점 대응: tech·market → 분야 · policy → 정책 · consistency → 일관성 · design → 디자인(`prompts/design_review.md`, 요구 R4). 문장·현장 관점 규칙은 「검토 관점 없음」 목록으로 사용자에게 보고한다(관점 여섯 완성은 v2.0). `techdoc.project.yaml`이 없으면 `--project`를 빼고 본체 규칙만 쓴다.
 
+### 0-2. 기획서 발췌 — 기획 대조 (결정 E24 ⑧)
+
+검토할 장(또는 카드)마다 승인된 기획서에서 그 장의 메시지·주장·근거·시각 계획을 뽑아 reviewer 지시문의 `<!-- techdoc:plan-brief -->` 자리에 넣는다. 메시지가 원고에서 실제로 말해졌는지는 qc가 판정하지 않으므로(V104는 장·시각 수만 센다) reviewer가 이 발췌로 판정하고, 어긋나면 `nature: 답` 지적을 낸다.
+
+```bash
+python -m scripts.review_rules --plan-brief "$CHAPTER_ID" --doc "$OUTPUT_DIR" > "$OUTPUT_DIR/plan_brief_$CHAPTER_ID.md"
+```
+
+카드 id(`C2.1`)를 주면 그 위 장(`C2`)을 찾는다. 기획서가 없는 기존 원고면 「기획서 없음 — 기획 대조 생략」이 나오고 0으로 끝난다. 종료 2(기획서에 없는 장)면 장 id를 확인하고, 장 구성이 바뀐 것이면 기획 개정을 안내한다.
+
 ### 1. Reviewer 호출 (단일 subagent, 도메인별)
 
 ```
@@ -73,6 +83,7 @@ ReferenceList: ./output/reference_list.json
 
 참조 프롬프트: prompts/review_tech.md, tech_depth.md, _shared/no_ai_inference.md, _shared/data_boundary.md
 검토 규칙: ./output/review_rules_tech.md 내용을 지시문의 <!-- techdoc:review-rules --> 자리에 넣음
+기획 발췌: ./output/plan_brief_<장 id>.md 내용을 지시문의 <!-- techdoc:plan-brief --> 자리에 넣음
 
 작업:
   각 섹션·카드·별첨을 도메인 관점에서 평가 (overall_depth_score 0~10).

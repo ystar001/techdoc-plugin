@@ -53,7 +53,12 @@
       "ref_ids": [],
       "self_check": null,
       "figures": [],
-      "diagrams": []
+      "diagrams": [
+        {
+          "mermaid": "flowchart LR\n  A[기획서 작성] --> B[다관점 검토]\n  B --> C[사용자 승인]\n  C --> D[조사·작성·렌더]",
+          "caption": "기획에서 승인을 거쳐 조사로 가는 단계 — 승인 도장이 찍히기 전에는 조사 단계가 열리지 않는다"
+        }
+      ]
     },
     {
       "id": "C2.1",

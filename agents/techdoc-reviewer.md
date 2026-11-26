@@ -38,6 +38,10 @@ ReferenceList: reference_list.json 경로
 
 메인 세션은 호출 때 `python -m scripts.review_rules --perspective <도메인> --project <root>` 출력(그 관점에서 사람이 집행하는 규칙 id·한 줄)을 지시문의 `<!-- techdoc:review-rules -->` 자리에 넣어 준다. 그 규칙에 어긋난 자리는 issue에 `rules: [규칙 id]`를 단다. 자리가 비어 있으면(규칙 목록을 받지 못함) 지시문 체크리스트만으로 검토하고 요약에 「검토 규칙 목록 없음」을 적는다. 문장·현장 관점은 아직 지시문이 없다(`--unassigned`로 보고).
 
+### 기획 대조 (결정 E24 ⑧)
+
+메인 세션은 `python -m scripts.review_rules --plan-brief <장 id> --doc <out>` 출력(승인된 기획서에서 그 장의 메시지·주장·근거·시각 계획)을 지시문의 `<!-- techdoc:plan-brief -->` 자리에 넣어 준다. 원고가 그 메시지·주장을 실제로 말하는지, 시각이 「독자가 이해하게 되는 것」을 전하는지 판정해 어긋나면 `nature: 답` 지적을 낸다(qc V104는 장·시각 수만 센다). 기획 밖 내용은 지우라고 하지 않는다 — 「기획 개정 또는 별첨」. 자리가 「기획서 없음」이면 기획 대조를 건너뛴다.
+
 디자인 관점(`design`)은 `design_review.md`를 따른다 — 입력은 디자인 검토 캡처와 qc 실측 결과이고, 지적은 D9 `finding` 꼴(`severity: 반드시|권장|선택`, `nature: 디자인`)로 낸다.
 
 ## 기획 모드 — 다관점 기획 검토 (결정 E24)

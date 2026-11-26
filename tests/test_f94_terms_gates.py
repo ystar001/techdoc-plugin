@@ -313,7 +313,7 @@ def test_v93_v94_selftests_and_specs():
         s = specs[gid]
         assert s.layer == "본체" and s.level == "경고"
         assert {"cards", "tree", "output"} <= set(s.inputs)
-    assert len(specs) == 103  # v1.12-p2: V101~V103
+    assert len(specs) == 104  # v1.12-p2: V101~V103 · p7: V104
     assert load_style(default_config(Path(".")))  # 본체 문체 목록은 늘 있다
 
 

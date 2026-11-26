@@ -68,6 +68,9 @@ class DocModel:
     # (대상 없음). 파일은 있는데 읽지 못하면 plan None·plan_error에 까닭 — V101이 막는다
     plan: object | None = None
     plan_error: str | None = None
+    # 사후 대조 입력(`techdoc_core.plan.trace.TraceInputs` — 책 IR·덱 IR·판 manifest, v1.12-p7 V104).
+    # 기획서가 있을 때만 어댑터가 싣는다. None = 대조 대상 없음
+    plan_trace: object | None = None
 
     def has_manuscript(self) -> bool:
         """원고(카드·렌더 트리·md 원고)가 있나 — 없고 기획서만 있으면 S0 기획 단계."""

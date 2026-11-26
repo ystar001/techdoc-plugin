@@ -23,6 +23,7 @@ def test_core_gate_specs_load():
                           "V95",  # v1.12-c5 그림 설명 구성 나열(요구 R6-2)
                           "V93", "V94",  # v1.12-e3 용어 대장 대조·문체 금지(F94·요구 R5)
                           "V101", "V102", "V103",  # v1.12-p2 기획서 완전성(결정 E24)
+                          "V104",  # v1.12-p7 기획 이행 대조(결정 E24)
                           "PLG-FIG-web_min_text",  # v1.12-c5 웹 그림 글자 실측(F91, V80 계열)
                           *(f"PLG-RD-{m}" for m in (  # v1.12-c5 가독성(F71⑤)
                               "text_wall", "quick_summary_missing", "quick_summary_ref",
