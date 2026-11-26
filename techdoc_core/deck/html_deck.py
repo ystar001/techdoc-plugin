@@ -52,6 +52,7 @@ DECK_WEB_DIR = DECK_IR.parent / "web"
 ASSETS_DIR = Path(__file__).resolve().parents[1] / "renderers" / "assets"
 _TOK_FILL = re.compile(r"\$tok\(([a-z0-9_.-]+)\)")
 _BR = re.compile(r"<br\s*/?>", re.I)
+_HEX = re.compile(r"^(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 # 원본 색 이름·의미 이름 → 덱 의미 이름(CSS 클래스 `tone-<의미>`)
 _TONE = {"green": "accent", "amber": "caution", "red": "risk", "blue": "info", "grey": "neutral",
@@ -176,13 +177,9 @@ class HtmlDeckExporter:
 
     def _chart(self, v: dict) -> str:
         kind = _CHART.get(str(v.get("kind", "column")), "column")
-        series: dict[str, list] = {}
-        for k, row in enumerate(v.get("series") or []):
-            name, vals = _pad(row, 2, ["", []])
-            key = str(name)
-            while key in series:  # 같은 이름 계열 — 덮어쓰지 않게 보이지 않는 표식을 붙인다
-                key += "​"
-            series[key if key or k == 0 else f"{k + 1}"] = list(vals)
+        # 계열은 [{name, values}] 목록으로 넘긴다 — 같은 이름 계열도 덮어쓰지 않고, 화면 글은 원래 이름 그대로
+        series = [{"name": str(name), "values": list(vals)}
+                  for name, vals in (_pad(row, 2, ["", []]) for row in v.get("series") or [])]
         spec: dict[str, Any] = {"type": kind, "categories": [str(c) for c in v.get("categories") or []],
                                 "series": series}
         if kind == "line":
@@ -317,8 +314,13 @@ class HtmlDeckExporter:
         per = v["periods"]
         shades = v.get("shades")
         style = f"--cols:{len(per)}"
-        if shades:  # 시각 요소가 정한 음영(설계 파일 값) — 토큰 음영 대신
-            style += "".join(f";--deck-shade-{i}:#{str(c).lstrip('#')}" for i, c in enumerate(shades))
+        if shades:  # 시각 요소가 정한 음영(설계 파일 값) — 토큰 음영 대신. hex만 싣는다(속성 주입 막음)
+            for i, c in enumerate(shades):
+                h = str(c).strip().lstrip("#")
+                if _HEX.match(h):
+                    style += f";--deck-shade-{i}:#{h.lower()}"
+                else:
+                    self.warn("visual", f"타임라인 shades[{i}] 값 {str(c)[:20]!r}이 hex 색이 아님 — 건너뜀")
         nshade = len(shades) if shades else len(self.t.get("deck.timeline_shades") or [1])
         head = '<span class="tlab"></span>' + "".join(f'<span class="tper">{_t(p)}</span>' for p in per)
         rows = ""

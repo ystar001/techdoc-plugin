@@ -282,67 +282,145 @@ def test_html_deck_all_types_render(tmp_path):
     assert ex.warnings == []
 
 
-def test_html_pptx_text_parity(tmp_path):
-    """같은 IR → PPTX와 웹: 장 수·헤드라인·본문 글 차례·숫자 목록·숨김 장이 같다(기하 동치는 요구하지 않음)."""
-    pytest.importorskip("pptx")
-    from techdoc_core.deck.measure import FontMissingError
-    from techdoc_core.deck.pptx_builder import PptxDeckBuilder
+def _shape_text(sh) -> str:
+    parts = []
+    if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
+        parts.append(sh.text_frame.text)
+    if getattr(sh, "has_table", False) and sh.has_table:
+        parts += [c.text for row in sh.table.rows for c in row.cells]
+    if sh.shape_type is not None and sh.shape_type.name == "GROUP":
+        parts += [_shape_text(c) for c in sh.shapes]
+    return " ".join(parts)
 
-    config, ir, tokens = _load(tmp_path)
-    _placeholders(tmp_path)
-    try:
-        rep = PptxDeckBuilder(tokens, base_dir=config.base_dir, date=DATE).build(ir, tmp_path / "d.pptx")
-    except FontMissingError as e:
-        pytest.skip(f"덱 글꼴 없음: {e}")
-    from techdoc_core.deck.html_deck import HtmlDeckExporter
 
-    index = HtmlDeckExporter(tokens, base_dir=config.base_dir, date=DATE).export(ir, tmp_path / "w")
-    secs = _sections(index.read_text(encoding="utf-8"))
+def _pptx_chart_vals(ps) -> set[float]:
+    return {float(v) for sh in ps.shapes if getattr(sh, "has_chart", False) and sh.has_chart
+            for s in sh.chart.plots[0].series for v in s.values}
 
-    from pptx import Presentation
 
-    def shape_text(sh) -> str:
-        parts = []
-        if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
-            parts.append(sh.text_frame.text)
-        if getattr(sh, "has_table", False) and sh.has_table:
-            parts += [c.text for row in sh.table.rows for c in row.cells]
-        if sh.shape_type is not None and sh.shape_type.name == "GROUP":
-            parts += [shape_text(c) for c in sh.shapes]
-        return " ".join(parts)
+def _chrome(sl: dict, show_source: bool = True) -> list[str]:
+    """둘레 글 — 시사점 띠·출처/자료 줄·경로·항 제목·배지·장 알약·시각 요소 주석(본문 장만, 차례는 보지 않음).
+    PPTX `base()`와 같은 규칙: refs가 있으면 「자료 …」(「예시」로 시작하면 그대로), 없으면 「출처 …」."""
+    if sl["type"] in ("COVER", "TOC", "DIV"):
+        return []
+    b = sl["body"]
+    out = [sl.get("takeaway"), sl.get("crumb"), sl.get("item"), sl.get("badge"), sl.get("chap")]
+    if sl.get("refs"):
+        rf = sl["refs"] if isinstance(sl["refs"], str) else " · ".join(str(x) for x in sl["refs"])
+        out.append(rf if rf.startswith("예시") else f"자료 {rf}")
+    elif sl.get("source") and show_source:
+        out.append(f"출처 {sl['source']}")
+    for v in [b.get("side"), b.get("chart"), *(b.get("visuals") or [])]:
+        if isinstance(v, dict):
+            out.append(v.get("note"))
+    return [s for s in (_squash(x) for x in out if x) if s]
 
-    def chart_vals(sl) -> set[float]:
-        return {float(v) for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart
-                for s in sh.chart.plots[0].series for v in s.values}
 
-    prs = Presentation(str(rep.out))
-    pslides = list(prs.slides)
-    assert len(pslides) == len(secs) == len(ir.slides) == rep.slides
+_SVG = re.compile(r"<svg\b.*?</svg>", re.S)
+
+
+def _footer_nums(n: int, version: str) -> set[float]:
+    """알려진 둘레 수 — 쪽 번호·판(`v0.9`). 대칭 차이 비교에서 뺀다."""
+    return {float(n)} | _nums(version)
+
+
+def _parity_errors(ir, pslides, secs) -> list[str]:
+    """PPTX 장들과 웹 장들의 어긋남 목록(빈 목록이면 쌍둥이)."""
+    errs: list[str] = []
+    if not len(pslides) == len(secs) == len(ir.slides):
+        return [f"장 수 PPTX {len(pslides)} · 웹 {len(secs)} · IR {len(ir.slides)}"]
     p_hidden = [sl._element.get("show") == "0" for sl in pslides]
     h_hidden = ['data-hidden="1"' in s.split(">", 1)[0] for s in secs]
-    assert p_hidden == h_hidden == [s["hidden"] for s in ir.slides]
-    h_heads = [re.search(r'<h2 class="sl-headline"[^>]*>(.*?)</h2>', s, re.S) for s in secs]
-    for sl, ps, hs, hh in zip(ir.slides, pslides, secs, h_heads, strict=True):
-        p_stream = _squash(" ".join(shape_text(sh) for sh in ps.shapes))
+    if not p_hidden == h_hidden == [s["hidden"] for s in ir.slides]:
+        errs.append(f"숨김 장 PPTX {p_hidden} · 웹 {h_hidden}")
+    show_source = bool(ir.options.get("show_source", True))
+    for n, (sl, ps, hs) in enumerate(zip(ir.slides, pslides, secs, strict=True), 1):
+        sid = sl["id"]
+        p_text = " ".join(_shape_text(sh) for sh in ps.shapes)
+        p_stream = _squash(p_text)
         h_stream = _squash(_html_text(hs))
-        if sl["type"] != "COVER" and sl["type"] != "DIV":
+        if sl["type"] not in ("COVER", "DIV"):
             head = _squash(sl["headline"] or "목차")
-            assert hh is not None and _squash(_html.unescape(re.sub(r"<[^>]+>", "", hh.group(1)))) == head
-            assert head in p_stream, sl["id"]
+            hh = re.search(r'<h2 class="sl-headline"[^>]*>(.*?)</h2>', hs, re.S)
+            if hh is None or _squash(_html.unescape(re.sub(r"<[^>]+>", "", hh.group(1)))) != head:
+                errs.append(f"[{sid}] 웹 헤드라인")
+            if head not in p_stream:
+                errs.append(f"[{sid}] PPTX 헤드라인")
         items = _content(sl, ir.cover)
-        assert _in_order(p_stream, items) is None, f"[{sl['id']}] PPTX 차례: {_in_order(p_stream, items)}"
-        assert _in_order(h_stream, items) is None, f"[{sl['id']}] 웹 차례: {_in_order(h_stream, items)}"
-        want = set().union(*(_nums(x) for x in items)) | set(_chart_values(sl))
-        p_nums = _nums(" ".join(shape_text(sh) for sh in ps.shapes)) | chart_vals(ps)
-        h_nums = _nums(_html_text(hs))
-        assert want <= p_nums, f"[{sl['id']}] PPTX에 없는 수 {sorted(want - p_nums)}"
-        assert want <= h_nums, f"[{sl['id']}] 웹에 없는 수 {sorted(want - h_nums)}"
-        assert chart_vals(ps) <= h_nums, f"[{sl['id']}] 차트 값 {sorted(chart_vals(ps) - h_nums)}"
+        for name, stream in (("PPTX", p_stream), ("웹", h_stream)):
+            miss = _in_order(stream, items)
+            if miss is not None:
+                errs.append(f"[{sid}] {name} 본문 차례: {miss}")
+            for c in _chrome(sl, show_source):  # 둘레 글은 있는지만
+                if c not in stream:
+                    errs.append(f"[{sid}] {name} 둘레 글 없음: {c}")
+        # 숫자 — 차트 밖 글의 수는 양쪽이 같아야 한다(대칭 차이, 쪽 번호·판은 뺀다)
+        known = _footer_nums(n, str(ir.version))
+        p_nums = _nums(p_text) - known
+        h_nums = _nums(_html_text(_SVG.sub(" ", hs))) - known
+        if p_nums ^ h_nums:
+            errs.append(f"[{sid}] 수 다름 — PPTX만 {sorted(p_nums - h_nums)} · 웹만 {sorted(h_nums - p_nums)}")
+        # 차트 값 — PPTX 차트 XML 값이 웹 차트 SVG 글에 다 있다, IR 값도 양쪽에
+        h_all = _nums(_html_text(hs))
+        pc = _pptx_chart_vals(ps)
+        if not pc <= h_all or not set(_chart_values(sl)) <= pc:
+            errs.append(f"[{sid}] 차트 값 PPTX {sorted(pc)} · 웹에 없음 {sorted(pc - h_all)}")
         # 발표자 노트도 같은 글
         p_notes = ps.notes_slide.notes_text_frame.text if ps.has_notes_slide else ""
         m = re.search(r'<aside class="notes"[^>]*>(.*?)</aside>', hs, re.S)
         h_notes = _html.unescape(re.sub(r"<[^>]+>", "\n", m.group(1))) if m else ""
-        assert _squash(p_notes) == _squash(h_notes), sl["id"]
+        if _squash(p_notes) != _squash(h_notes):
+            errs.append(f"[{sid}] 노트")
+    return errs
+
+
+@pytest.fixture(scope="module")
+def twin(tmp_path_factory):
+    """같은 IR로 만든 PPTX 장들과 웹 장들(모듈에서 한 번)."""
+    pytest.importorskip("pptx")
+    from pptx import Presentation
+
+    from techdoc_core.deck.html_deck import HtmlDeckExporter
+    from techdoc_core.deck.measure import FontMissingError
+    from techdoc_core.deck.pptx_builder import PptxDeckBuilder
+
+    tmp = tmp_path_factory.mktemp("twin")
+    config, ir, tokens = _load(tmp)
+    _placeholders(tmp)
+    try:
+        rep = PptxDeckBuilder(tokens, base_dir=config.base_dir, date=DATE).build(ir, tmp / "d.pptx")
+    except FontMissingError as e:
+        pytest.skip(f"덱 글꼴 없음: {e}")
+    index = HtmlDeckExporter(tokens, base_dir=config.base_dir, date=DATE).export(ir, tmp / "w")
+    assert rep.slides == len(ir.slides)
+    return ir, list(Presentation(str(rep.out)).slides), _sections(index.read_text(encoding="utf-8"))
+
+
+def test_html_pptx_text_parity(twin):
+    """같은 IR → PPTX와 웹: 장 수·헤드라인·본문 글 차례·둘레 글(시사점·출처·경로·배지·장 알약·주석)·
+    차트 밖 숫자(대칭 차이)·차트 값·숨김 장·노트가 같다(기하 동치는 요구하지 않음)."""
+    ir, pslides, secs = twin
+    assert _parity_errors(ir, pslides, secs) == []
+
+
+@pytest.mark.parametrize("cut", ["takeaway", "source", "crumb", "badge", "number"])
+def test_html_pptx_parity_catches_missing_chrome(twin, cut):
+    """리뷰 1차 I1 — 웹에서 둘레 글 하나를 지우면 쌍둥이 시험이 잡는다(음성 확인)."""
+    ir, pslides, secs = twin
+    secs = list(secs)
+    pat = {"takeaway": r'<div class="sl-takeaway">.*?</div>',
+           "source": r'<span class="sl-src">.*?</span>',
+           "crumb": r'<span class="sl-crumb[^"]*">.*?</span>',
+           "badge": r'<span class="sl-badge">.*?</span>',
+           "number": None}[cut]
+    k = next(i for i, sl in enumerate(ir.slides) if (sl.get(cut) if cut in ("takeaway", "source", "crumb",
+                                                                             "badge") else sl["type"] == "T4"))
+    if pat:
+        secs[k] = re.sub(pat, "", secs[k], count=1, flags=re.S)
+    else:  # 웹에만 있는 수 하나(표 칸 글을 바꿈)
+        secs[k] = secs[k].replace("주 2회", "주 7회", 1)
+    errs = _parity_errors(ir, pslides, secs)
+    assert errs and all(e.startswith(f"[{ir.slides[k]['id']}]") for e in errs), errs
 
 
 # 이름공간 선언(xmlns="http://www.w3.org/…")은 요청이 아니다 — 지운 뒤 찾는다
@@ -493,3 +571,52 @@ def test_html_deck_overflow_measured(tmp_path):
     assert any(p["scroll"] > p["client"] for p in bad["parts"])
     # 글은 그대로 다 있다(자르지 않음)
     assert index.read_text(encoding="utf-8").count("아주 긴 글머리") >= 8 * 40
+    # 숨김 장도 잰다(리뷰 1차 M5 — 기본 CSS가 숨김 장을 감춰도 재기 모드에서는 펼친다)
+    last = rep[-1]
+    assert last["hidden"] is True and last["id"] == "9-01"
+    assert next(p for p in last["parts"] if p["part"] == "slide")["client"] > 0
+
+
+# ── 리뷰 1차 ──
+
+def _one_slide_ir(ir, body: dict, typ: str = "T7"):
+    sl = dict(ir.slides[14], type=typ, body=body)
+    ir.slides = [sl]
+    return ir
+
+
+def test_timeline_shades_must_be_hex(tmp_path):
+    """M1 — 시각 요소 shades 값은 hex만 style에 싣는다. 아니면 경고하고 건너뛴다(속성 주입 없음)."""
+    from techdoc_core.deck.html_deck import HtmlDeckExporter
+
+    config, ir, tokens = _load(tmp_path)
+    tl = {"periods": ["가", "나"], "lanes": [["줄", ["a", "b"]]],
+          "shades": ["#123abc", 'red;x:1" onmouseover="y', "fff"]}
+    ex = HtmlDeckExporter(tokens, base_dir=config.base_dir, date=DATE)
+    html = ex.export(_one_slide_ir(ir, {"timeline": tl}), tmp_path / "o").read_text(encoding="utf-8")
+    assert "--deck-shade-0:#123abc" in html and "--deck-shade-2:#fff" in html
+    assert "onmouseover" not in html and "red;x" not in html
+    assert any(w["kind"] == "visual" and "shades" in w["msg"] for w in ex.warnings)
+
+
+def test_chart_same_series_names_no_zero_width_in_text(tmp_path):
+    """M2 — 같은 이름 계열 둘: 둘 다 그리고, 범례 글에 보이지 않는 표식(U+200B)을 싣지 않는다."""
+    from techdoc_core.deck.html_deck import HtmlDeckExporter
+
+    config, ir, tokens = _load(tmp_path)
+    chart = {"kind": "column", "categories": ["a", "b"], "series": [["값", [1, 2]], ["값", [3, 4]]]}
+    html = HtmlDeckExporter(tokens, base_dir=config.base_dir, date=DATE).export(
+        _one_slide_ir(ir, {"chart": chart}, "T8"), tmp_path / "o").read_text(encoding="utf-8")
+    assert "​" not in html
+    svg = re.search(r'<svg class="chart .*?</svg>', html, re.S).group(0)
+    assert len(re.findall(r'class="ch-legend"[^>]*>값<', svg)) == 2
+    assert {float(x) for x in re.findall(r'class="ch-val"[^>]*>([\d.]+)<', svg)} >= {1, 2, 3, 4}
+
+
+def test_hidden_slide_hidden_without_script():
+    """M5 — 스크립트가 꺼져도 숨김 장은 보이지 않는다(기본 CSS). 전체 보기·재기 모드에서만 다시 보인다."""
+    css = re.sub(r"\s+", "", (ASSETS / "deck.css").read_text(encoding="utf-8"))
+    base = css[:css.index("@mediaprint")]
+    assert '.slide[data-hidden="1"]{display:none}' in base
+    assert re.search(r'html\.js\.overview\.slide\[data-hidden="1"\]\{[^}]*display:block', base)
+    assert re.search(r"html\.deck-measure\.slide\{[^}]*display:block!important", base)

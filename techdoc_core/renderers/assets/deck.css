@@ -17,6 +17,8 @@ html,body{margin:0;background:var(--tok-deck-cover-bg)}
 body{font-family:var(--tok-deck-font-body)}
 .slide strong{font-weight:700}
 aside.notes{display:none}
+/* 숨김 장 — 스크립트가 없어도 보이지 않는다. 전체 보기·넘침 재기에서만 다시 보인다 */
+.slide[data-hidden="1"]{display:none}
 
 /* ── 발표 보기(스크립트가 켬) — 장 하나만, 화면에 배율만 맞춘다 ── */
 html.js,html.js body{height:100%;overflow:hidden}
@@ -30,7 +32,7 @@ html.js.overview .deck{display:grid;grid-template-columns:repeat(auto-fill,calc(
 html.js.overview .slide{position:relative;left:auto;top:auto;display:block;transform:none;zoom:.22;cursor:pointer;
   outline:calc(var(--tok-web-line-heading) * 4) solid transparent}
 html.js.overview .slide.on{outline-color:var(--tok-deck-cover-highlight)}
-html.js.overview .slide[data-hidden="1"]{opacity:.45}
+html.js.overview .slide[data-hidden="1"]{display:block;opacity:.45}
 /* 넘침 재기 — 모든 장을 원래 크기로 펼친다 */
 html.deck-measure,html.deck-measure body{overflow:visible!important;height:auto!important}
 html.deck-measure .slide{position:relative!important;left:auto!important;top:auto!important;display:block!important;
