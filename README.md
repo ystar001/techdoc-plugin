@@ -175,7 +175,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── techdoc-deepdive.md   techdoc-doctor.md
 │   ├── techdoc-plan.md       techdoc-plan-approve.md   # v1.12 S0 기획·승인(승인은 사용자 전용, 결정 E24)
 │   ├── techdoc-enrich.md                                 # ⭐ v1.9.x (서식 소급 개선, F25)
-│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 103종 (F85·F86·F75·F82·F71)
+│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 104종 (F85·F86·F75·F82·F71)
 │   ├── techdoc-demo.md       techdoc-update.md          # ⭐ v1.1.0
 │   ├── techdoc-export-wiki.md                           # ⭐ v1.1.0
 │   ├── techdoc-export-notion.md                         # ⭐ v1.2.0
@@ -230,7 +230,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │           └── log.py
 │
 ├── bundles/                                     # v1.11.0 규칙·게이트 묶음 (배포 ZIP 포함)
-│   ├── core/     gates.yaml · rules.yaml · dicts/        # 본체 게이트 명세 103종 · 공개 본체 규칙 298건 · 사전
+│   ├── core/     gates.yaml · rules.yaml · dicts/        # 본체 게이트 명세 104종 · 공개 본체 규칙 298건 · 사전
 │   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
 │   │             style.yaml · terms.schema.yaml           # v1.12 문체 금지 목록(번역투·명사 나열, R5)·용어 대장 형식 (D6)
 │   │             principles.yaml                          # v1.12 P0 최우선 규칙(반드시 하지 말 것·반드시 할 것, R1-1·F103)
@@ -242,11 +242,11 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── card_id.py  keyref_normalize.py                    # v1.10.2 (F101·F78)
 │   ├── terms.py                                         # v1.12 용어 대장·문체 목록 층 로더 (D6, F94 — V93·V94가 읽음)
 │   ├── principles.py                                    # v1.12 P0 최우선 규칙 층 로더·P0 블록 렌더 (D16, F103·R1-1)
-│   ├── plan/     model · parse · hashing · gate · migrate   # v1.12 기획서 techdoc-plan/1 모델·결정적 파서·정규화 해시·승인 게이트·기존 프로젝트 이전 골격 (결정 E24)
+│   ├── plan/     model · parse · hashing · gate · migrate · trace   # v1.12 기획서 techdoc-plan/1 모델·결정적 파서·정규화 해시·승인 게이트·기존 프로젝트 이전 골격·사후 대조 V104 (결정 E24)
 │   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
 │   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
-│   ├── qc/       config · model · adapters · adapters_plan · card_text · registry · engine · numbering · prose · dicts · math_hangul · recurring   # v1.11 게이트 엔진 (recurring: v1.12 반복 실수 후보 집계 --recurring · adapters_plan: v1.12 기획서 → V101~V103)
-│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms · plan   # 게이트 103종
+│   ├── qc/       config · model · adapters · adapters_plan · card_text · registry · engine · numbering · prose · dicts · math_hangul · recurring   # v1.11 게이트 엔진 (recurring: v1.12 반복 실수 후보 집계 --recurring · adapters_plan: v1.12 기획서 → V101~V104)
+│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms · plan · plan_trace   # 게이트 104종
 │   │   ├── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
 │   │   └── fixers/ ledger · terms · abbr_origin · figure_call   # v1.12 본체 교정기 4종(규칙 id·멱등·dry-run 기본, D18)
 │   ├── bundles/  schema · loader · review                 # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트) · v1.12 검토 관점(D9)
@@ -348,18 +348,19 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   build_release.py (배포 ZIP 빌드)                       │
 │   update_plugin.py (자체 갱신, v1.1.0)                   │
 │   export_wiki.py (wiki 통합, v1.1.0)                     │
+│   plan_gate.py (기획 CLI — 승인·목차 파생·이전, v1.12)   │
 ├─────────────────────────────────────────────────────────┤
 │ Layer 3  품질·진단·마이그레이션                          │
 │   check_quality.py (Phase A 23지표)                      │
 │   verify_cards.py (카드 분량·종결부, v1.10.2)            │
-│   qc.py + techdoc_core.qc (게이트 엔진 103종, v1.11.0~)   │
+│   qc.py + techdoc_core.qc (게이트 엔진 104종, v1.11.0~)   │
 │   techdoc_core.qc.legacy (check_quality·format_gate·     │
 │     verify_cards 측정 공유 — 세 CLI는 래퍼, v1.11.0)     │
 │   techdoc_core.terms (용어 대장·문체 목록 로더, v1.12)   │
 │   review_rules.py (관점별 사람 검토 규칙, v1.12)         │
 │   qc_fix.py + techdoc_core.qc.fixers (본체 교정기, v1.12)│
 │   check_prompts.py (원칙 include lint·P0 동기, v1.12)    │
-│   plan_gate.py + techdoc_core.plan.gate (기획 승인, v1.12)│
+│   techdoc_core.plan.gate (기획 승인·단계 게이트, v1.12)  │
 │   doctor.py (환경 진단 20항목)                           │
 │   migrate.py (schema_version 변환)                       │
 │   monitor.py (writer_state 실시간 폴링)                  │
@@ -371,6 +372,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   keyref_tidy.py (긴 발췌 → 본문 절, v1.12 F106)         │
 │   generate_chart.py (차트 5종)                           │
 │   wiki/builders/* (vault 페이지 빌더 7종, v1.1.0)        │
+│   techdoc_core.plan.{migrate,trace} (이전·사후 대조, v1.12)│
 │   wiki/conflict.py (충돌 감지, v1.1.0)                   │
 ├─────────────────────────────────────────────────────────┤
 │ Layer 1  기반                                            │
@@ -380,7 +382,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core.text.currency (v1.12, 웹북·qc 공용)       │
 │   techdoc_core.text.fence · ordering (v1.12, F83)        │
 │   techdoc_core.principles (P0 층 로더, v1.12 F103)       │
-│   techdoc_core.plan (파서·해시·이전 migrate, v1.12 E24)  │
+│   techdoc_core.plan.{model,parse,hashing} (v1.12 E24)    │
 │   techdoc_core.bundles + bundles/{core,kinds} (v1.11.0)  │
 │   techdoc_core.design (토큰 층 로더, v1.12 F92)          │
 │   techdoc_core.render (중간 표현 IR, v1.12 D5.1)         │
@@ -723,11 +725,13 @@ name: 점적관개
 /techdoc-plan-approve <승인 토큰> 이대로 진행해 주세요
 /techdoc "사내 문서 검색 시스템 기술보고서" --toc ./toc.txt
    → 0단계 게이트 통과 → 목차 파생(plan_gate outline) → 조사 → 작성 → 검토 → 별첨 → 렌더
+/techdoc-qc ./                              # 사후 대조 V104 — 기획 장·계획 시각 수·덱 흐름·판 수준
 ```
 
 - 기획서 `output/plan/기획서.md`를 손으로 고치면 승인이 낡아(`stale`) 하위 단계가 다시 막힌다 → `/techdoc-plan --revise --why "…"` → 다시 승인.
 - **autopilot**: 승인된 기획서가 없으면 시작하지 않는다(`halt_reason: plan_not_approved`). 실행 중 기획서가 바뀌면 7번째 트리거 `plan_stale`로 멈춘다.
 - **기존 출력 폴더(기획서 없음)**: 내용 단계가 막히고 이전 안내가 나온다 — `python -m scripts.plan_gate migrate --doc ./output` (먼저 「이전하면 승인 전까지 렌더·내보내기도 막힌다 — 되돌리려면 plan/ 삭제」를 알리고 멈춤 → 사용자 확인 뒤 `--yes`. 제목·장·장 메모·조사 현황·기존 형식만 옮긴 골격, 판단 칸은 비움 · 카드·KeyRef 무변경) → `/techdoc-plan --from-existing` → 사용자가 승인.
+- **검토·사후 대조**: `/techdoc-review`는 장마다 기획서 발췌(메시지·주장·시각 계획)를 reviewer에게 주고, 메시지가 실제로 말해졌는지는 reviewer가 판정한다(`nature: 답`). 렌더 뒤 qc **V104**(경고)가 기획 장이 결과물에 있는지·장별 계획 시각 수 대비 실제·덱 흐름 대응 장·판 수준을 구조로만 대조하고, 기획 밖 내용은 자르지 않고 「기획 개정 또는 별첨」으로 알린다.
 - **3분 점검**: `/techdoc-demo`는 승인된 기획서 fixture를 동봉해 전체 게이트(`plan: approved rev1`)로 렌더한다.
 
 ## 17. 시나리오 A — 5분만에 목차 생성
@@ -995,12 +999,12 @@ techdoc_auto: true
 | **파이프라인** | `/techdoc-outline` | Step 1 구조 설계 — v1.12부터 S0 기획 안의 도구(장 구성 초안). 승인 뒤 목차는 `python -m scripts.plan_gate outline`이 기획서에서 만든다 | 30초~2분 |
 | | `/techdoc-research` | Step 2 조사 (researcher × 3). v1.12-p4부터 이 명령과 아래 막는 명령(write·review·deepdive·rewrite·enrich·resume·render·autopilot·autopilot-resume·export-wiki·export-notion·`/techdoc`)은 첫 단계 `plan_gate check --stage`가 승인된 최신 기획서를 확인하고, 실패면 이유와 다음 명령만 보고하고 멈춘다(끄는 옵션 없음, 결정 E24). 기획서 없는 기존 원고는 렌더·내보내기만 `plan: legacy`로 통과 | 5~8분 |
 | | `/techdoc-write` | Step 5 작성 (writer × 3) | 10~15분 |
-| | `/techdoc-review` | Step 8 도메인 검토 + 보완 | 5~8분 |
+| | `/techdoc-review` | Step 8 도메인 검토 + 보완 — v1.12부터 장마다 기획서 발췌(`review_rules --plan-brief`)를 지시문 자리에 넣어 메시지 이행을 판정 | 5~8분 |
 | | `/techdoc-render` | Step 12 4종 출력 | 2~3분 |
 | **재실행** | `/techdoc-resume` | 단계 단위 | 가변 |
 | | `/techdoc-rewrite` | **카드 단위** ⭐ | 2~3분 |
 | | `/techdoc-enrich` | **서식 소급 개선** (내용 보존, F25) ⭐ | 1~2분 |
-| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 103종(가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함) (v1.11.0) | 수 초~1분 |
+| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 104종(가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함) (v1.11.0) | 수 초~1분 |
 | | `/techdoc-deepdive` | **별첨 개별** ⭐ | 10~15분 |
 | **Wiki** ⭐ | `/techdoc-export-wiki` | LLM Wiki 변환·누적 | 1~2분 |
 | **Notion** ⭐ | `/techdoc-export-notion` (v1.2.0) | TechDoc 보고서 → Notion publish (페이지 계층 + KeyRef DB) | 30초~3분 |

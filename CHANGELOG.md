@@ -6,6 +6,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-p7 — 사후 대조 V104·검토 지시문에 기획 발췌, 결정 E24)
+
+- **사후 대조** 새 `techdoc_core/plan/trace.py`(`load_trace_inputs(out)`·`trace_plan(plan, inputs)`·`plan_brief(plan, 장)`·`count_visuals`·`planned_visuals`) — 승인된 기획서와 결과물(책 IR `render/ir/` · 덱 IR `render/deck/deck.json`의 슬라이드 선택 필드 `plan_msg` · 판 manifest `editions/<수준>/edition_manifest.json`, 있는 것만)을 **구조로만** 맞춘다: 기획 장 `C1` ↔ IR 장 `C1`·그 아래 점 경로(`C1.1`), 없으면 같은 제목(공백 무시 완전 일치) — 유사도·LLM 없음. 실제 시각 = IR 그림 manifest(그림·도식) + 장 md의 표(md·HTML).
+- **새 게이트 V104 기획 이행 대조**(`techdoc_core/qc/gates/plan_trace.py`, 본체 **경고**, 입력 `plan`·`ir`) — 기획 장이 IR에 없음 · 장마다 계획 시각 수 > 실제 · 덱 흐름 항목에 보이는 슬라이드가 없음(숨김 장에만 있으면 그렇게 알림) · 판 manifest 수준이 기획서 판 절에 없음. 장별 계획/실제 시각 수는 확인 목록(`records`, 기록만)에 측정으로 남는다. 기획에 없는 본편 장·기획서에 없는 메시지를 단 슬라이드는 알림 「기획 밖 내용 — 기획 개정 또는 별첨」(자르라고 하지 않음, 별첨 부의 장은 알리지 않음). 기획서 없음(기존 원고 legacy)·결과물 없음은 대상 없음. V104 지적은 규칙 id 그대로 `qc --recurring`의 반복 실수 후보가 된다(연결 코드 없음). 게이트 명세 입력 값에 `ir` 추가, 게이트 103 → 104종. 문서 모델에 `plan_trace`(기획서가 있을 때만 어댑터가 싣는다).
+- **검토 지시문에 기획 발췌** — `review_tech`·`review_market`·`review_policy`·`review_consistency`·`design_review`에 자리 `<!-- techdoc:plan-brief -->`, `python -m scripts.review_rules --plan-brief <장·카드 id> --doc <out>`이 그 장의 메시지·주장·근거·시각 계획을 낸다(카드 id는 위 장으로, 기획서 없으면 「기획 대조 생략」 0, 없는 장 2). 메시지가 실제로 말해졌는지는 reviewer가 판정해 `nature: 답`으로 지적. `/techdoc-review` 0-2 단계·reviewer 에이전트 「기획 대조」. `check_prompts`가 다섯 지시문의 자리(한 번씩)와 검토 명령의 채움 단계를 검사(`check_plan_brief_slots`).
+- 데모 원고 C1에 기획서가 계획한 도식(기획 → 승인 → 조사)을 넣어 데모 V104 지적 0.
+- 테스트 `tests/test_plan_trace.py`(`test_r_plan_v104_missing_chapter`·`test_r_plan_v104_fewer_visuals_than_planned_warns`·`test_r_plan_v104_deck_flow_unmatched`·`test_r_plan_v104_no_ir_no_target`·`test_r_plan_review_prompts_have_plan_brief_slot`·`test_r_plan_v104_feeds_recurring` 외 — 제목 맞춤·기획 밖 알림·판 수준·데모 0·결정성·`--plan-brief` 출력).
+
+### Changed (v1.12-p — 절차 BREAKING(스키마 무변경) — 결정 E24)
+
+- **기획 우선 절차 완성(p1~p7)** — 새 문서는 `/techdoc-plan`(인터뷰·예비 조사·초안·다관점 검토·완전성 V101~V103) → 사용자 `/techdoc-plan-approve` → `plan_gate outline`(목차 파생) → 조사·작성·검토(기획 발췌로 대조)·렌더 → 사후 대조 V104 순서로만 진행된다. 승인된 최신 기획서가 없으면 내용 단계가 거부되고(끄는 플래그 없음), 기존 원고는 `legacy`로 변환만 통과 + 이전 안내. 카드·KeyRef·writer_state 스키마(`SCHEMA_VERSION 0.2.0`)·`draft_outline.json` 형식은 그대로 — 새 파일 형식은 `techdoc-plan/1`·`techdoc-plan-approval/1`뿐.
+
 ### Added (v1.12-p6 — 통합 명령 기획 멈춤·autopilot 7번째 트리거·데모 승인 fixture·기존 프로젝트 이전 골격, 결정 E24)
 
 - **기존 프로젝트 이전** `techdoc_core/plan/migrate.py`(`migrate(out_dir) -> Path`·`skeleton_text`·`MigrateError`) + `python -m scripts.plan_gate migrate --doc <out>` — 기획서 없는 기존 출력 폴더의 `draft_outline.json`(없으면 `document_final.json`)·`reference_list.json`·`writer_state.json`에서 사실 칸만 옮긴 `plan/기획서.md` 골격: 제목 · 장(섹션 → `### C<n>.`, subtopics → 장 메모 `>` 줄) · 조사 현황(REF 수·카테고리) · 기존 산출 형식(출력 폴더의 `.html`·`webbook/` → webbook, `.pdf`, `.pptx` — 3절 형식 칸만). 목적·독자·메시지·범위·근거·시각 계획·디자인 방향은 **비움**(추정 금지, P0-01) → V101 막음 → `/techdoc-plan --from-existing` 인터뷰. 기존 카드·KeyRef·원고 JSON은 바이트 그대로, 쓰는 파일은 `plan/기획서.md` 하나. `plan/`이 이미 있으면(빈 사용자 폴더라도) 거부 — 종료 0 만듦 · 1 `plan/` 있음 · 2 옮길 원고 없음. 결정적.
