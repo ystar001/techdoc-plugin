@@ -5,6 +5,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _approved(tmp_path, approved_plan):
+    """v1.12-p6: 러너·시작 CLI는 승인된 최신 기획서가 있어야 돈다(결정 E24) — 같은 승인 API로 만든 fixture.
+    기획 게이트 거부 자체는 `test_plan_pipeline.py`·`test_plan_enforcement.py`가 본다."""
+    approved_plan(tmp_path)
+
 
 def test_run_iteration_halts_on_manual_stop(tmp_path):
     """autopilot.stop이 있으면 즉시 halt 반환."""
@@ -161,7 +170,6 @@ def test_main_aborts_if_lock_exists(tmp_path, monkeypatch):
 
 def test_autopilot_step_prints_json(tmp_path, monkeypatch, capsys, approved_plan):
     """autopilot_step.main()이 결과를 JSON으로 stdout에 출력."""
-    approved_plan(tmp_path)  # v1.12-p4: 승인된 기획서가 있어야 step이 돈다(결정 E24)
     from scripts import autopilot_step
     from scripts.autopilot.state import init_state, save_state
     import sys
@@ -183,7 +191,6 @@ def test_autopilot_step_prints_json(tmp_path, monkeypatch, capsys, approved_plan
 
 def test_autopilot_step_halt_outputs_reason(tmp_path, monkeypatch, capsys, approved_plan):
     """halt 시 reason 포함."""
-    approved_plan(tmp_path)  # v1.12-p4: 승인된 기획서가 있어야 step이 돈다(결정 E24)
     from scripts import autopilot_step
     from scripts.autopilot.state import init_state, save_state
     import sys

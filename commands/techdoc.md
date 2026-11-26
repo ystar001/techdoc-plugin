@@ -1,5 +1,5 @@
 ---
-description: TechDoc 통합 파이프라인 - 목차→조사→작성→검토→별첨→렌더링. 60~130분, 본문 100~150p + 별첨 85~175p
+description: TechDoc 통합 파이프라인 - 기획(승인에서 멈춤)→목차 파생→조사→작성→검토→별첨→렌더링. 60~130분, 본문 100~150p + 별첨 85~175p
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: "<제목> [--toc FILE] [--mode exact|enhance] [--outline FILE] [--domain tech|market|policy] [--style 서술형|개조식] [--depth quick|standard|deep] [--ref file:|url:|site:] [--deep-dive IDs] [--no-deep-dive] [-o OUTPUT] [--export-wiki <vault>] [--push-notion <parent_page_id>]"
 ---
@@ -8,7 +8,7 @@ argument-hint: "<제목> [--toc FILE] [--mode exact|enhance] [--outline FILE] [-
 
 # /techdoc — 전체 파이프라인 통합 실행
 
-목차·조사·작성·검토·별첨·렌더링 전 단계 순차 실행. 13단계 중 조건에 맞게 호출.
+기획(승인에서 멈춤)·목차 파생·조사·작성·검토·별첨·렌더링 전 단계 순차 실행. 기획서가 승인되기 전에는 Phase 2(기획)까지만 돈다. 13단계 중 조건에 맞게 호출.
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 
@@ -21,7 +21,8 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage research
 - **실패면 이 명령의 다른 단계를 실행하지 않고 이유와 next_command만 보고**한다 — 출력의 `plan_gate <단계>: <이유>` 줄과 `다음:` 줄을 그대로 사용자에게 전하고 멈춘다(종료 1 막음 · 2 기획서 없음 · 4 설정 오류). 막힌 채로 아래 단계를 「일단」 진행하지 않는다.
 - 게이트를 끄는 플래그·환경 변수는 없다. 승인 도장은 사용자가 `/techdoc-plan-approve`를 직접 입력할 때만 찍힌다 — 이 명령과 서브에이전트는 승인을 실행하지 않고, 승인 토큰을 셈하거나 옮겨 적지 않는다(P0-14).
 - 승인 뒤 목차(`draft_outline.json`)는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가 기획서 6절에서 만든다. 손으로 고친 목차는 낡음(`stale`)으로 거부되니 목차를 바꾸려면 기획서를 개정한다.
-- **기존 원고(legacy)**: 기획서 없는 기존 원고 폴더는 이 명령이 막힌다(내용 단계) — 다음 명령은 이전 경로 `/techdoc-plan --from-existing`(골격 `python -m scripts.plan_gate migrate --doc <출력 폴더>`).
+- **기존 원고(legacy)**: 기획서 없는 기존 원고 폴더는 이 명령이 막힌다(내용 단계) — 다음 명령은 이전 경로 `python -m scripts.plan_gate migrate --doc <출력 폴더>` 뒤 `/techdoc-plan --from-existing`.
+- **이 통합 명령만의 갈래(Phase 2 = 기획)**: 이유가 `no_plan`(새 문서 — 기존 원고가 아닐 때)·`incomplete`·`not_approved`이면 Phase 3 이후는 실행하지 않고, 아래 **Phase 2: 기획**(= `/techdoc-plan` 흐름)만 돌린 뒤 승인 안내에서 멈춘다. `stale`이면 Phase 2의 개정 흐름(`/techdoc-plan --revise`)만. 게이트가 통과(`ok`)하면 Phase 2는 목차 파생만 하고 Phase 3으로 간다.
 
 ## 입력 분석
 
@@ -33,7 +34,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage research
 **옵션**:
 - `--toc FILE` — 사용자 목차 파일
 - `--mode exact|enhance` — 목차 모드 (기본: exact)
-- `--outline FILE` — 기존 outline JSON 사용 (목차 단계 스킵)
+- `--outline FILE` — 기존 outline JSON을 기획서 6절 장 구성 초안의 재료로 씀(기획·승인을 건너뛰지 않음)
 - `--domain tech|market|policy` — 도메인 검토
 - `--style 서술형|개조식` — 기본 서술형
 - `--depth quick|standard|deep` — 검색 깊이 (기본: standard)
@@ -52,7 +53,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage research
 단계마다 서브에이전트를 부르기 전에 메인 세션이 브리프를 조립한다. 빼먹으면 문서 종류·분야·시리즈·프로젝트 층의 P0과 분야 낱말이 서브에이전트에 닿지 않는다.
 
 1. 시작할 때 한 번 `python -m scripts.check_prompts --project <project_root> --print` — 층을 겹친 원칙(P0 + 분야 낱말)을 얻는다. `<project_root>`는 `techdoc.project.yaml`이 있는 폴더(없으면 출력 폴더 — 본체 원칙만 나온다). 종료 코드가 0이 아니면 멈추고 오류를 보고한다.
-2. 단계에 맞는 지시문 틀을 채운다 — 목차 `prompts/briefs/outline.md` · 조사 `prompts/briefs/research.md` · 작성·별첨·보완 `prompts/briefs/write.md` · 검토 `prompts/briefs/review.md`.
+2. 단계에 맞는 지시문 틀을 채운다 — 기획(Phase 2, `/techdoc-plan` 흐름) `prompts/briefs/plan.md` · 목차 `prompts/briefs/outline.md` · 조사 `prompts/briefs/research.md` · 작성·별첨·보완 `prompts/briefs/write.md` · 검토 `prompts/briefs/review.md`.
 3. 브리프 = ① 1의 출력 전문(줄이거나 빼지 않음) ② 채운 틀 ③ 단계별 호출 인자. 병렬 호출이면 모든 호출에 같은 ①을 넣는다.
 
 ## 실행 흐름 (사용자 확인 포인트 포함)
@@ -63,16 +64,27 @@ python -m scripts.doctor
 # FAIL 있으면 중단, 사용자에게 수정 안내
 ```
 
-### Phase 2: 목차 구조
-```
-if --outline 제공됨:
-  outline_path = $OUTLINE
-else:
-  /techdoc-outline "제목" [옵션]
-  outline_path = $OUTPUT/draft_outline.json
+### Phase 2: 기획 (S0 — 승인에서 항상 멈춘다)
 
-사용자 확인 포인트: outline 보여주고 "계속 진행? [Y/n]" (기본 Y)
+목차 한 장이 아니라 **기획서**를 만든다(설계 노트 3절 S0). 0단계 게이트의 이유에 따라 갈린다.
+
 ```
+0단계 이유가 no_plan(새 문서)·incomplete·not_approved:
+  /techdoc-plan "제목" [--toc FILE] [--kind …] [--formats …] [--levels …] -o $OUTPUT
+    ① 틀 복사(--toc는 6절 장 구성 초안으로) → ② 인터뷰 → ③ 조사 질문·예비 조사 → ④ 초안
+    → ⑤ 다관점 검토 → ⑥ 완전성 검사(V101~V103 막음 0까지 ②로 반복) → ⑦ 승인 안내
+  여기서 멈춘다 — Phase 3 이후를 실행하지 않는다.
+0단계 이유가 stale:
+  /techdoc-plan --revise --why "<사용자가 말한 사유>" -o $OUTPUT   (⑤~⑦ — 역시 승인 안내에서 멈춤)
+0단계 통과(ok — 사용자가 이미 승인함):
+  python -m scripts.plan_gate outline --doc $OUTPUT   → draft_outline.json(기획서 6절에서 파생)
+  outline_path = $OUTPUT/draft_outline.json  → Phase 3
+```
+
+- **승인에서 항상 멈춘다.** `--auto`·`a`(모두 자동)도 이 멈춤을 건너뛰지 못한다 — 기획 승인은 「단계 간 확인」이 아니라 사용자의 결정이다. 다음 단계를 자동으로 이어 가지 않고, 승인 명령을 대신 실행하거나 승인 토큰을 셈하지 않는다(P0-14).
+- 멈출 때 보고: `python -m scripts.plan_gate status --doc $OUTPUT` 출력 그대로 + 한 줄 안내 「기획서를 읽고, 이대로 진행하려면 `/techdoc-plan-approve`를 직접 입력한 뒤 같은 `/techdoc` 명령을 다시 부르세요」. 사용자가 승인하고 다시 부르면 0단계가 통과해 위 「통과」 갈래로 이어 간다.
+- `--outline FILE`(기존 목차 JSON)은 기획서를 대신하지 못한다 — 승인된 프로젝트는 기획서에서 파생한 `draft_outline.json`만 읽는다(`plan_gate check --outline`이 다른 목차를 거부). 기존 목차는 `--toc`처럼 기획서 6절 초안의 재료로만 쓴다.
+- 목차를 바꾸려면 `draft_outline.json`이 아니라 기획서를 개정한다(손으로 고친 목차 = 낡음).
 
 ### Phase 3: 자료 조사 (5~8분)
 ```
@@ -144,13 +156,13 @@ python -m scripts.export_notion --doc "$OUTPUT_DIR" --parent-page "$NOTION_PAREN
 
 ## 단계 간 사용자 확인 (기본 ON)
 
-각 Phase 종료 시 요약 표시 후 "계속? [Y/n/s(skip next)/a(all auto)]":
+Phase 3 이후 각 Phase 종료 시 요약 표시 후 "계속? [Y/n/s(skip next)/a(all auto)]":
 - `Y` (기본): 다음 단계 진입
 - `n`: 중단, 사용자 검토 후 `/techdoc-resume --from <next>`로 재개
 - `s`: 다음 단계 skip
 - `a`: 이후 모든 단계 자동 진행
 
-`--auto` 플래그로 처음부터 모든 확인 skip 가능.
+`--auto` 플래그로 처음부터 이 확인들을 skip 가능. **단 Phase 2의 기획 승인은 확인이 아니라 멈춤이다** — `--auto`·`a`·`s` 어느 것도 기획 승인을 건너뛰지 못한다(설계 노트 6.3). 승인은 사용자가 `/techdoc-plan-approve`를 직접 입력할 때만 찍힌다.
 
 ## 예상 실행 시간
 
@@ -199,6 +211,6 @@ python -m scripts.export_notion --doc "$OUTPUT_DIR" --parent-page "$NOTION_PAREN
 ## 개별 명령으로 단계 호출
 
 사용자가 원하면 단일 통합 명령 대신 단계별 명령 직접 호출 가능:
-- `/techdoc-outline` → `/techdoc-research` → `/techdoc-write` → `/techdoc-review` → `/techdoc-deepdive ... ` → `/techdoc-render`
+- `/techdoc-plan` → (사용자가 직접) `/techdoc-plan-approve` → `python -m scripts.plan_gate outline` → `/techdoc-research` → `/techdoc-write` → `/techdoc-review` → `/techdoc-deepdive ... ` → `/techdoc-render`
 
 통합 명령은 이들을 순차 연결한 편의 래퍼입니다.

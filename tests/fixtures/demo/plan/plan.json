@@ -1,0 +1,227 @@
+{
+  "chapters": [
+    {
+      "claim": "승인 도장이 찍힌 기획서만 하위 단계를 연다.",
+      "evidence": [
+        {
+          "need": "단계 게이트 판정 규칙",
+          "question_ids": [
+            "Q1"
+          ],
+          "source_types": [
+            "기관"
+          ]
+        }
+      ],
+      "id": "C1",
+      "message_ids": [
+        "M1"
+      ],
+      "title": "기획서와 승인",
+      "visuals": [
+        {
+          "data_from": "Q1 조사",
+          "id": "C1-V1",
+          "kind": "diagram",
+          "none_why": null,
+          "reader_understands": "승인 전에는 왜 다음 단계가 막히는지 이해한다",
+          "shows": "기획에서 승인을 거쳐 조사로 가는 단계"
+        }
+      ]
+    },
+    {
+      "claim": "동봉 원고를 렌더하면 출력 폴더에 결과 파일이 생긴다.",
+      "evidence": [
+        {
+          "need": "렌더 형식과 결과 파일",
+          "question_ids": [
+            "Q2"
+          ],
+          "source_types": [
+            "기관"
+          ]
+        }
+      ],
+      "id": "C2",
+      "message_ids": [
+        "M2"
+      ],
+      "title": "데모 렌더 결과",
+      "visuals": [
+        {
+          "data_from": "Q2 조사",
+          "id": "C2-V1",
+          "kind": "table",
+          "none_why": null,
+          "reader_understands": "어느 파일을 열어 보면 되는지 안다",
+          "shows": "형식별 결과 파일"
+        }
+      ]
+    }
+  ],
+  "deck": null,
+  "design": {
+    "cover_concept": "한 장의 기획서에서 여러 단계가 차례로 열리는 모습",
+    "density": "보통",
+    "figure_style": "평면 도식, 색 두 가지",
+    "theme": "light",
+    "tone": "차분하고 간결한"
+  },
+  "editions": null,
+  "formats": [
+    {
+      "distribution": [
+        "original"
+      ],
+      "levels": [
+        "expert"
+      ],
+      "media": "webbook"
+    }
+  ],
+  "history": [
+    {
+      "change": "첫 판",
+      "date": "2026-11-26",
+      "rev": 1,
+      "why": "데모 동봉 기획서"
+    }
+  ],
+  "kind": "book",
+  "manuscript": null,
+  "messages": [
+    {
+      "id": "M1",
+      "text": "승인된 기획서가 있어야 조사·작성·렌더 단계가 열린다."
+    },
+    {
+      "id": "M2",
+      "text": "데모는 동봉 원고를 렌더해 결과 파일을 출력 폴더에 남긴다."
+    }
+  ],
+  "parse_warnings": [],
+  "purpose": {
+    "goal": "플러그인이 이 환경에서 기획 승인부터 렌더까지 도는지 짧게 확인한다.",
+    "reader_can": [
+      "기획서 승인이 하위 단계를 여는 순서를 설명한다",
+      "렌더 결과 파일이 어디에 생기는지 찾는다"
+    ]
+  },
+  "quality": {
+    "done_when": [
+      "렌더가 오류 없이 끝나고 결과 파일이 출력 폴더에 있다",
+      "보고 첫 줄에 승인된 기획서 판이 나온다"
+    ],
+    "gate_level": "기본",
+    "p0_ack": true
+  },
+  "questions": [
+    {
+      "answer": "./demo_output",
+      "q": "데모 출력 폴더는 어디인가"
+    }
+  ],
+  "readers": [
+    {
+      "level": "expert",
+      "prior": "슬래시 명령을 실행해 본 경험",
+      "who": "플러그인을 처음 쓰는 사용자"
+    }
+  ],
+  "research": {
+    "gaps": [
+      "없음 — 플러그인 문서만 쓴다"
+    ],
+    "prelim": [
+      {
+        "feasible": "yes",
+        "note": "플러그인 설계 노트",
+        "question_id": "Q1"
+      },
+      {
+        "feasible": "yes",
+        "note": "플러그인 사용 안내",
+        "question_id": "Q2"
+      }
+    ],
+    "questions": [
+      {
+        "chapter_ids": [
+          "C1"
+        ],
+        "id": "Q1",
+        "q": "단계 게이트는 어떤 조건에서 단계를 여는가",
+        "source_types": [
+          "기관"
+        ]
+      },
+      {
+        "chapter_ids": [
+          "C2"
+        ],
+        "id": "Q2",
+        "q": "렌더는 어떤 형식의 파일을 만드는가",
+        "source_types": [
+          "기관"
+        ]
+      }
+    ]
+  },
+  "reviews": [
+    {
+      "must_open": 0,
+      "perspective": "독자",
+      "verdict": "통과"
+    },
+    {
+      "must_open": 0,
+      "perspective": "분야 전문가",
+      "verdict": "통과"
+    },
+    {
+      "must_open": 0,
+      "perspective": "편집자",
+      "verdict": "통과"
+    },
+    {
+      "must_open": 0,
+      "perspective": "디자이너",
+      "verdict": "통과"
+    }
+  ],
+  "revision": 1,
+  "risks": [
+    {
+      "response": "표지와 첫 문단에 데모임을 밝힌다",
+      "risk": "데모 원고를 실제 보고서로 오해"
+    }
+  ],
+  "schema": "techdoc-plan/1",
+  "scope": {
+    "in": [
+      "기획 승인과 단계 게이트의 순서",
+      "데모 렌더 결과물"
+    ],
+    "out": [
+      {
+        "item": "웹 조사와 서브에이전트 작성",
+        "why": "데모는 3분 안에 끝나는 점검이다"
+      }
+    ]
+  },
+  "source_sha256": "5f1670bded29c3c11a9c810363ff0919d9a0230182e8b4d732e00958a47ecad3",
+  "style": {
+    "form": "서술형",
+    "plain_korean_ack": true,
+    "terms": [
+      {
+        "meaning": "승인된 기획서가 없으면 하위 단계를 막는 검사",
+        "rejected": [
+          "플랜 게이트"
+        ],
+        "term": "기획 게이트"
+      }
+    ]
+  },
+  "title": "TechDoc 데모 보고서"
+}

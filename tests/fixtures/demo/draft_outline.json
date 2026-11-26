@@ -1,0 +1,32 @@
+{
+  "title": "TechDoc 데모 보고서",
+  "document_type": "기술보고서",
+  "target_audience": "플러그인을 처음 쓰는 사용자",
+  "sections": [
+    {
+      "id": "C1",
+      "title": "기획서와 승인",
+      "subtopics": [
+        "승인 도장이 찍힌 기획서만 하위 단계를 연다.",
+        "단계 게이트 판정 규칙"
+      ],
+      "analysis_tags": [],
+      "estimated_length": "short",
+      "ref_ids": []
+    },
+    {
+      "id": "C2",
+      "title": "데모 렌더 결과",
+      "subtopics": [
+        "동봉 원고를 렌더하면 출력 폴더에 결과 파일이 생긴다.",
+        "렌더 형식과 결과 파일"
+      ],
+      "analysis_tags": [],
+      "estimated_length": "short",
+      "ref_ids": []
+    }
+  ],
+  "glossary": {
+    "기획 게이트": "승인된 기획서가 없으면 하위 단계를 막는 검사"
+  }
+}

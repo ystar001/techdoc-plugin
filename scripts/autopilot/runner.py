@@ -19,6 +19,7 @@ from pathlib import Path
 
 from scripts.autopilot import chunks, notify, triggers
 from scripts.autopilot import state as state_module
+from techdoc_core.plan.gate import PlanGateError, require_plan
 
 __all__ = ["CHUNK_TO_COMMAND_HINT", "default_dispatcher", "run_iteration"]
 
@@ -31,6 +32,27 @@ def _cleanup_lock(output_dir: Path) -> None:
             lock_path.unlink()
 
 
+def _plan_gate_reason(output_dir: Path) -> str | None:
+    """`require_plan(…, "autopilot")` — 통과면 None, 막히면 halt 사유(plan_stale | plan_not_approved)."""
+    from techdoc_core.qc.config import ConfigError
+
+    try:
+        require_plan(output_dir, "autopilot")
+    except PlanGateError as e:
+        return "plan_stale" if e.result.reason == "stale" else triggers.PLAN_NOT_APPROVED
+    except ConfigError:
+        return triggers.PLAN_NOT_APPROVED
+    return None
+
+
+def _halt(output_dir: Path, state: dict, reason: str, phase: str) -> dict:
+    state_module.mark_halted(state, reason)
+    state_module.save_state(output_dir, state)
+    notify.append_log(output_dir, f"HALT {phase}: {reason}")
+    _cleanup_lock(output_dir)
+    return {"status": "halt", "reason": reason}
+
+
 def run_iteration(
     output_dir: Path,
     dispatcher: Callable[[str, Path], dict] | None,
@@ -38,6 +60,12 @@ def run_iteration(
     """단일 wake-up 처리. 트리거→다음 chunk 결정→dispatcher 호출→state 갱신."""
     output_dir = Path(output_dir)
     state = state_module.load_state(output_dir)
+
+    # Phase 0: 기획 게이트(v1.12-p6, 결정 E24) — 승인된 최신 기획서가 없으면 시작·계속하지 않는다.
+    # 낡음 = plan_stale, 그 밖의 막음 = plan_not_approved. 재개(resume)도 매 wake-up 이 검사를 다시 거친다.
+    plan_reason = _plan_gate_reason(output_dir)
+    if plan_reason:
+        return _halt(output_dir, state, plan_reason, "pre-flight")
 
     # Phase 1: pre-flight triggers (manual_stop·wall_clock·state_corruption·card_failures)
     pre_trigger = triggers.evaluate_all(state, output_dir, quality_report=None)
@@ -118,6 +146,8 @@ def run_iteration(
         f"quality(fail={q_fail},warn={q_warn})",
     )
 
+    # chunk 작업 동안 기획서가 바뀌었으면(7번째 트리거) 다음 chunk로 넘어가지 않는다
+    post_trigger = post_trigger or triggers.check_plan_stale(output_dir)
     if post_trigger:
         state_module.mark_halted(state, post_trigger)
         state_module.save_state(output_dir, state)

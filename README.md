@@ -210,7 +210,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── review_rules.py                           # v1.12 관점별 사람 검토 규칙 → reviewer 지시문 자리 (F104 ③)
 │   ├── qc_fix.py                                 # v1.12 본체 교정기 실행 — 기본 dry-run·지적 꼴·멱등 (F105 부분·F104 ④)
 │   ├── check_prompts.py                          # v1.12 원칙 include 표지 lint·P0 블록 동기·층 겹친 원칙 출력 (F103·R1-1)
-│   ├── plan_gate.py                              # v1.12 기획 승인 도장·낡음·개정 영향 보고·단계 게이트·목차 파생 outline (결정 E24)
+│   ├── plan_gate.py                              # v1.12 기획 승인 도장·낡음·개정 영향 보고·단계 게이트·목차 파생 outline·기존 프로젝트 이전 migrate (결정 E24)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
 │   ├── migrate.py         generate_chart.py
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
@@ -242,7 +242,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── card_id.py  keyref_normalize.py                    # v1.10.2 (F101·F78)
 │   ├── terms.py                                         # v1.12 용어 대장·문체 목록 층 로더 (D6, F94 — V93·V94가 읽음)
 │   ├── principles.py                                    # v1.12 P0 최우선 규칙 층 로더·P0 블록 렌더 (D16, F103·R1-1)
-│   ├── plan/     model · parse · hashing · gate         # v1.12 기획서 techdoc-plan/1 모델·결정적 파서·정규화 해시·승인 게이트 (결정 E24)
+│   ├── plan/     model · parse · hashing · gate · migrate   # v1.12 기획서 techdoc-plan/1 모델·결정적 파서·정규화 해시·승인 게이트·기존 프로젝트 이전 골격 (결정 E24)
 │   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
 │   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
 │   ├── qc/       config · model · adapters · adapters_plan · card_text · registry · engine · numbering · prose · dicts · math_hangul · recurring   # v1.11 게이트 엔진 (recurring: v1.12 반복 실수 후보 집계 --recurring · adapters_plan: v1.12 기획서 → V101~V103)
@@ -380,7 +380,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core.text.currency (v1.12, 웹북·qc 공용)       │
 │   techdoc_core.text.fence · ordering (v1.12, F83)        │
 │   techdoc_core.principles (P0 층 로더, v1.12 F103)       │
-│   techdoc_core.plan (기획서 파서·해시, v1.12 E24)        │
+│   techdoc_core.plan (파서·해시·이전 migrate, v1.12 E24)  │
 │   techdoc_core.bundles + bundles/{core,kinds} (v1.11.0)  │
 │   techdoc_core.design (토큰 층 로더, v1.12 F92)          │
 │   techdoc_core.render (중간 표현 IR, v1.12 D5.1)         │
@@ -710,6 +710,26 @@ name: 점적관개
 
 # PART Ⅳ. 사용 예시
 
+### 시나리오 0 — 기획부터: 기획서 → 사용자 승인 → 보고서 (v1.12, 결정 E24)
+
+**상황**: v1.12부터 모든 문서는 **승인된 기획서**가 있어야 조사·작성·렌더가 열린다. 아래 시나리오 A~D도 이 순서를 먼저 거친다.
+
+```text
+/techdoc "사내 문서 검색 시스템 기술보고서" --toc ./toc.txt
+   → Phase 2 기획: 인터뷰(모르는 것은 묻는다) · 예비 조사(공개 주제어만) · 기획서 초안
+     · 다관점 검토(독자·분야 전문가·편집자·디자이너) · 완전성 검사 V101~V103
+   → 승인 안내에서 멈춤 — --auto·a(모두 자동)도 이 멈춤을 건너뛰지 못한다
+/techdoc-plan-approve                       # 사용자가 직접 — 기획서 요약과 승인 토큰을 본다
+/techdoc-plan-approve <승인 토큰> 이대로 진행해 주세요
+/techdoc "사내 문서 검색 시스템 기술보고서" --toc ./toc.txt
+   → 0단계 게이트 통과 → 목차 파생(plan_gate outline) → 조사 → 작성 → 검토 → 별첨 → 렌더
+```
+
+- 기획서 `output/plan/기획서.md`를 손으로 고치면 승인이 낡아(`stale`) 하위 단계가 다시 막힌다 → `/techdoc-plan --revise --why "…"` → 다시 승인.
+- **autopilot**: 승인된 기획서가 없으면 시작하지 않는다(`halt_reason: plan_not_approved`). 실행 중 기획서가 바뀌면 7번째 트리거 `plan_stale`로 멈춘다.
+- **기존 출력 폴더(기획서 없음)**: 내용 단계가 막히고 이전 안내가 나온다 — `python -m scripts.plan_gate migrate --doc ./output` (제목·장·장 메모·조사 현황·기존 형식만 옮긴 골격, 판단 칸은 비움 · 카드·KeyRef 무변경) → `/techdoc-plan --from-existing` → 사용자가 승인.
+- **3분 점검**: `/techdoc-demo`는 승인된 기획서 fixture를 동봉해 전체 게이트(`plan: approved rev1`)로 렌더한다.
+
 ## 17. 시나리오 A — 5분만에 목차 생성
 
 **상황**: 주제만 있고 목차도 없는 상태. 빠르게 구조 설계.
@@ -968,7 +988,7 @@ techdoc_auto: true
 | 그룹 | 명령 | 핵심 역할 | 소요 |
 |---|---|---|---|
 | **유틸** | `/techdoc-doctor` | 환경 진단 (20개 항목) | 5초 |
-| | `/techdoc-demo` | 3분 smoke test | 3분 |
+| | `/techdoc-demo` | 3분 smoke test — v1.12부터 승인된 기획서 fixture를 동봉해 전체 기획 게이트로 렌더(`plan: approved`) | 3분 |
 | | `/techdoc-update` ⭐ | plugin 자체 자동 갱신 | 30초 |
 | **기획** (v1.12) | `/techdoc-plan` | S0 기획 — 인터뷰(추정 금지)·예비 조사(공개 주제어)·기획서 초안·다관점 검토(독자·분야 전문가·편집자·디자이너·청중)·완전성 검사 V101~V103 → 승인 안내에서 멈춤 (결정 E24) | 10~30분(사용자 답 포함) |
 | | `/techdoc-plan-approve` | 기획서 승인 도장 — 사용자가 승인 토큰을 직접 입력할 때만(모델 호출 금지), 성공 뒤 목차 파생 `plan_gate outline` | 즉시 |
@@ -984,11 +1004,11 @@ techdoc_auto: true
 | | `/techdoc-deepdive` | **별첨 개별** ⭐ | 10~15분 |
 | **Wiki** ⭐ | `/techdoc-export-wiki` | LLM Wiki 변환·누적 | 1~2분 |
 | **Notion** ⭐ | `/techdoc-export-notion` (v1.2.0) | TechDoc 보고서 → Notion publish (페이지 계층 + KeyRef DB) | 30초~3분 |
-| **Autopilot** ⭐ | `/techdoc-autopilot` (v1.3.0) | 자율 모드 보고서 생성 (walk-away). deepdive(별첨) chunk 자동 처리(`--deep-dive-auto N`)·`--resume-from-disk` 중반 재개(기존 산출물 스캔) | 1.5~2.5h |
+| **Autopilot** ⭐ | `/techdoc-autopilot` (v1.3.0) | 자율 모드 보고서 생성 (walk-away). deepdive(별첨) chunk 자동 처리(`--deep-dive-auto N`)·`--resume-from-disk` 중반 재개(기존 산출물 스캔). v1.12부터 승인된 기획서 없으면 시작 거부(`plan_not_approved`)·7번째 트리거 `plan_stale` | 1.5~2.5h |
 | | `/techdoc-autopilot-status` | 진행 상태 조회 | 즉시 |
 | | `/techdoc-autopilot-stop` | graceful halt 요청 | 즉시 |
 | | `/techdoc-autopilot-resume` | halt 후 재개 (`--resume-from-disk` 지원) | 즉시 |
-| **통합** | `/techdoc` | 전체 파이프라인 (`--export-wiki` / `--push-notion` 옵션) | 60~130분 |
+| **통합** | `/techdoc` | 전체 파이프라인 — v1.12부터 Phase 2 = 기획, 승인에서 항상 멈춤(`--auto`·`a` 예외 없음) (`--export-wiki` / `--push-notion` 옵션) | 60~130분 |
 
 ## 24. 주요 옵션 상세
 
@@ -1345,8 +1365,8 @@ parent_page
 
 superpowers `/loop` dynamic mode 위에 동작. 매 wake-up마다:
 
-1. `autopilot_state.json` + `writer_state.json` 로드
-2. 6 safety 트리거 점검 → 위반 시 즉시 halt
+1. `autopilot_state.json` + `writer_state.json` 로드 · 기획 게이트(승인된 최신 기획서 — 없으면 `plan_not_approved` halt, v1.12 결정 E24)
+2. 7 safety 트리거 점검 → 위반 시 즉시 halt
 3. 다음 chunk 결정 (stage dependency graph)
 4. chunk 실행 (researcher/writer/reviewer subagent 또는 Python 호출)
 5. `check_quality` 자동 호출 → 결과를 state·log에 기록
@@ -1365,7 +1385,7 @@ superpowers `/loop` dynamic mode 위에 동작. 매 wake-up마다:
 
 일반 보고서 ~10 wake-ups, 총 1.5~2.5h.
 
-### 6 safety 트리거
+### 7 safety 트리거
 
 | 트리거 | 조건 |
 |---|---|
@@ -1375,6 +1395,9 @@ superpowers `/loop` dynamic mode 위에 동작. 매 wake-up마다:
 | `wall_clock_exceeded` | 시작 후 `--max-wall-clock` (기본 4h) 초과 |
 | `state_corruption` | writer_state·autopilot_state 파싱 실패 |
 | `manual_stop` | `$OUTPUT_DIR/autopilot.stop` 파일 존재 |
+| `plan_stale` | 실행 중 기획서가 승인판과 달라짐 — wake-up 앞과 chunk 작업 뒤에 검사 (v1.12-p6, 결정 E24) |
+
+승인된 최신 기획서가 없으면 autopilot은 **시작하지 않는다**(`halt_reason: plan_not_approved`, 종료 5 — 상태·잠금 파일도 안 만듦). autopilot은 인터뷰·승인을 할 수 없으므로 `/techdoc-plan` → 사용자가 `/techdoc-plan-approve`를 먼저 거친다. `plan_stale`로 멈췄으면 기획서 개정 → 재승인 뒤 `/techdoc-autopilot-resume`.
 
 ### 사용 예
 

@@ -1,5 +1,5 @@
 ---
-description: TechDoc smoke test - <3분 이내 미니 보고서 생성 (2섹션×2카드, fixtures 활용, WebSearch 없음)
+description: TechDoc smoke test - <3분 이내 미니 보고서 생성 (2섹션×2카드, 승인된 기획서 fixture 동봉 — 전체 게이트로 렌더, WebSearch 없음)
 allowed-tools: Bash, Read, Write
 argument-hint: "[--output DIR]"
 ---
@@ -8,30 +8,48 @@ argument-hint: "[--output DIR]"
 
 # /techdoc-demo — 3분 smoke test
 
-TechDoc 플러그인이 정상 동작하는지 **3분 이내**로 확인하는 미니 파이프라인. WebSearch·Subagent 없이 fixtures JSON을 활용해 렌더링까지만 실행.
+TechDoc 플러그인이 정상 동작하는지 **3분 이내**로 확인하는 미니 파이프라인. WebSearch·Subagent 없이 동봉 fixture로 품질 검사·렌더링까지만 실행.
 
 ## 목적
 
 - 신규 사용자가 "이 플러그인이 내 환경에서 실제로 동작하는가?"를 **3분 안에** 확인
 - 복잡한 전체 파이프라인(40~60분) 전에 검증 단계
+- 기획 게이트(결정 E24)가 실제로 도는지 확인 — 데모는 게이트를 끄지 않는다(끄는 길은 없다, 설계 노트 6.2). 대신 **승인된 기획서 fixture**(`tests/fixtures/demo/plan/`)를 동봉해, 외부·legacy 통로가 아니라 전체 게이트(`plan: approved`)로 렌더한다.
+
+## 동봉 fixture (`${CLAUDE_PLUGIN_ROOT}/tests/fixtures/demo/`)
+
+| 파일 | 내용 |
+|---|---|
+| `plan/기획서.md` | 합성 기획서 rev1(2장 · 메시지 2 · 형식 webbook) — 플러그인 자신의 흐름만 다룸 |
+| `plan/reviews/*.json` · `plan/plan.json` · `plan/approval.json` | 12절과 같은 관점별 검토 · 파싱 결과 · 승인 도장(실제 승인 API로 찍음 — `tests/demo_fixture.py`) |
+| `draft_outline.json` · `plan/derived.json` | 기획서 6절에서 파생한 목차와 그 해시 |
+| `document_final.json` · `reference_list.json` | 2섹션 × 2카드 데모 원고 |
+
+fixture 파일을 손으로 고치지 않는다 — 고치면 해시가 어긋나 낡음(`stale`)으로 거부된다. 이 명령은 승인을 실행하지 않는다(P0-14).
 
 ## 실행 단계
 
-### 1. 출력 디렉토리 준비
+### 1. 출력 디렉토리 준비 + fixture 복사
+
 ```bash
-OUTPUT_DIR="${1:-./demo_output}"
-mkdir -p "$OUTPUT_DIR"
+OUTPUT_DIR="$(cd "${1:-./demo_output}" 2>/dev/null && pwd || (mkdir -p "${1:-./demo_output}" && cd "${1:-./demo_output}" && pwd))"
+if [ -e "$OUTPUT_DIR/plan" ]; then
+  echo "중단: $OUTPUT_DIR/plan 이 이미 있음 — 빈 폴더를 지정하세요(기존 기획서를 덮어쓰지 않음)"; exit 1
+fi
+cp -R "${CLAUDE_PLUGIN_ROOT}/tests/fixtures/demo/." "$OUTPUT_DIR/"
+cd "${CLAUDE_PLUGIN_ROOT}"
 ```
 
-### 2. Fixtures 로드
-`tests/fixtures/document_draft_mock.json` 에 미리 준비된 3섹션 × 카드 포함 Document를 복사:
+### 2. 기획 게이트 (전체 게이트 — 승인된 기획서)
+
 ```bash
-cd "$CLAUDE_PROJECT_DIR"
-cp tests/fixtures/document_draft_mock.json "$OUTPUT_DIR/document_final.json"
-cp tests/fixtures/reference_list_mock.json "$OUTPUT_DIR/reference_list.json" 2>/dev/null || true
+python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage render --formats html,md
 ```
+
+`plan_gate render: ok — 승인된 기획서 rev1`이 나와야 한다. 막히면(종료 1·2·4) 아래 단계를 실행하지 않고 출력 그대로 보고하고 멈춘다 — fixture가 손상된 것이니 `/techdoc-update`로 플러그인을 다시 받거나 `/techdoc-doctor`를 권한다. 게이트를 비켜 가려고 fixture를 고치지 않는다.
 
 ### 3. 품질 검증 (결정론적)
+
 ```bash
 python -m scripts.check_quality \
   --input "$OUTPUT_DIR/document_final.json" \
@@ -40,6 +58,7 @@ python -m scripts.check_quality \
 ```
 
 ### 4. 렌더링 (HTML + MD, PDF/DOCX는 선택)
+
 ```bash
 python -m scripts.render \
   --input "$OUTPUT_DIR/document_final.json" \
@@ -48,31 +67,31 @@ python -m scripts.render \
   --formats html,md
 ```
 
-PDF·DOCX는 playwright·python-docx 설치 시에만 활성화.
+보고 첫 줄이 `plan: approved rev1 (<출력 폴더>)`이어야 한다(렌더 진입점도 같은 게이트를 다시 본다). PDF·DOCX는 기획서 3절에 해당 매체가 있어야 하고 playwright·python-docx 설치 시에만 활성화 — 데모 기획서는 webbook만 가지므로 `--formats html,md`만 쓴다.
 
 ### 5. 결과 보고
-출력 파일 경로·크기·페이지 수(HTML 추정)를 표로 제시. 예:
+출력 파일 경로·크기를 표로 제시. 예:
 
 ```
-[techdoc-demo 완료] (2분 14초)
-- 섹션: 3개
-- 카드: 기술 3, 프로젝트 2, 제품 1
-- HTML: demo_output/TechDocDemo_202604231400.html (142 KB)
-- MD:   demo_output/TechDocDemo_202604231400.md (45 KB)
-- 품질: overall 4.2/5.0, FAIL 0, WARN 2
+[techdoc-demo 완료] (0분 40초)
+- 기획: plan/기획서.md rev1 — plan: approved (동봉 fixture)
+- 섹션: 2개 · 카드: 기술 4
+- HTML: demo_output/TechDoc_데모_보고서_202611261400.html
+- MD:   demo_output/TechDoc_데모_보고서_202611261400.md
+- 품질: quality_report.json (FAIL·WARN 수)
 
 다음 단계:
-  실제 보고서 생성: /techdoc "제목" --toc ./toc.txt
+  실제 보고서 기획: /techdoc-plan "제목"   (승인은 사용자가 /techdoc-plan-approve)
+  전체 파이프라인:  /techdoc "제목" --toc ./toc.txt   (Phase 2 기획 승인에서 멈춤)
   환경 진단: /techdoc-doctor
 ```
 
 ## Fixtures 미존재 시
 
-`tests/fixtures/document_draft_mock.json`이 없으면:
-1. 경고 출력
-2. Stage 5.0 완료 안내: "Fixtures가 아직 구축되지 않았습니다. 개발 초기 버전이므로 `/techdoc`으로 전체 파이프라인 실행해주세요."
+`${CLAUDE_PLUGIN_ROOT}/tests/fixtures/demo/plan/approval.json`이 없으면 경고를 출력하고 멈춘다 — 설치본이 불완전하다. `/techdoc-update --force`로 다시 받는다.
 
 ## 실패 처리
 
 - playwright 미설치 → HTML·MD만 생성 (정상 종료)
+- 기획 게이트 막힘(종료 5 또는 `plan_gate` 종료 1) → fixture 손상, 위 2단계 안내
 - Python·의존성 오류 → `/techdoc-doctor` 실행 권장

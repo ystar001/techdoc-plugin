@@ -333,7 +333,8 @@ def _plan_mark_dir(path, project=None) -> Path | None:
 
 
 def _migrate_hint(base: Path) -> str:
-    return (f"/techdoc-plan --from-existing  (골격: python -m scripts.plan_gate migrate --doc {base})")
+    """기획서 없는 기존 원고의 이전 경로(노트 6.4) — 골격을 만든 뒤 인터뷰로 판단 칸을 채운다."""
+    return f"python -m scripts.plan_gate migrate --doc {base} 뒤 /techdoc-plan --from-existing"
 
 
 def is_external_source(path, project=None) -> bool:
@@ -699,7 +700,8 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
             hint = _migrate_hint(manuscript)
             if stage in LEGACY_STAGES:
                 return res(True, "legacy", f"기존 원고, 새 작업 전 migrate 권장 — {hint}", plan="legacy")
-            return res(False, "no_plan", f"기획서 없음(기존 원고) — {_paths(manuscript)['md']}", hint)
+            return res(False, "no_plan", f"기획서 없음(기존 원고 {_paths(manuscript)['md']}) — {hint}",
+                       hint)
         base = planned or marker or given
         return res(False, "no_plan", f"기획서 없음 — {_paths(base)['md']}", "/techdoc-plan \"<제목>\"")
 

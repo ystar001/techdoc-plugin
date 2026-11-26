@@ -41,7 +41,13 @@ argument-hint: "\"<제목>\" [--kind book|deck|book+deck] [--formats webbook,pdf
 
 - `$OUTPUT_DIR/plan/기획서.md`가 없으면 틀 `${CLAUDE_PLUGIN_ROOT}/bundles/core/plan/plan_template.md`를 복사하고 머리(제목·「종류」)를 채운다. 이미 있으면 덮어쓰지 않고 그 기획서를 이어서 채운다.
 - `--toc FILE`: `python -m scripts.parse_toc --toc "$TOC_FILE" --title "제목" -o "<임시 폴더>"`의 섹션 제목을 6절 `### C<n>. <장 제목>`으로 옮긴다(장 id = 섹션 순번). 임시 폴더는 출력 폴더 밖에 둔다 — `$OUTPUT_DIR/draft_outline.json`은 승인 뒤 `plan_gate outline`만 만든다. 목차에서 목적·독자·메시지를 짐작하지 않는다.
-- `--from-existing`: 골격이 이미 `plan/기획서.md`에 있다(없으면 `python -m scripts.plan_gate migrate --doc "$OUTPUT_DIR"` 안내 후 멈춤). 골격이 채운 사실 칸은 두고 판단 칸(목적·독자·메시지·시각 계획·디자인 방향)은 인터뷰로 채운다.
+- `--from-existing`(기획서 없는 기존 출력 폴더 — 이전 경로, 노트 6.4): `plan/기획서.md`가 없으면 먼저 골격을 만든다.
+
+  ```bash
+  python -m scripts.plan_gate migrate --doc "$OUTPUT_DIR"
+  ```
+
+  종료 0 = 골격 만듦(제목·장·장 메모·조사 현황·기존 형식만 옮김, 카드·KeyRef 무변경) · 1 = `plan/`이 이미 있음(덮어쓰지 않음 — 있는 기획서를 이어서 채운다) · 2 = 옮길 기존 원고 없음(새 기획으로 — 틀 복사). 골격이 채운 사실 칸은 두고, 비워 둔 판단 칸(목적·독자·메시지·범위·근거·시각 계획·디자인 방향)은 ② 인터뷰로 채운다 — 옛 목차의 기본 독자 문구나 카드 내용에서 짐작해 채우지 않는다(P0-01). 이미 쓴 카드는 그대로 두고, 승인 뒤 사후 대조(V104)가 기획과 어긋난 장을 보고한다.
 - `--kind deck`(외부 원고로 덱만): 6절 제목을 「원고 진단」으로 바꾸고 원고 위치·장·절·표·그림 수를 적는다.
 
 ### ② 인터뷰

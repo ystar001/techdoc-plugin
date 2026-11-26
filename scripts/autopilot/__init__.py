@@ -7,6 +7,9 @@ CLI entry:
 옵션:
     --max-wall-clock 4h | --max-warnings 10 | --notify anomalies_only|each-wake-up
     --push-notion <parent_page_id> | --export-wiki <vault>
+
+승인된 최신 기획서가 없으면 시작하지 않고 `halt_reason: plan_not_approved`(낡았으면 `plan_stale`)를 stderr에
+내고 종료 5(아무 파일도 쓰지 않음, v1.12-p6 결정 E24).
 """
 
 from __future__ import annotations
@@ -18,6 +21,8 @@ import sys
 from pathlib import Path
 
 from scripts.autopilot import state as state_module
+from techdoc_core.plan.gate import PLAN_REFUSED_EXIT, PlanGateError, require_plan
+from techdoc_core.qc.config import ConfigError
 
 LOCK_FILENAME = "autopilot.lock"
 LOOP_PROMPT_TEMPLATE = """techdoc autopilot loop iteration for output directory: {output_dir}
@@ -86,6 +91,22 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     output_dir = Path(args.doc)
+
+    # 기획 게이트(v1.12-p6, 결정 E24) — 승인된 최신 기획서가 없으면 시작하지 않는다(상태·잠금 파일도 안 만듦).
+    # autopilot은 인터뷰·승인을 할 수 없다 — 기획은 /techdoc-plan, 승인은 사용자가 승인 명령을 직접 입력한다.
+    try:
+        require_plan(output_dir, "autopilot")
+    except PlanGateError as e:
+        r = e.result
+        why = "plan_stale" if r.reason == "stale" else "plan_not_approved"
+        print(f"halt_reason: {why} — 기획 게이트 {r.reason}: {r.detail}", file=sys.stderr)
+        print(f"다음: {r.next_command or '/techdoc-plan'}", file=sys.stderr)
+        return PLAN_REFUSED_EXIT
+    except ConfigError as e:
+        print(f"halt_reason: plan_not_approved — 설정을 읽지 못함: {' '.join(str(e).split())}",
+              file=sys.stderr)
+        return PLAN_REFUSED_EXIT
+
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # Lock 점검

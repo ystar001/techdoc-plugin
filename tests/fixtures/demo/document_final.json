@@ -1,0 +1,103 @@
+{
+  "schema_version": "0.1.0",
+  "title": "TechDoc 데모 보고서",
+  "subtitle": "기획 승인부터 렌더까지 — /techdoc-demo 동봉 원고",
+  "sections": [
+    {
+      "section_id": "1",
+      "title": "기획서와 승인",
+      "html_content": "<p>이 문서는 <code>/techdoc-demo</code>가 동봉한 데모 원고다. 플러그인은 승인된 기획서가 있어야 조사·작성·렌더 단계를 연다.</p>",
+      "order": 0
+    },
+    {
+      "section_id": "2",
+      "title": "데모 렌더 결과",
+      "html_content": "<p>데모는 이 원고를 렌더해 결과 파일을 출력 폴더에 남긴다. 결과 파일의 위치와 형식을 확인하면 점검이 끝난다.</p>",
+      "order": 1
+    }
+  ],
+  "tech_cards": [
+    {
+      "id": "1.1",
+      "name": "기획서",
+      "name_en": "Plan",
+      "importance": "medium",
+      "blocks": {
+        "overview": "<p>기획서는 문서의 목적·독자·핵심 메시지·장 구성·시각 계획을 한 파일(<code>plan/기획서.md</code>)에 적은 정본이다.</p>",
+        "principle": "<ul><li>정해진 절 제목을 순서대로 가진다</li><li>완전성 검사(V101~V103)가 빈 칸과 연결을 본다</li></ul>",
+        "components": "",
+        "performance": "",
+        "pros_cons": "",
+        "differentiation": "",
+        "references": ""
+      },
+      "ref_ids": [],
+      "self_check": null,
+      "figures": [],
+      "diagrams": []
+    },
+    {
+      "id": "1.2",
+      "name": "승인 도장",
+      "name_en": "Approval",
+      "importance": "medium",
+      "blocks": {
+        "overview": "<p>승인 도장(<code>plan/approval.json</code>)은 사용자가 본 판의 해시와 승인 문구를 남긴다.</p>",
+        "principle": "<ul><li>기획서가 바뀌면 도장이 낡아 하위 단계가 다시 막힌다</li><li>승인은 사용자가 승인 명령을 직접 입력할 때만 찍힌다</li></ul>",
+        "components": "",
+        "performance": "",
+        "pros_cons": "",
+        "differentiation": "",
+        "references": ""
+      },
+      "ref_ids": [],
+      "self_check": null,
+      "figures": [],
+      "diagrams": []
+    },
+    {
+      "id": "2.1",
+      "name": "렌더 형식",
+      "name_en": "Formats",
+      "importance": "medium",
+      "blocks": {
+        "overview": "<p>데모는 HTML과 마크다운 두 형식을 만든다. 두 형식 모두 기획서 3절의 웹북 매체에 속한다.</p>",
+        "principle": "<table><tr><th>형식</th><th>기획서 매체</th></tr><tr><td>html</td><td>webbook</td></tr><tr><td>md</td><td>webbook 또는 pdf</td></tr></table>",
+        "components": "",
+        "performance": "",
+        "pros_cons": "",
+        "differentiation": "",
+        "references": ""
+      },
+      "ref_ids": [],
+      "self_check": null,
+      "figures": [],
+      "diagrams": []
+    },
+    {
+      "id": "2.2",
+      "name": "결과 파일",
+      "name_en": "Outputs",
+      "importance": "medium",
+      "blocks": {
+        "overview": "<p>렌더가 끝나면 출력 폴더에 HTML 파일과 마크다운 파일이 생기고, 보고 첫 줄에 승인된 기획서 판이 나온다.</p>",
+        "principle": "<ul><li>보고 첫 줄 <code>plan: approved rev1</code></li><li>결과 파일 이름은 제목과 시각으로 만든다</li></ul>",
+        "components": "",
+        "performance": "",
+        "pros_cons": "",
+        "differentiation": "",
+        "references": ""
+      },
+      "ref_ids": [],
+      "self_check": null,
+      "figures": [],
+      "diagrams": []
+    }
+  ],
+  "project_cards": [],
+  "product_cards": [],
+  "tech_appendices": [],
+  "project_appendices": [],
+  "metadata": {"demo": true},
+  "figures": []
+}

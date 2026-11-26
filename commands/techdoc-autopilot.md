@@ -1,5 +1,5 @@
 ---
-description: TechDoc 보고서를 자율 모드(walk-away)로 실행. /loop 기반 self-paced 에이전트. 매 wake-up 1 chunk (섹션 그룹) 처리. 6 safety 트리거 + 이상 시 chat 알림.
+description: TechDoc 보고서를 자율 모드(walk-away)로 실행. /loop 기반 self-paced 에이전트. 매 wake-up 1 chunk (섹션 그룹) 처리. 7 safety 트리거(기획서 낡음 plan_stale 포함) + 이상 시 chat 알림. 승인된 기획서 없으면 시작 거부.
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: "\"<title>\" --toc FILE --domain tech|market|policy [--deep-dive-auto N] [--max-wall-clock 4h] [--max-warnings 10] [--notify anomalies_only|each-wake-up] [--push-notion <id>] [--export-wiki <vault>] [--resume-from-disk] [-o OUTPUT]"
 ---
@@ -73,7 +73,11 @@ chunk 파이프라인은 `outline → research_{A,B,C} → merge_research → wr
 | `--export-wiki <vault>` | (없음) | render 단계에서 wiki export |
 | `--resume-from-disk` | `false` | 기존 디스크 산출물(outline·reference_list·cards·reviews·document_final)을 스캔해 완료 stage를 자동 마킹(중반 재개) |
 
-## 자동 정지 트리거 (6)
+## 시작 조건 — 승인된 기획서 (결정 E24)
+
+autopilot은 인터뷰도 승인도 할 수 없다(사용자 답이 필요하다). 그래서 승인된 최신 기획서가 없으면 **시작하지 않는다** — `python -m scripts.autopilot`은 상태·잠금 파일을 만들지 않고 stderr에 `halt_reason: plan_not_approved`와 `다음:` 줄을 낸 뒤 종료 5, 매 wake-up의 `autopilot_step`·러너도 같은 검사로 `{"status": "halt", "reason": "plan_not_approved"}`를 낸다. 사용자에게 `/techdoc-plan "<제목>"`(기획) → 사용자가 `/techdoc-plan-approve`(승인)를 안내하고 멈춘다. autopilot 코드와 이 명령은 승인을 부르지 않는다(P0-14 — lint가 고정).
+
+## 자동 정지 트리거 (7)
 
 | 트리거 | 조건 |
 |---|---|
@@ -83,11 +87,13 @@ chunk 파이프라인은 `outline → research_{A,B,C} → merge_research → wr
 | `wall_clock_exceeded` | 시작 후 `--max-wall-clock` 초과 |
 | `state_corruption` | `writer_state.json` 또는 `autopilot_state.json` parse 실패 |
 | `manual_stop` | `$OUTPUT_DIR/autopilot.stop` 파일 생성 |
+| `plan_stale` | 실행 중 기획서가 승인판과 달라짐(해시·판·`plan.json`·파생 목차) — wake-up 앞과 chunk 작업 뒤에 본다 |
 
-halt 시 chat 알림 + state 보존. `/techdoc-autopilot-resume`으로 재개.
+halt 시 chat 알림 + state 보존. `/techdoc-autopilot-resume`으로 재개. `plan_stale`이면 재개 전에 기획서 개정(`/techdoc-plan --revise`) → 사용자가 다시 승인해야 한다 — 재개도 게이트를 다시 본다.
 
 ## 종료 코드
 
 - `0`: 정상 완료.
 - `1`: 시작 실패 (인자 오류·lock 충돌·NOTION_TOKEN 미설정 등).
 - `2`: halt (state.halt_reason 참조).
+- `5`: 기획 게이트 거부 — 승인된 최신 기획서 없음(`halt_reason: plan_not_approved`) 또는 낡음(`plan_stale`). 아무 파일도 쓰지 않음.

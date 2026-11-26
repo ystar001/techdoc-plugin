@@ -10,6 +10,8 @@
     python -m scripts.plan_gate revise     --doc <out> --why "<개정 사유>"
     python -m scripts.plan_gate outline    --doc <out>              승인된 기획서 6절 → draft_outline.json
                                                                     + plan/derived.json (S1 목차 파생, p4)
+    python -m scripts.plan_gate migrate    --doc <out>              기획서 없는 기존 원고 → plan/기획서.md 골격
+                                                                    (사실 칸만, 판단 칸은 비움 — p6)
 
 `approve`는 사용자가 직접 부르는 승인 명령(`/techdoc-plan-approve`) 경로에서만 쓴다 — 에이전트·autopilot·
 다른 명령은 부르지 않는다(P0 「승인 명령(approve)을 에이전트가 직접 실행하지 않는다」). 승인 토큰(기획서 해시
@@ -134,7 +136,7 @@ class _Parser(argparse.ArgumentParser):
 def _build() -> argparse.ArgumentParser:
     ap = _Parser(description="TechDoc 기획 게이트 (결정 E24)")
     sub = ap.add_subparsers(dest="cmd", required=True, parser_class=_Parser)
-    for name in ("parse", "status", "check", "show-token", "approve", "revise", "outline"):
+    for name in ("parse", "status", "check", "show-token", "approve", "revise", "outline", "migrate"):
         sp = sub.add_parser(name)
         sp.add_argument("--doc", required=True, help="문서 출력 폴더(<out>)")
         sp.add_argument("--json", action="store_true", help="결과를 JSON 한 덩이로")
@@ -216,12 +218,31 @@ def _outline(args, out: Path) -> int:
     return 0
 
 
+def _migrate(args, out: Path) -> int:
+    """기존 프로젝트 이전 골격(노트 6.4). 종료 0 만듦 · 1 거부(plan/이 이미 있음) · 2 옮길 기존 원고 없음."""
+    from techdoc_core.plan.migrate import MigrateError, migrate
+
+    try:
+        md = migrate(out)
+    except MigrateError as e:
+        print(f"거부 {e.reason}: {e}", file=sys.stderr)
+        return 2 if e.reason == "no_manuscript" else 1
+    plan = _read_plan(md.parent.parent)
+    lines = [f"기획서 골격 — {md} (장 {len(plan.chapters)}개, 사실 칸만 옮김 · 판단 칸은 비움)",
+             "기존 카드·KeyRef·원고 JSON은 바꾸지 않았다. 이제 이 폴더는 기획 중 — 승인 전에는 하위 단계가 막힌다.",
+             f"다음: /techdoc-plan --from-existing -o {out}  (인터뷰로 목적·독자·메시지·시각 계획·디자인 방향을 채움)"]
+    _emit(args, {"plan": str(md), "chapters": len(plan.chapters)}, lines)
+    return 0
+
+
 def _run(args) -> int:
     out = Path(args.doc)
     if args.cmd == "show-token":
         return _show_token(out)
     if args.cmd == "outline":
         return _outline(args, out)
+    if args.cmd == "migrate":
+        return _migrate(args, out)
     if args.cmd == "parse":
         try:
             plan = parse_to_json(out)

@@ -6,6 +6,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-p6 — 통합 명령 기획 멈춤·autopilot 7번째 트리거·데모 승인 fixture·기존 프로젝트 이전 골격, 결정 E24)
+
+- **기존 프로젝트 이전** `techdoc_core/plan/migrate.py`(`migrate(out_dir) -> Path`·`skeleton_text`·`MigrateError`) + `python -m scripts.plan_gate migrate --doc <out>` — 기획서 없는 기존 출력 폴더의 `draft_outline.json`(없으면 `document_final.json`)·`reference_list.json`·`writer_state.json`에서 사실 칸만 옮긴 `plan/기획서.md` 골격: 제목 · 장(섹션 → `### C<n>.`, subtopics → 장 메모 `>` 줄) · 조사 현황(REF 수·카테고리) · 기존 산출 형식(출력 폴더의 `.html`·`webbook/` → webbook, `.pdf`, `.pptx` — 3절 형식 칸만). 목적·독자·메시지·범위·근거·시각 계획·디자인 방향은 **비움**(추정 금지, P0-01) → V101 막음 → `/techdoc-plan --from-existing` 인터뷰. 기존 카드·KeyRef·원고 JSON은 바이트 그대로, 쓰는 파일은 `plan/기획서.md` 하나. `plan/`이 이미 있으면(빈 사용자 폴더라도) 거부 — 종료 0 만듦 · 1 `plan/` 있음 · 2 옮길 원고 없음. 결정적.
+- **이전 안내 문구** — 기획서 없는 기존 원고에서 내용 단계가 막히면 `next_command` = `python -m scripts.plan_gate migrate --doc <out> 뒤 /techdoc-plan --from-existing`(legacy 변환 보고 줄에도 같은 안내).
+- **autopilot 7번째 트리거 `plan_stale`** `scripts/autopilot/triggers.py`(`check_plan_stale`·`TRIGGERS` 7종·`evaluate_all` 우선순위 manual_stop → state_corruption → plan_stale → …) — 실행 중 기획서가 승인판과 달라지면(해시·판·`plan.json`·파생 목차) graceful halt + 로그 알림. 러너(`run_iteration`)는 매 wake-up 앞에서 `require_plan(…, "autopilot")`을, chunk 작업 뒤에 `check_plan_stale`을 본다. 승인 없음·불완전은 `plan_not_approved`.
+- **autopilot 시작 거부** — `python -m scripts.autopilot`은 승인된 최신 기획서가 없으면 상태·잠금 파일을 만들지 않고 stderr `halt_reason: plan_not_approved`(낡음이면 `plan_stale`)와 `다음:` 줄을 내고 종료 5. autopilot 코드에는 승인 호출·import가 없다(lint).
+- **데모 승인 fixture** `tests/fixtures/demo/`(합성 기획서 rev1·관점별 검토 4종·`plan.json`·승인 도장·`derived.json`·파생 `draft_outline.json`·2섹션 × 2카드 `document_final.json`·`reference_list.json`) + 생성기 `tests/demo_fixture.py`(검토 파일 → 승인 CLI `--quote-stdin` → `plan_gate outline`, 도장 시각 `SOURCE_DATE_EPOCH` 고정 — 다시 만들면 같은 바이트). `/techdoc-demo`는 fixture를 복사한 뒤 `plan_gate check --stage render --formats html,md` → `check_quality` → `render`를 **전체 게이트**(`plan: approved rev1`)로 돈다(외부·legacy 통로 아님). 없던 `tests/fixtures/document_draft_mock.json` 참조를 걷어 냄. `.gitattributes`에 `tests/fixtures/demo/** -text`(파생 목차 바이트 해시 보존).
+- 테스트 `tests/test_plan_pipeline.py`(`test_r_plan_autopilot_refuses_and_halts_on_stale`·`test_r_plan_autopilot_trigger_count_7`·`test_r_plan_integrated_auto_still_stops_at_approval`·`test_r_plan_demo_fixture_is_approved_and_complete`·`test_r_plan_migrate_leaves_judgement_fields_empty`·`test_r_plan_migrate_refuses_existing_plan`·`test_r_plan_migrate_cards_untouched`·`test_r_plan_legacy_project_gets_migration_hint`). `test_autopilot_runner.py`는 승인 fixture를 autouse로, `test_evaluate_all_returns_none_when_clean`은 승인 fixture로.
+
+### Changed (v1.12-p6 — 절차 BREAKING(스키마 무변경))
+
+- **`/techdoc` 통합 명령 Phase 2 = 기획** — 옛 「목차 구조 + 계속 진행? [Y/n](기본 Y)」를 없애고 `/techdoc-plan` 흐름(①~⑦)으로 바꿈. 0단계 게이트가 `no_plan`(새 문서)·`incomplete`·`not_approved`면 Phase 2만 돌리고 **승인에서 항상 멈춘다** — `--auto`·`a`(모두 자동)·`s`도 이 멈춤을 건너뛰지 못한다. `stale`이면 개정 흐름만. 사용자가 `/techdoc-plan-approve` 뒤 다시 부르면 `plan_gate outline`으로 목차를 파생하고 Phase 3으로. `--outline FILE`은 기획을 대신하지 않고 6절 초안 재료로만.
+- **autopilot** — 트리거 6 → 7(`plan_stale`), 승인 없으면 시작 거부, `autopilot-resume`도 게이트를 다시 보고 `plan_stale`이면 개정 → 재승인 뒤 재개.
+- **기존 프로젝트** — `plan_gate migrate`가 만든 골격이 생기면 그 폴더는 「기획 중」이라 legacy 변환(렌더·내보내기)도 승인 전에는 막힌다(노트 6.4). 카드·KeyRef·writer_state·`draft_outline.json` 형식은 그대로.
+
 ### Added (v1.12-p5 — `/techdoc-plan`·`/techdoc-plan-approve`·기획 지시문, 결정 E24)
 
 - **새 명령 `/techdoc-plan`** `"<제목>" [--kind book|deck|book+deck] [--formats webbook,pdf,web_deck,pptx] [--levels expert,general,summary] [--toc FILE] [--from-existing] [--revise --why TEXT] [-o OUTPUT]` — 일곱 단계: ① 틀 복사·기존 입력 → ② 인터뷰(빈 칸마다 선택지+권장안, 한 번에 묶어 묻기, 답은 「사용자 답(날짜)」, 추정 금지 — 못 정한 것은 11절 「물을 질문」) → ③ 예비 조사(researcher prelim 모드 1라운드, 질문당 후보 2~3건, `plan/prelim/`만 쓰고 KeyRef 없음, 검색어는 공개 주제어만) → ④ 초안 → ⑤ 다관점 검토(reviewer 기획 모드 — 독자·분야 전문가·편집자·디자이너, 덱이면 청중 → `plan/reviews/<관점>.json`, D9 `finding`) → ⑥ 완전성 검사 V101~V103(막음이면 ②로) → ⑦ `plan_gate status`·`show-token` 출력과 승인 안내를 보이고 **멈춤**(다음 명령·승인을 자동으로 실행하지 않음). 덱 기획은 발표자료 진단·기획 틀(목적 검토용·보고용·장별 파일, 청중·시간)을 인터뷰에 흡수.

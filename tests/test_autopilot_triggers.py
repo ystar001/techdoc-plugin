@@ -139,10 +139,12 @@ def test_evaluate_all_returns_first_trigger_found(tmp_path):
     assert reason is not None
 
 
-def test_evaluate_all_returns_none_when_clean(tmp_path):
+def test_evaluate_all_returns_none_when_clean(tmp_path, approved_plan):
     """모든 트리거 통과."""
     from scripts.autopilot.triggers import evaluate_all
     from datetime import datetime, timezone
+
+    approved_plan(tmp_path)  # v1.12-p6: 7번째 트리거 plan_stale — 승인된 최신 기획서여야 통과(결정 E24)
 
     state = {
         "started_at": datetime.now(timezone.utc).isoformat(),

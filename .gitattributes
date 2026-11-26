@@ -1,2 +1,4 @@
 # 동봉 라이브러리는 받은 바이트 그대로 — 줄끝 변환 금지(웹북 출력 결정성, v1.12-b6)
 techdoc_core/renderers/assets/vendor/** -text
+# 데모 승인 fixture — plan/derived.json이 draft_outline.json 바이트 해시를 묶는다(줄끝이 바뀌면 낡음, v1.12-p6)
+tests/fixtures/demo/** -text
