@@ -15,6 +15,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **디자인 검토 다섯 물음** `prompts/design_review.md` 「덱 — 다섯 물음」 — 3초 안에 결론이 보이나 · 시선 순서 = 이야기 순서 · 의미색·모양이 덱 내내 한 뜻 · 기획이 글로 드러난 곳 없음 · 각 장이 다음 물음을 낳나. 지적에 원칙 id(`DP-NN`)를 단다.
 - **본보기 덱 4종**(설계 수준) 새 `tests/fixtures/deck_exemplars/{briefing,lecture,seminar,handout}/{기획서.md, storyboard.md, deck.yaml, spec_main.yaml}` — 가상의 중립 주제로 기획서 다섯 칸 → 콘티 → 설계 YAML. 기획서는 V101~V103 지적 0, 설계는 경고 없이 읽힘, 화면 글에 기획 낱말 0, 장마다 강조 한 곳 이하. **사용자 승인 전**(h3 빌드·h7 캡처 뒤 모아 보기로 승인) — 승인 전에는 본보기(samples)로 쓰지 않는다.
 - 테스트 `tests/test_deck_design_method.py`(`test_e25_principles_have_sources`·`test_e25_roles_map_to_slide_types`·`test_e25_meaning_tokens_reference_theme`·`test_e25_exemplars_plans_pass_gates`·`test_e25_exemplars_no_plan_words_on_slides`·`test_e25_exemplars_one_emphasis_per_slide`·`test_e25_no_private_words` 외).
+- **리뷰 1차** — 강조와 색을 가름: `roles.yaml` `emphasis_rule`(강조 = 그 장의 결론 값 한 곳, 색은 그 값의 뜻 — 지금 문제를 짚는 값은 제안색을 빌리지 않고 기존색에 굵기·크기·위치로), 본보기 4종의 색을 각 기획서 색 지도에 맞추고 콘티에 「색」 칸(`뜻=이름표`). 기획 낱말 사전을 좁힘 — 홑낱말 대신 구체 꼴 `phrases`, 고유 이름 `exclude`, 정규식 `patterns`(맨 id는 안 잡음), 구조 이름표 `labels{items, scope}`(헤드라인·간지·차례 칸 전체일 때만, 표 머리 등 본문 칸 제외), `_note`에 h4 V98 적용 규칙. 원칙 `basis`를 목록으로(조사 노트 「근거 성격」과 같게). 테스트 `test_e25_exemplars_colors_follow_color_map`·`test_e25_color_check_catches_mismatch`, 사전 거짓 양성·진짜 노출 표본.
 
 ### Added (v1.12-h1 — 덱 토큰·중립 테마·덱 IR·책 IR에서 덱 뼈대, 결정 E23-1)
 

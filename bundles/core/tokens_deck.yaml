@@ -35,8 +35,8 @@ tokens:
 
   # ── 의미색 (v1.12-h1d, 결정 E25) ──
   # 기획서 「색의 뜻」 이름(제안·기존·위험·참고·중립, deck/roles.yaml meanings) → 테마 의미색 **참조**(hex를 되풀이하지
-  # 않는다 — 테마·프로젝트·원본 꼴 테마 파일이 색을 바꾸면 뜻 이름도 따라간다). 강조(제안)는 장마다 한 곳(DP-04).
-  - {name: deck.meaning.proposal, value: '{deck.color.accent}', unit: hex, class: identity, why: 「제안」 — 결론·새 방식·강조할 값 하나(DP-04·DP-05)}
+  # 않는다 — 테마·프로젝트·원본 꼴 테마 파일이 색을 바꾸면 뜻 이름도 따라간다). 강조는 장마다 한 곳(DP-04)이고 색은 그 값의 뜻을 따른다(roles.yaml emphasis_rule).
+  - {name: deck.meaning.proposal, value: '{deck.color.accent}', unit: hex, class: identity, why: 「제안」 — 새 방식·바뀐 뒤. 제안이 아닌 값을 강조하려고 빌려 쓰지 않는다(DP-06 · roles.yaml emphasis_rule)}
   - {name: deck.meaning.current, value: '{deck.color.muted}', unit: hex, class: identity, why: 「기존」 — 지금 방식·비교 기준. 제안과 나란히 놓일 때 차분한 회색(DP-05)}
   - {name: deck.meaning.risk, value: '{deck.color.risk}', unit: hex, class: identity, why: 「위험」 — 경고·손실. 덱 내내 같은 뜻으로만(DP-06)}
   - {name: deck.meaning.reference, value: '{deck.color.info}', unit: hex, class: identity, why: 「참고」 — 보조 정보·출처 표시. 강조와 다른 색}
