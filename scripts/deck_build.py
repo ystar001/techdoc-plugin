@@ -185,8 +185,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  ! [{w['slide_id']}] {w['kind']}: {w['msg']}")
     if args.report_dir:
         from techdoc_core.deck.checks import ir_digest, items_from_build, write_overflow_report
-        from techdoc_core.deck.ir import deck_ir_bytes
+        from techdoc_core.deck.ir import deck_ir_bytes, set_sources_base
 
+        set_sources_base(ir, args.report_dir)  # 덱 폴더에 쓸 deck.json과 같은 바이트의 지문
         p = write_overflow_report(args.report_dir, "pred", items_from_build(report.warnings),
                                   digest=ir_digest(deck_ir_bytes(ir)))
         print(f"  → 넘침 예측 {p}")

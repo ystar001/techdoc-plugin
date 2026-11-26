@@ -233,8 +233,8 @@ def _read_text(p: Path, errors: list[str], show: str) -> str | None:
 def _ir_book_sources(out_dir: Path, edition: str | None,
                      errors: list[str]) -> tuple[list[str], list[str]] | None:
     """TechDoc 덱의 원고 — 그 판의 책 IR md(`render/ir/book.json`의 장 파일, 판이면
-    `editions/<판>/md/<같은 이름>`, 판 md가 없는 장은 원본 md). 책 IR이 없으면 None."""
-    from techdoc_core.plan.trace import EDITIONS_DIR, IR_DIR
+    `editions/<판>/<장 파일 상대 경로>` — `plan.trace.edition_md_path`, 판 md가 없는 장은 원본 md). 책 IR이 없으면 None."""
+    from techdoc_core.plan.trace import IR_DIR, edition_md_path
 
     ir_dir = out_dir / IR_DIR
     book = ir_dir / "book.json"
@@ -250,7 +250,7 @@ def _ir_book_sources(out_dir: Path, edition: str | None,
     for f in files:
         p = ir_dir / f
         if edition:
-            ep = out_dir / EDITIONS_DIR / edition / "md" / Path(f).name
+            ep = edition_md_path(out_dir, edition, f)
             if ep.is_file():
                 p = ep
         rel = p.relative_to(out_dir).as_posix() if p.is_relative_to(out_dir) else p.as_posix()
@@ -291,7 +291,8 @@ def build_deck_model(deck_dir: Path | None, *, out_dir: Path | None = None,
     - 슬라이드: `deck.json`. 없고 설정 `config`(deck.yaml — 껍데기 사용)가 있으면 설계 파일에서 덱 IR을 만든다.
       둘 다 없으면 `deck` None(대상 없음).
     - 수치 대조 원고: `out_dir`에 책 IR이 있으면 **그 판의 IR md**(TechDoc 덱), 없으면 설정 `sources` 글롭
-      (deck.yaml 폴더 기준, 덱 IR만 있으면 덱 폴더·출력 폴더 기준). 못 찾은 원고는 `errors`에 한 줄.
+      (deck.yaml 폴더 기준, 덱 IR만 있으면 IR이 적은 기준 `sources_base` — 없는 옛 IR은 덱 폴더·출력 폴더 차례).
+      못 찾은 원고는 `errors`에 한 줄(끝에서 한 번만 싣는다).
     - 넘침 보고 `overflow_report.json`(덱 폴더)과 지금 덱 IR 지문을 싣는다(V97)."""
     from techdoc_core.deck.checks import ir_digest, read_overflow_report
 
@@ -328,21 +329,23 @@ def build_deck_model(deck_dir: Path | None, *, out_dir: Path | None = None,
     elif cfg is not None:
         import warnings
 
-        from techdoc_core.deck.ir import build_deck_ir, deck_ir_bytes
+        from techdoc_core.deck.ir import build_deck_ir, deck_ir_bytes, set_sources_base
         from techdoc_core.deck.spec import DeckSpecError, load_specs
 
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 ir = build_deck_ir(cfg, load_specs(cfg))
+            if deck_dir is not None:  # deck_build --report-dir가 잰 지문과 같은 바이트
+                set_sources_base(ir, deck_dir)
             data = ir.to_dict()
             digest = ir_digest(deck_ir_bytes(ir))
         except (DeckSpecError, OSError) as e:
             errs.append(f"덱 설계 파일 — {e}")
         where = Path(config).name
-    if errors is not None:
-        errors.extend(errs)
     if data is None:
+        if errors is not None:
+            errors.extend(errs)
         return OutputModel()
     slides = tuple(s for s in data["slides"] if isinstance(s, dict))
     found = _ir_book_sources(Path(out_dir), data.get("edition"), errs) if out_dir is not None else None
@@ -356,11 +359,15 @@ def build_deck_model(deck_dir: Path | None, *, out_dir: Path | None = None,
         texts, shown = _glob_sources(resolve_sources(cfg), [cfg.base_dir], errs)
     else:
         kind = "sources"
-        bases = [b for b in (deck_dir, Path(out_dir) if out_dir is not None else None) if b is not None]
+        base = data.get("sources_base")
+        if isinstance(base, str) and deck_dir is not None:
+            bases = [deck_dir / base]  # IR이 적은 기준(설정 폴더) 하나 — 덱 IR 폴더에서 본 상대 경로
+        else:  # 기준을 싣지 않은 옛 IR — 덱 폴더, 그다음 출력 폴더에서 차례로 찾는다
+            bases = [b for b in (deck_dir, Path(out_dir) if out_dir is not None else None) if b is not None]
         texts, shown = _glob_sources(data.get("sources") or {}, bases, errs)
     skip = data.get("numcheck_skip_types") or (cfg.numcheck_skip_types if cfg is not None else [])
     if errors is not None:
-        errors.extend(e for e in errs if e not in errors)
+        errors.extend(errs)
     deck = DeckOutput(
         path=where, slides=slides,
         source_text="\n".join(texts) if shown else None,

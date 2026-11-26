@@ -234,6 +234,19 @@ class _T9(_B):
     cards: list[dict[str, Any]]
     note: str | None = None
 
+    @field_validator("cards")
+    @classmethod
+    def _items_are_bars(cls, cards):
+        """카드 `items`는 [이름표, 수] 막대 목록(원본 규칙 — 생성기가 수로 막대 길이를 잰다). 글 항목은 `bullets`."""
+        for k, c in enumerate(cards):
+            for it in c.get("items") or []:
+                ok = (isinstance(it, (list, tuple)) and len(it) >= 2
+                      and isinstance(it[1], (int, float)) and not isinstance(it[1], bool))
+                if not ok:
+                    raise ValueError(f"카드 {k + 1} items 항목 {it!r} — [이름표, 수] 막대여야 함. "
+                                     "글 항목이면 bullets로 쓴다")
+        return cards
+
 
 class _T10(_B):
     messages: list[_Message]

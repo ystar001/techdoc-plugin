@@ -15,7 +15,7 @@
 - 표·그림의 `assign`(본편 가공 / 부록 원표 / 원고 참조)은 비워 둔다 — 콘티가 정한다.
 - 숫자 목록: 장 md에서 수치(단위 포함)를 처음 나온 차례로, 같은 글은 횟수로. 코드·REF 번호·헤딩 번호·
   표·그림 캡션 번호(「표 1.1」)는 수치가 아니라 뺀다.
-- `--edition L`: 장 md를 `editions/<L>/md/<같은 파일 이름>`에서 읽는다(구조는 원본 IR). 판 md가 없는 장은
+- `--edition L`: 장 md를 `editions/<L>/<IR 장 파일 상대 경로>`(= `editions/<L>/md/<…>`)에서 읽는다(구조는 원본 IR). 판 md가 없는 장은
   원본 md로 두고 `warnings`에 적는다.
 
 결정적(IR 순서·정렬된 JSON 키·시각 없음). LLM 호출 0회.
@@ -27,7 +27,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from techdoc_core.plan.trace import DECK_IR, EDITIONS_DIR, IR_DIR
+from techdoc_core.plan.trace import DECK_IR, EDITIONS_DIR, IR_DIR, edition_md_path
 from techdoc_core.render.ir import IRBook, _figures, load_ir
 from techdoc_core.text.fence import fence_open, is_fence_close
 
@@ -165,7 +165,7 @@ def chapter_numbers(md: str) -> list[dict[str, Any]]:
 
 
 def _edition_md(out: Path, edition: str, ir_file: str) -> Path:
-    return out / EDITIONS_DIR / edition / "md" / Path(ir_file).name
+    return edition_md_path(out, edition, ir_file)  # IR 장 파일 상대 경로 전체(md/<…>) — 덱 수치 대조와 같은 함수
 
 
 def build_outline(out_dir: str | Path, *, edition: str | None = None,

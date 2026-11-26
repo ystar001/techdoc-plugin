@@ -14,9 +14,10 @@ qc 게이트 V96(수치 대조)·V97(용량·넘침)·V98(기획 노출·디자�
   웹 실측(`web`, `html_deck.measure_overflow`)·PowerPoint 렌더 실측(`pptx`, `scripts.deck_render_check`)을 출처별로
   싣는다. 출처마다 그때의 덱 IR 지문(`ir_digest`)을 적어 낡은 측정을 가른다.
 - **화면 글**(`screen_fields`·`text_lines`): 발표자 노트·식별자·그리기 지시 값을 뺀 글 — V98·V93·V94·V95가 읽는다.
-- **강조 자리**(`emphasis_count`): 차트 `highlight`(목록이면 칸마다) · 회색이 아닌 색 칸(green·red·blue·amber와
-  의미 이름 — 색은 뜻을 따르므로 제안색만 강조가 아니다) · 굵게 `**…**`. h1d 본보기 시험과 같은 셈이다
-  (`roles.yaml emphasis_rule` — 강조는 장마다 한 곳, 뜻의 색이 눈에 띄지 않으면 굵기로).
+- **강조 자리**(`emphasis_count`, `roles.yaml emphasis_rule` — 강조는 장마다 한 곳, 뜻의 색이 눈에 띄지 않으면 굵기로):
+  차트 `highlight`(목록이면 칸마다) · 색 칸(수치 카드·kpis·흐름 단계·층의 색 자리, T9 카드 `tone`, 목록 밖 시각의
+  `tone`) 가운데 회색이 아닌 칸 · 굵게 `**…**`. 색 칸 목록이 모두 회색이 아니고 뜻 색이 둘 이상이면 범주 색(KPI 3색·
+  단계별 색·대비 장의 두 편)이라 강조로 세지 않는다. 표·매트릭스 칸 글(「risk」)은 색 칸이 아니다(h4 리뷰 1차 M1).
 
 결정적, LLM 0회.
 """
@@ -274,20 +275,49 @@ EMPHASIS_TONES = frozenset({"green", "accent", "red", "risk", "blue", "info", "a
 _EMPH_FIELDS = ("headline", "takeaway", "crumb", "item", "badge")
 
 
+_ALL_TONES = EMPHASIS_TONES | {"grey", "neutral"}
+# 색 칸이 있는 항목 목록 — 칸 자리(원본 설계 규칙): 수치 카드·kpis [이름, 값, 설명, 색] · 흐름 단계 [제목, 본문, 색] ·
+# 층 [이름, 본문, 색] · T9 카드 {tone}. 표·매트릭스·타임라인 칸 글은 색 칸이 아니다(「risk」라는 글일 뿐)
+_COLOR_SLOT = {"cards": 3, "items": 3, "steps": 2, "layers": 2}
+
+
+def _slot_color(item: Any, pos: int) -> str | None:
+    if isinstance(item, dict):
+        t = item.get("tone")
+        return t if isinstance(t, str) and t in _ALL_TONES else None
+    if isinstance(item, (list, tuple)) and len(item) > pos:
+        t = item[pos]
+        return t if isinstance(t, str) and t in _ALL_TONES else None
+    return None
+
+
+def _list_emph(items: list, pos: int) -> int:
+    """색 칸 목록의 강조 수 — 회색 사이에 칠한 칸·같은 색 여러 칸은 칸마다 강조. 칠한 칸이 모두 회색이 아니고 뜻 색이
+    둘 이상이면 범주 색(KPI 3색·단계별 색·대비 장의 두 편)이라 강조가 아니다(roles.yaml emphasis_rule — 강조는 결론 값)."""
+    colors = [c for c in (_slot_color(it, pos) for it in items) if c]
+    hot = [c for c in colors if c in EMPHASIS_TONES]
+    if len(set(hot)) >= 2 and len(hot) == len(colors):
+        return 0
+    return len(hot)
+
+
 def _emph(value: Any, key: str = "") -> int:
+    """강조 자리 — highlight(목록이면 칸마다) · 색 칸(`_list_emph`) · 홀로 선 시각의 tone · 굵게 `**…**`."""
     if isinstance(value, dict):
         n = 0
         if "highlight" in value:
             h = value["highlight"]
             n = len(h) if isinstance(h, (list, tuple)) else (0 if h is None else 1)
+        t = value.get("tone")
+        if key != "_item" and isinstance(t, str) and t in EMPHASIS_TONES:
+            n += 1  # 목록 밖 시각 하나에 단 tone
         return n + sum(_emph(v, str(k)) for k, v in value.items()
-                       if k not in ("notes", "highlight"))
+                       if k not in ("notes", "highlight", "tone"))
     if isinstance(value, list):
-        return sum(_emph(v, key) for v in value)
+        n = _list_emph(value, _COLOR_SLOT[key]) if key in _COLOR_SLOT else 0
+        return n + sum(_emph(v, "_item") for v in value)
     if isinstance(value, str):
-        if key == "tone" or value in EMPHASIS_TONES:
-            return int(value in EMPHASIS_TONES)
-        return value.count("**") // 2
+        return value.count("**") // 2  # 글은 굵게만 — 색 이름 글은 강조가 아니다
     return 0
 
 

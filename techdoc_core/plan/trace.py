@@ -30,13 +30,21 @@ from techdoc_core.text.fence import fence_open, is_fence_close
 
 __all__ = ["DECK_IR", "EDITIONS_DIR", "EDITION_MANIFEST", "IR_DIR", "OUTSIDE_PLAN",
            "PLAN_BRIEF_MARK", "PLAN_BRIEF_PROMPTS", "ChapterTrace", "IRChapterView", "TraceInputs",
-           "TraceIssue", "TraceResult", "count_visuals", "load_trace_inputs", "plan_brief",
+           "TraceIssue", "TraceResult", "count_visuals", "edition_md_path", "load_trace_inputs", "plan_brief",
            "planned_visuals", "resolve_chapter", "trace_plan"]
 
 IR_DIR = Path("render") / "ir"
 DECK_IR = Path("render") / "deck" / "deck.json"
 EDITIONS_DIR = "editions"
 EDITION_MANIFEST = "edition_manifest.json"
+
+
+def edition_md_path(out_dir: str | Path, edition: str, ir_file: str) -> Path:
+    """판 md 자리 — IR 장 파일의 상대 경로 전체(`md/<…>/<이름>.md`)를 `editions/<판>/` 아래에 그대로.
+    하위 폴더의 같은 이름 파일이 섞이지 않는다(h4 리뷰 1차 M4 — 덱 뼈대·덱 수치 대조가 같은 함수)."""
+    return Path(out_dir) / EDITIONS_DIR / edition / Path(ir_file)
+
+
 SOURCE_LEVEL = "expert"  # 원본 판 — 판 절이 맡지 않는다(노트 2.3)
 OUTSIDE_PLAN = "기획 밖 내용 — 기획 개정 또는 별첨"
 APPENDIX_PART_IDS = frozenset({"appendix", "appendices"})

@@ -14,7 +14,8 @@
 - **V98 기획 노출·디자인**(본체 경고, 결정 E25 「기획은 무대 뒤에」): 화면 글(발표자 노트 제외)의 기획 낱말·
   메시지 id(사전 `dicts/deck_plan_words.json`, 적용 규칙은 그 `_note`) · 자기 선언 문장(V24·V56 꼴, F114 사전
   `meta_self_reference.json`) · 구조 이름표만 단 목차·간지 → 「내용으로 바꿔 쓰기」 · 장마다 강조 2곳 이상(차트
-  highlight 칸마다·회색 아닌 색 칸·굵게 — `roles.yaml emphasis_rule` 「강조는 장마다 한 곳」) · 쓰임새 글 밀도 안내
+  highlight 칸마다·색 칸의 회색 아닌 칸(범주 색 묶음은 빼고)·굵게 — `roles.yaml emphasis_rule` 「강조는 장마다 한 곳」,
+  셈은 `deck.checks.emphasis_count`) · 쓰임새 글 밀도 안내
   넘음(`usages.yaml` density_level → `gate_limits.json` V98 — 상한 아님, 나누기 안내. 숨김 장·구조 장 제외).
 
 LLM 0회.

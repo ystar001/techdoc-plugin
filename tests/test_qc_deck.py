@@ -84,6 +84,37 @@ def test_normalize_number_shared_forms():
     assert [r for r, _t in iter_numbers("주 120시간, A12 모델, 2026-11-24")] == ["120", "2026", "11", "24"]
 
 
+def test_textnum_hangul_prefix_tokens():
+    """리뷰 1차 I1 — 한글 바로 뒤 숫자(「약30%」·「총3,000명」·「연12회」)도 토큰. 라틴 글자에 붙은 번호(A12·v1.12)는 아님."""
+    from techdoc_core.textnum import iter_numbers
+
+    toks = list(iter_numbers("약30% 총3,000명 연12회 A12 v1.12 x2.5"))
+    assert [r for r, _t in toks] == ["30", "3,000", "12"]
+    assert [t.value for _r, t in toks] == ["30", "3000", "12"]
+    assert toks[0][1].unit == "%"
+
+
+def test_textnum_dotted_sequence_components():
+    """리뷰 1차 I1 — 마침표로 셋 이상 이은 숫자 열(날짜 2026.11.24·절 번호 4.5.6)은 성분마다 토큰, 마침표 하나는 소수."""
+    from techdoc_core.textnum import iter_numbers
+
+    assert [r for r, _t in iter_numbers("2026.11.24 기준")] == ["2026", "11", "24"]
+    assert [r for r, _t in iter_numbers("기준일 2026.11.24.")] == ["2026", "11", "24"]
+    assert [r for r, _t in iter_numbers("1.5배와 3.14")] == ["1.5", "3.14"]
+
+
+def test_v96_hangul_prefixed_and_dotted_date(tmp_path):
+    """리뷰 1차 I1 — 원고 「약30%」·「총3,000명」·「2026.11.24」와 장 글 「약30%」·「3,000명」·「11월 24일」이 맞는다."""
+    root = _project(tmp_path)
+    _book(root, {"C1": "# C1\n\n빈 예약이 약30% 줄었다. 총3,000명, 연12회. 2026.11.24 기준.\n"})
+    _deck(root, [
+        _slide("ok", headline="약30%가 줄었다", body={"bullets": ["3,000명이 연12회", "11월 24일 기준"]}),
+        _slide("bad", headline="약40%가 줄었다"),
+    ])
+    row = _row(root, "V96")
+    assert [(i["loc"], "40" in i["msg"]) for i in row["items"]] == [("덱:bad", True)], row["items"]
+
+
 # ── V96 덱 수치 대조 ──
 
 def test_v96_number_not_in_source_flagged(tmp_path):
@@ -354,3 +385,94 @@ def test_e25_v98_exemplars_clean():
         usage = list(plan.deck.how.usage) if plan.deck else []
         assert usage, d.name
         assert v98_issues(slides, usage=usage) == [], d.name
+
+
+# ── 리뷰 1차 ──
+
+def test_v98_emphasis_counts_only_emphasis_slots():
+    """M1 — 강조 자리는 highlight·tone 칸뿐. 범주 색(KPI 3색·단계별 색·서로 다른 색의 카드 묶음)과 표 칸 글 「risk」는
+    강조가 아니다. 회색 사이에 칠한 칸·같은 색 여러 칸·highlight 여러 칸은 강조다."""
+    from techdoc_core.deck.checks import emphasis_count
+
+    def sl(body: dict) -> dict:
+        return {"id": "x", "type": "T2", "headline": "결론", "body": body}
+
+    kpis = {"kind": "kpis", "items": [["가", "1", "설명", "green"], ["나", "2", "설명", "blue"],
+                                      ["다", "3", "설명", "amber"]]}
+    assert emphasis_count(sl({"visuals": [kpis]})) == 0
+    steps = {"kind": "flow", "steps": [["모으기", "글", "green"], ["나누기", "글", "blue"], ["쓰기", "글", "amber"]]}
+    assert emphasis_count(sl({"diagram": steps})) == 0
+    table = {"header": ["구분", "등급"], "rows": [["가", "risk"], ["나", "info"], ["다", "green"]]}
+    assert emphasis_count(sl({"table": table})) == 0
+    t9 = [{"title": "지금", "tone": "red", "bullets": ["가"]}, {"title": "뒤", "tone": "green", "bullets": ["나"]}]
+    assert emphasis_count(sl({"cards": t9})) == 0  # 대비 장의 두 범주 색
+    # 진짜 강조
+    assert emphasis_count(sl({"cards": [["지금", "31%", "설명", "grey"], ["뒤", "9%", "설명", "green"]]})) == 1
+    assert emphasis_count(sl({"cards": [["가", "1", "설명", "grey"], ["나", "2", "설명", "green"],
+                                         ["다", "3", "설명", "green"]]})) == 2
+    assert emphasis_count(sl({"chart": {"kind": "column", "categories": ["가", "나"], "highlight": [0, 1]}})) == 2
+    assert emphasis_count(sl({"bullets": ["**하나**와 **둘**"]})) == 2
+    assert emphasis_count(sl({"side": {"kind": "boxes", "tone": "green", "items": []}})) == 1
+
+
+def test_build_deck_model_errors_once(tmp_path):
+    """M2 — 읽기 오류는 errors에 한 번씩만."""
+    from techdoc_core.qc.adapters_output import build_deck_model
+
+    out = tmp_path / "out"
+    deck_dir = out / "render" / "deck"
+    _write(deck_dir / "deck.json", json.dumps({"slides": [], "sources": {"a": ["없는.md", "또없음/*.md"]}}))
+    errors: list[str] = []
+    om = build_deck_model(deck_dir, out_dir=out, errors=errors)
+    assert om.deck is not None
+    assert len(errors) == len(set(errors)) == 2, errors
+    assert list(om.deck.errors) == errors
+
+
+def test_deck_sources_base_recorded_in_ir(tmp_path):
+    """M3 — 덱 IR이 설정 폴더 기준(`sources_base`, 덱 IR 폴더에서 본 상대 경로)을 실어 qc가 같은 기준으로 원고를 푼다.
+    sources가 없는 IR은 바이트가 그대로(선택 칸)."""
+    from techdoc_core.deck.ir import build_deck_ir, deck_ir_bytes, write_deck_ir
+    from techdoc_core.deck.spec import load_deck_config, load_specs
+    from techdoc_core.qc.adapters_output import build_deck_model
+
+    src = tmp_path / "proj" / "decks"
+    _write(src / "md" / "01.md", "값은 345이다.\n")
+    _write(src / "deck.yaml", "title: t\nspecs: [s.yaml]\nsources: {a: 'md/*.md'}\n")
+    _write(src / "s.yaml", "slides:\n  - {id: x1, type: T1, headline: 345와 678, bullets: [가]}\n")
+    cfg = load_deck_config(src / "deck.yaml")
+    out = tmp_path / "out"  # 설정 폴더와 다른 곳에 출력 — 책 IR 없음
+    p = write_deck_ir(build_deck_ir(cfg, load_specs(cfg)), out)
+    data = json.loads(p.read_bytes())
+    assert data["sources_base"] == "../../../proj/decks"
+    d = build_deck_model(p.parent, out_dir=out).deck
+    assert d.source_files and "값은 345" in d.source_text
+    from techdoc_core.deck.checks import check_numbers
+
+    assert [m.numbers for m in check_numbers(d.slides, d.source_text)] == [("678",)]
+    # sources가 없으면 칸을 싣지 않는다(기존 IR 바이트 불변)
+    _write(src / "deck2.yaml", "title: t\nspecs: [s.yaml]\n")
+    cfg2 = load_deck_config(src / "deck2.yaml")
+    ir2 = build_deck_ir(cfg2, load_specs(cfg2))
+    before = deck_ir_bytes(ir2)
+    p2 = write_deck_ir(ir2, tmp_path / "out2")
+    assert p2.read_bytes() == before and b"sources_base" not in before
+
+
+def test_edition_md_matched_by_full_relative_path(tmp_path):
+    """M4 — 판 md는 IR 장 파일의 상대 경로 전체로 찾는다(하위 폴더의 같은 이름 파일이 섞이지 않게)."""
+    from techdoc_core.qc.adapters_output import build_deck_model
+
+    out = tmp_path / "output"
+    ir = out / "render" / "ir"
+    _write(ir / "book.json", json.dumps({"schema": "techdoc-ir/1", "parts": [{"id": "P1", "label": "본편", "chapters": [
+        {"id": "A", "label": "A", "file": "md/a/C1.md", "sections": []},
+        {"id": "B", "label": "B", "file": "md/b/C1.md", "sections": []}]}]}))
+    _write(ir / "md" / "a" / "C1.md", "원본 A 1111\n")
+    _write(ir / "md" / "b" / "C1.md", "원본 B 2222\n")
+    _write(out / "editions" / "general" / "md" / "a" / "C1.md", "판 A 3333\n")
+    _deck(tmp_path, [_slide("s")], edition="general")
+    d = build_deck_model(out / "render" / "deck", out_dir=out).deck
+    assert "3333" in d.source_text and "2222" in d.source_text
+    assert "1111" not in d.source_text
+    assert d.source_files == ("editions/general/md/a/C1.md", "render/ir/md/b/C1.md")

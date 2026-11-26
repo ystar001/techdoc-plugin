@@ -9,6 +9,8 @@
      sources{키: [원고 md 경로]}, source_hash, numcheck_skip_types?}
 
 - `numcheck_skip_types`: 설정의 수치 대조(qc V96)에서 뺄 장 유형 — 있을 때만 싣는다(v1.12-h4).
+- `sources_base`: `sources` 상대 경로의 기준(설정 폴더)을 덱 IR 폴더에서 본 상대 경로 — `write_deck_ir`가 출처가
+  있을 때만 싣는다(v1.12-h4 리뷰 1차 M3, 선택 칸이라 출처 없는 IR 바이트는 그대로).
 
 - `options`: 덱 단위 설정 — 어절 줄바꿈·출처 줄 표시·편집 가능 도판. `cover`: 설정의 표지 값 그대로.
 - 슬라이드 `word_wrap`은 「슬라이드 > 설계 파일 options > 설정」 순으로 합친 값(모든 장에 있다).
@@ -36,7 +38,7 @@ from techdoc_core.ordering import natural_key
 from techdoc_core.plan.trace import DECK_IR
 
 __all__ = ["DECK_SCHEMA", "DeckIR", "build_deck_ir", "deck_ir_bytes", "resolve_sources",
-           "write_deck_ir"]
+           "set_sources_base", "write_deck_ir"]
 
 DECK_SCHEMA = "techdoc-deck/1"
 _OPTIONAL = ("item", "takeaway", "badge", "notes", "chap", "refs", "mark", "plan_msg")
@@ -57,6 +59,10 @@ class DeckIR:
     options: dict[str, bool] = field(default_factory=dict)
     cover: dict[str, Any] = field(default_factory=dict)
     numcheck_skip_types: list[str] = field(default_factory=list)  # qc V96이 뺄 장 유형(있을 때만 싣는다)
+    # `sources` 상대 경로의 기준(설정 폴더)을 덱 IR 폴더에서 본 상대 경로 — 쓸 때 정한다(`set_sources_base`).
+    # 원고 출처가 있을 때만 싣는다(선택 칸 — 출처 없는 IR 바이트는 그대로)
+    sources_base: str | None = None
+    base_dir: Path | None = field(default=None, repr=False, compare=False)  # 설정 폴더(싣지 않음)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"schema": DECK_SCHEMA, "title": self.title, "version": self.version,
@@ -70,6 +76,8 @@ class DeckIR:
             d["edition"] = self.edition
         if self.numcheck_skip_types:
             d["numcheck_skip_types"] = list(self.numcheck_skip_types)
+        if self.sources_base is not None:
+            d["sources_base"] = self.sources_base
         return d
 
 
@@ -134,7 +142,21 @@ def build_deck_ir(config: DeckConfig, specs: list[SlideSpec]) -> DeckIR:
                   options={"word_wrap": config.word_wrap, "show_source": config.show_source,
                            "editable": config.editable},
                   cover=dict(config.cover),
-                  numcheck_skip_types=list(config.numcheck_skip_types))
+                  numcheck_skip_types=list(config.numcheck_skip_types),
+                  base_dir=config.base_dir)
+
+
+def set_sources_base(ir: DeckIR, deck_dir: str | Path) -> DeckIR:
+    """`sources` 기준(설정 폴더)을 덱 IR 폴더 `deck_dir`에서 본 상대 경로로 싣는다 — qc V96이 같은 기준으로 푼다.
+    출처가 없거나 설정 폴더를 모르거나 다른 드라이브라 상대 경로를 못 만들면 싣지 않는다(기계 경로 금지, G13)."""
+    if not ir.sources or ir.base_dir is None:
+        return ir
+    try:
+        ir.sources_base = Path(os.path.relpath(Path(ir.base_dir).resolve(),
+                                               Path(deck_dir).resolve())).as_posix()
+    except ValueError:
+        ir.sources_base = None
+    return ir
 
 
 def deck_ir_bytes(ir: DeckIR) -> bytes:
@@ -145,5 +167,6 @@ def write_deck_ir(ir: DeckIR, out_dir: str | Path) -> Path:
     """`<out_dir>/render/deck/deck.json`에 쓴다(`trace.DECK_IR`)."""
     p = Path(out_dir) / DECK_IR
     p.parent.mkdir(parents=True, exist_ok=True)
+    set_sources_base(ir, p.parent)
     p.write_bytes(deck_ir_bytes(ir))
     return p

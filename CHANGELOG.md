@@ -14,6 +14,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **덱 출력 모델** `adapters_output.build_deck_model(deck_dir, out_dir=, config=)` → `OutputModel.deck`(`DeckOutput` — 덱 IR 슬라이드·원고 글·넘침 보고·IR 지문). 덱 폴더는 `<out>/render/deck`(설정 `extra.deck.dir`·껍데기 `extra.deck.config`, 쓰임새 `extra.deck.usage`). V93·V94·V95가 덱 화면 글을 층 `덱`으로 직접 읽는다(`extra.terms.extra_texts` 없이, F94 덱 부분). 새 `techdoc_core/deck/checks.py`(수치 대조·용량·넘침 보고·화면 글·강조 셈).
 - **CLI** 새 `scripts/deck_render_check.py <deck.pptx> [--png] [--limit 6.9] [--sheet [N]] [--web index.html] [--report-dir D] [--deck-json P]` — 원본 PowerPoint 렌더 검사(Windows·PowerPoint 있을 때만, 이번에 띄운 PID만 정리, 없으면 「건너뜀」 보고·종료 0)·모음 이미지(원본 contact_sheet 흡수)·웹 덱 실측. `deck_build --report-dir D`가 넘침 예측을 같은 보고에 싣는다.
 - 테스트 `tests/test_qc_deck.py`(V96·V97·V98·V93·V94·V95 덱 층·render_check 건너뜀·PID 정리·명세 번호·본보기 4종 V98 0건).
+- **리뷰 1차** — `textnum` 토큰 규칙: 앞 글자는 ASCII 글자·숫자·밑줄·마침표만 막아 한글 바로 뒤 숫자(「약30%」·「총3,000명」)도 토큰, 마침표로 셋 이상 이은 숫자 열(「2026.11.24」)은 성분마다. V98 강조 셈은 강조 자리(highlight·색 칸·tone)만 — 범주 색 묶음(KPI 3색·단계별 색)과 표 칸 글 「risk」는 세지 않음. 덱 IR 선택 칸 `sources_base`(설정 폴더를 덱 IR 폴더에서 본 상대 경로, 출처가 있을 때만 — `write_deck_ir`·`deck_build --report-dir`) — qc가 같은 기준으로 sources를 푼다. 판 md는 IR 장 파일 상대 경로 전체로 찾는다(`plan.trace.edition_md_path`, 덱 뼈대와 공용). 설계 파일 T9 카드 `items`가 [이름표, 수]가 아니면 `DeckSpecError`(생성기 TypeError 대신) — 본보기 briefing b-05를 `bullets`로 고침, 본보기 4종 PPTX·웹 빌드 시험 `test_e25_exemplars_build_pptx_and_web`.
 
 ### Added (v1.12-h3 — 웹 프레젠테이션, 결정 E23-1)
 

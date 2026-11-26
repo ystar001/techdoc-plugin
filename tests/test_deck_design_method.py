@@ -441,6 +441,43 @@ def test_e25_exemplars_one_emphasis_per_slide(usage):
     assert sum(counts[i] for i in body) >= len(body) // 2, (usage, counts)
 
 
+# ── 본보기 빌드 (h4 리뷰 1차 — h5·h7이 이 빌드에 기댄다) ──
+
+@pytest.mark.parametrize("usage", USAGES)
+def test_e25_exemplars_build_pptx_and_web(usage, tmp_path):
+    """본보기 4종이 PPTX와 웹 덱 모두로 빌드된다 — 생성 실패 0, 넘침 예측·그림 없음 경고 0."""
+    pytest.importorskip("pptx")
+    from scripts.deck_build import load_deck
+    from techdoc_core.deck.html_deck import HtmlDeckExporter
+    from techdoc_core.deck.measure import FontMissingError
+    from techdoc_core.deck.pptx_builder import PptxDeckBuilder
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        config, ir, tokens = load_deck(EXEMPLARS / usage / "deck.yaml")
+        try:
+            builder = PptxDeckBuilder(tokens, base_dir=config.base_dir, date="2026-11-26")
+        except FontMissingError as e:
+            pytest.skip(f"덱 글꼴 없음: {e}")
+        rep = builder.build(ir, tmp_path / f"{usage}.pptx")
+    assert rep.slides == len(ir.slides)
+    bad = [w for w in rep.warnings if w["kind"] in ("overflow_pred", "missing_image", "capacity")]
+    assert bad == [], bad
+    index = HtmlDeckExporter(tokens, base_dir=config.base_dir, date="2026-11-26").export(ir, tmp_path / "web")
+    assert index.is_file() and index.read_text(encoding="utf-8").count('<section class="slide') == len(ir.slides)
+
+
+def test_t9_card_items_must_be_label_number():
+    """T9 카드 `items`는 [이름표, 수] 막대 목록(원본 규칙) — 값이 글이면 설계 파일 오류(생성기에서 터지지 않게)."""
+    from techdoc_core.deck.spec import DeckSpecError, SlideSpec
+
+    ok = {"cards": [{"title": "가", "items": [["유지율", 72]]}, {"title": "나", "bullets": ["글"]}]}
+    SlideSpec(id="a", type="T9", headline="h", body=ok)
+    bad = {"cards": [{"title": "가", "items": [["늦게 오면", "방이 비어 있다"]]}, {"title": "나", "bullets": ["글"]}]}
+    with pytest.raises((DeckSpecError, ValueError)):
+        SlideSpec(id="a", type="T9", headline="h", body=bad)
+
+
 def test_e25_emphasis_counter_samples():
     assert _emphasis({"chart": {"kind": "column", "highlight": 0}}) == 1
     assert _emphasis({"cards": [["가", "1", "설명", "green"], ["나", "2", "설명", "grey"]]}) == 1
