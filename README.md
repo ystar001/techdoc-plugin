@@ -212,6 +212,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── check_prompts.py                          # v1.12 원칙 include 표지 lint·P0 블록 동기·층 겹친 원칙 출력 (F103·R1-1)
 │   ├── plan_gate.py                              # v1.12 기획 승인 도장·낡음·개정 영향 보고·단계 게이트·목차 파생 outline·기존 프로젝트 이전 migrate (결정 E24)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
+│   ├── deck_outline.py                           # v1.12 책 IR → 결정적 덱 뼈대 deck_outline.json, 기획서 덱 흐름 실음 (결정 E23-1)
 │   ├── migrate.py         generate_chart.py
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
 │   ├── render.py          monitor.py     doctor.py
@@ -232,6 +233,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 ├── bundles/                                     # v1.11.0 규칙·게이트 묶음 (배포 ZIP 포함)
 │   ├── core/     gates.yaml · rules.yaml · dicts/        # 본체 게이트 명세 104종 · 공개 본체 규칙 298건 · 사전
 │   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
+│   │             tokens_deck.yaml · themes/deck/          # v1.12 덱 토큰(16:9·본문 영역·글자 크기)·웹북과 같은 이름의 덱 테마 4종 (E23-1)
 │   │             style.yaml · terms.schema.yaml           # v1.12 문체 금지 목록(번역투·명사 나열, R5)·용어 대장 형식 (D6)
 │   │             principles.yaml                          # v1.12 P0 최우선 규칙(반드시 하지 말 것·반드시 할 것, R1-1·F103)
 │   │             plan/ (plan_template.md · sections.yaml)  # v1.12 기획서 틀·절 정의 techdoc-plan/1 (결정 E24)
@@ -251,7 +253,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │   ├── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
 │   │   └── fixers/ ledger · terms · abbr_origin · figure_call   # v1.12 본체 교정기 4종(규칙 id·멱등·dry-run 기본, D18)
 │   ├── bundles/  schema · loader · review                 # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트) · v1.12 검토 관점(D9)
-│   ├── design/   tokens                                   # v1.12 디자인 토큰 층 로더 — 렌더러는 값을 여기서만 읽음(F92)
+│   ├── design/   tokens                                   # v1.12 디자인 토큰 층 로더 — 렌더러는 값을 여기서만 읽음(F92), 덱 매체 media="deck"
+│   ├── deck/     spec · ir · outline                      # v1.12 덱 설계 파일(유형 14종·상한)·덱 IR techdoc-deck/1·책 IR → 덱 뼈대 (E23-1)
 │   ├── render/   ir                                       # v1.12 중간 표현 IR(book.json·장 md·그림 manifest) — 카드·md 두 경로, 결정론적(D5.1)
 │   ├── render/   variant                                  # v1.12 판본 제외 규칙 `techdoc-exclude/1`(카드·절·별첨 글자·문장 패치·배지, F62)
 │   ├── render/   pregate · measure                                  # v1.12 렌더 앞 서지 게이트 V68·V8·V13·V45·V92(`render --gate`, F89·F80①)
@@ -374,6 +377,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   generate_chart.py (차트 5종)                           │
 │   wiki/builders/* (vault 페이지 빌더 7종, v1.1.0)        │
 │   techdoc_core.plan.{migrate,trace} (이전·사후 대조, v1.12)│
+│   deck_outline.py + techdoc_core.deck.outline (덱 뼈대)  │
 │   wiki/conflict.py (충돌 감지, v1.1.0)                   │
 ├─────────────────────────────────────────────────────────┤
 │ Layer 1  기반                                            │
@@ -386,6 +390,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core.plan.{model,parse,hashing} (v1.12 E24)    │
 │   techdoc_core.bundles + bundles/{core,kinds} (v1.11.0)  │
 │   techdoc_core.design (토큰 층 로더, v1.12 F92)          │
+│   techdoc_core.deck.{spec,ir} (덱 설계·덱 IR, v1.12 E23) │
 │   techdoc_core.render (중간 표현 IR, v1.12 D5.1)         │
 │   wiki/markers.py · frontmatter.py · filename.py · assets.py · lint.py · mkdocs_setup.py (v1.1.0) │
 └─────────────────────────────────────────────────────────┘

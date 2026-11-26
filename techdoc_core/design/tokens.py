@@ -6,13 +6,16 @@
 아래 층이 이미 있는 토큰의 값을 바꾸려면 항목에 `override: true`가 있어야 한다. 가독성 값을 낮추는
 경우(수 값이 작아짐)도 같다 — 플래그 없이 바꾸거나 낮추면 `TokenLayerError`. 가독성 값을 올리는 것은
 플래그 없이 허용한다. 정체성 값(테마 팔레트·편 색)은 본체에 없고 테마·시리즈 층에서만 온다.
+
+덱 매체(`media="deck"`, v1.12-h1)는 본체 뒤에 `tokens_deck.yaml`, 테마 뒤에 `themes/deck/<테마>.yaml`을
+더 겹친다. 덱 색은 웹북 테마의 의미색을 `{color.theme.…}` 참조로 받아 같은 테마 이름을 쓴다.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 
@@ -27,6 +30,15 @@ _KEYS = {"name", "value", "unit", "class", "why", "override"}
 _CSS_UNSAFE = re.compile(r"[;{}\n\r]")
 _PT_PER_MM = 72 / 25.4
 _PT_PER_PX = 0.75
+_PT_PER_IN = 72.0
+MEDIA = ("web", "print", "deck")
+# 덱 매체에서만 겹치는 층 — 본체 덱 토큰(슬라이드 기하·글자 크기)과 테마별 덱 색(웹북 테마와 같은 이름)
+DECK_CORE_FILE = "tokens_deck.yaml"
+DECK_THEMES_SUBDIR = "deck"
+DECK_PREFIX = "deck."
+# 값 참조 `{토큰 이름}` — 겹침이 끝난 뒤 푼다(아래 층이 바꾼 웹북 의미색을 덱 색이 따라가게)
+_REF = re.compile(r"^\{([A-Za-z0-9_.\-]+)\}$")
+_HEX = re.compile(r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 
 class TokenLayerError(ValueError):
@@ -82,6 +94,8 @@ class Tokens:
             return v * _PT_PER_MM
         if t.unit == "px":
             return v * _PT_PER_PX
+        if t.unit == "in":
+            return v * _PT_PER_IN
         raise TypeError(f"{name}: 길이 단위가 아님 ({t.unit})")
 
     def _as(self, name: str, unit: str, per: float) -> float:
@@ -98,6 +112,10 @@ class Tokens:
 
     def px(self, name: str) -> float:
         return self._as(name, "px", _PT_PER_PX)
+
+    def inch(self, name: str) -> float:
+        """인치 값 — 덱 슬라이드 기하(`deck.slide.*`·`deck.body_area.*`)용."""
+        return self._as(name, "in", _PT_PER_IN)
 
     def css(self, name: str) -> str:
         """토큰 한 개의 CSS 값 글 (`16px`·`#fff`·그림자 글 그대로). CSS로 못 쓰는 값이면 TypeError."""
@@ -129,7 +147,7 @@ def _css_value(t: Token) -> str | None:
     if isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
-        return _num(v) + (t.unit if t.unit in ("px", "pt", "mm") else "")
+        return _num(v) + (t.unit if t.unit in ("px", "pt", "mm", "in") else "")
     if isinstance(v, str):
         return v
     if isinstance(v, list) and t.unit == "font":
@@ -193,20 +211,59 @@ def _apply(entries: dict[str, Token], layer: str, rows: list[dict], where: Path)
                               str(e["why"]).strip(), layer)
 
 
-def load_tokens(config=None, theme: str | None = None) -> Tokens:
+def _norm_hex(v: str) -> str:
+    """`#fff`·`#FFFFFF` → `#ffffff` (덱 색은 6자리 소문자 hex로 통일)."""
+    h = v[1:].lower()
+    return "#" + ("".join(c * 2 for c in h) if len(h) == 3 else h)
+
+
+def _resolve_refs(entries: dict[str, Token]) -> None:
+    """값이 `{이름}` 하나뿐인 토큰을 그 토큰의 값으로 바꾼다. 색 참조(단위 hex)는 6자리 hex여야 한다."""
+    for name in sorted(entries):
+        t = entries[name]
+        seen = [name]
+        value = t.value
+        while isinstance(value, str) and _REF.match(value):
+            target = _REF.match(value).group(1)
+            if target in seen:
+                raise TokenLayerError(f"{name}: 참조가 돌고 돈다 ({' → '.join([*seen, target])})")
+            if target not in entries:
+                raise TokenLayerError(f"{name}: 참조한 토큰이 없음 — {target}")
+            seen.append(target)
+            value = entries[target].value
+        if value is t.value:
+            continue
+        if t.unit == "hex":
+            if not isinstance(value, str) or not _HEX.match(value):
+                raise TokenLayerError(f"{name}: 참조 값이 hex 색이 아님 ({seen[-1]} = {value!r})")
+            value = _norm_hex(value)
+        entries[name] = Token(name, value, t.unit, t.cls, t.why, t.layer)
+
+
+def load_tokens(config=None, theme: str | None = None,
+                media: Literal["web", "print", "deck"] = "web") -> Tokens:
     """토큰 겹쳐 읽기 — 설정이 없으면 본체(CORE_FILES) + 테마만.
 
     테마 우선순위: 인자 theme → 설정 `design.theme` → "light".
     옛 이름 `classic`은 `green`의 별칭. 모르는 테마는 `TokenLayerError`.
+
+    `media`(`web`·`print`·`deck`): `deck`이면 본체 뒤에 `tokens_deck.yaml`, 테마 뒤에
+    `themes/deck/<테마>.yaml`을 더 겹친다(v1.12-h1, E23-1). 그 밖의 매체에는 `deck.*` 토큰이 없다
+    (설정 층에 있어도 거른다) — `web`·`print`의 결과는 이 인자가 생기기 전과 같다.
+    값 참조 `{이름}`은 모든 층을 겹친 뒤 푼다.
     """
     # 지연 import — qc.config가 이 모듈을 import 하지 않으므로 순환은 없지만 가볍게 유지
     from techdoc_core.qc.config import kind_dir
 
+    if media not in MEDIA:
+        raise ValueError(f"모르는 매체: {media!r} — {', '.join(MEDIA)} 중 하나")
+    deck = media == "deck"
     if theme is None:
         theme = config.design_theme if config is not None and config.design_theme else "light"
     theme = THEME_ALIASES.get(theme, theme)
     entries: dict[str, Token] = {}
-    for fname in CORE_FILES:
+    core_files = (*CORE_FILES, DECK_CORE_FILE) if deck else CORE_FILES
+    for fname in core_files:
         core = core_tokens_path().parent / fname
         _apply(entries, "core", _read_layer("core", core), core)
     tfile = themes_dir() / f"{theme}.yaml"
@@ -214,6 +271,11 @@ def load_tokens(config=None, theme: str | None = None) -> Tokens:
         known = sorted(p.stem for p in themes_dir().glob("*.yaml"))
         raise TokenLayerError(f"모르는 테마: {theme} (있는 것: {', '.join(known)})")
     _apply(entries, "theme", _read_layer("theme", tfile), tfile)
+    if deck:
+        dfile = themes_dir() / DECK_THEMES_SUBDIR / f"{theme}.yaml"
+        if not dfile.is_file():
+            raise TokenLayerError(f"덱 테마 층 없음: {theme} ({dfile})")
+        _apply(entries, "theme", _read_layer("theme", dfile), dfile)
     if config is not None:
         kdir = kind_dir(config)
         layers: list[tuple[str, Path | None]] = [
@@ -224,5 +286,9 @@ def load_tokens(config=None, theme: str | None = None) -> Tokens:
         ]
         for layer, path in layers:
             if path is not None and path.is_file():
-                _apply(entries, layer, _read_layer(layer, path), path)
+                rows = _read_layer(layer, path)
+                if not deck:
+                    rows = [e for e in rows if not str(e["name"]).startswith(DECK_PREFIX)]
+                _apply(entries, layer, rows, path)
+    _resolve_refs(entries)
     return Tokens(entries, theme=theme)

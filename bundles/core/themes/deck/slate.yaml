@@ -1,0 +1,34 @@
+# 덱 테마 `slate`(어두운 지면) — 웹북 테마 slate와 같은 이름·같은 의미색 (v1.12-h1, E23-1). 덱 매체에서만 겹친다.
+# `{color.theme.…}`는 웹북 테마 토큰 참조(겹침 뒤 6자리 hex로 풀림) — 프로젝트가 웹북 색을 바꾸면 덱도 따라간다.
+# 웹북 테마에 없는 의미색(info·caution·risk 등)과 반투명 면(accent_soft)은 어두운 지면 위에 섞은 값을 hex로 둔다.
+schema: techdoc-tokens/1
+tokens:
+  - {name: deck.color.bg, value: '{color.theme.sheet}', unit: hex, class: identity, why: 슬라이드 바탕 = 웹북 지면(어두움)}
+  - {name: deck.color.surface, value: '{color.theme.soft}', unit: hex, class: identity, why: 표·상자 면 = 웹북 soft}
+  - {name: deck.color.surface2, value: '#282d37', unit: hex, class: identity, why: 한 단계 밝은 면(해당 없음 칸·카드 바탕)}
+  - {name: deck.color.surface3, value: '#1b1f26', unit: hex, class: identity, why: 지면보다 한 단계 깊은 면 — 해당 없음(na) 칸}
+  - {name: deck.color.border, value: '{color.theme.line}', unit: hex, class: identity, why: 구분선 = 웹북 line}
+  - {name: deck.color.border_strong, value: '#5a6270', unit: hex, class: identity, why: 표 머리 아래·축 같은 굵은 규선}
+  - {name: deck.color.text, value: '{color.theme.fg}', unit: hex, class: identity, why: 본문 글자 = 웹북 fg}
+  - {name: deck.color.muted, value: '{color.theme.mut}', unit: hex, class: identity, why: 보조 글자 = 웹북 mut}
+  - {name: deck.color.heading, value: '{color.theme.heading}', unit: hex, class: identity, why: 헤드라인 = 웹북 heading}
+  - {name: deck.color.accent, value: '{color.theme.accent}', unit: hex, class: identity, why: 강조(확보·제안·핵심) = 웹북 accent}
+  - {name: deck.color.accent_soft, value: '#2a3549', unit: hex, class: identity, why: 강조색 면 — 웹북 accent-soft(14%)를 어두운 지면 위에 섞은 값}
+  - {name: deck.color.info, value: '#4fc3d9', unit: hex, class: identity, why: 정보·참고 표시 — 파랑 강조와 구별되는 밝은 청록}
+  - {name: deck.color.info_soft, value: '#1f3a42', unit: hex, class: identity, why: 정보색 면}
+  - {name: deck.color.caution, value: '#e0a43a', unit: hex, class: identity, why: 진행·보류·주의 글자(어두운 지면 위 4.5:1 이상)}
+  - {name: deck.color.caution_soft, value: '#3a3020', unit: hex, class: identity, why: 주의색 면(배지·진행 칸)}
+  - {name: deck.color.caution_line, value: '#c98f2a', unit: hex, class: identity, why: 주의 칸 테두리}
+  - {name: deck.color.risk, value: '#f07178', unit: hex, class: identity, why: 위험 표시}
+  - {name: deck.color.risk_soft, value: '#3d2427', unit: hex, class: identity, why: 위험색 면}
+  - {name: deck.color.neutral, value: '#6b7380', unit: hex, class: identity, why: 차트의 비교 계열(강조하지 않는 막대)}
+  - {name: deck.color.on_accent, value: '#0c0e12', unit: hex, class: identity, why: 밝은 강조색 면 위 글자는 어둡게(번호 원 등)}
+  - {name: deck.cover.bg, value: '{color.theme.ink}', unit: hex, class: identity, why: 표지·간지 바탕 = 웹북 표지 ink}
+  - {name: deck.cover.bg2, value: '{color.theme.ink-2}', unit: hex, class: identity, why: 표지 그라데이션 둘째 색}
+  - {name: deck.cover.text, value: '{color.theme.ink-fg}', unit: hex, class: identity, why: 표지 글자}
+  - {name: deck.cover.muted, value: '{color.theme.ink-mut}', unit: hex, class: identity, why: 표지 보조 글자}
+  - {name: deck.cover.line, value: '{color.theme.ink-line}', unit: hex, class: identity, why: 표지 구분선}
+  - {name: deck.cover.card, value: '#22262f', unit: hex, class: identity, why: 표지 알약·간지 절 카드 면}
+  - {name: deck.cover.highlight, value: '{color.theme.gold}', unit: hex, class: identity, why: 표지 머리말·간지 장 번호 포인트색 = 웹북 gold}
+  - {name: deck.cover.accent, value: '{color.theme.accent-2}', unit: hex, class: identity, why: 표지 제목 둘째 줄·간지 띠 = 웹북 accent-2}
+  - {name: deck.timeline_shades, value: ['#2a3549', '#3f5f99', '#6aa1ff', '#a9c8ff'], unit: hex, class: identity, why: 타임라인·간트 단계 음영(어두운 지면에서는 짙음 → 밝음이 강조 순서)}
