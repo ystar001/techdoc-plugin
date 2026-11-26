@@ -1,0 +1,15 @@
+# 덱 호환 시험용 프로젝트 설정 — 가상 주제·가상 숫자(합성 중립 내용). 원본 생성기와 플러그인 생성기 둘 다 읽는다.
+title: 가상 마을 정원 운영 계획
+version: v0.9
+label: 검토용 시안
+org: 가상 기관 A · 가상 기관 B
+word_wrap: true
+theme: theme_fixture.yaml
+specs: [spec_all_types.yaml]
+show_source: true
+editable: false
+cover:
+  kicker: "SAMPLE DECK  ·  FIXTURE"
+  title1: 가상 마을 정원
+  title2: 운영 계획 시안
+  motif_labels: [준비, 시범, 확산, 정착]

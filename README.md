@@ -121,7 +121,7 @@ TechDoc은 다음 8개 원칙 위에 구현되었습니다.
 unzip techdoc-plugin-v1.11.0.zip -d ~/.claude/plugins/techdoc-plugin
 
 # 3. Python 의존성
-cd ~/.claude/plugins/techdoc-plugin && pip install -e ".[pdf,docx]"
+cd ~/.claude/plugins/techdoc-plugin && pip install -e ".[pdf,docx,deck]"
 playwright install chromium
 
 # 4. Claude Code 등록
@@ -213,6 +213,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── plan_gate.py                              # v1.12 기획 승인 도장·낡음·개정 영향 보고·단계 게이트·목차 파생 outline·기존 프로젝트 이전 migrate (결정 E24)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
 │   ├── deck_outline.py                           # v1.12 책 IR → 결정적 덱 뼈대 deck_outline.json, 기획서 덱 흐름 실음 (결정 E23-1)
+│   ├── deck_build.py                             # v1.12 설계 YAML → PPTX 덱(발표 생성기와 같은 인자, [deck] extra) (E23-1)
 │   ├── migrate.py         generate_chart.py
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
 │   ├── render.py          monitor.py     doctor.py
@@ -257,6 +258,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── bundles/  schema · loader · review                 # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트) · v1.12 검토 관점(D9)
 │   ├── design/   tokens                                   # v1.12 디자인 토큰 층 로더 — 렌더러는 값을 여기서만 읽음(F92), 덱 매체 media="deck"
 │   ├── deck/     spec · ir · outline                      # v1.12 덱 설계 파일(유형 14종·상한)·덱 IR techdoc-deck/1·책 IR → 덱 뼈대 (E23-1)
+│   │             pptx_builder · measure · shapes          # v1.12-h2 PPTX 생성기(덱 IR·덱 토큰, 호환 지문·결정적 zip)·글자 폭 측정·편집 가능한 도판 ([deck])
 │   ├── render/   ir                                       # v1.12 중간 표현 IR(book.json·장 md·그림 manifest) — 카드·md 두 경로, 결정론적(D5.1)
 │   ├── render/   variant                                  # v1.12 판본 제외 규칙 `techdoc-exclude/1`(카드·절·별첨 글자·문장 패치·배지, F62)
 │   ├── render/   pregate · measure                                  # v1.12 렌더 앞 서지 게이트 V68·V8·V13·V45·V92(`render --gate`, F89·F80①)
@@ -351,6 +353,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 ┌─────────────────────────────────────────────────────────┐
 │ Layer 4  오케스트레이션                                  │
 │   render.py (전체 렌더링 플로)                           │
+│   deck_build.py (설계 YAML → PPTX 덱, v1.12-h2 E23)      │
 │   build_release.py (배포 ZIP 빌드)                       │
 │   update_plugin.py (자체 갱신, v1.1.0)                   │
 │   export_wiki.py (wiki 통합, v1.1.0)                     │
@@ -393,6 +396,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core.bundles + bundles/{core,kinds} (v1.11.0)  │
 │   techdoc_core.design (토큰 층 로더, v1.12 F92)          │
 │   techdoc_core.deck.{spec,ir} (덱 설계·덱 IR, v1.12 E23) │
+│   techdoc_core.deck.{pptx_builder,measure,shapes} (PPTX, [deck]) │
 │   techdoc_core.render (중간 표현 IR, v1.12 D5.1)         │
 │   wiki/markers.py · frontmatter.py · filename.py · assets.py · lint.py · mkdocs_setup.py (v1.1.0) │
 └─────────────────────────────────────────────────────────┘
@@ -1130,7 +1134,7 @@ techdoc_auto: true
 unzip techdoc-plugin-v1.11.0.zip -d ~/.claude/plugins/techdoc-plugin
 
 # 2. Python 의존성
-cd ~/.claude/plugins/techdoc-plugin && pip install -e ".[pdf,docx]"
+cd ~/.claude/plugins/techdoc-plugin && pip install -e ".[pdf,docx,deck]"
 playwright install chromium
 
 # 3. Claude Code 등록
@@ -1152,7 +1156,7 @@ playwright install chromium
 ```bash
 git clone https://github.com/ystar001/techdoc-plugin.git
 cd techdoc-plugin
-pip install -e ".[pdf,docx]"
+pip install -e ".[pdf,docx,deck]"
 claude --plugin-dir .
 ```
 
@@ -1235,7 +1239,7 @@ unzip techdoc-plugin-v1.11.0-wrapped.zip -d ~/.claude/plugins/
 
 ### 의존성
 
-Python 3.10+, pydantic, rapidfuzz, matplotlib, pyyaml, jinja2, rich, pymupdf, httpx, markdown (python-markdown — 웹북·IR 본문 변환, v1.12). 선택: playwright (PDF), pypdf[crypto] ≥4 (책 조판 PDF 후처리 — 책갈피·쪽 표지·메타, 배포본 AES-256 권한 암호, `[pdf]` extra에 함께 설치, v1.12), pymupdf (배포본 기관 워터마크 `--stamp-org`, core 의존), python-docx (DOCX). 책 조판 PDF(`--pdf`)의 머리글·쪽번호는 CSS `@page` 여백 상자라 Chromium 131+ 필요(`/techdoc-doctor`가 판을 알린다). doctor는 배포본 권한 암호 환경 변수 `TECHDOC_PDF_OWNER_PW`의 **설정 여부만**(값·길이 출력 없음)과 동봉 라이브러리 무결성도 점검한다.
+Python 3.10+, pydantic, rapidfuzz, matplotlib, pyyaml, jinja2, rich, pymupdf, httpx, markdown (python-markdown — 웹북·IR 본문 변환, v1.12). 선택: playwright (PDF), pypdf[crypto] ≥4 (책 조판 PDF 후처리 — 책갈피·쪽 표지·메타, 배포본 AES-256 권한 암호, `[pdf]` extra에 함께 설치, v1.12), pymupdf (배포본 기관 워터마크 `--stamp-org`, core 의존), python-docx (DOCX), python-pptx ≥0.6.23·Pillow ≥10 (PPTX 덱 `scripts.deck_build`, `[deck]` extra — 없으면 덱 생성만 설치 안내, v1.12-h2)·pywin32 (Windows, `[deck]`에 함께 — PowerPoint 렌더 넘침 검사용). 책 조판 PDF(`--pdf`)의 머리글·쪽번호는 CSS `@page` 여백 상자라 Chromium 131+ 필요(`/techdoc-doctor`가 판을 알린다). doctor는 배포본 권한 암호 환경 변수 `TECHDOC_PDF_OWNER_PW`의 **설정 여부만**(값·길이 출력 없음)과 동봉 라이브러리 무결성도 점검한다.
 
 웹북 동봉 라이브러리(v1.12, 브라우저용 — 파이썬 의존성 아님): mermaid 11.4.1 (MIT, 2.57 MB)·MathJax 3.2.2 `tex-svg-full.js` (Apache-2.0, 2.28 MB, 모든 TeX 확장·글꼴 내장 한 파일). `techdoc_core/renderers/assets/vendor/`에 LICENSE·판(README)·무결성 목록 `MANIFEST.sha256`과 함께 들어 있어 **배포 ZIP이 약 4.9 MB(압축 약 1.5 MB) 커진다**. 공개 경계 검사·발행 앞단 점검은 목록과 맞는 동봉 파일만 건너뛰고 목록 밖·해시 다름은 막는다. 웹북 출력에는 쓰는 쪽이 있을 때만 `assets/vendor/`로 복사된다.
 

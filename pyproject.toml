@@ -66,9 +66,16 @@ pdf = [
 docx = [
     "python-docx>=1.1",
 ]
+# PPTX 발표자료 (`scripts.deck_build`) — v1.12-h2, 결정 E23-1
+# pywin32는 PowerPoint 렌더 넘침 검사용(Windows만, 덱 생성 자체는 쓰지 않는다)
+deck = [
+    "python-pptx>=0.6.23",
+    "Pillow>=10",
+    "pywin32; sys_platform == \"win32\"",
+]
 # 전부 설치
 all = [
-    "techdoc-plugin[pdf,docx]",
+    "techdoc-plugin[pdf,docx,deck]",
 ]
 # 개발 의존성
 dev = [

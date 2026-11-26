@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-h2 — PPTX 생성기 이식, `[deck]` extra, 결정 E23-1)
+
+- **PPTX 덱 생성기** 새 `techdoc_core/deck/pptx_builder.py` — `PptxDeckBuilder(tokens, base_dir=, date=).build(ir, out) -> BuildReport{slides, warnings[{slide_id, kind: capacity|overflow_pred|missing_image, msg}]}`. 발표 생성기의 유형 T1~T11·COVER·DIV·TOC와 부품(차트 6종·표·단계·수치 카드·상자·막대·단계표·매트릭스·타임라인·간트·흐름·계층·체계도·교환)·발표자 노트·숨김 장·어절 줄바꿈·목차 쪽 자리표시를 그대로 옮기고, 입력은 덱 IR(`techdoc-deck/1`), 색·글꼴·슬라이드 기하는 덱 토큰(원본 색 이름 → 의미 이름)에서 읽는다(코드에 색 값·경로 없음). 용량 상한(`spec.check_limits`)은 `capacity` 경고만 — 내용을 자르지 않고 헤드라인은 토큰 두 단계(22·20pt) 밖으로 줄이지 않는다.
+- **결정적 zip·호환 지문** — 문서 속성(만든·고친 시각·고친 사람·판)을 `SOURCE_DATE_EPOCH`(없으면 1980-01-01)와 IR `source_hash`로 고정하고 `normalize_pptx_zip`이 항목 차례 그대로 고정 시각으로 다시 묶는다(차트 내장 통합문서 포함) — 같은 입력이면 같은 바이트. `deck_fingerprint(pptx)`(장 수·도형 종류·위치·크기 0.01in·글·글자 pt·굵기·채움색·노트·숨김)가 「같은 덱」의 정의.
+- **측정기·편집 가능한 도판** 새 `techdoc_core/deck/measure.py`(글자 폭 실측·어절 줄 접기 — 글꼴은 토큰 `deck.font.body` 이름 목록으로 시스템 글꼴에서 찾고, 없으면 `FontMissingError` + doctor 안내, 대략치로 조용히 바꾸지 않음) · `techdoc_core/deck/shapes.py`(평면 SVG → `<이름>.shapes.json` 변환·도형 그룹 그리기, `editable: true`).
+- **CLI** 새 `scripts/deck_build.py --config deck.yaml [spec.yaml …] [--out X.pptx] [--date D] [--word-wrap on|off] [--theme-file P]` — 발표 생성기와 같은 인자(스킬 껍데기가 그대로 넘김). 종료 2 입력 없음 · 3 `[deck]` 없음 · 4 설정 오류 · 6 글꼴 없음.
+- **의존성** 새 선택 의존성 `[deck]` = `python-pptx>=0.6.23`·`Pillow>=10`·`pywin32`(Windows, 렌더 검사용 — 덱 생성은 쓰지 않음), `[all]`에 포함. 없으면 덱 생성기 import·CLI가 설치 안내를 내고 다른 렌더 경로는 영향 없음.
+- 테스트 `tests/test_deck_pptx.py`(`test_deck_compat_fingerprint`[wrap·nowrap·editable]·`test_pptx_all_types_build_no_warnings`·`test_pptx_capacity_warning_on_long_headline`·`test_pptx_notes_and_hidden`·`test_pptx_word_wrap_eojeol`·`test_pptx_editable_shapes`·`test_pptx_deterministic`·`test_font_missing_fails_loudly`·`test_deck_extra_optional`), 공개 fixture `tests/fixtures/deck_compat/`(유형 14종을 다 쓰는 합성 중립 설계·중립 테마·SVG 2개·원본 생성기로 만든 골든 지문).
+
 ### Added (v1.12-h1d — 덱 디자인 방법: 원칙·역할 패턴·시각 문법·본보기, 결정 E25 · 요구 R4)
 
 - **출처 있는 원칙** 새 `bundles/core/deck/principles.yaml`(`techdoc-deck-principles/1`) — 덱 디자인 원칙 19개 `DP-01`~`DP-19`(시선 위계·주장-근거 장·한 장 한 메시지·강조 한 곳·나머지 회색·의미색 한 뜻·색만으로 구별 금지·근접 정렬·덜어 내기·묶음 네 개 안팎(안내 — 넘치면 나눔)·화면 글을 말로 되풀이 않기·발표용/읽기용 분리·답 먼저·차례로 드러내기·차트 모양 호환·아는 말로·대비와 리듬·떠올려 보기·기획은 무대 뒤에). 항목마다 한 줄·까닭·**출처 요약**(공개 연구·실무 지침 — 출처 없는 원칙은 넣지 않음)·근거 성격.

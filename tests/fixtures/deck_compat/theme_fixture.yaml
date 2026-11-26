@@ -1,0 +1,36 @@
+# 덱 호환 시험용 중립 테마 — 원본 생성기 테마 파일과 같은 꼴(이름·글꼴·색·표지·타임라인 음영), 값은 가상의 중립 팔레트.
+# 원본 생성기와 플러그인 생성기가 같은 색·글꼴로 그리게 해 호환 지문을 비교한다(tests/test_deck_pptx.py).
+name: fixture
+font: Pretendard
+symbol_font: Malgun Gothic
+colors:
+  bg: "fbfbfc"
+  surface: "f2f3f5"
+  surface2: "e7e9ed"
+  surface3: "f6f7f9"
+  border: "d3d7de"
+  border_strong: "858c99"
+  text: "1d2129"
+  muted: "525a68"
+  heading: "13161c"
+  green: "2b5f8a"
+  green_soft: "e4ecf3"
+  blue: "246b5f"
+  blue_soft: "e3f0ed"
+  amber: "8f5a07"
+  amber_bg: "f9efd6"
+  amber_line: "a6750f"
+  red: "b03a3a"
+  red_soft: "f6e3e3"
+  chart_grey: "a5abb4"
+  white: "ffffff"
+cover:
+  bg: "16202e"
+  bg2: "21304a"
+  text: "f3f4f6"
+  muted: "c2c8d2"
+  gold: "e6c069"
+  leaf: "8fb6dc"
+  card: "1f2b3d"
+  line: "3a4a60"
+timeline_shades: ["d4e1ee", "9cb8d4", "2b5f8a", "1c3f5d"]
