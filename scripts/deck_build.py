@@ -151,7 +151,8 @@ def _cli_date() -> str:
     return date.today().isoformat()
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, shell: bool = False) -> int:
+    """CLI. `shell=True`는 발표 스킬 껍데기(`scripts.deck_shell`)만 쓴다 — CLI 플래그가 아니다(v1.12-h6)."""
     ensure_utf8_streams()
     ap = argparse.ArgumentParser(description="설계 YAML → PPTX 발표자료 (결정적, LLM 0회)")
     ap.add_argument("specs", nargs="*", help="설계 파일(없으면 설정 specs 순서)")
@@ -191,7 +192,14 @@ def main(argv: list[str] | None = None) -> int:
         if not Path(sp).is_file():
             print(f"오류: 설계 파일이 없음 — {sp}", file=sys.stderr)
             return 2
-    refused = _gates(args.doc, cfg.parent, formats)
+    if shell and (args.doc or args.draft or formats != ["pptx"]):
+        print("오류: 스킬 껍데기 build_deck은 외부 deck.yaml → PPTX 변환만 한다 — TechDoc 덱(--doc·--draft·web)은 "
+              "/techdoc-deck으로 — 아무것도 쓰지 않음", file=sys.stderr)
+        return 4
+    if shell and not is_techdoc_deck_dir(cfg.parent):
+        refused = None  # 외부 deck.yaml 변환 — 기획·콘티 게이트 밖(결정 대기 D-4), 예전 생성기와 같다
+    else:
+        refused = _gates(args.doc, cfg.parent, formats)
     if refused is not None:
         return refused
     if "pptx" in formats:
@@ -283,6 +291,19 @@ _PLAN_FORMAT = {"web": "web_deck", "pptx": "pptx"}
 def _safe_name(title: str) -> str:
     name = "".join("_" if ch in '<>:"/\\|?*' or ord(ch) < 32 else ch for ch in (title or "").strip())
     return name.strip(" .") or "deck"
+
+
+TECHDOC_DECK_MARKERS = ("deck_outline.json", "storyboard_approval.json", "storyboard_history")
+
+
+def is_techdoc_deck_dir(folder: Path) -> bool:
+    """TechDoc 덱 폴더(`<out>/render/deck` 또는 `/techdoc-deck`이 남긴 뼈대·콘티 도장)인가 — 껍데기도 관문을 거친다.
+
+    아니면 발표 스킬로 만든 외부 덱 폴더(옛 `storyboard_*.md`는 승인 도장 없는 콘티 메모)."""
+    f = Path(folder).resolve()
+    if f.name == "deck" and f.parent.name == "render":
+        return True
+    return any((f / m).exists() for m in TECHDOC_DECK_MARKERS)
 
 
 def _gates(doc: str | None, cfg_dir: Path, formats: list[str]) -> int | None:

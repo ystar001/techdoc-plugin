@@ -78,13 +78,13 @@ TYPE_FIELDS: dict[str, set[str]] = {
     "TOC": {"items"},
     "DIV": {"no", "name", "sections"},
     "T1": {"lead", "bullets", "side"},
-    "T2": {"bullets", "visuals", "ratios"},
+    "T2": {"bullets", "visuals", "ratios", "left_w"},  # left_w: 글머리 폭(in, 원본 기본 5.7)
     "T3": {"cards", "visuals", "ratios"},
     "T4": {"lead", "table"},
     "T5": {"diagram"},
     "T6": {"matrix"},
     "T7": {"timeline", "gantt", "note"},
-    "T8": {"chart", "bullets"},
+    "T8": {"chart", "bullets", "chart_w"},  # chart_w: 차트 폭(in, 원본 기본 6.6·글머리 없으면 본문 폭)
     "T9": {"cards", "note"},
     "T10": {"messages", "sections"},
     "T11": {"image", "lead"},
@@ -192,6 +192,7 @@ class _T2(_B):
     bullets: list[str] = Field(default_factory=list)
     visuals: list[_Visual] = Field(default_factory=list)
     ratios: list[float] | None = None
+    left_w: float | None = None
 
 
 class _T3(_B):
@@ -228,6 +229,7 @@ class _T7(_B):
 class _T8(_B):
     chart: _Visual
     bullets: list[str] = Field(default_factory=list)
+    chart_w: float | None = None
 
 
 class _T9(_B):

@@ -78,6 +78,7 @@ INCLUDE_ROOTS = (
     "commands",
     "prompts",
     "scripts",
+    "shell",  # v1.12-h6: 발표 스킬 껍데기 원본 — install_deck_shell이 설치본에서 읽는다
     "techdoc_core",
     "pyproject.toml",
     "README.md",

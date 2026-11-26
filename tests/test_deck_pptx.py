@@ -153,6 +153,36 @@ def test_pptx_capacity_warning_on_long_headline(tmp_path):
     assert sizes and min(sizes) >= tok.pt("deck.size.headline_tight")
 
 
+def test_pptx_t2_left_w_and_t8_chart_w_kept(tmp_path):
+    """원본 설계 필드 T2 `left_w`(글머리 폭)·T8 `chart_w`(차트 폭)를 싣고 그대로 쓴다 — 경고 없이 (h6 호환 회귀에서 찾음)."""
+    import warnings as _w
+
+    from pptx import Presentation
+
+    from techdoc_core.deck.spec import load_spec
+
+    t2 = {"id": "w-01", "type": "T2", "crumb": "시험", "headline": "왼쪽 폭을 좁힌다", "left_w": 5.2,
+          "bullets": ["첫째 글머리는 조금 길게 써서 폭을 본다", "둘째 글머리"],
+          "visuals": [{"kind": "table", "header": ["가", "나"], "rows": [["1", "2"]]}]}
+    t8 = {"id": "w-02", "type": "T8", "crumb": "시험", "headline": "차트 폭을 좁힌다", "chart_w": 5.0,
+          "chart": {"kind": "column", "categories": ["가", "나"], "series": [["값", [1, 2]]]},
+          "bullets": ["차트 옆 글머리"]}
+    cfg = _fixture(tmp_path)
+    spec = tmp_path / "spec_w.yaml"
+    spec.write_text(yaml.safe_dump({"slides": [t2, t8]}, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    with _w.catch_warnings(record=True) as caught:
+        _w.simplefilter("always")
+        loaded = load_spec(spec)
+    assert not [str(c.message) for c in caught if "알 수 없는 필드" in str(c.message)]
+    assert loaded[0].body["left_w"] == 5.2 and loaded[1].body["chart_w"] == 5.0
+    _ir, rep = _build(cfg, tmp_path / "o.pptx", specs=[spec])
+    prs = Presentation(str(rep.out))
+    bullets = next(sh for sh in prs.slides[0].shapes if sh.has_text_frame and "첫째 글머리" in sh.text_frame.text)
+    assert round(bullets.width / 914400, 2) == 5.2
+    chart = next(sh for sh in prs.slides[1].shapes if getattr(sh, "has_chart", False) and sh.has_chart)
+    assert round(chart.width / 914400, 2) <= 5.0
+
+
 def test_pptx_notes_and_hidden(tmp_path):
     from pptx import Presentation
 
@@ -346,7 +376,7 @@ def test_pptx_capacity_check_failure_warns(tmp_path):
     config, ir, tokens = load_deck(cfg)
     d = ir.to_dict()
     t2 = next(s for s in d["slides"] if s["type"] == "T2")
-    t2["body"] = {**t2["body"], "left_w": 5.0}  # 원본 생성기는 읽지만 설계 모양에는 없는 칸
+    t2["body"] = {**t2["body"], "zz_unknown": 5.0}  # 설계 모양에 없는 칸(h6부터 left_w는 설계 칸)
     d["slides"] = [t2]
     rep = PptxDeckBuilder(tokens, base_dir=config.base_dir, date=DATE).build(d, tmp_path / "o.pptx")
     w = [w for w in rep.warnings if w["kind"] == "capacity"]

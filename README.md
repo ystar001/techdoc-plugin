@@ -218,6 +218,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── deck_build.py                             # v1.12 설계 YAML → PPTX 덱(발표 생성기와 같은 인자, [deck] extra, --report-dir 넘침 예측) (E23-1) · h5 --doc·--formats web,pptx·--theme(기획 게이트·콘티 승인 관문 → 웹 덱·PPTX)
 │   ├── deck_storyboard.py                        # v1.12-h5 콘티 승인 관문 — status·check·show(토큰 없음)·show-token·approve(토큰·승인은 사용자 전용 /techdoc-deck-approve 경로만) (결정 E25)
 │   ├── deck_render_check.py                      # v1.12-h4 덱 렌더 실측 — PowerPoint COM 넘침(Windows·PowerPoint 있을 때만, 없으면 건너뜀)·웹 덱 넘침·--sheet 모음 이미지 → overflow_report.json (V97)
+│   ├── deck_shell.py                             # v1.12-h6 발표 스킬 껍데기 진입점 — 래퍼 6종(build_deck·numcheck·render_check·contact_sheet·setup_check·svg2shapes)을 원래 인자 그대로 덱 도구로 (E23-1)
+│   ├── install_deck_shell.py                     # v1.12-h6 사용자 발표 스킬 → 껍데기 설치(기본 dry-run·--apply·.bak_<날짜> 백업·--restore <날짜>, 사적 절은 SKILL.local.md로)
 │   ├── migrate.py         generate_chart.py
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
 │   ├── render.py          monitor.py     doctor.py
@@ -246,6 +248,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │             deck/ (principles.yaml · roles.yaml)     # v1.12 덱 디자인 방법 — 출처 있는 원칙 19개(DP-NN)·장 역할 패턴 15종·의미색 이름·검토 다섯 물음 (결정 E25·요구 R4)
 │   │             dicts/deck_plan_words.json               # v1.12 덱 화면 기획 낱말 사전(「기획은 무대 뒤에」, h4 V98이 읽음)
 │   └── kinds/    tech_report/ · methodology/  (kind.yaml · pdf_profile.yaml)  # 문서 종류 묶음 — 기본 설정·분량 프로필·책 조판 PDF 쪽 구성
+├── shell/message-deck/                          # v1.12-h6 발표 스킬 껍데기 원본(배포 ZIP 포함) — SKILL.md 틀(기획 → 승인 → 콘티 → 콘티 승인) + 얇은 래퍼 6종·_techdoc.py(플러그인 찾기: TECHDOC_PLUGIN_DIR > installPath, 못 찾으면 종료 2)
 ├── techdoc_core/                                # 데이터 모델·렌더러
 │   ├── __init__.py  constants.py  models.py  schemas.py
 │   ├── routing_config.py  formal_blocks.py  localize.py   # F21·F32·F29
@@ -367,6 +370,8 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   update_plugin.py (자체 갱신, v1.1.0)                   │
 │   export_wiki.py (wiki 통합, v1.1.0)                     │
 │   plan_gate.py (기획 CLI — 승인·목차 파생·이전, v1.12)   │
+│   deck_shell.py (발표 스킬 껍데기 진입점, v1.12-h6)      │
+│   install_deck_shell.py (껍데기 설치·백업·되돌리기, h6)  │
 ├─────────────────────────────────────────────────────────┤
 │ Layer 3  품질·진단·마이그레이션                          │
 │   check_quality.py (Phase A 23지표)                      │
@@ -777,6 +782,7 @@ name: 점적관개
 
 - 판에서 덱을 만들려면 `--edition general`(요구 R2). 콘티를 고치면 승인이 낡아 ④·⑤(`deck_build`)가 거부된다(종료 5) → 다시 `/techdoc-deck-approve`.
 - 원고 오류는 덱에서 고치지 않고 `output/render/deck/원고_확인사항.md`에 모은다.
+- **전역 발표 스킬을 쓰던 경우(v1.12-h6)** — v1.12를 설치(`/techdoc-update`)한 뒤 플러그인 폴더에서 `python -m scripts.install_deck_shell --skill-dir ~/.claude/skills/message-deck`(dry-run으로 바꿀 파일·백업 이름 확인) → `--apply`(`<파일>.bak_<날짜>` 백업 뒤 껍데기로 교체 — 테마·틀 폴더와 틀에 없는 SKILL.md 절은 `SKILL.local.md`로 남음). 스킬의 `build_deck.py` 등은 원래 인자 그대로 플러그인을 부른다. 되돌리기: `--restore <날짜> --apply`(원래 바이트 그대로).
 
 ## 17. 시나리오 A — 5분만에 목차 생성
 
