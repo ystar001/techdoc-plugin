@@ -3,13 +3,16 @@
 사용법:
     python -m scripts.deck_storyboard status     --doc <out> [--deck-dir D] [--json]   상태(승인 토큰은 싣지 않음)
     python -m scripts.deck_storyboard check      --doc <out> [--deck-dir D] [--json]   ④·⑤ 진입 판정
+    python -m scripts.deck_storyboard show       --doc <out> [--deck-dir D]            콘티 표 전체 + 상태(토큰 없음)
     python -m scripts.deck_storyboard show-token --doc <out> [--deck-dir D]            콘티 표 전체 + 승인 토큰
+                                                 (사용자 전용 /techdoc-deck-approve만 — 막힌 콘티엔 토큰 없음)
     python -m scripts.deck_storyboard approve    --doc <out> [--deck-dir D] --typed <승인 토큰>
                                                  (--quote "<사용자가 쓴 말>" | --quote-stdin)
 
 덱 폴더는 `<out>/render/deck`(콘티 `storyboard_<장>.md`·도장 `storyboard_approval.json`), `--deck-dir`로 바꿀 수 있다.
 `approve`는 사용자가 직접 부르는 `/techdoc-deck-approve` 경로에서만 쓴다 — 에이전트·autopilot·다른 명령은
-부르지 않는다(P0-14). 승인 토큰(콘티 묶음 해시 앞 8자)은 `show-token`에만 보이고 check·status·JSON에는 없다.
+부르지 않는다(P0-14). 승인 토큰(콘티 묶음 해시 앞 8자)은 `show-token`에만 보이고 check·status·show·JSON에는
+없다. `show-token`도 사용자 전용 명령 문서에서만 부른다 — 모델이 부르는 `/techdoc-deck`은 `show`를 쓴다.
 게이트를 끄는 플래그·환경 변수는 없다.
 
 종료 코드: 0 통과 · 1 막음(승인 없음·낡음·콘티 막음·승인 거부) · 2 콘티 없음 · 4 설정 오류(인자·
@@ -50,7 +53,7 @@ class _Parser(argparse.ArgumentParser):
 def _build() -> argparse.ArgumentParser:
     ap = _Parser(description="TechDoc 덱 콘티 승인 관문 (결정 E25)")
     sub = ap.add_subparsers(dest="cmd", required=True, parser_class=_Parser)
-    for name in ("status", "check", "show-token", "approve"):
+    for name in ("status", "check", "show", "show-token", "approve"):
         sp = sub.add_parser(name)
         sp.add_argument("--doc", required=True, help="문서 출력 폴더(<out>)")
         sp.add_argument("--deck-dir", default=None, help="덱 폴더(기본 <out>/render/deck)")
@@ -87,8 +90,11 @@ def _emit(args, data: dict, lines: list[str]) -> None:
             print(ln)
 
 
-def _show_token(out: Path, folder: Path) -> int:
-    """사람이 읽는 콘티 표 전체 + 승인 토큰. 에이전트는 이 토큰을 승인에 넣지 않는다."""
+def _show(out: Path, folder: Path, *, token: bool) -> int:
+    """사람이 읽는 콘티 표 전체 + 상태. `token`이면(사용자 전용 `/techdoc-deck-approve`의 show-token) 승인할 수
+    있는 상태(승인 없음·낡음·이미 승인)에서만 승인 토큰을 덧붙인다 — 막힌 콘티(기획 게이트·콘티 막음)에는 토큰
+    대신 막힌 까닭만 보이고 종료 코드로 알린다(리뷰 1차 M5). `show`(모델이 부르는 `/techdoc-deck`)는 토큰을
+    싣지 않는다(리뷰 1차 I1)."""
     if not storyboard_files(folder):
         print(f"콘티 없음 — {folder}", file=sys.stderr)
         return 2
@@ -101,6 +107,14 @@ def _show_token(out: Path, folder: Path) -> int:
             print("| " + " | ".join(row.get(h, "") for h in head) + " |")
     r = check_storyboard(out, folder=folder)
     print(f"\n상태: {r.reason}" + (f" — {r.detail}" if r.detail else ""))
+    approvable = r.ok or r.reason in ("not_approved", "stale")
+    if not approvable:
+        print("승인할 수 없는 상태 — 위 까닭을 먼저 고친다" + (f" (다음: {r.next_command})" if r.next_command else ""))
+        return _exit(r)
+    if not token:
+        print("승인은 사용자가 직접 /techdoc-deck-approve 를 입력해 한다 — 그 명령이 승인 토큰을 보인다. "
+              "에이전트는 승인을 실행하지 않는다.")
+        return 0
     print(f"승인 토큰: {bundle_sha256(folder)[0][:8]}")
     print("승인하려면 사용자가 직접 /techdoc-deck-approve <승인 토큰> 을 입력한다 — 에이전트는 실행하지 않는다.")
     return 0
@@ -109,8 +123,8 @@ def _show_token(out: Path, folder: Path) -> int:
 def _run(args) -> int:
     out = Path(args.doc)
     folder = Path(args.deck_dir) if args.deck_dir else deck_dir(out)
-    if args.cmd == "show-token":
-        return _show_token(out, folder)
+    if args.cmd in ("show", "show-token"):
+        return _show(out, folder, token=args.cmd == "show-token")
     if args.cmd in ("check", "status"):
         r = check_storyboard(out, project=args.project, folder=folder)
         lines = [f"deck_storyboard {args.cmd}: {r.reason}" + (f" — {r.detail}" if r.detail else "")]

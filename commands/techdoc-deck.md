@@ -67,10 +67,10 @@ python -m scripts.deck_storyboard check --doc "$OUTPUT_DIR"
 - 종료 0(승인된 최신 콘티)이면 ③으로. 종료 1(`not_approved`·`stale`·`incomplete`)이면 콘티 표 전체(장 번호·헤드라인·역할·시선 순서·강조 요소·드러내는 순서·시각·근거·발표 시간 — 기획서 ④ 칸을 장 단위로 구체화한 것)를 사람이 보는 화면으로 보이고 **멈춘다**:
 
 ```bash
-python -m scripts.deck_storyboard show-token --doc "$OUTPUT_DIR"     # 콘티 표 전체 + 상태 + 승인 토큰
+python -m scripts.deck_storyboard show --doc "$OUTPUT_DIR"     # 콘티 표 전체 + 상태 (승인 토큰은 싣지 않음)
 ```
 
-- 출력을 그대로 보이고 「콘티를 읽고 이대로 진행하려면 `/techdoc-deck-approve <승인 토큰>`을 직접 입력하세요. 고칠 곳이 있으면 말씀해 주세요」라고 안내한 뒤 **멈춘다**. 승인은 사용자가 그 명령을 직접 칠 때만 찍힌다(`disable-model-invocation: true`, P0-14) — 이 명령은 승인을 대신 실행하지 않는다.
+- 출력을 그대로 보이고 「콘티를 읽고 이대로 진행하려면 `/techdoc-deck-approve`를 직접 입력하세요 — 그 명령이 콘티 표와 승인 토큰을 보여 줍니다. 고칠 곳이 있으면 말씀해 주세요」라고 안내한 뒤 **멈춘다**. 승인 토큰은 여기서 보이지 않는다 — 토큰은 사용자가 부르는 `/techdoc-deck-approve`만 보인다(기획 승인과 같은 꼴). 승인은 사용자가 그 명령을 직접 칠 때만 찍힌다(`disable-model-invocation: true`, P0-14) — 이 명령은 승인을 대신 실행하지 않고 토큰을 조회하지도 않는다.
 - `incomplete`(칸 빠짐·흐름에 없는 메시지·흐름 메시지 누락)는 콘티를 고친 뒤 다시 보인다. 승인 뒤 콘티를 고치면 낡음(`stale`) → 다시 보이고 다시 승인받는다. 기획서가 바뀌어도 낡음이다.
 - 이후 단계는 승인된 최신 콘티에서만 한다 — `deck_build`도 같은 관문을 스스로 다시 보고 막히면 아무것도 쓰지 않고 종료 5.
 
@@ -80,10 +80,11 @@ python -m scripts.deck_storyboard show-token --doc "$OUTPUT_DIR"     # 콘티 �
 - 승인된 콘티에서 쓰인 유형마다 한 장, 모두 5~10장을 골라 `prompts/deck_spec.md` + 본보기 `bundles/core/deck/samples.yaml`로 `$DECK_DIR/spec_시안.yaml`을 쓴다(`deck.yaml`의 `specs`에는 넣지 않음).
 
 ```bash
-python -m scripts.deck_build --doc "$OUTPUT_DIR" --config "$DECK_DIR/deck.yaml" "$DECK_DIR/spec_시안.yaml" --formats "$FORMATS" $THEME_ARGS --out "$DECK_DIR/시안.pptx"
+python -m scripts.deck_build --doc "$OUTPUT_DIR" --config "$DECK_DIR/deck.yaml" "$DECK_DIR/spec_시안.yaml" --formats "$FORMATS" $THEME_ARGS --draft
 ```
 
-- 시안 웹 덱(`$DECK_DIR/web/index.html`)·PPTX 경로와 경고를 보이고, 디자인(테마·색의 뜻)·글 밀도·도판 꼴을 사용자에게 확인받을 때까지 **멈춘다**. 사용자가 고르면 테마·밀도를 `deck.yaml`·콘티에 반영한다(콘티를 고쳤으면 ②′로 돌아감).
+- `--draft`: 시안은 시안 폴더 `$DECK_DIR/draft/`(`deck.json`·`web/index.html`·`시안.pptx`·`overflow_report.json`)에만 쓴다 — ⑤ 정식 빌드의 `$DECK_DIR/deck.json`·웹 덱·넘침 보고를 덮지 않는다. 같은 기획 게이트·콘티 승인 관문을 거친다.
+- 시안 웹 덱(`$DECK_DIR/draft/web/index.html`)·PPTX(`$DECK_DIR/draft/시안.pptx`) 경로와 경고를 보이고, 디자인(테마·색의 뜻)·글 밀도·도판 꼴을 사용자에게 확인받을 때까지 **멈춘다**. 사용자가 고르면 테마·밀도를 `deck.yaml`·콘티에 반영한다(콘티를 고쳤으면 ②′로 돌아감).
 
 ## ④ 설계 YAML (`--step spec`, LLM)
 

@@ -80,6 +80,10 @@ APPROVE_ALLOWED = ("commands/techdoc-plan-approve.md",)
 # 콘티 승인(v1.12-h5, 결정 E25) — 같은 규칙: 승인 하위 명령 글자는 콘티 승인 명령 문서에만
 DECK_APPROVE_RE = re.compile(r"deck_storyboard(?:\.py)?\s+approve\b")
 DECK_APPROVE_ALLOWED = ("commands/techdoc-deck-approve.md",)
+# 승인 토큰을 보이는 하위 명령(show-token)도 같은 범위 — 사용자 전용 승인 명령 문서에서만 부른다(h5 리뷰 1차 I1).
+# 모델이 부르는 명령은 토큰 없는 요약(plan_gate status · deck_storyboard show)만 쓴다.
+PLAN_SHOW_TOKEN_RE = re.compile(r"plan_gate(?:\.py)?\s+show-token\b")
+DECK_SHOW_TOKEN_RE = re.compile(r"deck_storyboard(?:\.py)?\s+show-token\b")
 APPROVE_SCOPE_GLOBS = ("commands/*.md", "agents/*.md", "prompts/**/*.md", "skills/**/*.md",
                        "scripts/autopilot/*.py", "scripts/autopilot_step.py")
 
@@ -124,6 +128,11 @@ def check_approve_scope(root: Path) -> list[str]:
         if name not in DECK_APPROVE_ALLOWED and DECK_APPROVE_RE.search(text):
             out.append(f"{name}: 콘티 승인 하위 명령(deck_storyboard의 approve) 글자는 "
                        f"{DECK_APPROVE_ALLOWED[0]}에만 — 에이전트·autopilot·다른 명령은 승인을 부르지 않는다(P0-14)")
+        for rx, allowed, what in ((PLAN_SHOW_TOKEN_RE, APPROVE_ALLOWED, "plan_gate"),
+                                  (DECK_SHOW_TOKEN_RE, DECK_APPROVE_ALLOWED, "deck_storyboard")):
+            if name not in allowed and rx.search(text):
+                out.append(f"{name}: 승인 토큰을 보이는 {what} show-token은 {allowed[0]}에만 — 모델이 부르는 "
+                           "명령·지시문·에이전트는 토큰 없는 요약만 쓴다(P0-14)")
     return out
 
 

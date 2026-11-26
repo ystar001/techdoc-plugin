@@ -39,9 +39,9 @@ slides:
     source: 가상 운영 보고서 제1장
     notes: 장 첫머리 — 세 줄로 이 장의 답을 먼저 보여 주고 다음 장의 물음(그래서 어떻게 하나)으로 넘긴다.
     messages:
-      - {title: 저녁 반납이 막힌다, body: 창구가 오후 6시에 닫혀 퇴근길 이용자는 다음 날까지 책을 들고 다닌다, ref: s-04}
-      - {title: 늦은 반납이 쌓인다, body: 늦은 반납의 절반 이상이 창구가 닫힌 시간에 생겼다, ref: s-05}
-      - {title: 이용자는 반납함을 원한다, body: 설문 응답자 열에 일곱이 문 밖 반납함이 있으면 쓰겠다고 답했다, ref: s-06}
+      - {title: 저녁 반납이 막힌다, body: 창구가 오후 6시에 닫힌다, ref: s-04}
+      - {title: 늦은 반납이 쌓인다, body: 절반 넘게 닫힌 시간에 생겼다, ref: s-05}
+      - {title: 반납함을 원한다, body: 열에 일곱이 쓰겠다고 답했다, ref: s-06}
     sections:
       - [제1절, 반납 현황, s-04~05]
       - [제2절, 이용자 의견, s-06~07]
@@ -127,11 +127,11 @@ slides:
     matrix:
       cols: [자리, 전원, 통신, 안내판]
       rows:
-        - [중앙 분관, [[done, 정문 옆], [done, 연결], [done, 연결], [done, 설치]]]
-        - [동쪽 분관, [[done, 주차장 앞], [done, 연결], [doing, 공사 중], [todo, 준비 전]]]
-        - [서쪽 분관, [[doing, 협의 중], [todo, 준비 전], [todo, 준비 전], [todo, 준비 전]]]
-        - [남쪽 분관, [[done, 정문 옆], [done, 연결], [done, 연결], [doing, 제작 중]]]
-      legend: [[done, 마침], [doing, 진행], [todo, 준비 전]]
+        - [중앙, [[done, 됨], [done, 됨], [done, 됨], [done, 됨]]]
+        - [남쪽, [[done, 됨], [done, 됨], [done, 됨], [done, 됨]]]
+        - [동쪽, [[done, 됨], [done, 됨], [doing, 공사], [todo, 대기]]]
+        - [서쪽, [[doing, 협의], [todo, 대기], [todo, 대기], [todo, 대기]]]
+      legend: [[done, 마침], [doing, 진행], [todo, 대기]]
 
   - id: s-10
     type: T7

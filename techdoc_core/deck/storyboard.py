@@ -5,7 +5,8 @@
 
 - 묶음 해시 `bundle_sha256` — 콘티 파일마다 기획서와 같은 정규화(`normalize_plan_text`: BOM·줄끝·줄 끝 공백만
   무시)로 해시하고, `이름\\0해시\\n` 줄을 이름 차례로 이어 다시 해시한다. 파일을 고치거나 더하거나 지우면 바뀐다.
-- 승인 토큰 = 묶음 해시 앞 8자. 사람이 보는 요약(`deck_storyboard show-token`)에만 보이고, check·status·JSON·
+- 승인 토큰 = 묶음 해시 앞 8자. 사용자 전용 `/techdoc-deck-approve`가 부르는 사람용 요약(`deck_storyboard
+  show-token`, 승인할 수 있는 상태에서만)에만 보이고, show(모델이 부르는 `/techdoc-deck`)·check·status·JSON·
   빌드 출력 같은 기계용 출력에는 싣지 않는다(기획 승인 p3와 같은 꼴, 결정 E24).
 - 도장 `<out>/render/deck/storyboard_approval.json` — 묶음 해시·파일별 해시·typed(= 해시 앞 8자)·승인 문구·
   시각·by=user·mode=직접, 그리고 승인 때의 기획서 해시(승인된 기획서가 있을 때). 도장을 찍는 길은 사용자가
@@ -52,8 +53,8 @@ EMPTY = ("", "-", "—")
 _SHA = re.compile(r"[0-9a-f]{64}")
 _ISO_AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})")
 _MSG_ID = re.compile(r"[A-Za-z]+\d+")
-APPROVE_HINT = ("/techdoc-deck-approve — 사용자가 직접 입력한다. 승인 토큰은 사람이 보는 콘티 요약 "
-                "`deck_storyboard show-token`에서 읽고, 에이전트는 승인을 실행하지 않는다")
+APPROVE_HINT = ("/techdoc-deck-approve — 사용자가 직접 입력한다(그 명령이 콘티 표와 승인 토큰을 보인다). "
+                "에이전트는 콘티 표만 보이고(`deck_storyboard show`) 승인·토큰 조회를 실행하지 않는다")
 
 
 class StoryboardApprovalError(Exception):
@@ -314,7 +315,7 @@ def approve_storyboard(out_dir, *, typed: str, quote: str, mode: str = DIRECT_MO
     typed_n = (typed or "").strip().lower()
     if not TOKEN_RE.fullmatch(typed_n) or typed_n != sha[:8]:
         raise StoryboardApprovalError("typed", "입력한 승인 토큰이 지금 콘티와 다름 — 사람이 보는 콘티 요약"
-                                               "(`deck_storyboard show-token`)에서 보고 있는 판을 다시 확인")
+                                               "(토큰 없이 `/techdoc-deck-approve`)에서 보고 있는 판을 다시 확인")
     problems = storyboard_problems(folder, flow)
     if problems:
         head = "; ".join(problems[:5]) + (f" 외 {len(problems) - 5}건" if len(problems) > 5 else "")

@@ -26,7 +26,10 @@ TechDoc 덱(`/techdoc-deck` ⑤, v1.12-h5):
   `<out>/render/deck/web/index.html`에 쓰고 넘침 예측을 덱 폴더 `overflow_report.json`에 싣는다(`--report-dir` 기본).
 - `--doc`이 없어도 설정 폴더에 콘티(`storyboard_*.md`)가 있으면 그 폴더의 콘티 승인을 본다(같은 관문).
   콘티가 없는 설정 폴더(스킬 껍데기 사용)는 예전 그대로다.
-- `--formats`(기본 pptx): `web`·`pptx` 쉼표 구분. `--theme`은 설정 `theme`을 덮는다.
+- `--formats`(기본 pptx): `web`·`pptx` 쉼표 구분. `--theme`은 설정 `theme`을 덮는다. 인자 검사(형식·web/--draft에
+  --doc 필요)는 무엇이든 쓰기 전에 한다 — 실패면 아무것도 쓰지 않고 종료 4.
+- `--draft`(③ 시안, `--doc` 필요): 같은 관문을 거쳐 `<out>/render/deck/draft/`에만 쓴다(`deck.json`·`web/`·
+  `시안.pptx`·`overflow_report.json`) — 정식 빌드(⑤)의 덱 IR·웹 덱·넘침 보고를 덮지 않는다.
 
 종료 코드: 0 성공(경고가 있어도) · 2 입력 없음 · 3 선택 의존성 [deck] 없음 · 4 설정·설계 파일 오류 ·
 5 기획 게이트·콘티 승인 관문 거부 · 6 덱 글꼴 없음. LLM 0회.
@@ -162,12 +165,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--doc", help="TechDoc 출력 폴더 — 기획 게이트·콘티 승인을 보고 <out>/render/deck에 쓴다")
     ap.add_argument("--formats", default="pptx", help="만들 형식 web·pptx (쉼표 구분, 기본 pptx)")
     ap.add_argument("--theme", help="덱 테마(light·green·premium·slate) — 설정 theme을 덮는다")
+    ap.add_argument("--draft", action="store_true",
+                    help="시안 빌드(--doc 필요) — <out>/render/deck/draft/에만 쓴다(정식 덱 IR·웹 덱·넘침 보고 보존)")
     args = ap.parse_args(argv)
 
+    # 인자 검사는 무엇이든 쓰기 전에(리뷰 1차 M4) — 실패면 아무것도 쓰지 않는다
     formats = [x.strip() for x in args.formats.split(",") if x.strip()]
     bad = [x for x in formats if x not in DECK_FORMATS]
     if not formats or bad:
         print(f"오류: 형식은 {', '.join(DECK_FORMATS)} 중에서 — 받은 값 {args.formats!r}", file=sys.stderr)
+        return 4
+    if "web" in formats and not args.doc:
+        print("오류: 웹 덱은 --doc <출력 폴더>가 있어야 만든다(<out>/render/deck/web/) — 아무것도 쓰지 않음",
+              file=sys.stderr)
+        return 4
+    if args.draft and not args.doc:
+        print("오류: --draft는 --doc <출력 폴더>와 함께 쓴다(<out>/render/deck/draft/) — 아무것도 쓰지 않음",
+              file=sys.stderr)
         return 4
     cfg = Path(args.config) if args.config else Path("deck.yaml")
     if not cfg.is_file():
@@ -201,10 +215,15 @@ def main(argv: list[str] | None = None) -> int:
             return 4
     date_s = args.date or _cli_date()
     report_dir = args.report_dir
+    draft_dir: Path | None = None
     if args.doc:
         from techdoc_core.deck.storyboard import deck_dir
 
-        report_dir = report_dir or str(deck_dir(args.doc))
+        if args.draft:
+            draft_dir = deck_dir(args.doc) / DRAFT_DIR
+            report_dir = str(draft_dir)
+        else:
+            report_dir = report_dir or str(deck_dir(args.doc))
     warns: list[dict] = []
     if "pptx" in formats:
         try:
@@ -213,8 +232,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"오류: {e}", file=sys.stderr)
             return 6
         out = resolve_out(config, args.out, args.specs or None)
-        if args.doc and not args.out and not config.out:
+        if draft_dir is not None and not args.out:
+            out = draft_dir / "시안.pptx"
+        elif args.doc and not args.out and not config.out:
             out = Path(report_dir) / f"{_safe_name(config.title)}.pptx"
+        out.parent.mkdir(parents=True, exist_ok=True)
         report = builder.build(ir, out)
         warns = report.warnings
         print(f"  → {out} ({report.slides}장)")
@@ -222,18 +244,22 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  ! {w.message}")
     for w in warns:
         print(f"  ! [{w['slide_id']}] {w['kind']}: {w['msg']}")
-    if args.doc:
+    if draft_dir is not None:
+        from techdoc_core.deck.ir import deck_ir_bytes, set_sources_base
+
+        draft_dir.mkdir(parents=True, exist_ok=True)
+        set_sources_base(ir, draft_dir)
+        (draft_dir / "deck.json").write_bytes(deck_ir_bytes(ir))
+        print(f"  → 시안 덱 IR {draft_dir / 'deck.json'}")
+    elif args.doc:
         from techdoc_core.deck.ir import write_deck_ir
 
         print(f"  → 덱 IR {write_deck_ir(ir, args.doc)}")
     if "web" in formats:
-        if not args.doc:
-            print("오류: 웹 덱은 --doc <출력 폴더>가 있어야 만든다(<out>/render/deck/web/)", file=sys.stderr)
-            return 4
         from techdoc_core.deck.html_deck import HtmlDeckExporter
 
         web = HtmlDeckExporter(tokens, base_dir=config.base_dir, date=date_s)
-        index = web.export(ir, args.doc)
+        index = web.export(ir, args.doc, web_dir=draft_dir / "web" if draft_dir is not None else None)
         print(f"  → {index} ({len(ir.slides)}장)")
         for w in web.warnings:
             print(f"  ! [web {w['slide_id']}] {w['kind']}: {w['msg']}")
@@ -249,6 +275,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 DECK_FORMATS = ("web", "pptx")
+DRAFT_DIR = "draft"  # 시안(③) 폴더 — <out>/render/deck/draft/ (h5 리뷰 1차 M8)
 # 덱 형식 이름 → 기획서 매체(plan_gate FORMAT_MEDIA의 형식 이름)
 _PLAN_FORMAT = {"web": "web_deck", "pptx": "pptx"}
 

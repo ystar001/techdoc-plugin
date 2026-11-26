@@ -103,8 +103,10 @@ FORMAT_MEDIA: dict[str, tuple[str, ...]] = {
     "pptx": ("pptx",),
     "web_deck": ("web_deck",),
     "web-deck": ("web_deck",),
-    "web": ("web_deck",),  # `/techdoc-deck --formats web,pptx`의 웹 덱(v1.12-h5)
 }
+# 덱 단계에서만 쓰는 형식 별칭 — `/techdoc-deck --formats web,pptx`의 web = 웹 덱(v1.12-h5). 렌더 단계의 판정은
+# 바꾸지 않는다(전역 별칭이면 `--stage render --formats web`의 뜻이 바뀐다, h5 리뷰 1차 M1).
+DECK_FORMAT_ALIASES: dict[str, str] = {"web": "web_deck"}
 
 REASONS = ("ok", "external", "legacy", "no_plan", "incomplete", "not_approved", "stale",
            "stage_requirement")
@@ -610,7 +612,7 @@ def _stage_problem(plan: PlanDoc, stage: str, formats, level) -> str:
     if stage == "deck":
         if plan.deck is None:
             return "기획서에 덱 기획 절이 없음"
-        return "; ".join(_format_problems(plan, formats))
+        return "; ".join(_format_problems(plan, [DECK_FORMAT_ALIASES.get(f, f) for f in formats]))
     if stage == "edition":
         if not level:
             return "판 수준이 주어지지 않음"

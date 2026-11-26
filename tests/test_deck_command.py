@@ -158,6 +158,31 @@ def test_e25_deck_approve_command_user_only():
     assert cp.check_approve_scope(PLUGIN) == []
     assert cp.DECK_APPROVE_RE.search(t)
     assert not cp.DECK_APPROVE_RE.search(_read(CMD))
+    # 리뷰 1차 I1 — 토큰을 보이는 show-token도 사용자 전용 명령에만(모델이 부르는 명령·지시문·에이전트 0)
+    assert cp.DECK_SHOW_TOKEN_RE.search(t)
+    cmd = _read(CMD)
+    assert not cp.DECK_SHOW_TOKEN_RE.search(cmd) and "show-token" not in cmd
+    assert "deck_storyboard show --doc" in cmd
+    for g in ("commands/*.md", "agents/*.md", "prompts/**/*.md"):
+        for p in PLUGIN.glob(g):
+            if p.name != APPROVE_CMD.name:
+                assert not cp.DECK_SHOW_TOKEN_RE.search(_read(p)), p.name
+    # 범위 검사가 실제로 잡는다
+    import shutil as _sh
+
+    def _fake(root: Path, name: str, text: str) -> None:
+        (root / "commands").mkdir(parents=True, exist_ok=True)
+        (root / "commands" / name).write_text(text, encoding="utf-8")
+
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        _fake(root, "techdoc-deck.md", "python -m scripts.deck_storyboard show-token --doc x\n")
+        assert any("show-token" in p for p in cp.check_approve_scope(root))
+        _sh.rmtree(root / "commands")
+        _fake(root, "techdoc-deck-approve.md", "python -m scripts.deck_storyboard show-token --doc x\n")
+        assert cp.check_approve_scope(root) == []
 
 
 def test_r2_deck_from_edition_flag_documented():
@@ -502,3 +527,106 @@ def test_doctor_deck_item(monkeypatch):
     r2 = doctor.DoctorResult()
     doctor.check_deck(r2)
     assert r2.checks[0]["status"] == "WARN" and "[deck]" in r2.checks[0]["fix"]
+
+
+# ── 리뷰 1차 ──
+
+def test_e25_storyboard_show_without_token(deck_out, capsys):
+    """I1 — 모델이 부르는 /techdoc-deck은 토큰 없는 `show`로 콘티 표 전체를 보인다."""
+    out = deck_out
+    tok = _token(out)
+    code, shown = _sb(["show", "--doc", str(out)], capsys)
+    assert code == 0 and tok not in shown
+    for row in ROWS:
+        assert row.split("|")[4].strip() in shown
+    assert "/techdoc-deck-approve" in shown and "승인 토큰:" not in shown
+
+
+def test_e25_show_token_hides_token_when_blocked(deck_out, capsys):
+    """M5 — 막힌 콘티(콘티 막음·기획 게이트 막음)에는 토큰 대신 막힌 까닭을 보인다."""
+    out = deck_out
+    _write_board(out, _board(ROWS[:3]))  # 흐름 메시지 M4 누락 = incomplete
+    tok = _token(out)
+    code, shown = _sb(["show-token", "--doc", str(out)], capsys)
+    assert code == 1 and tok not in shown and "M4" in shown
+    _write_board(out)
+    md = out / "plan" / "기획서.md"
+    md.write_bytes(md.read_bytes().replace("- 톤: 조용하고 단정한".encode(), "- 톤: 조용하고 반듯한".encode()))
+    tok = _token(out)
+    code, shown = _sb(["show-token", "--doc", str(out)], capsys)
+    assert code == 5 and tok not in shown and "기획" in shown
+
+
+def test_r_plan_web_alias_only_in_deck_stage(tmp_path, approved_plan):
+    """M1 — 형식 이름 web은 덱 단계에서만 web_deck. 렌더 단계 판정은 전과 같다(모르는 형식)."""
+    from techdoc_core.plan.gate import FORMAT_MEDIA, check_gate, plan_media_for
+
+    out = approved_plan(tmp_path / "out")
+    assert "web" not in FORMAT_MEDIA and plan_media_for("web") is None
+    r = check_gate(out, "render", formats=("web",))
+    assert not r.ok and "모르는 형식 'web'" in r.detail
+    d = check_gate(out, "deck", formats=("web",))  # 기획서 3절에 web_deck 없음 → 매체 없음으로 막음
+    assert not d.ok and "모르는 형식" not in d.detail and "web_deck" in d.detail
+    assert check_gate(out, "deck", formats=("pptx",)).ok
+
+
+@pytest.mark.parametrize("usage", ["briefing", "lecture", "seminar", "handout"])
+def test_deck_samples_v98_clean_every_usage(usage):
+    """M2 — 본보기는 따라 쓰는 기준: 쓰임새 4종 밀도 안내로 V98 0건."""
+    from techdoc_core.deck.ir import _slide
+    from techdoc_core.deck.spec import load_spec
+    from techdoc_core.qc.gates.deck import v98_issues
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        slides = [_slide(s, False) for s in load_spec(SAMPLES)]
+    assert v98_issues(slides, usage=[usage]) == []
+
+
+def test_deck_build_web_without_doc_writes_nothing(tmp_path, capsys):
+    """M4 — 형식 검사는 빌드 앞: --doc 없이 web이면 PPTX도 쓰지 않고 종료 4."""
+    d = tmp_path / "shell"
+    d.mkdir()
+    (d / "deck.yaml").write_text("title: t\nspecs: [s.yaml]\n", encoding="utf-8")
+    (d / "s.yaml").write_text("slides:\n  - {id: a, type: T1, headline: 한 줄, bullets: [가]}\n",
+                              encoding="utf-8")
+    from scripts.deck_build import main
+
+    code = main(["--config", str(d / "deck.yaml"), "--out", str(d / "o.pptx"), "--formats", "pptx,web",
+                 "--date", "2026-01-15"])
+    capsys.readouterr()
+    assert code == 4
+    assert sorted(p.name for p in d.iterdir()) == ["deck.yaml", "s.yaml"]
+
+
+def test_deck_build_draft_goes_to_separate_folder(tmp_path, capsys):
+    """M8 — 시안(③)은 render/deck/draft/에 쓴다. 정식 빌드(⑤)의 deck.json·웹 덱·넘침 보고를 덮지 않는다."""
+    out = tmp_path / "ext"
+    (tmp_path / "techdoc.project.yaml").write_text("schema: techdoc-project/1\n", encoding="utf-8")
+    _write_board(out, _board([ROWS[0].replace("| M1 |", "| - |")]))
+    _write_spec(out)
+    _approve_api(out)
+    from scripts.deck_build import main
+
+    code = main(["--doc", str(out), "--config", str(_deck_dir(out) / "deck.yaml"), "--formats", "web",
+                 "--draft", "--date", "2026-01-15"])
+    text = capsys.readouterr().out
+    assert code == 0, text
+    draft = _deck_dir(out) / "draft"
+    assert (draft / "web" / "index.html").is_file() and (draft / "deck.json").is_file()
+    assert not (_deck_dir(out) / "deck.json").exists()
+    assert not (_deck_dir(out) / "web").exists()
+    assert not (_deck_dir(out) / "overflow_report.json").exists()
+    # 시안도 같은 관문을 거친다 — 승인 없는 콘티는 시안도 막음
+    _write_board(out, _board([ROWS[0].replace("| M1 |", "| - |").replace("4 |", "2 |")]))
+    code = main(["--doc", str(out), "--config", str(_deck_dir(out) / "deck.yaml"), "--formats", "web",
+                 "--draft", "--date", "2026-01-15"])
+    capsys.readouterr()
+    assert code == 5
+
+
+def test_p0_16_follows_p0_15():
+    """M7 — 본체 principles.yaml에서 P0-16은 P0-15 바로 뒤, sync-p0은 바뀜 없음."""
+    ids = [it["id"] for it in yaml.safe_load(_read(PLUGIN / "bundles" / "core" / "principles.yaml"))["items"]]
+    assert ids.index("P0-16") == ids.index("P0-15") + 1
+    assert cp.p0_in_sync(PLUGIN)

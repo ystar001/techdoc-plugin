@@ -216,7 +216,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
 │   ├── deck_outline.py                           # v1.12 책 IR → 결정적 덱 뼈대 deck_outline.json, 기획서 덱 흐름 실음 (결정 E23-1)
 │   ├── deck_build.py                             # v1.12 설계 YAML → PPTX 덱(발표 생성기와 같은 인자, [deck] extra, --report-dir 넘침 예측) (E23-1) · h5 --doc·--formats web,pptx·--theme(기획 게이트·콘티 승인 관문 → 웹 덱·PPTX)
-│   ├── deck_storyboard.py                        # v1.12-h5 콘티 승인 관문 — status·check·show-token·approve(사용자 전용 /techdoc-deck-approve 경로만) (결정 E25)
+│   ├── deck_storyboard.py                        # v1.12-h5 콘티 승인 관문 — status·check·show(토큰 없음)·show-token·approve(토큰·승인은 사용자 전용 /techdoc-deck-approve 경로만) (결정 E25)
 │   ├── deck_render_check.py                      # v1.12-h4 덱 렌더 실측 — PowerPoint COM 넘침(Windows·PowerPoint 있을 때만, 없으면 건너뜀)·웹 덱 넘침·--sheet 모음 이미지 → overflow_report.json (V97)
 │   ├── migrate.py         generate_chart.py
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)

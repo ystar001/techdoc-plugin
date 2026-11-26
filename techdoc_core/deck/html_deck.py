@@ -728,12 +728,13 @@ class HtmlDeckExporter:
         extra = "".join(f"--deck-shade-{i}: {c};\n" for i, c in enumerate(shades))
         return ":root{\n" + self.t.css_vars() + extra + "}\n"
 
-    def export(self, ir: Any, out_dir: str | Path) -> Path:
-        """덱 IR(`DeckIR` 또는 그 dict) → `<out_dir>/render/deck/web/index.html` (+ `assets/`)."""
+    def export(self, ir: Any, out_dir: str | Path, *, web_dir: str | Path | None = None) -> Path:
+        """덱 IR(`DeckIR` 또는 그 dict) → `<out_dir>/render/deck/web/index.html` (+ `assets/`).
+        `web_dir`를 주면 그 폴더에 쓴다(시안 `render/deck/draft/web/` — 정식 웹 덱을 덮지 않게, v1.12-h5)."""
         d = ir.to_dict() if hasattr(ir, "to_dict") else dict(ir)
         self._reset(d)
         body = self._slides(list(d.get("slides") or []))
-        index = deck_web_index(out_dir)
+        index = Path(web_dir) / "index.html" if web_dir is not None else deck_web_index(out_dir)
         web = index.parent
         assets = web / "assets"
         assets.mkdir(parents=True, exist_ok=True)
