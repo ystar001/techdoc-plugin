@@ -259,6 +259,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── design/   tokens                                   # v1.12 디자인 토큰 층 로더 — 렌더러는 값을 여기서만 읽음(F92), 덱 매체 media="deck"
 │   ├── deck/     spec · ir · outline                      # v1.12 덱 설계 파일(유형 14종·상한)·덱 IR techdoc-deck/1·책 IR → 덱 뼈대 (E23-1)
 │   │             pptx_builder · measure · shapes          # v1.12-h2 PPTX 생성기(덱 IR·덱 토큰, 호환 지문·결정적 zip)·글자 폭 측정·편집 가능한 도판 ([deck])
+│   │             html_deck                                # v1.12-h3 웹 프레젠테이션(같은 IR·같은 토큰, 오프라인·키보드 이동·인쇄 한 장 한 쪽·넘침 재기)
 │   ├── render/   ir                                       # v1.12 중간 표현 IR(book.json·장 md·그림 manifest) — 카드·md 두 경로, 결정론적(D5.1)
 │   ├── render/   variant                                  # v1.12 판본 제외 규칙 `techdoc-exclude/1`(카드·절·별첨 글자·문장 패치·배지, F62)
 │   ├── render/   pregate · measure                                  # v1.12 렌더 앞 서지 게이트 V68·V8·V13·V45·V92(`render --gate`, F89·F80①)
@@ -269,13 +270,14 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │   ├── paragraph.py      section_heading.py  markdown_tree.py
 │   │   └── webbook.py        webbook_md2html.py           # 웹북 (F52·F38·F48) — v1.12 IR에서 렌더·상자 5종
 │   │       assets/  webbook-reader.css  webbook.js  search.js  mermaid-config.js  # v1.12 읽기 층 CSS(토큰 var만)·쪽 동작·전문 검색·mermaid 공용 설정(웹북·PDF, d3)
+│   │       assets/  deck.css  deck.js                     # v1.12-h3 웹 덱 장 격자(토큰 var만, 인쇄 @page)·장 넘김·#/n·노트·전체 보기
 │   │       assets/vendor/  mermaid/  mathjax/  MANIFEST.sha256  # v1.12 동봉 mermaid 11.4.1·MathJax 3.2.2(tex-svg-full) + LICENSE
 │   │       webbook_cover.py                               # v1.12 책 표지(표지만·내용 맞춤 모티프 8종)
 │   │       pdf_book.py   assets/print.css                 # v1.12 책 조판 PDF(웹북 인쇄·책갈피 3단·TwoPageRight·조립 뒤 실측)
 │   │       pdf_release.py                              # v1.12-d2 원본·배포본 두 벌(AES-256 권한 암호, 환경 변수)
 │   │       docx_ir.py    single_html.py                   # v1.12-d4 IR → 구조 DOCX(표·목록·그림·차례 필드, F84①)·한 파일 HTML(토큰, F92)
 │   │       cite.py                                        # v1.12 저자-연도 인용·참고문헌 쪽(APA 7, 렌더 때만 — F89·F80)
-│   │       charts.py                                      # v1.12 ```chart JSON → 인라인 SVG 9종(토큰 글꼴·색·하한 글자, 어절 줄바꿈 — F71·F91)
+│   │       charts.py                                      # v1.12 ```chart JSON → 인라인 SVG 9종(토큰 글꼴·색·하한 글자, 어절 줄바꿈 — F71·F91) + 덱 종류 column·hbar·stacked·stacked_hbar·doughnut(h3)
 │   └── design_templates/                        # 5종 디자인
 │       ├── _shared/                             # 공통 CSS (cards·appendix)
 │       ├── tech_report/      business_plan/
@@ -397,6 +399,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core.design (토큰 층 로더, v1.12 F92)          │
 │   techdoc_core.deck.{spec,ir} (덱 설계·덱 IR, v1.12 E23) │
 │   techdoc_core.deck.{pptx_builder,measure,shapes} (PPTX, [deck]) │
+│   techdoc_core.deck.html_deck (웹 덱, v1.12-h3 E23)      │
 │   techdoc_core.render (중간 표현 IR, v1.12 D5.1)         │
 │   wiki/markers.py · frontmatter.py · filename.py · assets.py · lint.py · mkdocs_setup.py (v1.1.0) │
 └─────────────────────────────────────────────────────────┘

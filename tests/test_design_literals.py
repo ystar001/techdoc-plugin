@@ -169,11 +169,12 @@ def test_docx_colors_from_tokens(tmp_path):
 # ── a3 수정 1회차 ──
 def test_f92_lint_targets_whole_renderers_dir():
     """F92 부분 대응 — lint 기본 대상은 고정 5파일이 아니라 techdoc_core/renderers/ 전체."""
-    from scripts.check_design_literals import default_targets
+    from scripts.check_design_literals import EXTRA_TARGETS, default_targets
 
     got = {p.name for p in default_targets()}
     on_disk = {p.name for p in (PLUGIN / "techdoc_core" / "renderers").glob("*.py")}
-    assert got == on_disk and "webbook_cover.py" in got and "md_export.py" in got
+    extra = {Path(p).name for p in EXTRA_TARGETS}  # 웹 덱 렌더러·자산(v1.12-h3)
+    assert got == on_disk | extra and "webbook_cover.py" in got and "md_export.py" in got
     assert scan(default_targets()) == []
 
 

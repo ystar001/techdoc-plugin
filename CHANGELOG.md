@@ -6,6 +6,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-h3 — 웹 프레젠테이션, 결정 E23-1)
+
+- **웹 덱 렌더러** 새 `techdoc_core/deck/html_deck.py` — `HtmlDeckExporter(tokens, base_dir=, date=).export(ir, out) -> <out>/render/deck/web/index.html` + `assets/{tokens.css, deck.css, deck.js}`. PPTX 생성기와 같은 덱 IR·같은 덱 토큰에서 유형 14종을 같은 필드 의미·같은 차례의 HTML 격자로 그린다(위치 수치 대신 같은 비율). 토큰 CSS는 웹북과 같은 `Tokens.css_vars()`(`--tok-*`), 새 자산 `renderers/assets/deck.css`·`deck.js`는 토큰 변수만(디자인 값 리터럴 lint 기본 대상에 더함 — `check_design_literals.EXTRA_TARGETS`). 16:9 장을 화면에 배율만 맞추고 키보드(←/→·PageUp/PageDown·Space·Home/End·숫자+Enter·`n` 발표자 노트·`o` 전체 보기)·주소 `#/<번호>`, 숨김 장은 넘김·인쇄에서 빠지고 인쇄는 `@page`(13.333in × 7.5in) 한 장 = 한 쪽. 외부 요청 0(SVG 그림 인라인, 그 밖의 그림은 `assets/img-<해시>`). 장 id = 내용 해시, 표지 기준일은 PPTX와 같이 `date` > `SOURCE_DATE_EPOCH` > 1980-01-01 — 같은 입력 → 같은 바이트. 내용을 자르거나 줄여 맞추지 않고 `measure_overflow(index)`(Playwright 선택)가 장마다 `scrollHeight > clientHeight`를 보고(h4 V97 입력). 쌍둥이 시험: 같은 IR → PPTX와 장 수·헤드라인·본문 글 차례·숫자 목록·숨김 장·발표자 노트가 같다(결정 E23).
+- **덱 차트 종류** `techdoc_core/renderers/charts.py` — `column`·`hbar`(덱 `bar`)·`stacked`·`stacked_hbar`(덱 `stacked_bar`)·`doughnut`, 선 차트 `labels: true`(점 위 값). c3의 `stacked_bar`(세로 누적 + `parts_of` 가드)와 뜻이 겹치지 않게 덱 가로 누적은 `stacked_hbar`로 받는다. 기존 9종 출력은 바이트 그대로(해시 시험).
+
 ### Added (v1.12-h2 — PPTX 생성기 이식, `[deck]` extra, 결정 E23-1)
 
 - **PPTX 덱 생성기** 새 `techdoc_core/deck/pptx_builder.py` — `PptxDeckBuilder(tokens, base_dir=, date=).build(ir, out) -> BuildReport{slides, warnings[{slide_id, kind: capacity|overflow_pred|missing_image, msg}]}`. 발표 생성기의 유형 T1~T11·COVER·DIV·TOC와 부품(차트 6종·표·단계·수치 카드·상자·막대·단계표·매트릭스·타임라인·간트·흐름·계층·체계도·교환)·발표자 노트·숨김 장·어절 줄바꿈·목차 쪽 자리표시를 그대로 옮기고, 입력은 덱 IR(`techdoc-deck/1`), 색·글꼴·슬라이드 기하는 덱 토큰(원본 색 이름 → 의미 이름)에서 읽는다(코드에 색 값·경로 없음). 용량 상한(`spec.check_limits`)은 `capacity` 경고만 — 내용을 자르지 않고 헤드라인은 토큰 두 단계(22·20pt) 밖으로 줄이지 않는다. 원본의 칸 맞춤 축소(글머리·표·흐름 등)는 호환 지문을 위해 두되 줄이면 `shrink` 경고, `deck.size.min` 아래면 `below_min` 경고(조용한 축소 없음).

@@ -34,11 +34,18 @@ DEFAULT_TARGETS: tuple[str, ...] = (
     "techdoc_core/renderers/docx_export.py",
     "techdoc_core/renderers/pdf_export.py",
 )
+# 렌더러 폴더 밖이거나 파이썬이 아닌 렌더 파일 — 웹 덱 렌더러와 그 자산(v1.12-h3). 값은 토큰 변수만.
+EXTRA_TARGETS: tuple[str, ...] = (
+    "techdoc_core/deck/html_deck.py",
+    "techdoc_core/renderers/assets/deck.css",
+    "techdoc_core/renderers/assets/deck.js",
+)
 
 
 def default_targets(root: Path = PLUGIN_ROOT) -> list[Path]:
-    """기본 검사 대상 — `techdoc_core/renderers/` 아래 파이썬 파일 전체(이름순, 결정론)."""
-    return sorted((root / RENDERERS_DIR).glob("*.py"))
+    """기본 검사 대상 — `techdoc_core/renderers/` 아래 파이썬 파일 전체 + `EXTRA_TARGETS`(이름순, 결정론)."""
+    extra = [root / p for p in EXTRA_TARGETS if (root / p).is_file()]
+    return sorted([*(root / RENDERERS_DIR).glob("*.py"), *extra])
 
 _STR_PATTERNS = (
     re.compile(r"#[0-9a-fA-F]{3,8}\b"),

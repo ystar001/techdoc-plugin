@@ -16,6 +16,11 @@ CSS 클래스(`ch-*`)는 덮어쓰기 훅으로만 남는다. 같은 명세·같
   box         : {type, categories:[...], boxes:[{min,q1,med,q3,max}..] | values:[[...]..], ylabel?, note?}
   timeline    : {type, rows:[{label,start,end,group?}..], ticks?, xlabel?, ylabel?, note?}
   stacked_bar : {type, parts_of:'sum', categories:[...], series:{...}, unit?, note?}
+  덱 종류(v1.12-h3, 웹 덱 — 덱 IR 시각 요소를 받는다):
+  column      : 세로 막대(= bar)            hbar         : 가로 막대(덱 `bar`)
+  stacked     : 세로 누적(조각 값 라벨)      stacked_hbar : 가로 누적(덱 `stacked_bar`)
+  doughnut    : {type, categories, series} 첫 계열의 몫
+  line의 `labels: true` — 점 위 값 라벨(덱 선 차트). 없으면 이전 출력 그대로.
 공통: title(차트 내부 제목), note(하단 각주). 계열 최대 6종(`color.chart.s0~s5`).
 
 글자·배치 규칙(F91):
@@ -539,6 +544,11 @@ def _line(spec: dict) -> str:
         parts.append(f'<polyline points="{poly}" class="ch-s{si % PALETTE_N} ch-line-path" fill="none"{da}/>')
         for (px, py) in pts:
             parts.append(_marker(si, px, py, 3))
+        if spec.get('labels'):  # 점 위 값 라벨(덱 선 차트 — v1.12-h3). 없으면 이전 출력 그대로
+            for xi, (px, py) in enumerate(pts):
+                if xi < len(seriesvals[si]):
+                    parts.append(f'<text x="{px:.1f}" y="{py-9:.1f}" class="ch-val" '
+                                 f'text-anchor="middle">{_fmt(seriesvals[si][xi])}</text>')
     parts.append(f'<line x1="{ml}" y1="{mt+plot_h}" x2="{W-20}" y2="{mt+plot_h}" class="ch-axis"/>')
     parts.append(f'<line x1="{ml}" y1="{mt}" x2="{ml}" y2="{mt+plot_h}" class="ch-axis"/>')
     parts.append(_xlabel_at(spec, (ml + W - 20) / 2, mt + plot_h + 24 + nl * LH + 6))
@@ -980,8 +990,180 @@ def _heatmap(spec: dict) -> str:
 
 
 
+# ── 덱 차트 종류 (v1.12-h3, 결정 E23-1) ───────────────────────────
+# 덱 설계 파일의 시각 요소 종류(column·bar·line·stacked·stacked_bar·doughnut)를 웹 덱에서 그린다.
+# 덱 `bar`(가로 막대)는 `hbar`, 덱 `stacked_bar`(가로 누적)는 `stacked_hbar`로 받는다 — c3의 `stacked_bar`
+# (세로 누적 + parts_of 가드)와 이름이 겹쳐 뜻을 바꾸지 않으려고. 기존 종류의 출력은 바이트 그대로다.
+def _hbar_only(spec: dict) -> str:
+    """가로 막대(덱 `bar`) — 항목 이름이 짧아도 눕힌다(PPTX 가로 막대와 같은 뜻)."""
+    cats = [str(c) for c in (spec.get('categories') or spec.get('x') or [])]
+    snames, seriesvals = _series_of(spec)
+    if not seriesvals or not any(seriesvals):
+        raise _SpecError('hbar: series 필요')
+    if not cats:
+        cats = [str(i + 1) for i in range(max(len(s) for s in seriesvals))]
+    allv = [v for s in seriesvals for v in s]
+    vmax = _nice_max(max([*allv, 0]))
+    vmin = -_nice_max(-min([*allv, 0])) if min([*allv, 0]) < 0 else 0.0
+    return _hbars(spec, cats, snames, seriesvals, vmin, vmax, len(snames) > 1)
+
+
+def _stack_parts(spec: dict, kind: str) -> tuple[list[str], list, list]:
+    cats = [str(c) for c in (spec.get('categories') or spec.get('x') or [])]
+    snames, series = _series_of(spec)
+    if not series:
+        raise _SpecError(f'{kind}: series 필요')
+    if any(v < 0 for s in series for v in s):
+        raise _SpecError(f'{kind}: 음수 값은 누적할 수 없다')
+    n = max(len(s) for s in series)
+    if not cats:
+        cats = [str(i + 1) for i in range(n)]
+    return cats, snames, series
+
+
+def _stacked(spec: dict) -> str:
+    """세로 누적 막대(덱 `stacked`) — 조각마다 값 라벨(0인 조각은 그리지 않는다), 범례.
+
+    덱 설계 파일이 누적을 고른 것이라 c3 `stacked_bar`의 parts_of 선언은 요구하지 않는다."""
+    cats, snames, series = _stack_parts(spec, 'stacked')
+    n = len(cats)
+    totals = [sum(s[i] if i < len(s) else 0 for s in series) for i in range(n)]
+    W = 660
+    ml, mr, mt = 56, 20, TOP
+    pw, ph = W - ml - mr, 260
+    cat_lines = [_lines(cats[ci], pw / max(n, 1) - 6) for ci in range(n)]
+    nl = max(len(L) for L in cat_lines)
+    H = mt + ph + 40 + (nl - 1) * LH + 30 + _legend_h(snames, W) + 8
+    vmax = _nice_max(max([*totals, 0]))
+    parts = [_svg_open(W, H, 'chart-stacked chart-deck', spec.get('title', ''))]
+    for i in range(6):
+        y = mt + ph - ph * i / 5
+        parts.append(f'<line x1="{ml}" y1="{y:.1f}" x2="{ml+pw}" y2="{y:.1f}" class="ch-grid"/>')
+        parts.append(f'<text x="{ml-6}" y="{y+4:.1f}" class="ch-tick" text-anchor="end">{_fmt(vmax * i / 5)}</text>')
+    if _val_label(spec):
+        parts.append(_axis_label(_val_label(spec)))
+    slot = pw / max(n, 1)
+    bw = min(slot * 0.6, 66)
+    for ci in range(n):
+        cx = ml + slot * ci + slot / 2
+        acc = 0.0
+        for si, s in enumerate(series):
+            v = s[ci] if ci < len(s) else 0
+            if v <= 0:
+                continue
+            y1 = mt + ph - ph * (acc + v) / vmax
+            y0 = mt + ph - ph * acc / vmax
+            parts.append(f'<rect x="{cx-bw/2:.1f}" y="{y1:.1f}" width="{bw:.1f}" '
+                         f'height="{max(y0-y1,1):.1f}" class="ch-s{si % PALETTE_N} ch-bar"/>')
+            parts.append(f'<text x="{cx:.1f}" y="{(y0+y1)/2+5:.1f}" class="ch-inval ch-s{si % PALETTE_N}" '
+                         f'text-anchor="middle">{_fmt(v)}</text>')
+            acc += v
+        parts.append(_mtext(cx, mt + ph + 22, cat_lines[ci], 'ch-cat'))
+    parts.append(f'<line x1="{ml}" y1="{mt+ph}" x2="{ml+pw}" y2="{mt+ph}" class="ch-axis"/>')
+    parts.append(_legend(snames, mt + ph + 22 + nl * LH + 12, W))
+    parts.append(_note(W, H, spec.get('note', '')))
+    parts.append('</svg>')
+    return ''.join(parts)
+
+
+def _stacked_hbar(spec: dict) -> str:
+    """가로 누적 막대(덱 `stacked_bar`) — 항목 이름은 왼쪽, 조각마다 값 라벨, 범례."""
+    cats, snames, series = _stack_parts(spec, 'stacked_hbar')
+    n = len(cats)
+    totals = [sum(s[i] if i < len(s) else 0 for s in series) for i in range(n)]
+    W = 680
+    lab_w = min(max(_w(ln) for c in cats for ln in c.split('\n')) + 3, 230)
+    cat_lines = [_lines(c, lab_w) for c in cats]
+    ml, mr, mt = int(lab_w + 14), 24, TOP
+    pw = W - ml - mr
+    row_hs = [max(26, len(L) * LH) + 14 for L in cat_lines]
+    ph = sum(row_hs)
+    H = int(mt + ph + 30 + 24 + _legend_h(snames, W) + 22)
+    vmax = _nice_max(max([*totals, 0]))
+    X = lambda v: ml + pw * v / vmax     # noqa: E731
+    parts = [_svg_open(W, H, 'chart-stacked chart-hbar chart-deck', spec.get('title', ''))]
+    for i in range(6):
+        x = X(vmax * i / 5)
+        parts.append(f'<line x1="{x:.1f}" y1="{mt}" x2="{x:.1f}" y2="{mt+ph}" class="ch-grid"/>')
+        parts.append(f'<text x="{x:.1f}" y="{mt+ph+20}" class="ch-tick" text-anchor="middle">{_fmt(vmax * i / 5)}</text>')
+    y = mt
+    for ci in range(n):
+        rh = row_hs[ci]
+        by = y + (rh - 26) / 2
+        acc = 0.0
+        for si, s in enumerate(series):
+            v = s[ci] if ci < len(s) else 0
+            if v <= 0:
+                continue
+            x0, x1 = X(acc), X(acc + v)
+            parts.append(f'<rect x="{x0:.1f}" y="{by:.1f}" width="{max(x1-x0,1):.1f}" height="26" '
+                         f'class="ch-s{si % PALETTE_N} ch-bar"/>')
+            parts.append(f'<text x="{(x0+x1)/2:.1f}" y="{by+18:.1f}" class="ch-inval ch-s{si % PALETTE_N}" '
+                         f'text-anchor="middle">{_fmt(v)}</text>')
+            acc += v
+        L = cat_lines[ci]
+        parts.append(_mtext(ml - 10, y + rh / 2 - (len(L) - 1) * LH / 2 + 5, L, 'ch-cat', 'end'))
+        y += rh
+    parts.append(f'<line x1="{ml}" y1="{mt}" x2="{ml}" y2="{mt+ph}" class="ch-axis"/>')
+    parts.append(_legend(snames, mt + ph + 52, W))
+    parts.append(_note(W, H, spec.get('note', '')))
+    parts.append('</svg>')
+    return ''.join(parts)
+
+
+def _doughnut(spec: dict) -> str:
+    """도넛(덱 `doughnut`) — 첫 계열의 항목별 몫. 조각 안 값 라벨, 오른쪽 범례(항목 이름).
+    조각은 다각형으로 그린다(색은 토큰 계열색 — `_style_pass`가 싣는다)."""
+    cats = [str(c) for c in (spec.get('categories') or spec.get('x') or [])]
+    _names, series = _series_of(spec)
+    if not series or not cats:
+        raise _SpecError('doughnut: categories·series 필요')
+    vals = [series[0][i] if i < len(series[0]) else 0 for i in range(len(cats))]
+    if any(v < 0 for v in vals):
+        raise _SpecError('doughnut: 음수 값은 몫이 될 수 없다')
+    total = sum(vals) or 1.0
+    leg_w = max(_w(c) for c in cats) + LEG_BOX + LEG_GAP
+    R, r = 130, 74
+    cx, cy = 40 + R, TOP + R
+    W = int(cx + R + 40 + leg_w + 20)
+    H = int(max(cy + R + 24, TOP + len(cats) * LEG_ROW + 24))
+    parts = [_svg_open(W, H, 'chart-doughnut chart-deck', spec.get('title', ''))]
+    acc = 0.0
+    for j, v in enumerate(vals):
+        if v <= 0:
+            continue
+        a0 = -math.pi / 2 + 2 * math.pi * acc / total
+        a1 = -math.pi / 2 + 2 * math.pi * (acc + v) / total
+        steps = max(2, int(abs(a1 - a0) / (math.pi / 90)) + 1)
+        outer = [(cx + R * math.cos(a0 + (a1 - a0) * k / steps), cy + R * math.sin(a0 + (a1 - a0) * k / steps))
+                 for k in range(steps + 1)]
+        inner = [(cx + r * math.cos(a1 - (a1 - a0) * k / steps), cy + r * math.sin(a1 - (a1 - a0) * k / steps))
+                 for k in range(steps + 1)]
+        pts = ' '.join(f'{x:.1f},{y:.1f}' for x, y in outer + inner)
+        parts.append(f'<polygon points="{pts}" class="ch-s{j % PALETTE_N} ch-bar"/>')
+        am = (a0 + a1) / 2
+        rm = (R + r) / 2
+        parts.append(f'<text x="{cx + rm * math.cos(am):.1f}" y="{cy + rm * math.sin(am) + 5:.1f}" '
+                     f'class="ch-inval ch-s{j % PALETTE_N}" text-anchor="middle">{_fmt(v)}</text>')
+        acc += v
+    lx = cx + R + 40
+    for j, c in enumerate(cats):
+        yy = TOP + 20 + j * LEG_ROW
+        parts.append(f'<rect x="{lx:.1f}" y="{yy-LEG_BOX+2}" width="{LEG_BOX}" height="{LEG_BOX}" '
+                     f'class="ch-s{j % PALETTE_N} ch-bar"/>')
+        parts.append(f'<text x="{lx+LEG_BOX+LEG_GAP:.1f}" y="{yy+3}" class="ch-legend">{_esc(c)}</text>')
+    parts.append(_note(W, H, spec.get('note', '')))
+    parts.append('</svg>')
+    return ''.join(parts)
+
+
 _DISPATCH = {
     'bar': lambda s: _bars(s, paired=False),
+    'column': lambda s: _bars(s, paired=False),
+    'hbar': _hbar_only,
+    'stacked': _stacked,
+    'stacked_hbar': _stacked_hbar,
+    'doughnut': _doughnut,
     'paired_bar': lambda s: _bars(s, paired=True),
     'grouped_bar': lambda s: _bars(s, paired=True),
     'line': _line,
@@ -1067,6 +1249,9 @@ def _style_attrs(cls: str, attrs: str, pal: _Palette) -> str:
         h = _HEAT.search(attrs)
         color, _dark = pal.heat_text(float(h.group(1))) if h else (pal.fg, False)
         out += [('fill', color), ('font-weight', '600')]
+    elif 'ch-inval' in c:  # 계열색 면 안 값 라벨(덱 누적·도넛) — 면과 대비가 가장 큰 토큰 글자색
+        best = max((pal.on_a, pal.on_b, pal.fg), key=lambda col: _contrast(_rgb(sc), _rgb(col)))
+        out += [('fill', best), ('font-weight', '600')]
     elif 'ch-grid' in c:
         out += [('stroke', pal.line), ('stroke-width', '1')]
         if 'ch-radar-ring' in c:
