@@ -229,6 +229,18 @@ def test_r_plan_v104_demo_fixture_clean(tmp_path, monkeypatch, capsys):
     row = _row(_model(tmp_path))
     assert row["verdict"] == "pass" and row["items"] == [], row["items"]
     assert {r["loc"].rsplit("/", 1)[-1] for r in row["records"]} == {"C1", "C2"}
+    # 기획에서 파생한 장(C1·C2)은 본문 부에 선다 — 별첨이 아니다(리뷰 1차 I1)
+    book = json.loads((out / "render" / "ir" / "book.json").read_text(encoding="utf-8"))
+    assert [(p["id"], p["label"]) for p in book["parts"]] == [("body", "본문")]
+    # 기획에 없는 장 C9를 더하면 「기획 밖 내용」 알림이 난다(별첨 부로 숨지 않음)
+    from techdoc_core.render.ir import load_ir
+
+    ir = load_ir(out / "render" / "ir")
+    ir.parts[0].chapters.append(IRChapter("C9", "덧붙인 장", "md/99_C9.md", [], "# C9\n"))
+    ir.write(out)
+    extra = [i for i in _row(_model(tmp_path))["items"] if i["loc"] == "IR:C9"]
+    assert len(extra) == 1 and extra[0]["kind"] == ADVISORY_KIND
+    assert "기획 밖 내용 — 기획 개정 또는 별첨" in extra[0]["msg"]
 
 
 def test_r_plan_v104_deterministic(tmp_path):

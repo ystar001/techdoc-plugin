@@ -11,10 +11,11 @@ import json
 import re
 from pathlib import Path
 
-# 범용 기본 config — 숫자 ID=본문, 영문 prefix=별첨. 프로젝트별 config로 교체 가능.
+# 범용 기본 config — 숫자 ID·기획서 장 id(`C<n>`, plan_gate outline·migrate가 만듦)=본문, 그 밖 영문
+# prefix=별첨. 본문 규칙은 하나(Part 순서 목록에 본문이 두 번 서지 않게). 프로젝트별 config로 교체 가능.
 DEFAULT_ROUTING = {
     "parts": [
-        {"key": "body", "pattern": r"^\d+(?:\.\d+)*$", "dir": "Part-본문", "label": "본문"},
+        {"key": "body", "pattern": r"^C?\d+(?:\.\d+)*$", "dir": "Part-본문", "label": "본문"},
         {"key": "appendix", "pattern": r"^[A-Za-z]", "dir": "Part-별첨", "label": "별첨"},
     ]
 }
