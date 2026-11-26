@@ -185,6 +185,57 @@ def test_deck_ir_deterministic(tmp_path):
     assert c["source_hash"] != data["source_hash"]
 
 
+def test_deck_ir_carries_deck_options_and_cover(tmp_path):
+    """리뷰 1차 I1 — 덱 단위 설정(word_wrap·show_source·editable)과 표지가 IR에 실린다.
+    슬라이드 word_wrap은 「슬라이드 > 설계 파일 options > 설정」 순으로 합쳐 모든 장에 값이 있다."""
+    from techdoc_core.deck.ir import build_deck_ir
+    from techdoc_core.deck.spec import load_deck_config, load_specs
+
+    src = tmp_path / "p"
+    _spec_file(src, [
+        {"id": "a1", "type": "T1", "headline": "가", "bullets": ["x"]},
+        {"id": "a2", "type": "T1", "headline": "나", "bullets": ["y"], "word_wrap": True},
+    ], name="a.yaml", options={"word_wrap": False})
+    _spec_file(src, [{"id": "b1", "type": "T1", "headline": "다", "bullets": ["z"]}], name="b.yaml")
+    _write(src / "deck.yaml", {
+        "title": "t", "word_wrap": True, "show_source": False, "editable": True,
+        "cover": {"kicker": "K", "title1": "표지", "motif_labels": ["단계 1", "단계 2"]},
+        "specs": ["a.yaml", "b.yaml"]})
+    cfg = load_deck_config(src / "deck.yaml")
+    d = build_deck_ir(cfg, load_specs(cfg)).to_dict()
+    assert d["options"] == {"word_wrap": True, "show_source": False, "editable": True}
+    assert d["cover"] == {"kicker": "K", "title1": "표지", "motif_labels": ["단계 1", "단계 2"]}
+    ww = {s["id"]: s["word_wrap"] for s in d["slides"]}
+    assert ww == {"a1": False, "a2": True, "b1": True}  # 파일 options > 설정, 슬라이드 > 파일
+
+
+def test_deck_sources_glob_escape_missing_and_relative(tmp_path):
+    """리뷰 1차 M1·M2 — 설정 폴더 이름의 글롭 문자는 이스케이프, 0건 글롭은 missing으로 남고,
+    절대 경로는 설정 폴더 기준 상대 경로로 실린다(기계 경로가 deck.json에 들어가지 않게)."""
+    from techdoc_core.deck.ir import build_deck_ir, resolve_sources
+    from techdoc_core.deck.spec import load_deck_config
+
+    src = tmp_path / "p[1]"
+    _write(src / "md" / "01.md", "가")
+    _write(src / "deck.yaml", {"title": "t", "sources": {
+        "1": "md/0*.md", "2": "md/none_*.md", "3": str((src / "md" / "01.md").resolve())}})
+    cfg = load_deck_config(src / "deck.yaml")
+    s = resolve_sources(cfg)
+    assert s == {"1": ["md/01.md"], "2": ["md/none_*.md"], "3": ["md/01.md"]}
+    h1 = build_deck_ir(cfg, []).source_hash
+    _write(src / "md" / "none_x.md", "나")  # 0건이던 글롭이 이제 맞음 → 해시가 바뀐다
+    assert build_deck_ir(load_deck_config(src / "deck.yaml"), []).source_hash != h1
+
+
+def test_deck_config_slide_types_warns_unsupported(tmp_path):
+    """리뷰 1차 M3 — 사용자 장 유형 모듈(slide_types)은 아직 지원하지 않는다고 경고한다."""
+    from techdoc_core.deck.spec import DeckSpecWarning, load_deck_config
+
+    _write(tmp_path / "deck.yaml", {"title": "t", "slide_types": ["my_types.py"]})
+    with pytest.warns(DeckSpecWarning, match="slide_types"):
+        load_deck_config(tmp_path / "deck.yaml")
+
+
 # ── 책 IR → 덱 뼈대 ──
 
 C1_MD = """# 1장 검색의 한계

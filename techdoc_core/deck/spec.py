@@ -589,6 +589,9 @@ def load_deck_config(path: str | Path) -> DeckConfig:
         data.setdefault("theme_file", theme)
         theme = "light"
     data["theme"] = THEME_ALIASES.get(theme, theme)
+    if data.get("slide_types"):
+        _warn(f"{path.name}: slide_types(사용자 장 유형 모듈)는 아직 지원하지 않음 — 유형 14종만 쓴다 "
+              f"({', '.join(SLIDE_TYPES)}). 모듈을 실행하지 않는다")
     try:
         return DeckConfig(**data, base_dir=path.parent)
     except ValidationError as e:
@@ -631,7 +634,18 @@ _HEX6 = re.compile(r"^[0-9a-fA-F]{6}$")
 
 
 def _legacy_hex(where: str, v: Any) -> str:
-    s = f"{v:06d}" if isinstance(v, int) and not isinstance(v, bool) else str(v).strip()
+    """원본 꼴 색 값 → `#rrggbb`. 따옴표 없는 수는 YAML이 정수로 읽는다 — 0으로 시작하지 않는 6자리는
+    그대로 쓰고, 그보다 짧으면 YAML 1.1이 0으로 시작하는 글을 8진수로 읽은 것이라 8진수 글로 되살린다
+    (따옴표를 쓰라고 경고)."""
+    if isinstance(v, int) and not isinstance(v, bool):
+        if len(str(v)) == 6:
+            s = str(v)
+        else:
+            s = format(v, "o").zfill(6)
+            _warn(f"{where}: 따옴표 없는 색 값 {v!r}을 8진수로 읽은 것으로 보고 {s}로 되살림 — "
+                  f"색 값은 따옴표로 감싼다(\"{s}\")")
+    else:
+        s = str(v).strip()
     s = s.lstrip("#")
     if not _HEX6.match(s):
         raise DeckSpecError(f"{where}: 6자리 hex 색이 아님 ({v!r})")

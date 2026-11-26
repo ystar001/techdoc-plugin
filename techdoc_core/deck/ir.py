@@ -3,11 +3,16 @@
 출력 `<out>/render/deck/deck.json` (경로는 `techdoc_core.plan.trace.DECK_IR` — V104가 같은 곳을 읽는다)::
 
     {schema: techdoc-deck/1, title, version, label, org, theme, theme_file?, edition?,
-     slides[{id, type, crumb, item?, headline, source, takeaway?, badge?, notes?, hidden,
-             chap?, refs?, mark?, plan_msg?, word_wrap?, body{…유형별}}],
+     options{word_wrap, show_source, editable}, cover{kicker, title1, title2, motif_labels, …},
+     slides[{id, type, crumb, item?, headline, source, takeaway?, badge?, notes?, hidden, word_wrap,
+             chap?, refs?, mark?, plan_msg?, body{…유형별}}],
      sources{키: [원고 md 경로]}, source_hash}
 
+- `options`: 덱 단위 설정 — 어절 줄바꿈·출처 줄 표시·편집 가능 도판. `cover`: 설정의 표지 값 그대로.
+- 슬라이드 `word_wrap`은 「슬라이드 > 설계 파일 options > 설정」 순으로 합친 값(모든 장에 있다).
 - `sources`: 설정 `sources`의 경로·글롭을 설정 파일 폴더 기준으로 풀어 정렬한 상대 경로(키도 자연 정렬).
+  절대 경로도 설정 폴더 기준 상대 경로로 바꿔 싣는다(기계 경로가 IR에 들어가지 않게, G13).
+  0건 글롭은 글롭 글 그대로 남겨 `missing`으로 센다.
 - `source_hash`: (키, 경로, 파일 내용 sha256)을 순서대로 이은 sha256 — 원고가 바뀌면 바뀐다.
   없는 파일은 `missing`으로 넣는다(조용히 빼지 않음).
 - 결정성(G13): 시각·랜덤 id 없음, JSON 키 정렬, `\\n` 줄끝, UTF-8. 카드·KeyRef 스키마와 무관한 렌더 산출물이다.
@@ -32,7 +37,7 @@ __all__ = ["DECK_SCHEMA", "DeckIR", "build_deck_ir", "deck_ir_bytes", "resolve_s
            "write_deck_ir"]
 
 DECK_SCHEMA = "techdoc-deck/1"
-_OPTIONAL = ("item", "takeaway", "badge", "notes", "chap", "refs", "mark", "plan_msg", "word_wrap")
+_OPTIONAL = ("item", "takeaway", "badge", "notes", "chap", "refs", "mark", "plan_msg")
 
 
 @dataclass
@@ -47,10 +52,13 @@ class DeckIR:
     source_hash: str = ""
     theme_file: str | None = None
     edition: str | None = None
+    options: dict[str, bool] = field(default_factory=dict)
+    cover: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"schema": DECK_SCHEMA, "title": self.title, "version": self.version,
                              "label": self.label, "org": self.org, "theme": self.theme,
+                             "options": self.options, "cover": self.cover,
                              "slides": self.slides, "sources": self.sources,
                              "source_hash": self.source_hash}
         if self.theme_file is not None:
@@ -60,9 +68,11 @@ class DeckIR:
         return d
 
 
-def _slide(sp: SlideSpec) -> dict[str, Any]:
+def _slide(sp: SlideSpec, word_wrap: bool) -> dict[str, Any]:
     d: dict[str, Any] = {"id": sp.id, "type": sp.type, "crumb": sp.crumb, "headline": sp.headline,
-                         "source": sp.source, "hidden": sp.hidden, "body": sp.body}
+                         "source": sp.source, "hidden": sp.hidden,
+                         "word_wrap": word_wrap if sp.word_wrap is None else sp.word_wrap,
+                         "body": sp.body}
     for k in _OPTIONAL:
         v = getattr(sp, k)
         if v is not None:
@@ -71,21 +81,30 @@ def _slide(sp: SlideSpec) -> dict[str, Any]:
 
 
 def _rel(p: Path, base: Path) -> str:
-    return Path(os.path.relpath(p, base)).as_posix()
+    """설정 폴더 기준 상대 경로(posix). 다른 드라이브라 상대로 못 만들면 절대 경로 그대로."""
+    try:
+        return Path(os.path.relpath(Path(p).resolve(), Path(base).resolve())).as_posix()
+    except ValueError:
+        return Path(p).as_posix()
 
 
 def resolve_sources(config: DeckConfig) -> dict[str, list[str]]:
-    """설정 `sources` → {키: [설정 폴더 기준 상대 경로]} — 글롭은 풀어 정렬, 키는 자연 정렬."""
+    """설정 `sources` → {키: [설정 폴더 기준 상대 경로]} — 글롭은 풀어 정렬, 키는 자연 정렬.
+
+    설정 폴더 이름의 글롭 문자(`[`·`*`)는 이스케이프한다. 0건 글롭은 글 그대로 남긴다(missing).
+    """
     base = config.base_dir
     out: dict[str, list[str]] = {}
     for key in sorted(config.sources, key=natural_key):
         paths: list[str] = []
         for pat in config.sources[key]:
+            absolute = Path(pat).is_absolute()
             if glob.has_magic(pat):
-                hits = sorted(_rel(Path(h), base) for h in glob.glob(str(base / pat)))
-                paths.extend(hits)
+                search = pat if absolute else os.path.join(glob.escape(str(base)), pat)
+                hits = sorted(_rel(Path(h), base) for h in glob.glob(search))
+                paths.extend(hits or [_rel(Path(pat), base) if absolute else Path(pat).as_posix()])
             else:
-                paths.append(Path(pat).as_posix())
+                paths.append(_rel(Path(pat), base) if absolute else Path(pat).as_posix())
         out[key] = sorted(dict.fromkeys(paths))
     return out
 
@@ -104,9 +123,12 @@ def build_deck_ir(config: DeckConfig, specs: list[SlideSpec]) -> DeckIR:
     """설정 + 설계 파일 장들 → 덱 IR. 장 순서는 받은 순서(설정 `specs` 순서) 그대로."""
     sources = resolve_sources(config)
     return DeckIR(title=config.title, version=config.version, label=config.label, org=config.org,
-                  theme=config.theme, slides=[_slide(s) for s in specs], sources=sources,
-                  source_hash=_source_hash(sources, config.base_dir),
-                  theme_file=config.theme_file, edition=config.edition)
+                  theme=config.theme, slides=[_slide(s, config.word_wrap) for s in specs],
+                  sources=sources, source_hash=_source_hash(sources, config.base_dir),
+                  theme_file=config.theme_file, edition=config.edition,
+                  options={"word_wrap": config.word_wrap, "show_source": config.show_source,
+                           "editable": config.editable},
+                  cover=dict(config.cover))
 
 
 def deck_ir_bytes(ir: DeckIR) -> bytes:

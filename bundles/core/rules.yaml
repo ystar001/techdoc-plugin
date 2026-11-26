@@ -1562,7 +1562,7 @@
     level: 기록만
   - gate: V84
     level: 기록만
-  - gate: DECK-style-ussa
+  - gate: DECK-style-org
     level: 막음
   edition: 플러그인 판 문구
 - id: Q5-052
@@ -2421,7 +2421,7 @@
   enforce:
   - gate: V47
     level: 막음
-  - gate: DECK-style-ussa
+  - gate: DECK-style-org
     level: 막음
   edition: 플러그인 판 문구
   design_class: readability

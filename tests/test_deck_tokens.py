@@ -158,19 +158,65 @@ def test_legacy_theme_file_maps_to_tokens(tmp_path):
     assert tok.pt("deck.size.min") == 12
 
 
-def test_deck_no_private_theme_names():
-    """플러그인 전 파일에 사용자 테마 이름·기관 CI 낱말 0 — 공개 경계 낱말 목록으로 본다."""
+def test_legacy_theme_unquoted_octal_hex_restored(tmp_path):
+    """리뷰 1차 M4 — 따옴표 없는 0으로 시작하는 hex(`012345`)를 PyYAML이 8진수 정수로 읽어도 바르게 되살리고
+    따옴표를 쓰라고 경고한다. 0으로 시작하지 않는 6자리 수(`147646`)는 경고 없이 그대로."""
+    import warnings
+
+    from techdoc_core.deck.spec import DeckSpecWarning, load_legacy_theme
+
+    f = tmp_path / "t.yaml"
+    f.write_text("colors:\n  green: 012345\n  red: 147646\n  blue: 000017\n", encoding="utf-8")
+    assert isinstance(yaml.safe_load(f.read_text(encoding="utf-8"))["colors"]["green"], int)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        tok = load_legacy_theme(f, load_tokens(media="deck"))
+    assert tok.get("deck.color.accent") == "#012345"
+    assert tok.get("deck.color.risk") == "#147646"
+    assert tok.get("deck.color.info") == "#000017"
+    msgs = [str(x.message) for x in w if issubclass(x.category, DeckSpecWarning)]
+    assert any("green" in m and "따옴표" in m for m in msgs), msgs
+    assert not any("red" in m for m in msgs), msgs
+
+
+# 공개 경계 낱말 목록에 반드시 들어 있어야 할 사용자 덱 테마 이름·기관 CI 낱말 — 낱말 자체는 공개
+# 시험에 쓸 수 없으므로 sha256 앞 16자로 고정한다(대소문자 꼴마다 하나). 리뷰 1차 M8·I2.
+REQUIRED_WORD_HASHES = {
+    "c8496baff52f0bd6", "e5789ea22dfb0888",  # 사용자 테마 이름(소문자·대문자)
+    "2494e0e689082a5a",                      # 사용자 테마 이름 2
+    "0ae4757ab8f52de7", "470b9cbc5a30a535",  # 기관 약어(대문자·소문자)
+}
+
+
+def _boundary_words() -> list[str]:
     if not BOUNDARY_WORDS.is_file():
         pytest.skip("공개 경계 낱말 목록 없음(공개 미러) — private 레포에서만 검사")
+    from scripts.check_public_boundary import _read_lines
+
+    return _read_lines(BOUNDARY_WORDS)
+
+
+def test_deck_no_private_theme_names():
+    """플러그인 전 파일에 사용자 테마 이름·기관 CI 낱말 0 — 고정 낱말(해시)이 목록에 있고, 목록으로 검사해 0건."""
+    import hashlib
+
     from scripts.check_public_boundary import _read_lines, scan
 
-    words = _read_lines(BOUNDARY_WORDS)
-    # 원본 스킬의 사용자 테마(있으면) — 파일 이름과 name 칸이 낱말 목록에 들어 있어야 한다
-    skill_themes = Path.home() / ".claude" / "skills" / "message-deck" / "themes"
-    for p in sorted(skill_themes.glob("*.yaml")) if skill_themes.is_dir() else []:
-        name = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("name", p.stem)
-        assert any(w in p.stem for w in words), f"낱말 목록에 테마 파일 이름 없음: {p.name}"
-        assert any(w in str(name) for w in words), f"낱말 목록에 테마 이름 없음: {p.name}"
+    words = _boundary_words()
+    have = {hashlib.sha256(w.encode("utf-8")).hexdigest()[:16] for w in words}
+    assert have >= REQUIRED_WORD_HASHES, sorted(REQUIRED_WORD_HASHES - have)
     baseline = set(_read_lines(BOUNDARY_BASELINE)) if BOUNDARY_BASELINE.is_file() else set()
     hits = scan(PLUGIN, words, baseline)
     assert hits == [], hits[:5]
+
+
+def test_deck_skill_theme_names_in_boundary_words():
+    """원본 발표 스킬 폴더가 있는 환경에서만 — 그 테마 파일 이름·name 칸이 낱말 목록에 든다(없으면 skip)."""
+    skill_themes = Path.home() / ".claude" / "skills" / "message-deck" / "themes"
+    if not skill_themes.is_dir():
+        pytest.skip("원본 발표 스킬 테마 폴더 없음 — 사용자 환경에서만 검사")
+    words = _boundary_words()
+    for p in sorted(skill_themes.glob("*.yaml")):
+        name = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("name", p.stem)
+        assert any(w in p.stem for w in words), f"낱말 목록에 테마 파일 이름 없음: {p.name}"
+        assert any(w in str(name) for w in words), f"낱말 목록에 테마 이름 없음: {p.name}"
