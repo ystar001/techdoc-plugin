@@ -1,0 +1,6 @@
+# 본보기 덱 — seminar(성과 발표·세미나). 가상 주제·수치. 사용자 승인 전에는 본보기(samples)로 쓰지 않는다.
+title: 알림 한 번이 비운 서가
+version: 본보기 1판
+label: 본보기
+theme: slate
+specs: [spec_main.yaml]

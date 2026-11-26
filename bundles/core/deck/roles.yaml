@@ -1,0 +1,160 @@
+# 덱 장 역할 패턴 — techdoc-deck-roles/1 (v1.12-h1d, 결정 E25 · 요구 R4)
+#
+# 기획서 14절 ④ 잘의 장 계획 「역할」 칸과 콘티의 「역할」 칸은 아래 label(또는 aliases) 가운데 하나다.
+# 역할마다 — use(쓰는 자리) · eye_order(첫째·둘째·셋째로 보이는 것, 시선 순서 = 이야기 순서) · emphasis(강조 한 곳의
+# 자리) · density(글 밀도 안내) · types(설계 파일 장 유형 — techdoc_core/deck/spec.py의 COVER·TOC·DIV·T1~T11) ·
+# principles(받치는 원칙 id, principles.yaml).
+# density·묶음 수는 **안내**다(상한 아님 — 넘치면 장을 나눈다, P0-02). 역할 이름은 화면에 쓰지 않는다(DP-19).
+schema: techdoc-deck-roles/1
+
+# 기획서 「색의 뜻」 표의 색 이름 → 의미색 토큰 `deck.meaning.<id>`(tokens_deck.yaml, 테마 의미색 참조).
+# 강조색(제안)은 장마다 한 곳(DP-04), 기존·중립은 비교 대상(DP-05), 위험·참고는 뜻이 있을 때만(DP-06·DP-07).
+meanings:
+  제안: proposal
+  기존: current
+  위험: risk
+  참고: reference
+  중립: neutral
+
+roles:
+  - id: question
+    label: 물음
+    aliases: [도입 물음]
+    use: 첫 장·장 머리 — 청중이 답을 궁금해할 물음을 세운다. 답은 뒤 장이 준다.
+    eye_order: [물음 헤드라인, 물음을 낳는 수치나 그림 하나, 출처]
+    emphasis: 물음을 낳는 수치 하나(없으면 헤드라인 자체가 강조)
+    density: 가장 낮음 — 헤드라인 한 줄과 시각 하나
+    types: [T1, T8, T11]
+    principles: [DP-01, DP-03, DP-17]
+  - id: key_claim
+    label: 핵심 주장
+    use: 덱 전체의 답이나 장의 결론을 한 문장으로 못 박는다(결론 먼저 쓰임새의 첫 본문 장).
+    eye_order: [결론 헤드라인, 받치는 한 문장이나 수치, 출처]
+    emphasis: 결론을 말하는 낱말이나 수치 하나
+    density: 낮음 — 한 문장과 받침 하나
+    types: [T1, T3]
+    principles: [DP-02, DP-03, DP-13]
+  - id: evidence_number
+    label: 근거 수치
+    aliases: [근거]
+    use: 주장을 받치는 수치 — 차트·수치 카드·작은 표.
+    eye_order: [결론 헤드라인, 강조한 값, 비교 대상(회색), 출처]
+    emphasis: 결론을 말하는 값 하나(의미색 제안) — 나머지는 중립 회색
+    density: 낮음~중간 — 범주·카드는 네 개 안팎, 넘치면 나눈다
+    types: [T3, T4, T8]
+    principles: [DP-02, DP-04, DP-05, DP-10, DP-15]
+  - id: evidence_figure
+    label: 근거 그림
+    use: 말보다 그림이 빠른 근거 — 사진·도해·구조도.
+    eye_order: [결론 헤드라인, 그림 속 강조 자리, 짧은 설명]
+    emphasis: 그림에서 결론을 가리키는 자리 하나
+    density: 낮음 — 그림이 본문 영역을 차지하고 글은 한두 줄
+    types: [T11, T5, T2]
+    principles: [DP-02, DP-08, DP-09]
+  - id: contrast
+    label: 대비
+    use: 지금과 바뀐 뒤, 기존과 제안 — 둘을 나란히 놓아 차이를 보인다.
+    eye_order: [결론 헤드라인, 기존(왼쪽), 제안(오른쪽), 차이 표시]
+    emphasis: 제안 쪽의 차이 한 곳(의미색 제안), 기존은 기존·중립색
+    density: 중간 — 양쪽 항목 수와 순서를 맞춘다
+    types: [T9, T2, T3]
+    principles: [DP-05, DP-06, DP-08, DP-17]
+  - id: process
+    label: 과정
+    use: 단계·순서·일정 — 왼쪽에서 오른쪽으로 흐르는 절차.
+    eye_order: [결론 헤드라인, 첫 단계, 다음 단계들, 강조 단계]
+    emphasis: 지금 할 단계나 결론이 걸린 단계 하나
+    density: 중간 — 단계 다섯 개 안팎, 단계마다 짧은 제목
+    types: [T5, T7]
+    principles: [DP-08, DP-10, DP-14]
+  - id: transition
+    label: 전환
+    use: 다음 부분으로 넘어가는 숨 쉬는 장 — 다음 물음을 던진다(구조 이름표를 달지 않는다).
+    eye_order: [다음 물음, 부분 번호]
+    emphasis: 다음 물음 한 줄(따로 색을 쓰지 않음)
+    density: 가장 낮음 — 한 줄
+    types: [DIV, T1]
+    principles: [DP-17, DP-19]
+  - id: summary
+    label: 요약
+    use: 부분이나 덱 끝에서 앞의 결론을 셋 안팎으로 묶는다.
+    eye_order: [묶는 헤드라인, 첫째 결론, 둘째·셋째 결론]
+    emphasis: 다음 행동으로 이어지는 결론 하나
+    density: 중간 — 결론 셋, 각 한두 줄
+    types: [T10, T4, T1]
+    principles: [DP-03, DP-10, DP-18]
+  - id: request
+    label: 요청
+    use: 끝맺음 — 청중이 할 일(결정·행동)을 무엇을·언제까지로 청한다.
+    eye_order: [요청 헤드라인, 결정할 것, 언제까지]
+    emphasis: 결정할 것 하나
+    density: 가장 낮음 — 요청 한 문장과 항목 두세 개
+    types: [T1, T7, T9]
+    principles: [DP-02, DP-13]
+  - id: qa_backup
+    label: 질문 대비
+    aliases: [백업]
+    use: 예상 질문에 답할 숨김 장 — 본 흐름에는 나오지 않는다.
+    eye_order: [답 헤드라인, 근거 표나 수치, 출처]
+    emphasis: 질문에 답하는 값 하나
+    density: 중간~높음 — 질문받았을 때만 띄우므로 근거를 넉넉히
+    types: [T4, T8, T9]
+    principles: [DP-02, DP-11]
+  - id: concept
+    label: 개념
+    use: 강의 — 새 낱말이나 개념 하나를 정의하고 그림으로 보인다(뒤 장이 이것을 딛고 쌓는다).
+    eye_order: [개념을 말하는 헤드라인, 정의 그림, 짧은 예]
+    emphasis: 정의의 핵심 낱말이나 그림 속 자리 하나
+    density: 중간 — 정의 한 문장과 그림 하나
+    types: [T2, T5, T11]
+    principles: [DP-08, DP-16]
+  - id: practice
+    label: 연습
+    use: 강의 — 청중이 직접 떠올리거나 풀어 보는 장. 답은 다음 장이나 발표자가 준다.
+    eye_order: [풀어 볼 물음, 주어진 자료, 생각할 시간 표시]
+    emphasis: 풀어 볼 물음 하나
+    density: 낮음 — 물음과 자료만
+    types: [T1, T4, T8]
+    principles: [DP-14, DP-18]
+  - id: explanation
+    label: 설명
+    use: 배포용 읽기 — 발표자 없이 혼자 읽어도 이해되게 결론과 설명 글을 함께 싣는다.
+    eye_order: [결론 헤드라인, 설명 글, 받치는 그림이나 표]
+    emphasis: 읽는 사람이 꼭 가져갈 한 곳
+    density: 높음 — 장마다 설명 글(그래도 묶음은 네 개 안팎, 넘치면 장을 나눔)
+    types: [T1, T2, T4]
+    principles: [DP-08, DP-10, DP-12]
+  - id: cover
+    label: 표지
+    use: 덱의 첫 화면 — 무엇에 관한 발표인지와 표지 개념.
+    eye_order: [제목, 부제, 판·날짜]
+    emphasis: 제목(표지 개념의 그림 하나)
+    density: 가장 낮음
+    types: [COVER]
+    principles: [DP-01, DP-09]
+  - id: wayfinding
+    label: 길잡이
+    use: 차례 — 구조 이름표가 아니라 부분마다의 결론·물음을 차례로 보인다.
+    eye_order: [부분별 물음이나 결론, 지금 위치]
+    emphasis: 지금 위치 하나
+    density: 낮음 — 부분 다섯 개 안팎
+    types: [TOC]
+    principles: [DP-19, DP-10]
+
+# 디자인 검토 다섯 물음(prompts/design_review.md 「덱 — 다섯 물음」) — 캡처를 보고 디자이너·청중 관점이 답한다.
+review_questions:
+  - id: glance
+    text: 3초 안에 결론이 보이나
+    principles: [DP-01, DP-03, DP-09]
+  - id: eye_story
+    text: 시선 순서가 이야기 순서와 같은가
+    principles: [DP-02, DP-08, DP-15, DP-16]
+  - id: one_meaning
+    text: 의미색·모양이 덱 내내 한 뜻인가
+    principles: [DP-04, DP-05, DP-06, DP-07]
+  - id: backstage
+    text: 기획이 글로 드러난 곳이 없는가
+    principles: [DP-11, DP-12, DP-19]
+  - id: next_question
+    text: 각 장이 다음 물음을 낳는가
+    principles: [DP-10, DP-13, DP-14, DP-17, DP-18]

@@ -30,7 +30,16 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from techdoc_core.design.tokens import THEME_ALIASES, Token, Tokens, load_tokens
+from techdoc_core.design.tokens import (
+    _REF,
+    DECK_CORE_FILE,
+    THEME_ALIASES,
+    Token,
+    Tokens,
+    _read_layer,
+    core_tokens_path,
+    load_tokens,
+)
 
 __all__ = [
     "BODY_TYPES", "COMMON_FIELDS", "LEGACY_COLOR_MAP", "LEGACY_COVER_MAP", "LIMITS", "SLIDE_TYPES",
@@ -690,4 +699,15 @@ def load_legacy_theme(path: str | Path, tokens: Tokens | None = None) -> Tokens:
         put("deck.font.symbol", [str(raw["symbol_font"])], "font")
     if raw.get("font_files"):
         put("deck.font.files", [str(x) for x in raw["font_files"]], "file")
+    # 덱 본체 층에서 덮은 색을 참조하는 토큰(의미색 `deck.meaning.*` 등)도 새 값을 따른다(v1.12-h1d) —
+    # 바탕 Tokens는 참조가 이미 풀린 값이라 본체 파일의 참조 꼴을 다시 읽는다. 아래 층(분야·프로젝트)이 직접
+    # 정한 값(층이 core가 아님)은 그대로 둔다.
+    touched = {n for n, t in entries.items() if t.layer == _LEGACY_LAYER}
+    for row in _read_layer("core", core_tokens_path().parent / DECK_CORE_FILE):
+        m = _REF.match(str(row["value"]))
+        if m and m.group(1) in touched and row["name"] in entries \
+                and entries[row["name"]].layer == "core":
+            old = entries[row["name"]]
+            entries[row["name"]] = Token(old.name, entries[m.group(1)].value, old.unit, old.cls, old.why,
+                                         _LEGACY_LAYER)
     return Tokens(entries, theme=base.theme)

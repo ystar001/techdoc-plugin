@@ -1,6 +1,7 @@
 # 덱(발표자료) 토큰 — 본체 층, `load_tokens(..., media="deck")`일 때만 겹친다 (v1.12-h1, 결정 E23-1).
 # 값의 출발점: 발표 생성기(원본 build_deck.py)의 상수 — 16:9 슬라이드, 좌우 여백, 본문 영역, 글자 크기.
-# 색은 여기에 없다 — 웹북과 같은 이름의 덱 테마 층(themes/deck/<테마>.yaml)에서 온다.
+# 색 값은 여기에 없다 — 웹북과 같은 이름의 덱 테마 층(themes/deck/<테마>.yaml)에서 온다(의미색 `deck.meaning.*`은
+# 그 테마 색을 참조만 한다).
 # 아래 층이 값을 바꾸려면 `override: true`. 가독성 값(deck.size.*)은 플래그 없이 올릴 수만 있다(a2 규칙).
 schema: techdoc-tokens/1
 tokens:
@@ -31,6 +32,15 @@ tokens:
   - {name: deck.cover.size.title, value: 44, unit: pt, class: readability, why: 표지 제목 — 멀리서도 한눈에 읽히는 크기}
   - {name: deck.cover.size.kicker, value: 11, unit: pt, class: readability, why: 표지 머리말(자간 넓힌 대문자 줄) — 장식 표식}
   - {name: deck.cover.size.subtitle, value: 17, unit: pt, class: readability, why: 표지 부제}
+
+  # ── 의미색 (v1.12-h1d, 결정 E25) ──
+  # 기획서 「색의 뜻」 이름(제안·기존·위험·참고·중립, deck/roles.yaml meanings) → 테마 의미색 **참조**(hex를 되풀이하지
+  # 않는다 — 테마·프로젝트·원본 꼴 테마 파일이 색을 바꾸면 뜻 이름도 따라간다). 강조(제안)는 장마다 한 곳(DP-04).
+  - {name: deck.meaning.proposal, value: '{deck.color.accent}', unit: hex, class: identity, why: 「제안」 — 결론·새 방식·강조할 값 하나(DP-04·DP-05)}
+  - {name: deck.meaning.current, value: '{deck.color.muted}', unit: hex, class: identity, why: 「기존」 — 지금 방식·비교 기준. 제안과 나란히 놓일 때 차분한 회색(DP-05)}
+  - {name: deck.meaning.risk, value: '{deck.color.risk}', unit: hex, class: identity, why: 「위험」 — 경고·손실. 덱 내내 같은 뜻으로만(DP-06)}
+  - {name: deck.meaning.reference, value: '{deck.color.info}', unit: hex, class: identity, why: 「참고」 — 보조 정보·출처 표시. 강조와 다른 색}
+  - {name: deck.meaning.neutral, value: '{deck.color.neutral}', unit: hex, class: identity, why: 「중립」 — 강조하지 않는 나머지 계열(DP-05 「나머지는 회색」)}
 
   # ── 글꼴 ──
   - {name: deck.font.body, value: '{font.body}', unit: font, class: readability, why: 본체 본문 글꼴 목록을 그대로 쓴다(웹북·책과 같은 글꼴)}

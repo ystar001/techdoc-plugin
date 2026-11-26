@@ -198,7 +198,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── research_sites.md  research_queries.md
 │   ├── webbook_cover.md                         # v1.12 웹북 책 표지 설계
 │   ├── review_tech.md  review_market.md  review_policy.md  review_consistency.md
-│   ├── design_review.md                         # v1.12 디자인 전문가 검토(표지·쪽·슬라이드·판별, 요구 R4)
+│   ├── design_review.md                         # v1.12 디자인 전문가 검토(표지·쪽·슬라이드·판별·덱 다섯 물음, 요구 R4·결정 E25)
 │   └── ... (기타 프롬프트)
 │
 ├── scripts/                                     # Python 유틸
@@ -238,6 +238,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │             principles.yaml                          # v1.12 P0 최우선 규칙(반드시 하지 말 것·반드시 할 것, R1-1·F103)
 │   │             plan/ (plan_template.md · sections.yaml)  # v1.12 기획서 틀·절 정의 techdoc-plan/1 (결정 E24)
 │   │             deck/ (usages.yaml)                      # v1.12 덱 쓰임새 4종 기본 틀 — 안내만, 상한 아님 (결정 E25)
+│   │             deck/ (principles.yaml · roles.yaml)     # v1.12 덱 디자인 방법 — 출처 있는 원칙 19개(DP-NN)·장 역할 패턴 15종·의미색 이름·검토 다섯 물음 (결정 E25·요구 R4)
+│   │             dicts/deck_plan_words.json               # v1.12 덱 화면 기획 낱말 사전(「기획은 무대 뒤에」, h4 V98이 읽음)
 │   └── kinds/    tech_report/ · methodology/  (kind.yaml · pdf_profile.yaml)  # 문서 종류 묶음 — 기본 설정·분량 프로필·책 조판 PDF 쪽 구성
 ├── techdoc_core/                                # 데이터 모델·렌더러
 │   ├── __init__.py  constants.py  models.py  schemas.py

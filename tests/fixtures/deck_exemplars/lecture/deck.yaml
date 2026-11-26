@@ -1,0 +1,6 @@
+# 본보기 덱 — lecture(강의·교육). 가상 주제·수치. 사용자 승인 전에는 본보기(samples)로 쓰지 않는다.
+title: 평균이 속일 때
+version: 본보기 1판
+label: 본보기
+theme: green
+specs: [spec_main.yaml]

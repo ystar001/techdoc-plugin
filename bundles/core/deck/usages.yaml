@@ -6,7 +6,8 @@
 # - presenter : 발표자가 말로 이끄는가 — handout(배포용 읽기)만 false. 읽기용만 고르면 시간·장소·발표 방식은
 #               선택 칸(V101)
 # - persuasive: 의사결정·설득 쓰임새 — ⑤ 질문과 답변이 3개보다 적으면 경고(V102, 막지 않음)
-# 역할 패턴·의미색·본보기는 h1d(`roles.yaml`·`principles.yaml`)가 출처 있는 원칙으로 더하고 다듬는다.
+# 역할 패턴·의미색·출처 있는 원칙은 같은 폴더 `roles.yaml`·`principles.yaml`(v1.12-h1d), 쓰임새마다의 본보기 설계는
+# `tests/fixtures/deck_exemplars/<쓰임새>/`(사용자 승인 전 — 승인 전에는 본보기로 쓰지 않음).
 schema: techdoc-deck-usages/1
 mixed_advice: >-
   여럿을 고르면(예: 브리핑 + 배포용) 발표용 덱과 읽기용 판을 따로 기획하라고 안내한다(같은 덱에 두 밀도를 섞지 않음).

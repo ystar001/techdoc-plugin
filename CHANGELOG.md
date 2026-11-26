@@ -6,6 +6,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-h1d — 덱 디자인 방법: 원칙·역할 패턴·시각 문법·본보기, 결정 E25 · 요구 R4)
+
+- **출처 있는 원칙** 새 `bundles/core/deck/principles.yaml`(`techdoc-deck-principles/1`) — 덱 디자인 원칙 19개 `DP-01`~`DP-19`(시선 위계·주장-근거 장·한 장 한 메시지·강조 한 곳·나머지 회색·의미색 한 뜻·색만으로 구별 금지·근접 정렬·덜어 내기·묶음 네 개 안팎(안내 — 넘치면 나눔)·화면 글을 말로 되풀이 않기·발표용/읽기용 분리·답 먼저·차례로 드러내기·차트 모양 호환·아는 말로·대비와 리듬·떠올려 보기·기획은 무대 뒤에). 항목마다 한 줄·까닭·**출처 요약**(공개 연구·실무 지침 — 출처 없는 원칙은 넣지 않음)·근거 성격.
+- **장 역할 패턴** 새 `bundles/core/deck/roles.yaml`(`techdoc-deck-roles/1`) — 역할 15종(물음·핵심 주장·근거 수치·근거 그림·대비·과정·전환·요약·요청·질문 대비·개념·연습·설명·표지·길잡이)마다 쓰는 자리·시선 순서·강조 자리 하나·글 밀도 안내(상한 아님)·장 유형(COVER·TOC·DIV·T1~T11) 연결·받치는 원칙. 기획서 「색의 뜻」 이름 → 의미색 지도 `meanings`, 디자인 검토 다섯 물음 `review_questions`.
+- **의미색** `bundles/core/tokens_deck.yaml`에 `deck.meaning.{proposal, current, risk, reference, neutral}`(제안·기존·위험·참고·중립) — 테마 의미색 `deck.color.*` **참조**(hex 되풀이 없음, 테마 4종·프로젝트 층을 따라감). `spec.load_legacy_theme`(원본 꼴 테마 파일)이 덮은 색을 참조하는 덱 토큰도 새 값을 따르게 고침.
+- **기획 낱말 사전** 새 `bundles/core/dicts/deck_plan_words.json` — 덱 화면에 나오면 안 되는 기획 낱말·구조 이름표(칸 전체일 때만)·자기 선언 꼴·기획 id 꼴. h4 V98(기획 노출 검사)이 그대로 읽는다.
+- **디자인 검토 다섯 물음** `prompts/design_review.md` 「덱 — 다섯 물음」 — 3초 안에 결론이 보이나 · 시선 순서 = 이야기 순서 · 의미색·모양이 덱 내내 한 뜻 · 기획이 글로 드러난 곳 없음 · 각 장이 다음 물음을 낳나. 지적에 원칙 id(`DP-NN`)를 단다.
+- **본보기 덱 4종**(설계 수준) 새 `tests/fixtures/deck_exemplars/{briefing,lecture,seminar,handout}/{기획서.md, storyboard.md, deck.yaml, spec_main.yaml}` — 가상의 중립 주제로 기획서 다섯 칸 → 콘티 → 설계 YAML. 기획서는 V101~V103 지적 0, 설계는 경고 없이 읽힘, 화면 글에 기획 낱말 0, 장마다 강조 한 곳 이하. **사용자 승인 전**(h3 빌드·h7 캡처 뒤 모아 보기로 승인) — 승인 전에는 본보기(samples)로 쓰지 않는다.
+- 테스트 `tests/test_deck_design_method.py`(`test_e25_principles_have_sources`·`test_e25_roles_map_to_slide_types`·`test_e25_meaning_tokens_reference_theme`·`test_e25_exemplars_plans_pass_gates`·`test_e25_exemplars_no_plan_words_on_slides`·`test_e25_exemplars_one_emphasis_per_slide`·`test_e25_no_private_words` 외).
+
 ### Added (v1.12-h1 — 덱 토큰·중립 테마·덱 IR·책 IR에서 덱 뼈대, 결정 E23-1)
 
 - **덱 토큰** 새 `bundles/core/tokens_deck.yaml` — `deck.slide.*`(16:9, 13.333×7.5in·여백·내용 폭)·`deck.body_area.*`(본문 영역, 아래 한계 `limit` 6.9in = 넘침 검사 기본)·`deck.size.{headline, headline_tight, body, table, note, min}`(`min` 12pt = 도판 글자 하한, `override: true` 없이 못 내림)·`deck.cover.size.*`·`deck.font.*`. `load_tokens(..., media="web"|"print"|"deck")` — `deck`일 때만 덱 층을 겹치고 그 밖에는 `deck.*`가 없다(웹·인쇄 결과 무변경). 길이 단위 `in`(`Tokens.inch`)과 값 참조 `{토큰 이름}`(겹침 뒤에 풀림, 색은 6자리 hex로) 추가.

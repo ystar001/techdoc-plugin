@@ -1,0 +1,6 @@
+# 본보기 덱 — handout(배포용 읽기). 가상 주제·수치. 사용자 승인 전에는 본보기(samples)로 쓰지 않는다.
+title: 하루 80리터를 아끼는 네 가지 습관
+version: 본보기 1판
+label: 본보기
+theme: light
+specs: [spec_main.yaml]
