@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import functools
 import os
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-__all__ = ["FontMissingError", "FontSet", "Measure", "find_font", "plain", "resolve_fonts", "runs"]
+__all__ = ["FontFallbackWarning", "FontMissingError","FontSet", "Measure", "find_font", "plain", "resolve_fonts", "runs"]
 
 DOCTOR_HINT = ("글꼴 진단: `python -m scripts.doctor` — 덱 글꼴을 설치하거나 프로젝트 토큰 "
                "`deck.font.body`에 설치된 글꼴 이름을 앞에 둔다")
@@ -33,6 +34,10 @@ _STYLE_WEIGHT = {"thin": 100, "extralight": 200, "ultralight": 200, "light": 300
 
 class FontMissingError(RuntimeError):
     """덱 글꼴을 시스템에서 찾지 못함 — 넘침 예측이 틀어지므로 대체하지 않고 멈춘다."""
+
+
+class FontFallbackWarning(UserWarning):
+    """굵은 글꼴 파일이 없어 보통 굵기 파일로 대신 잰다 — 조용히 넘기지 않고 알린다."""
 
 
 def runs(s: str) -> list[tuple[str, bool]]:
@@ -129,7 +134,13 @@ def resolve_fonts(tokens: Any) -> FontSet:
     for fam in families:
         reg = find_font(fam, 400)
         if reg:
-            return FontSet(fam, reg, find_font(fam, 700) or reg)
+            bold = find_font(fam, 700)
+            if not bold or bold == reg:
+                warnings.warn(f"덱 글꼴 {fam}의 굵은 파일이 없어 굵은 글자도 보통 굵기 파일로 잰다 — "
+                              f"굵은 글자 넘침 예측이 어긋날 수 있다. {DOCTOR_HINT}",
+                              FontFallbackWarning, stacklevel=2)
+                bold = reg
+            return FontSet(fam, reg, bold)
     raise FontMissingError(f"덱 글꼴을 시스템 글꼴에서 찾지 못함: {', '.join(names)} "
                            f"(토큰 deck.font.body). {DOCTOR_HINT}")
 

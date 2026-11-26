@@ -269,6 +269,111 @@ def test_deck_extra_optional(tmp_path, monkeypatch, capsys):
     assert not (tmp_path / "x.pptx").exists()
 
 
+# ── 리뷰 1차 (h2) ──
+
+def test_pptx_shrink_warns_on_long_bullets(tmp_path):
+    """칸 맞춤으로 글자를 줄이면 조용히 넘기지 않고 shrink 경고(부품·시작→끝pt)를 남긴다."""
+    long = ("가상 정원의 물 관리는 지붕 빗물을 모아 구역마다 나누어 주고 주마다 사용량을 적어 다음 계절 "
+            "계획에 쓰는 세 단계로 이루어지며 모임이 끝까지 맡고 해마다 결과를 주민 모두에게 알린다 끝")
+    assert 100 < len(long) <= 120
+    cfg = _one_slide(tmp_path, {"id": "s-01", "type": "T1", "crumb": "시험", "headline": "축소 경고 시험",
+                                "takeaway": "글머리가 많으면 칸 맞춤으로 글자가 줄어든다.",
+                                "bullets": [long] * 5})
+    _ir, rep = _build(cfg, tmp_path / "o.pptx", specs=[tmp_path / "spec_one.yaml"])
+    shrink = [w for w in rep.warnings if w["kind"] == "shrink"]
+    assert shrink and shrink[0]["slide_id"] == "s-01"
+    assert re.search(r"글머리.*16(\.0)?→\d+(\.\d)?pt", shrink[0]["msg"]), shrink[0]["msg"]
+    assert not [w for w in rep.warnings if w["kind"] == "capacity"]
+
+
+def test_pptx_below_min_warns_on_dense_table(tmp_path):
+    """표가 칸 맞춤으로 deck.size.min(12pt) 아래로 내려가면 below_min 경고를 따로 남긴다."""
+    cell = "가상 구역의 관리 주기와 담당 모임 이름과 비고를 한 칸에 길게 적은 시험용 글"
+    assert len(cell) <= 45
+    cfg = _one_slide(tmp_path, {"id": "b-01", "type": "T4", "crumb": "시험", "headline": "빽빽한 표 시험",
+                                "table": {"header": ["가", "나", "다", "라", "마"],
+                                          "rows": [[cell] * 5 for _ in range(8)]}})
+    _ir, rep = _build(cfg, tmp_path / "o.pptx", specs=[tmp_path / "spec_one.yaml"])
+    kinds = [w["kind"] for w in rep.warnings]
+    assert "shrink" in kinds and "below_min" in kinds
+    low = next(w for w in rep.warnings if w["kind"] == "below_min")
+    assert "표" in low["msg"] and "12" in low["msg"]
+
+
+def test_pptx_default_date_fixed_without_env(tmp_path, monkeypatch):
+    """라이브러리는 date도 SOURCE_DATE_EPOCH도 없으면 오늘이 아닌 고정값(1980-01-01) — 두 번 빌드 바이트 같음."""
+    from datetime import date
+
+    from pptx import Presentation
+
+    from scripts.deck_build import load_deck
+    from techdoc_core.deck.pptx_builder import PptxDeckBuilder
+
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    cfg = _fixture(tmp_path)
+    config, ir, tokens = load_deck(cfg)
+    outs = [PptxDeckBuilder(tokens, base_dir=config.base_dir).build(ir, tmp_path / f"{n}.pptx").out
+            for n in ("a", "b")]
+    assert hashlib.sha256(outs[0].read_bytes()).digest() == hashlib.sha256(outs[1].read_bytes()).digest()
+    cover = " ".join(sh.text_frame.text for sh in Presentation(str(outs[0])).slides[0].shapes
+                     if sh.has_text_frame)
+    assert "1980-01-01" in cover and date.today().isoformat() not in cover
+
+
+def test_deck_build_cli_default_date_today(tmp_path, monkeypatch):
+    """원본 CLI 호환 경로(scripts.deck_build)만 --date 없을 때 오늘을 쓴다."""
+    from datetime import date
+
+    from pptx import Presentation
+
+    from scripts.deck_build import main
+
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    cfg = _fixture(tmp_path)
+    assert main(["--config", str(cfg), "--out", str(tmp_path / "c.pptx")]) == 0
+    cover = " ".join(sh.text_frame.text for sh in Presentation(str(tmp_path / "c.pptx")).slides[0].shapes
+                     if sh.has_text_frame)
+    assert date.today().isoformat() in cover
+
+
+def test_pptx_capacity_check_failure_warns(tmp_path):
+    """IR 장이 설계 모양 검증을 못 넘어 용량 검사를 못 하면 조용히 넘기지 않고 경고한다."""
+    pytest.importorskip("pptx")
+    from scripts.deck_build import load_deck
+    from techdoc_core.deck.pptx_builder import PptxDeckBuilder
+
+    cfg = _fixture(tmp_path)
+    config, ir, tokens = load_deck(cfg)
+    d = ir.to_dict()
+    t2 = next(s for s in d["slides"] if s["type"] == "T2")
+    t2["body"] = {**t2["body"], "left_w": 5.0}  # 원본 생성기는 읽지만 설계 모양에는 없는 칸
+    d["slides"] = [t2]
+    rep = PptxDeckBuilder(tokens, base_dir=config.base_dir, date=DATE).build(d, tmp_path / "o.pptx")
+    w = [w for w in rep.warnings if w["kind"] == "capacity"]
+    assert w and "용량 검사" in w[0]["msg"] and w[0]["slide_id"] == t2["id"]
+
+
+def test_font_bold_fallback_warns(monkeypatch):
+    """굵은 글꼴 파일이 없어 보통 굵기로 대신 재면 경고(doctor 안내)."""
+    from techdoc_core.deck import measure
+    from techdoc_core.design.tokens import load_tokens
+
+    real = measure._family_files
+
+    def only_regular(family):
+        files = real(family)
+        return {k: v for k, v in files.items() if k == "regular"} if files else files
+
+    monkeypatch.setattr(measure, "_family_files", only_regular)
+    tok = load_tokens(media="deck")
+    try:
+        with pytest.warns(measure.FontFallbackWarning, match="doctor"):
+            fs = measure.resolve_fonts(tok)
+    except measure.FontMissingError as e:
+        pytest.skip(f"덱 글꼴 없음: {e}")
+    assert fs.bold == fs.regular
+
+
 def _fixture_yaml_only(tmp: Path) -> Path:
     for f in sorted(FIX.glob("*.yaml")):
         shutil.copy2(f, tmp / f.name)

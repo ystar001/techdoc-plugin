@@ -7,8 +7,11 @@
     PptxDeckBuilder(tokens, base_dir=…, date=…).build(ir, out) -> BuildReport
 
 - 원본의 `!` 경고는 `BuildReport.warnings[{slide_id, kind, msg}]` — kind는 `capacity`(용량 상한 넘음,
-  `spec.check_limits`) · `overflow_pred`(측정으로 예측한 넘침) · `missing_image`(그림 없음·대체 PNG 실패).
-  경고만 한다 — 내용을 자르거나 상한 때문에 글자를 줄이지 않는다(배치 맞춤 단계는 원본 그대로).
+  `spec.check_limits`, 용량 검사를 못 한 장도) · `overflow_pred`(측정으로 예측한 넘침) · `missing_image`(그림
+  없음·대체 PNG 실패) · `shrink`(칸 맞춤으로 글자를 줄임 — 부품·「시작→끝pt」) · `below_min`(줄인 끝 크기가
+  `deck.size.min` 아래). 내용은 자르지 않는다. 칸 맞춤 축소 단계는 원본 그대로 두되(호환 지문) 줄이면 경고한다.
+- 표지 기준일: `date` 인자 > `SOURCE_DATE_EPOCH` 날짜 > 1980-01-01(고정값 — 오늘을 쓰지 않음). 「오늘」 기본값은
+  원본 CLI 호환 경로(`scripts.deck_build`)에만 있다.
 - 발표자 노트(`notes`)·숨김 장(`hidden`)·어절 줄바꿈(장마다 `word_wrap`)·편집 가능한 도판(`options.editable`
   + `<이름>.shapes.json`) 동작은 원본 그대로.
 - 결정성(G13): 문서 속성(만든·고친 시각·고친 사람·판)을 `SOURCE_DATE_EPOCH`(없으면 1980-01-01)와 IR
@@ -184,11 +187,9 @@ def _fixed_time() -> datetime:
 
 
 def _default_date() -> str:
-    """표지 기준일 기본값 — `SOURCE_DATE_EPOCH`가 있으면 그 날짜, 없으면 오늘(원본과 같음)."""
-    epoch = os.environ.get("SOURCE_DATE_EPOCH")
-    if epoch and epoch.strip().lstrip("-").isdigit():
-        return datetime.fromtimestamp(int(epoch), tz=timezone.utc).date().isoformat()
-    return datetime.now().date().isoformat()  # 원본 --date 기본값(오늘)
+    """표지 기준일 기본값 — `SOURCE_DATE_EPOCH`가 있으면 그 날짜, 없으면 고정값 1980-01-01(문서 속성 시각과
+    같은 값). 오늘 날짜는 쓰지 않는다 — 「오늘」 기본값은 원본 CLI 호환 경로(`scripts.deck_build`)에만 있다."""
+    return _fixed_time().date().isoformat()
 
 
 # ════════════════════════════ 생성기 ════════════════════════════
@@ -219,6 +220,7 @@ class PptxDeckBuilder:
         self.FOOT = tokens.inch("deck.body_area.footer_rule")
         self.HS = tokens.pt("deck.size.headline")
         self.HS_TIGHT = tokens.pt("deck.size.headline_tight")
+        self.MIN = tokens.pt("deck.size.min")
         self.word_wrap = False
         self._reset()
 
@@ -237,6 +239,15 @@ class PptxDeckBuilder:
 
     def warn(self, kind: str, msg: str) -> None:
         self.warnings.append({"slide_id": self.sid, "kind": kind, "msg": msg})
+
+    def shrunk(self, part: str, start: float, end: float) -> None:
+        """칸 맞춤 축소 알림 — 줄였으면 `shrink`, 끝 크기가 `deck.size.min` 아래면 `below_min`도."""
+        if end >= start:
+            return
+        self.warn("shrink", f"{part} 칸 맞춤 축소 {start:g}→{end:g}pt — 글을 줄이거나 장을 나눈다")
+        if end < self.MIN:
+            self.warn("below_min", f"{part} 글자 {end:g}pt < 최소 {self.MIN:g}pt(deck.size.min) — "
+                                   f"축소로 숨기지 말고 장을 나눈다")
 
     def set_word_wrap(self, on: bool) -> None:
         """한글 어절 단위 줄바꿈 — 줄 위치를 미리 계산해 줄바꿈을 넣는다(PowerPoint 글자 단위 끊김 방지)."""
@@ -671,6 +682,7 @@ class PptxDeckBuilder:
                 if tot <= h:
                     break
                 size -= 0.5
+            self.shrunk("표", v.get("size", 12.5), size)
             used = self.table(s, x, y, w, v["header"], v["rows"], widths=v.get("widths"), size=size,
                               hsize=size - 0.5, fill_to=h if v.get("fill") else None)
             if used > h + 0.05:
@@ -773,6 +785,7 @@ class PptxDeckBuilder:
             size = v.get("size", 13)
             while size > 10.5 and sum(self.text_h(t, w - 0.26, size) + 6 / 72 for t in items) > h:
                 size -= 0.5
+            self.shrunk("시각 글머리", v.get("size", 13), size)
             self.bullets(s, x, y, w, items, size=size, gap=6)
         elif kind == "matrix":
             self.draw_matrix(s, v, x, y, w, h)
@@ -928,6 +941,7 @@ class PptxDeckBuilder:
             size = 13.0
             while size > 10.5 and yy + sum(self.text_h(i, w - 0.5, size) + 3 / 72 for i in items) > y + h - 0.1:
                 size -= 0.5
+            self.shrunk(f"교환 상자 글머리({t})", 13.0, size)
             self.bullets(s, x + 0.14, yy + 0.04, w - 0.28, items, size=size, gap=3)
 
     def _give(self, s, x, y, w, item, col, direction):
@@ -1030,6 +1044,7 @@ class PptxDeckBuilder:
             bs = 13.0
             while bs > 10.5 and need(bs) > h:
                 bs -= 0.5
+            self.shrunk("흐름 본문", 13.0, bs)
             bh = min(h, max(need(bs), min(h, 1.8)))
             yy = y + (h - bh) / 2
             for k, row in enumerate(st):
@@ -1231,6 +1246,7 @@ class PptxDeckBuilder:
         size = 16
         while size > 13 and sum(self.text_h(t, bw - 0.26, size) + 12 / 72 for t in items) > bot - y:
             size -= 0.5
+        self.shrunk("T1 글머리", 16, size)
         self.bullets(s, ML, y, bw, items, size=size, gap=12)
         if side:
             self.draw_visual(s, side, ML + 7.5, TOP, CW - 7.5, bot - TOP)
@@ -1244,6 +1260,7 @@ class PptxDeckBuilder:
         size = 15
         while size > 12.5 and sum(self.text_h(t, lw - 0.26, size) + 10 / 72 for t in items) > bot - TOP:
             size -= 0.5
+        self.shrunk("T2 글머리", 15, size)
         self.bullets(s, ML, TOP, lw, items, size=size, gap=10)
         vis = sp.get("visuals") or []
         x0 = ML + lw + 0.45
@@ -1335,6 +1352,7 @@ class PptxDeckBuilder:
             size = 14
             while size > 12 and sum(self.text_h(t, CW - cw - 0.4 - 0.26, size) + 9 / 72 for t in items) > bot - TOP:
                 size -= 0.5
+            self.shrunk("T8 글머리", 14, size)
             self.bullets(s, ML + cw + 0.4, TOP, CW - cw - 0.4, items, size=size, gap=9)
 
     def T9(self, sp):
@@ -1378,6 +1396,7 @@ class PptxDeckBuilder:
                 while size > 10.5 and sum(self.text_h(t, cw - 0.5 - 0.26, size) + 6 / 72
                                           for t in items) > TOP + ch - yy - 0.1:
                     size -= 0.5
+                self.shrunk(f"T9 카드 글머리({c['title']})", 13, size)
                 self.bullets(s, x + 0.22, yy, cw - 0.4, items, size=size, gap=6)
         if sp.get("note"):
             tx(s, ML, TOP + ch + 0.05, CW, 0.26, sp["note"], 9.5, K["muted"], align=PP_ALIGN.RIGHT)
@@ -1579,7 +1598,9 @@ class PptxDeckBuilder:
         try:
             spec = SlideSpec(**{k: v for k, v in slide.items() if k in COMMON_FIELDS},
                              body=slide.get("body") or {})
-        except Exception:
+        except Exception as e:
+            first = " ".join(str(e).split())[:160]
+            self.warn("capacity", f"용량 검사 못 함 — 설계 모양 검증 실패, 상한 넘음을 확인하지 못했다: {first}")
             return
         for msg in check_limits(spec):
             self.warn("capacity", msg)

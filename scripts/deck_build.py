@@ -10,7 +10,9 @@
 - `--theme-file`: 원본 꼴 테마 파일(`name·font·colors·cover·timeline_shades`)로 덱 토큰을 덮는다(설정
   `theme: <파일>.yaml`보다 우선).
 - 그림 경로는 설계 파일 기준 상대 경로 → 설정 폴더 기준으로 바꿔 IR에 싣는다(생성기는 설정 폴더 기준으로 찾는다).
-- 경고는 원본처럼 `  ! …` 줄로 — 용량 상한(capacity)·넘침 예측(overflow_pred)·그림 없음(missing_image).
+- 경고는 원본처럼 `  ! …` 줄로 — 용량 상한(capacity)·넘침 예측(overflow_pred)·그림 없음(missing_image)·
+  칸 맞춤 축소(shrink)·최소 크기 아래(below_min).
+- `--date`가 없으면 `SOURCE_DATE_EPOCH` 날짜, 그것도 없으면 오늘(원본 CLI 호환 — 라이브러리는 오늘을 쓰지 않음).
 
 종료 코드: 0 성공(경고가 있어도) · 2 입력 없음 · 3 선택 의존성 [deck] 없음 · 4 설정·설계 파일 오류 ·
 6 덱 글꼴 없음. LLM 0회.
@@ -21,6 +23,7 @@ import argparse
 import os
 import sys
 import warnings
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -118,6 +121,15 @@ def resolve_out(config: DeckConfig, out: str | None, specs: list[str] | None) ->
     return first.with_suffix(".pptx")
 
 
+def _cli_date() -> str:
+    """원본 CLI 호환 기본 기준일 — `SOURCE_DATE_EPOCH` 날짜, 없으면 오늘(원본 `--date` 기본값).
+    라이브러리 `PptxDeckBuilder`는 오늘을 쓰지 않는다(고정값 1980-01-01)."""
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    if epoch and epoch.strip().lstrip("-").isdigit():
+        return datetime.fromtimestamp(int(epoch), tz=timezone.utc).date().isoformat()
+    return date.today().isoformat()
+
+
 def main(argv: list[str] | None = None) -> int:
     ensure_utf8_streams()
     ap = argparse.ArgumentParser(description="설계 YAML → PPTX 발표자료 (결정적, LLM 0회)")
@@ -157,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"오류: {e}", file=sys.stderr)
             return 4
     try:
-        builder = PptxDeckBuilder(tokens, base_dir=config.base_dir, date=args.date)
+        builder = PptxDeckBuilder(tokens, base_dir=config.base_dir, date=args.date or _cli_date())
     except FontMissingError as e:
         print(f"오류: {e}", file=sys.stderr)
         return 6
