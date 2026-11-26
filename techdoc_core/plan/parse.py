@@ -26,9 +26,16 @@ from techdoc_core.plan.hashing import text_sha256
 from techdoc_core.plan.model import (
     KINDS,
     PLAN_SCHEMA,
+    QA,
     Chapter,
+    Claim,
+    ColorMeaning,
     Deck,
-    DeckAudience,
+    DeckHow,
+    DeckLook,
+    DeckPurpose,
+    DeckWell,
+    DeckWhat,
     Design,
     Edition,
     Evidence,
@@ -37,6 +44,7 @@ from techdoc_core.plan.model import (
     HistoryEntry,
     Manuscript,
     Message,
+    Omit,
     OpenQuestion,
     ParseNote,
     PlanDoc,
@@ -46,10 +54,13 @@ from techdoc_core.plan.model import (
     Question,
     Reader,
     Research,
+    Reveal,
     Review,
     Risk,
     Scope,
     ScopeOut,
+    SlidePlan,
+    SlideVisual,
     Style,
     Term,
     Visual,
@@ -59,6 +70,8 @@ PLAN_DIR = core_bundle_dir() / "plan"
 PLAN_TEMPLATE = PLAN_DIR / "plan_template.md"
 SECTIONS_FILE = PLAN_DIR / "sections.yaml"
 SECTIONS_SCHEMA = "techdoc-plan-sections/1"
+USAGES_FILE = core_bundle_dir() / "deck" / "usages.yaml"
+USAGES_SCHEMA = "techdoc-deck-usages/1"
 
 
 class PlanParseError(ValueError):
@@ -95,6 +108,19 @@ def _load_specs(path: str) -> tuple[SectionSpec, ...]:
 def load_section_specs(path: str | Path | None = None) -> list[SectionSpec]:
     """`bundles/core/plan/sections.yaml`의 절 정의(순서 그대로)."""
     return list(_load_specs(str(path or SECTIONS_FILE)))
+
+
+@lru_cache(maxsize=4)
+def _load_usages(path: str) -> tuple[tuple[str, dict], ...]:
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("schema") != USAGES_SCHEMA:
+        raise ValueError(f"{path}: schema는 {USAGES_SCHEMA}여야 함")
+    return tuple((str(k), dict(v or {})) for k, v in (data.get("usages") or {}).items())
+
+
+def load_deck_usages(path: str | Path | None = None) -> dict[str, dict]:
+    """`bundles/core/deck/usages.yaml`의 쓰임새 기본 틀 {키: 안내}(파일 순서) — 안내만, 상한 아님(E25)."""
+    return {k: dict(v) for k, v in _load_usages(str(path or USAGES_FILE))}
 
 
 # ── 본문 조각 ──
@@ -457,28 +483,133 @@ def _history(body: _Body, cx: _Ctx) -> dict:
                         for r in tb.get("h", [])]}
 
 
-def _deck(body: _Body, cx: _Ctx) -> dict:
-    lb = cx.labels(body, {
-        "청중": "who", "청중 사전 지식": "prior", "발표 뒤 행동": "after", "시간(분)": "min",
-        "시간": "min", "장 예산": "budget", "덱 구조": "structure",
-        "표·그림 배정 방침": "assets", "요약 덱": "summary"})
-    tb = cx.tables(body, {"헤드라인": ("f", {"헤드라인": "headline", "메시지": "mid",
-                                            "장": "cid"})})
+# ── 덱 절 다섯 칸 (v1.12-h0, 결정 E25) — `## 14. 덱 기획` 아래 `### 1. 목적` … `### 5. 질문과 답변` ──
+
+DECK_COLUMNS = ("purpose", "what", "how", "well", "qa")
+# 소제목(번호·괄호 풀이는 떼고 비교) → 칸
+_DECK_SUBS = {"목적": "purpose", "무엇을": "what", "어떻게": "how", "잘": "well",
+              "질문과답변": "qa", "준비된질문과답변": "qa"}
+_FW_LP, _FW_RP = chr(0xFF08), chr(0xFF09)  # 전각 괄호
+_PAREN = re.compile(rf"[({_FW_LP}][^){_FW_RP}]*[){_FW_RP}]")
+# 차례 칸(시선 순서·드러내는 순서)은 쉼표·가운뎃점 말고 화살표도 받는다
+_SEQ_SEP = re.compile(rf"[,{_FW_COMMA}、·;→]|->")
+
+
+def _seq(s: str) -> list[str]:
+    if s.strip() in _EMPTY:
+        return []
+    return [x.strip() for x in _SEQ_SEP.split(s) if x.strip()]
+
+
+def _cell(s: str) -> str:
+    return "" if s.strip() in _EMPTY else s.strip()
+
+
+def _deck_sub_key(head: str) -> str | None:
+    return _DECK_SUBS.get(_key(_PAREN.sub("", _NUM_PREFIX.sub("", head))))
+
+
+def _deck_purpose(body: _Body, cx: _Ctx) -> DeckPurpose:
+    lb = cx.labels(body, {"청중": "audience", "청중이 지금 아는 것": "audience_now",
+                          "판단 기준": "criteria", "발표 뒤 할 일": "audience_after",
+                          "핵심 한 문장": "one_sentence"})
+    cx.tables(body, {})
+    return DeckPurpose(**{f: " ".join(it.values()) for f, it in lb.items()})
+
+
+def _deck_what(body: _Body, cx: _Ctx) -> DeckWhat:
+    cx.labels(body, {})
+    tb = cx.tables(body, {"id": ("c", {"id": "id", "주장": "text", "근거": "ev"}),
+                          "뺄 것": ("o", {"뺄 것": "item", "까닭": "why"})})
+    return DeckWhat(
+        claims=[Claim(id=_cell(_v(r, "id")), text=_cell(_v(r, "text")), evidence=_ids(_v(r, "ev")))
+                for r in tb.get("c", [])],
+        omit=[Omit(item=_cell(_v(r, "item")), why=_cell(_v(r, "why"))) for r in tb.get("o", [])])
+
+
+def _deck_how(body: _Body, cx: _Ctx) -> DeckHow:
+    lb = cx.labels(body, {"쓰임새": "usage", "발표 방식": "delivery", "장소": "venue",
+                          "시간(분)": "min", "시간": "min", "이야기 구조": "structure",
+                          "도입": "opening", "끝맺음": "closing", "발표자 노트 방침": "notes_policy"})
+    tb = cx.tables(body, {"헤드라인": ("f", {"헤드라인": "headline", "메시지": "mid", "주장": "claim",
+                                            "장": "cid", "시간(분)": "min", "시간": "min"})})
 
     def text(name: str) -> str:
         return " ".join(lb[name].values()) if name in lb else ""
 
-    return {"deck": Deck(
-        audience=DeckAudience(who=text("who"), prior=text("prior"), after=text("after")),
+    return DeckHow(
+        usage=[u for v in lb["usage"].values() for u in _ids(v)] if "usage" in lb else [],
+        delivery=text("delivery"), venue=text("venue"),
         minutes=cx.int(lb["min"].value, lb["min"].line) if "min" in lb else None,
-        slide_budget_hint=text("budget"),
-        structure=lb["structure"].values() if "structure" in lb else [],
-        flow=[FlowItem(headline=_v(r, "headline"), message_id=_v(r, "mid"),
-                       chapter_id=_v(r, "cid")) for r in tb.get("f", [])],
-        assets_policy=text("assets"),
-        summary_deck=cx.bool(lb["summary"].value, lb["summary"].line) if "summary" in lb
-        else False,
-    )}
+        structure=[x for v in lb["structure"].values() for x in _seq(v)] if "structure" in lb else [],
+        opening=text("opening"), closing=text("closing"), notes_policy=text("notes_policy"),
+        flow=[FlowItem(headline=_cell(_v(r, "headline")), message_id=_cell(_v(r, "mid")),
+                       claim_id=_cell(_v(r, "claim")), chapter_id=_cell(_v(r, "cid")),
+                       minutes=cx.int(_v(r, "min"), _ln(r)))
+              for r in tb.get("f", [])])
+
+
+def _deck_well(body: _Body, cx: _Ctx) -> DeckWell:
+    lb = cx.labels(body, {"되풀이 모티프": "motif", "모티프": "motif", "리듬": "rhythm",
+                          "표지 개념": "cover_concept", "톤": "tone", "글 밀도": "density",
+                          "브랜드 색": "brand"})
+    tb = cx.tables(body, {
+        "색": ("c", {"색": "token", "뜻": "means"}),
+        "흐름": ("s", {"흐름": "idx", "역할": "role", "시선 순서": "eye", "강조": "emph",
+                       "드러내는 순서": "rorder", "드러내는 까닭": "rwhy", "보여 줄 것": "shows",
+                       "청중이 얻을 것": "gets", "시각 없음 이유": "none"}),
+    })
+    look = DeckLook(
+        color_map=[ColorMeaning(token=_cell(_v(r, "token")), means=_cell(_v(r, "means")))
+                   for r in tb.get("c", [])],
+        brand_colors=[x for v in lb["brand"].values() for x in _split(v)] if "brand" in lb else None,
+        **{f: " ".join(lb[f].values()) for f in ("motif", "rhythm", "cover_concept", "tone",
+                                                  "density") if f in lb})
+    slides = []
+    for r in tb.get("s", []):
+        order, why = _seq(_v(r, "rorder")), _cell(_v(r, "rwhy"))
+        none = _cell(_v(r, "none"))
+        slides.append(SlidePlan(
+            flow_idx=cx.int(_v(r, "idx"), _ln(r)), role=_cell(_v(r, "role")),
+            eye_order=_seq(_v(r, "eye")), emphasis=_cell(_v(r, "emph")),
+            reveal=Reveal(order=order, why=why) if (order or why) else None,
+            visual=SlideVisual(shows=_cell(_v(r, "shows")), audience_gets=_cell(_v(r, "gets")),
+                               none_why=none or None)))
+    return DeckWell(deck=look, slides=slides)
+
+
+def _deck_qa(body: _Body, cx: _Ctx) -> list[QA]:
+    cx.labels(body, {})
+    tb = cx.tables(body, {"예상 질문": ("q", {"예상 질문": "q", "답 요지": "answer", "근거": "ev",
+                                              "백업 장": "backup"})})
+    return [QA(q=_cell(_v(r, "q")), answer=_cell(_v(r, "answer")), evidence=_ids(_v(r, "ev")),
+               backup_slide=_cell(_v(r, "backup")) or None) for r in tb.get("q", [])]
+
+
+_DECK_READERS: dict[str, Callable[[_Body, _Ctx], object]] = {
+    "purpose": _deck_purpose, "what": _deck_what, "how": _deck_how, "well": _deck_well,
+    "qa": _deck_qa,
+}
+
+
+def _deck(body: _Body, subs: list, cx: _Ctx) -> Deck:
+    """덱 절 — 다섯 칸 소제목마다 읽는다. 소제목 밖 줄·모르는 소제목·두 번 나온 칸은 알림."""
+    if body.items or body.tables:
+        cx.warn("덱 기획은 `### 1. 목적` … `### 5. 질문과 답변` 소제목 아래에 쓴다 — 소제목 밖 줄을 읽지 않음",
+                (body.items[0].line if body.items else body.tables[0].line), code="unread")
+    got: dict[str, object] = {}
+    for sub in subs:
+        key = _deck_sub_key(sub.head)
+        sb = _body(sub.lines)
+        cx.stray(sb)
+        if key is None:
+            cx.warn(f"모르는 덱 기획 칸: {sub.head!r} — 목적·무엇을·어떻게·잘·질문과 답변 가운데 하나",
+                    sub.line, code="unknown_section")
+            continue
+        if key in got:
+            cx.warn(f"덱 기획 칸 「{sub.head}」이 두 번 나옴 — 뒤의 것을 씀", sub.line, code="duplicate")
+        got[key] = _DECK_READERS[key](sb, cx)
+    return Deck(**got)
 
 
 def _edition(body: _Body, cx: _Ctx) -> Edition:
@@ -497,7 +628,6 @@ _FLAT: dict[str, Callable[[_Body, _Ctx], dict]] = {
     "purpose": _purpose, "readers": _readers, "formats": _formats, "messages": _messages,
     "scope": _scope, "research": _research, "style": _style, "design": _design,
     "quality": _quality, "risks": _risks, "reviews": _reviews, "history": _history,
-    "deck": _deck,
 }
 
 
@@ -622,6 +752,8 @@ def parse_plan_md(text: str, specs: list[SectionSpec] | None = None) -> PlanDoc:
                 cx.stray(sb)
                 chapters.append(_chapter(sub.head, sb, cx, sub.line))
             data["chapters"] = chapters
+        elif spec.id == "deck":
+            data["deck"] = _deck(body, sec.subs, cx)
         elif spec.id == "editions":
             cx.labels(body, {})
             cx.tables(body, {})

@@ -12,6 +12,12 @@
 - **V103 변형 일관** — 독자 수준 ⊆ 형식 수준, 종류 ↔ 덱 형식, 덱 형식 ⇒ 덱 절(청중·분·흐름, 모든 메시지가
   흐름에), 일반용·요약본 ⇒ 판 절(그 수준 키), 「이해」 칸이 V95 배치 표지어뿐이면 경고(요구 R6-2 앞당김).
 
+덱 절 다섯 칸(v1.12-h0, 결정 E25 — 목적·무엇을·어떻게·잘·질문과 답변, 지적 위치 `기획서:덱 기획/<칸>`):
+V101 칸 채움(드러내기는 까닭 필수, 뺄 것 빔 경고, 12절 판정 「반대」 막음) · V102 주장↔근거·흐름↔주장·장 계획↔흐름·
+시각 두 칸, 설득 쓰임새 질문 3개 미만 경고 · V103 쓰임새 키(`bundles/core/deck/usages.yaml`) 막음, 명사형 헤드라인
+(`dicts/deck_headline.json`)·구조 차례·발표용/읽기용 섞임 경고. 쓰임새 틀은 안내만 — 상한 아님(P0-02).
+장 역할 값은 h1d 역할 패턴 묶음(`roles.yaml`)이 생기면 그 키로 대조한다 — 지금은 빈 칸만 본다.
+
 경고는 알림 지적(`kind=advisory`)으로 낸다 — 알림만 있는 행은 엔진이 경고로 낮춰 막지 않는다.
 지적 위치는 `기획서:<절 제목>[/<장 id>[/<시각 id>]]`, 같은 결손이 여러 자리면 글에 대상(행 번호·칸)을 담아
 (위치, 글)이 고유하다(F111). 읽지 못한 숫자(`None`)는 0으로 읽지 않는다.
@@ -30,9 +36,11 @@ from techdoc_core.plan import (
     STYLE_FORMS,
     VISUAL_KINDS,
     PlanParseWarning,
+    load_deck_usages,
     load_section_specs,
     parse_plan_md,
 )
+from techdoc_core.plan.model import OPPOSE_VERDICTS  # 「반대」 = 「반드시」 지적(E25)
 from techdoc_core.qc.dicts import layers_key, load_dict
 from techdoc_core.qc.gates.captions import _v95_judge, _v95_words
 from techdoc_core.qc.model import DocModel
@@ -45,6 +53,11 @@ DESIGNER = "디자이너"
 # 디자이너 관점 「동의」로 보는 판정 값(빈칸·대소문자 무시)
 AGREE_VERDICTS = frozenset({"동의", "통과", "승인", "agree", "pass", "ok", "approved"})
 BLOCKING_NOTES = frozenset({"malformed_row", "empty_value"})  # 필수 절에서 나면 막음(p1 리뷰)
+# 덱 절 다섯 칸(E25) — 지적 위치 `기획서:덱 기획/<칸>`
+DECK_COLUMN_TITLES = {"purpose": "목적", "what": "무엇을", "how": "어떻게", "well": "잘",
+                      "qa": "질문과 답변"}
+QA_MIN_PERSUASIVE = 3  # 설득 쓰임새의 예상 질문 권장 수 — 밖이면 경고만
+HANDOUT = "handout"
 EDITION_LEVELS = ("general", "summary")
 BOOK_KINDS = ("book", "book+deck")
 DECK_KINDS = ("deck", "book+deck")
@@ -90,6 +103,28 @@ def _key(s: str) -> str:
 
 def _deck_needed(plan) -> bool:
     return bool(plan.deck_formats())
+
+
+def _usages() -> dict[str, dict]:
+    """쓰임새 기본 틀(`bundles/core/deck/usages.yaml`) — 안내만, 상한 아님."""
+    return load_deck_usages()
+
+
+@lru_cache(maxsize=16)
+def _headline_endings(layers: tuple = ()) -> tuple[str, ...]:
+    """결론형 헤드라인으로 보는 끝 꼴(층 사전 `dicts/deck_headline.json`) — 결정적 꼴 대조."""
+    d = load_dict("deck_headline.json", list(layers)) or {}
+    return tuple(str(x) for x in (d.get("conclusion_endings") or []) if str(x)) if isinstance(d, dict) \
+        else ()
+
+
+_HEAD_TRAIL = re.compile(r"[\s.。…\"'」』)]+$")
+
+
+def _noun_headline(text: str, endings: tuple[str, ...]) -> bool:
+    """헤드라인이 결론형(서술어·물음 끝)이 아니라 명사형 제목으로 끝나는가. 사전이 없으면 판정하지 않음."""
+    t = _HEAD_TRAIL.sub("", text or "")
+    return bool(t) and bool(endings) and not t.endswith(endings)
 
 
 BOOK_MEDIA = ("webbook", "pdf")
@@ -357,6 +392,9 @@ def _v101_sections(plan) -> list[Finding]:
             add("reviews", f"검토 {name} 「반드시 미해결」을 숫자로 읽지 못함(빈 칸은 0이 아님)")
         elif r.must_open > 0:
             add("reviews", f"검토 {name} 「반드시」 미해결 {r.must_open}건")
+        if _key(r.verdict) in OPPOSE_VERDICTS:
+            add("reviews", f"검토 {name} 판정 「{r.verdict.strip()}」 — 반대는 「반드시」 지적이라 고친 뒤 "
+                           "그 관점을 다시 검토한다(E25)")
     # 13 개정 이력
     if not plan.history:
         add("history", "개정 이력이 한 행도 없음 — 판 1부터")
@@ -368,6 +406,93 @@ def _v101_sections(plan) -> list[Finding]:
             add("history", f"개정 이력 {i}행 「판」을 숫자로 읽지 못함")
         if _blank(h.date) or _blank(h.change):
             add("history", f"개정 이력 {i}행 「날짜」·「바뀐 것」 빈 칸")
+    return f
+
+
+def _v101_deck(plan) -> list[Finding]:
+    """덱 절 다섯 칸 채움(E25) — 덱 형식이 있을 때만. 선택 칸: 브랜드 색·백업 장·흐름 시간·드러내기."""
+    d = plan.deck
+    if not _deck_needed(plan) or d is None:
+        return []
+    f: list[Finding] = []
+
+    def add(col: str, msg: str, advisory: bool = False) -> None:
+        f.append(Finding(_loc("deck", DECK_COLUMN_TITLES[col], plan=plan), msg,
+                         ADVISORY_KIND if advisory else ""))
+
+    def need(col: str, obj, fields: tuple[tuple[str, str], ...]) -> None:
+        for name, label in fields:
+            if _blank(getattr(obj, name)):
+                add(col, f"「{label}」 빈 칸")
+
+    # ① 목적
+    need("purpose", d.purpose, (("audience", "청중"), ("audience_now", "청중이 지금 아는 것"),
+                                ("criteria", "판단 기준"), ("audience_after", "발표 뒤 할 일"),
+                                ("one_sentence", "핵심 한 문장")))
+    # ② 무엇을
+    if not d.what.claims:
+        add("what", "주장이 하나도 없음 — 핵심 한 문장을 받치는 주장(3~5 권장)을 `| id | 주장 | 근거 |` 표로")
+    seen: set[str] = set()
+    for i, c in enumerate(d.what.claims, 1):
+        if _blank(c.id):
+            add("what", f"주장 {i}행 id 빈 칸")
+        elif c.id in seen:
+            add("what", f"주장 id {c.id}이 두 번 나옴")
+        seen.add(c.id)
+        if _blank(c.text):
+            add("what", f"주장 {c.id or f'{i}행'} 「주장」 빈 칸")
+    if not d.what.omit:
+        add("what", "「뺄 것」이 비어 있음 — 부록·원고로 돌릴 것과 까닭을 적기 권장", advisory=True)
+    for i, o in enumerate(d.what.omit, 1):
+        if _blank(o.item) or _blank(o.why):
+            add("what", f"뺄 것 {i}행 「뺄 것」·「까닭」 빈 칸")
+    # ③ 어떻게
+    if not d.how.usage:
+        add("how", f"「쓰임새」 빈 칸 — {'·'.join(_usages())} 가운데 하나 이상")
+    need("how", d.how, (("delivery", "발표 방식"), ("venue", "장소"), ("opening", "도입"),
+                        ("closing", "끝맺음"), ("notes_policy", "발표자 노트 방침")))
+    if d.how.minutes is None:
+        add("how", "「시간(분)」을 숫자로 읽지 못함")
+    if not d.how.structure:
+        add("how", "「이야기 구조」가 비어 있음 — 단계 이름을 차례로")
+    if not d.how.flow:
+        add("how", "장별 흐름이 한 행도 없음")
+    for i, it in enumerate(d.how.flow, 1):
+        if _blank(it.headline):
+            add("how", f"흐름 {i} 헤드라인 빈 칸")
+    # ④ 잘 — 덱 전체
+    look = d.well.deck
+    if not look.color_map:
+        add("well", "색의 뜻 지도가 비어 있음 — `| 색 | 뜻 |` 표로 의미색마다 무엇을 뜻하나")
+    for i, c in enumerate(look.color_map, 1):
+        if _blank(c.token) or _blank(c.means):
+            add("well", f"색의 뜻 {i}행 「색」·「뜻」 빈 칸")
+    need("well", look, (("motif", "되풀이 모티프"), ("rhythm", "리듬"), ("cover_concept", "표지 개념"),
+                        ("tone", "톤"), ("density", "글 밀도")))
+    # ④ 잘 — 장마다
+    if not d.well.slides:
+        add("well", "장마다의 계획이 한 행도 없음 — `| 흐름 | 역할 | 시선 순서 | 강조 | … |` 표")
+    for i, s in enumerate(d.well.slides, 1):
+        name = f"흐름 {s.flow_idx}" if s.flow_idx is not None else f"장 계획 {i}행"
+        if _blank(s.role):
+            add("well", f"{name} 「역할」 빈 칸")
+        if not s.eye_order:
+            add("well", f"{name} 「시선 순서」 빈 칸 — 첫째·둘째·셋째로 보이는 것")
+        if _blank(s.emphasis):
+            add("well", f"{name} 「강조」 빈 칸 — 강조 요소 하나")
+        if s.reveal is not None:
+            if not s.reveal.order:
+                add("well", f"{name} 드러내는 까닭은 있는데 「드러내는 순서」가 빈 칸")
+            if _blank(s.reveal.why):
+                add("well", f"{name} 「드러내는 순서」를 쓰면 「드러내는 까닭」이 필수 — 효과는 까닭이 있어야 쓴다")
+    # ⑤ 질문과 답변
+    if not d.qa:
+        add("qa", "예상 질문이 하나도 없음 — `| 예상 질문 | 답 요지 | 근거 | 백업 장 |` 표")
+    for i, q in enumerate(d.qa, 1):
+        if _blank(q.q) or _blank(q.answer):
+            add("qa", f"질문 {i}행 「예상 질문」·「답 요지」 빈 칸")
+        if not q.evidence:
+            add("qa", f"질문 {i}행 「근거」 빈 칸 — 장 id·REF id·원고 위치")
     return f
 
 
@@ -400,8 +525,8 @@ def v101_core(model: DocModel) -> GateOutput:
             return GateOutput(1, [Finding("기획서", f"기획서를 읽지 못함 — {model.plan_error}")])
         return GateOutput(0, [])
     plan = model.plan
-    finds = (_v101_parse_notes(plan) + _v101_sections(plan) + _v101_message_count(plan)
-             + _placeholder_findings(plan, layers_key(model)))
+    finds = (_v101_parse_notes(plan) + _v101_sections(plan) + _v101_deck(plan)
+             + _v101_message_count(plan) + _placeholder_findings(plan, layers_key(model)))
     sections = 13 + int(plan.deck is not None) + int(plan.editions is not None)
     return GateOutput(sections, finds)
 
@@ -495,10 +620,129 @@ def v102_core(model: DocModel) -> GateOutput:
                 f.append(Finding(_loc("chapters", ch.id, plan=plan),
                                  f"예비 조사에서 질문 {q.id}의 근거가 없음(no) — 장을 범위 밖으로 옮기거나 "
                                  "위험 절에 대응을 적는다"))
-    return GateOutput(max(1, len(plan.messages) + len(chapters)), f)
+    deck_targets = 0
+    if _deck_needed(plan) and plan.deck is not None:
+        deck_finds, deck_targets = _v102_deck(plan, ch_ids)
+        f += deck_finds
+    return GateOutput(max(1, len(plan.messages) + len(chapters) + deck_targets), f)
+
+
+def _chapter_like(token: str, ch_ids: set[str]) -> bool:
+    """근거 낱말이 장 id 꼴인가 — 장 구성에 쓰인 머리 글자(예: C) + 숫자만(시각 id `C1-V1`·REF·질문 id 제외)."""
+    prefixes = {re.match(r"[A-Za-z]+", c).group(0) for c in ch_ids if re.match(r"[A-Za-z]+\d+$", c)}
+    m = re.fullmatch(r"([A-Za-z]+)\d+", token)
+    return bool(m) and m.group(1) in prefixes
+
+
+def _v102_deck(plan, ch_ids: set[str]) -> tuple[list[Finding], int]:
+    """덱 절 연결(E25) — 주장 ↔ 근거, 흐름 ↔ 주장, ④ 장 계획 ↔ 흐름, 시각 두 칸, 설득 쓰임새의 질문 수."""
+    d = plan.deck
+    f: list[Finding] = []
+
+    def loc(col: str) -> str:
+        return _loc("deck", DECK_COLUMN_TITLES[col], plan=plan)
+
+    claims = {c.id: c for c in d.what.claims if c.id}
+    for c in d.what.claims:
+        name = f"주장 {c.id}" if c.id else "id 없는 주장"
+        if not c.evidence:
+            f.append(Finding(loc("what"), f"{name}에 근거가 없음 — 장 id·REF id·원고 위치를 하나 이상"))
+        for tok in c.evidence:
+            if ch_ids and _chapter_like(tok, ch_ids) and tok not in ch_ids:
+                f.append(Finding(loc("what"), f"{name}의 근거 장 {tok}이 장 구성에 없음"))
+    flow = d.how.flow
+    used: set[str] = set()
+    for i, it in enumerate(flow, 1):
+        if _blank(it.claim_id):
+            f.append(Finding(loc("how"), f"흐름 {i} 「{it.headline}」에 주장 id가 없음 — ② 무엇을의 주장 id"))
+            continue
+        used.add(it.claim_id)
+        if it.claim_id not in claims:
+            f.append(Finding(loc("how"), f"흐름 {i} 「{it.headline}」의 주장 {it.claim_id}이 ② 무엇을에 없음"))
+    for cid in claims:
+        if cid not in used:
+            f.append(Finding(loc("what"), f"주장 {cid}이 흐름에 한 번도 나오지 않음 — 흐름에 넣거나 뺄 것으로",
+                             ADVISORY_KIND))
+    # ④ 장 계획이 흐름 항목을 모두 덮음
+    covered: dict[int, int] = {}
+    for j, s in enumerate(d.well.slides, 1):
+        if s.flow_idx is None:
+            f.append(Finding(loc("well"), f"장 계획 {j}행 「흐름」 번호를 숫자로 읽지 못함"))
+            continue
+        if not 1 <= s.flow_idx <= len(flow):
+            f.append(Finding(loc("well"), f"장 계획 {j}행의 흐름 {s.flow_idx}이 장별 흐름(1~{len(flow)})에 없음"))
+            continue
+        covered[s.flow_idx] = covered.get(s.flow_idx, 0) + 1
+        vis = s.visual
+        if _blank(vis.none_why) and (_blank(vis.shows) or _blank(vis.audience_gets)):
+            miss = "·".join(lb for lb, v in (("보여 줄 것", vis.shows), ("청중이 얻을 것", vis.audience_gets))
+                            if _blank(v))
+            f.append(Finding(loc("well"), f"흐름 {s.flow_idx} 시각 「{miss}」 빈 칸 — 보여 줄 것과 청중이 얻을 것을 "
+                                          "둘 다, 시각이 필요 없으면 「시각 없음 이유」"))
+    for i in range(1, len(flow) + 1):
+        if i not in covered:
+            f.append(Finding(loc("well"), f"흐름 {i} 「{flow[i - 1].headline}」의 장 계획(역할·시선 순서·강조·시각)이 없음"))
+        elif covered[i] > 1:
+            f.append(Finding(loc("well"), f"흐름 {i}의 장 계획이 {covered[i]}행 — 한 행으로 합치기 권장",
+                             ADVISORY_KIND))
+    # ⑤ 설득 쓰임새의 질문 수 — 경고만
+    usages = _usages()
+    persuasive = [u for u in d.how.usage if (usages.get(u) or {}).get("persuasive")]
+    if persuasive and len(d.qa) < QA_MIN_PERSUASIVE:
+        f.append(Finding(loc("qa"), f"예상 질문 {len(d.qa)}개 — 의사결정·설득 쓰임새({', '.join(persuasive)})는 "
+                                    f"{QA_MIN_PERSUASIVE}개 이상 준비하기 권장", ADVISORY_KIND))
+    return f, len(d.what.claims) + len(flow) + len(d.well.slides)
 
 
 # ── V103 ──
+
+def _v103_deck(plan, d, hloc: str, layers: tuple) -> list[Finding]:
+    """덱 절 쓰임새·헤드라인·구조(E25). 쓰임새 키만 막고 나머지는 경고 — 쓰임새 틀은 안내(상한 아님)."""
+    f: list[Finding] = []
+    usages = _usages()
+    for u in d.how.usage:
+        if u not in usages:
+            f.append(Finding(hloc, f"쓰임새 {u!r} — {'·'.join(usages)} 가운데 하나(bundles/core/deck/usages.yaml)"))
+    # 발표용과 읽기용 섞임 — 따로 기획 안내
+    known = [u for u in dict.fromkeys(d.how.usage) if u in usages]
+    talks = [u for u in known if (usages[u] or {}).get("presenter", True)]
+    reads = [u for u in known if not (usages[u] or {}).get("presenter", True)]
+    if len(known) >= 2 and talks and reads:
+        f.append(Finding(hloc, f"쓰임새에 발표용({', '.join(talks)})과 읽기용({', '.join(reads)})이 섞임 — "
+                               "말로 이끄는 덱과 혼자 읽는 덱은 밀도·노트가 달라 발표용·읽기용을 따로 기획하기 권장",
+                         ADVISORY_KIND))
+    # 결론형 헤드라인 — 명사형 제목으로 끝나면 경고
+    endings = _headline_endings(layers)
+    for i, it in enumerate(d.how.flow, 1):
+        if not _blank(it.headline) and _noun_headline(it.headline, endings):
+            f.append(Finding(hloc, f"흐름 {i} 헤드라인 「{it.headline}」이 명사형 제목으로 끝남 — 결론형(주장 한 문장)으로 "
+                                   "쓰기 권장", ADVISORY_KIND))
+    # 흐름이 이야기 구조 단계 차례를 따르나 — 장 역할이 구조 단계 이름과 같을 때만 대조
+    stage = {_key(s): j for j, s in enumerate(d.how.structure)}
+    wloc = _loc("deck", DECK_COLUMN_TITLES["well"], plan=plan)
+    last, last_role = -1, ""
+    for s in sorted((s for s in d.well.slides if s.flow_idx is not None), key=lambda s: s.flow_idx):
+        j = stage.get(_key(s.role))
+        if j is None:
+            continue
+        if j < last:
+            f.append(Finding(wloc, f"흐름 {s.flow_idx}의 역할 「{s.role}」이 앞 장의 「{last_role}」보다 이야기 구조"
+                                   f"({' → '.join(d.how.structure)})에서 앞 단계 — 구조 차례를 다시 보기 권장",
+                             ADVISORY_KIND))
+        else:
+            last, last_role = j, s.role
+    # 「청중이 얻을 것」이 배치 나열뿐 — 경고(V95 사전)
+    layout, interp = _v95_words(layers)
+    if layout is not None:
+        for s in d.well.slides:
+            if _blank(s.visual.audience_gets):
+                continue
+            hit = _v95_judge(["", s.visual.audience_gets], layout, interp)
+            if hit:
+                f.append(Finding(wloc, f"흐름 {s.flow_idx} 「청중이 얻을 것」이 배치·구성 나열뿐(「{hit}」) — 그 장을 본 "
+                                       "청중이 얻을 결론을 쓴다", ADVISORY_KIND))
+    return f
+
 
 def v103_core(model: DocModel) -> GateOutput:
     plan = model.plan
@@ -529,28 +773,22 @@ def v103_core(model: DocModel) -> GateOutput:
         if d is None:
             f.append(Finding(dloc, f"덱 형식({', '.join(deck_media)})이 있는데 덱 기획 절이 없음"))
         else:
-            if _blank(d.audience.who):
-                f.append(Finding(dloc, "「청중」 빈 칸"))
-            if d.minutes is None:
-                f.append(Finding(dloc, "「시간(분)」을 숫자로 읽지 못함"))
-            if not d.flow:
-                f.append(Finding(dloc, "메시지 흐름이 한 행도 없음"))
-            for i, it in enumerate(d.flow, 1):
+            # 빈 칸(청중·시간·흐름 행 수)은 V101 다섯 칸 채움이 본다(E25) — 여기는 메시지·장 연결과 쓰임새
+            hloc = _loc("deck", DECK_COLUMN_TITLES["how"], plan=plan)
+            flow = d.how.flow
+            for i, it in enumerate(flow, 1):
                 name = f"흐름 {i} 「{it.headline}」" if it.headline else f"흐름 {i}"
-                if _blank(it.headline):
-                    f.append(Finding(dloc, f"흐름 {i} 헤드라인 빈 칸"))
                 if _blank(it.message_id):
-                    f.append(Finding(dloc, f"{name}에 메시지 id가 없음"))
+                    f.append(Finding(hloc, f"{name}에 메시지 id가 없음"))
                 elif it.message_id not in msg_ids:
-                    f.append(Finding(dloc, f"{name}의 메시지 {it.message_id}이 핵심 메시지에 없음"))
-                if chapters and _blank(it.chapter_id):
-                    f.append(Finding(dloc, f"{name}에 출처 장이 없음"))
-                elif chapters and it.chapter_id not in ch_ids:
-                    f.append(Finding(dloc, f"{name}의 장 {it.chapter_id}이 장 구성에 없음"))
-            in_flow = {it.message_id for it in d.flow}
+                    f.append(Finding(hloc, f"{name}의 메시지 {it.message_id}이 핵심 메시지에 없음"))
+                if chapters and not _blank(it.chapter_id) and it.chapter_id not in ch_ids:
+                    f.append(Finding(hloc, f"{name}의 장 {it.chapter_id}이 장 구성에 없음"))
+            in_flow = {it.message_id for it in flow}
             for mid in msg_ids:
                 if mid not in in_flow:
-                    f.append(Finding(dloc, f"{mid}이 덱 흐름에 한 번도 나오지 않음"))
+                    f.append(Finding(hloc, f"{mid}이 덱 흐름에 한 번도 나오지 않음"))
+            f += _v103_deck(plan, d, hloc, layers_key(model))
     # 판 절
     need = _editions_needed(plan)
     eloc = _loc("editions", plan=plan)

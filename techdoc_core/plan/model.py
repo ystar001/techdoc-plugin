@@ -23,6 +23,8 @@ DISTRIBUTIONS = ("original", "release")
 VISUAL_KINDS = ("table", "chart", "diagram", "figure", "photo", "none")
 FEASIBLE = ("yes", "partial", "no")
 STYLE_FORMS = ("서술형", "개조식")
+# 기획 검토 판정 가운데 승인을 막는 값(빈칸 없앰·소문자 비교) — 「반대」 = 「반드시」 지적(E25), 「막음」 = 반드시 미해결
+OPPOSE_VERDICTS = frozenset({"반대", "막음", "oppose", "reject"})
 
 Kind = Literal["book", "deck", "book+deck"]
 
@@ -149,26 +151,126 @@ class OpenQuestion(_M):
     answer: str | None = None
 
 
-class DeckAudience(_M):
-    who: str = ""
-    prior: str = ""
-    after: str = ""
+# ── 덱 절 다섯 칸 (v1.12-h0, 결정 E25 — 노트 2026-11-26-deck-planning.md 3절, 사용자 정의) ──
+# 목적 → 무엇을 → 어떻게 → 잘(효과·디자인) → 질문과 답변. 모두 덱 형식이 있을 때만 쓰는 선택 필드
+# (`PlanDoc.deck`), 카드 스키마와 무관. 기획은 무대 뒤에 — 이 칸의 낱말은 덱 화면에 나오지 않는다(h4·h5 집행).
+
+class DeckPurpose(_M):
+    """① 목적 — 청중(누구·지금 아는 것·판단 기준) · 발표 뒤 청중이 할 일 · 핵심 한 문장."""
+
+    audience: str = ""
+    audience_now: str = ""
+    criteria: str = ""
+    audience_after: str = ""
+    one_sentence: str = ""
+
+
+class Claim(_M):
+    """핵심 한 문장을 받치는 주장. 근거 = 장 id·REF id·원고 위치."""
+
+    id: str = ""
+    text: str = ""
+    evidence: list[str] = Field(default_factory=list)
+
+
+class Omit(_M):
+    item: str = ""
+    why: str = ""
+
+
+class DeckWhat(_M):
+    """② 무엇을 — 주장(3~5 권장)과 뺄 것(부록·원고로 돌릴 것과 까닭)."""
+
+    claims: list[Claim] = Field(default_factory=list)
+    omit: list[Omit] = Field(default_factory=list)
 
 
 class FlowItem(_M):
+    """장별 흐름 한 항목 — 결론형 헤드라인, 메시지 id, 주장 id(②), 출처 장(선택), 시간(선택)."""
+
     headline: str = ""
     message_id: str = ""
+    claim_id: str = ""
     chapter_id: str = ""
+    minutes: int | None = None
+
+
+class DeckHow(_M):
+    """③ 어떻게 — 쓰임새(`bundles/core/deck/usages.yaml` 키) · 상황 · 이야기 구조 · 도입·끝맺음 · 흐름."""
+
+    usage: list[str] = Field(default_factory=list)
+    delivery: str = ""
+    venue: str = ""
+    minutes: int | None = None
+    structure: list[str] = Field(default_factory=list)
+    opening: str = ""
+    closing: str = ""
+    notes_policy: str = ""
+    flow: list[FlowItem] = Field(default_factory=list)
+
+
+class ColorMeaning(_M):
+    token: str = ""
+    means: str = ""
+
+
+class DeckLook(_M):
+    """④ 잘 — 덱 전체: 색의 뜻 지도 · 되풀이 모티프 · 리듬 · 표지 개념 · 톤 · 글 밀도 · 브랜드 색(선택)."""
+
+    color_map: list[ColorMeaning] = Field(default_factory=list)
+    motif: str = ""
+    rhythm: str = ""
+    cover_concept: str = ""
+    tone: str = ""
+    density: str = ""
+    brand_colors: list[str] | None = None
+
+
+class Reveal(_M):
+    """드러내는 순서와 그 까닭(효과는 까닭 필수)."""
+
+    order: list[str] = Field(default_factory=list)
+    why: str = ""
+
+
+class SlideVisual(_M):
+    shows: str = ""
+    audience_gets: str = ""
+    none_why: str | None = None
+
+
+class SlidePlan(_M):
+    """④ 잘 — 장마다: 흐름 번호(1부터) · 역할(h1d 역할 패턴 키, h0은 빈 칸만 봄) · 시선 순서 · 강조 하나 ·
+    드러내는 순서(선택) · 시각(보여 줄 것과 청중이 얻을 것, 또는 시각 없음 이유)."""
+
+    flow_idx: int | None = None
+    role: str = ""
+    eye_order: list[str] = Field(default_factory=list)
+    emphasis: str = ""
+    reveal: Reveal | None = None
+    visual: SlideVisual = Field(default_factory=SlideVisual)
+
+
+class DeckWell(_M):
+    deck: DeckLook = Field(default_factory=DeckLook)
+    slides: list[SlidePlan] = Field(default_factory=list)
+
+
+class QA(_M):
+    """⑤ 준비된 질문과 답변 — 예상 질문 · 답 요지 · 근거 · 백업 장(선택)."""
+
+    q: str = ""
+    answer: str = ""
+    evidence: list[str] = Field(default_factory=list)
+    backup_slide: str | None = None
 
 
 class Deck(_M):
-    audience: DeckAudience = Field(default_factory=DeckAudience)
-    minutes: int | None = None
-    slide_budget_hint: str = ""
-    structure: list[str] = Field(default_factory=list)
-    flow: list[FlowItem] = Field(default_factory=list)
-    assets_policy: str = ""
-    summary_deck: bool = False
+    purpose: DeckPurpose = Field(default_factory=DeckPurpose)
+    what: DeckWhat = Field(default_factory=DeckWhat)
+    how: DeckHow = Field(default_factory=DeckHow)
+    well: DeckWell = Field(default_factory=DeckWell)
+    qa: list[QA] = Field(default_factory=list)
 
 
 class Edition(_M):

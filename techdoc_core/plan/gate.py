@@ -40,7 +40,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from techdoc_core.plan.hashing import plan_sha256
-from techdoc_core.plan.model import DECK_MEDIA, PlanDoc
+from techdoc_core.plan.model import DECK_MEDIA, OPPOSE_VERDICTS, PlanDoc
 from techdoc_core.plan.parse import PlanParseWarning, parse_plan_md, plan_json_bytes
 
 APPROVAL_SCHEMA = "techdoc-plan-approval/1"
@@ -67,6 +67,8 @@ MUST_SEVERITY = "반드시"
 _USER_ANSWER = re.compile(r"사용자 답\(\d{4}-\d{2}-\d{2}\)\s*:?\s*「[^」]+」")
 TOKEN_RE = re.compile(r"[0-9a-f]{8}")  # 승인 토큰 형식(해시 앞 8자, 소문자 16진)
 AUDIENCE_PERSPECTIVE = "청중"
+# 덱 형식이 있으면 청중(헤드라인 통독)을 더한다. 디자이너(덱이면 ④ 잘 칸까지)는 늘 필수(E25).
+# 판정 「반대」(= 「반드시」 지적)·「막음」이면 숫자 칸과 상관없이 승인 불가(model.OPPOSE_VERDICTS).
 ORIGINAL_LEVEL = "expert"  # 전문가용 = 원본 — 판 단계가 만드는 판이 아니다
 
 # 하위 단계(노트 6.1 막는 명령) — 이 밖의 이름은 설정 오류
@@ -452,6 +454,10 @@ def _review_problems(plan: PlanDoc, out_dir=None) -> list[str]:
                 out.append(f"「{name}」 관점의 「반드시 미해결」 수를 읽지 못함(빈 칸·숫자 아님)")
             elif r.must_open > 0:
                 out.append(f"「{name}」 관점 「반드시」 미해결 {r.must_open}건")
+            if "".join(r.verdict.split()).lower() in OPPOSE_VERDICTS:
+                # 「반대」 = 「반드시」 지적(E25) — 청중의 헤드라인 통독·디자이너의 ④ 칸 검토가 통하지 않으면
+                # 숫자 칸이 0이어도 승인하지 않는다(고친 뒤 그 관점을 다시 검토)
+                out.append(f"「{name}」 관점 판정 「{r.verdict.strip()}」 — 반대는 「반드시」 지적, 고친 뒤 다시 검토")
         if out_dir is not None:
             out += _review_file_problems(out_dir, plan, name, rows)
     return out

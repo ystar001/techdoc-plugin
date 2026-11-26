@@ -1,0 +1,48 @@
+# 덱 쓰임새 4종 기본 틀 — techdoc-deck-usages/1 (v1.12-h0, 결정 E25 「발표자료 기획 강화」)
+#
+# 기획서 14절 「덱 기획」 ③ 어떻게의 `- 쓰임새:` 값은 아래 키 가운데 하나 이상이다(V103이 모르는 키를 막는다).
+# 여기 적은 구조·밀도·노트·끝맺음은 기획을 돕는 **안내**다. 장 수·글자 수의 상한이 아니다 —
+# 넘친다고 내용을 자르거나 줄이지 않고, 나누기·부록·원고 참조로 돌린다(E18·P0-02).
+# - persuasive: 의사결정·설득 쓰임새 — ⑤ 질문과 답변이 3개보다 적으면 경고(V102, 막지 않음)
+# - presenter : 발표자가 말로 이끄는가 — handout(읽기용)만 아니다. 발표용과 읽기용을 한 기획에 섞으면
+#               「따로 기획」 안내(V103 경고)
+# 기획 낱말(목적·메시지 번호·구조 이름)은 덱 화면에 쓰지 않는다 — 기획은 무대 뒤에(노트 2절 2).
+# 역할 패턴·의미색·본보기는 h1d(`roles.yaml`·`principles.yaml`)가 더한다.
+schema: techdoc-deck-usages/1
+usages:
+  briefing:
+    label: 보고·의사결정
+    purpose: 청중이 발표 뒤 결정하거나 승인하게 한다
+    presenter: true
+    persuasive: true
+    structure_hint: [물음, 근거, 요청]
+    density_hint: 장마다 결론 한 문장과 그것을 보여 주는 시각 하나
+    notes_hint: 말할 수치와 기획 의도는 발표자 노트에 둔다
+    closing_hint: 첫 물음의 답과 결정 요청으로 끝낸다
+  lecture:
+    label: 강의·설명
+    purpose: 청중이 개념을 이해하고 기억하게 한다
+    presenter: true
+    persuasive: false
+    structure_hint: [물음, 설명, 예시, 요약]
+    density_hint: 한 장에 개념 하나, 단계는 차례로 드러낸다
+    notes_hint: 풀이·예시 말은 발표자 노트에 둔다
+    closing_hint: 처음 물음을 다시 묻고 답을 함께 정리한다
+  seminar:
+    label: 발표·설득(학회·세미나)
+    purpose: 청중이 주장을 받아들이거나 다음 논의로 잇게 한다
+    presenter: true
+    persuasive: true
+    structure_hint: [물음, 방법, 결과, 의미]
+    density_hint: 결과 장은 강조할 수치 하나를 중심으로
+    notes_hint: 방법의 세부와 예상 반론은 노트와 백업 장에 둔다
+    closing_hint: 주장 한 문장과 남은 물음으로 끝낸다
+  handout:
+    label: 배포·읽기용
+    purpose: 발표자 없이 읽는 사람이 혼자 이해하게 한다
+    presenter: false
+    persuasive: false
+    structure_hint: [요약, 근거, 세부, 다음 할 일]
+    density_hint: 말로 채울 사람이 없으므로 장마다 읽어서 이해되는 문장으로
+    notes_hint: 발표자 노트 대신 장 안 설명과 출처를 쓴다
+    closing_hint: 다음에 할 일과 더 읽을 자리로 끝낸다

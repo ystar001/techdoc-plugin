@@ -235,6 +235,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │             style.yaml · terms.schema.yaml           # v1.12 문체 금지 목록(번역투·명사 나열, R5)·용어 대장 형식 (D6)
 │   │             principles.yaml                          # v1.12 P0 최우선 규칙(반드시 하지 말 것·반드시 할 것, R1-1·F103)
 │   │             plan/ (plan_template.md · sections.yaml)  # v1.12 기획서 틀·절 정의 techdoc-plan/1 (결정 E24)
+│   │             deck/ (usages.yaml)                      # v1.12 덱 쓰임새 4종 기본 틀 — 안내만, 상한 아님 (결정 E25)
 │   └── kinds/    tech_report/ · methodology/  (kind.yaml · pdf_profile.yaml)  # 문서 종류 묶음 — 기본 설정·분량 프로필·책 조판 PDF 쪽 구성
 ├── techdoc_core/                                # 데이터 모델·렌더러
 │   ├── __init__.py  constants.py  models.py  schemas.py

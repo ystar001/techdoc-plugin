@@ -94,10 +94,10 @@ def test_r_plan_parse_full_fixture():
     assert plan.questions[0].answer == "20분"
     assert len(plan.reviews) == 5 and all(r.must_open == 0 for r in plan.reviews)
     assert plan.history[0].rev == 1
-    assert plan.deck is not None and plan.deck.minutes == 20
-    assert plan.deck.audience.after == "도입 여부를 결정한다"
-    assert plan.deck.summary_deck is False
-    assert [f.message_id for f in plan.deck.flow] == ["M1", "M2", "M3", "M4"]
+    # 덱 절은 다섯 칸(E25) — 칸별 세부는 tests/test_plan_deck.py
+    assert plan.deck is not None and plan.deck.how.minutes == 20
+    assert plan.deck.purpose.audience_after == "도입 여부를 결정한다"
+    assert [f.message_id for f in plan.deck.how.flow] == ["M1", "M2", "M3", "M4"]
     assert plan.editions is not None and plan.editions["general"].message_ids[-1] == "M4"
     assert plan.source_sha256 == plan_sha256(FIXTURE)
 

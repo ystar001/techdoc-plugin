@@ -312,7 +312,7 @@ def _trace_deck(plan: PlanDoc, slides: list[dict], res: TraceResult) -> None:
         pm = str(s.get("plan_msg") or "").strip()
         if pm:
             (hidden if s.get("hidden") else shown).add(pm)
-    flow = plan.deck.flow if plan.deck is not None else []
+    flow = plan.deck.how.flow if plan.deck is not None else []
     for n, item in enumerate(flow, 1):
         res.targets += 1
         mid = (item.message_id or "").strip()

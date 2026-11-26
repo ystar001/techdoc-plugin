@@ -175,9 +175,14 @@ def test_r_plan_message_count_outside_3_7_warns_not_blocks():
     text = _edit(_full(), "- M4: 도입은 문서 정리부터 시작해야 효과가 난다.\n",
                  "- M4: 도입은 문서 정리부터 시작해야 효과가 난다.\n" + extra)
     text = _edit(text, "- 메시지: M4\n", "- 메시지: M4, M5, M6, M7, M8\n")
-    rows = "".join(f"| 추가 주장 {i} | M{i} | C3 |\n" for i in range(5, 9))
-    text = _edit(text, "| 문서 정리부터 시작해야 한다 | M4 | C3 |\n",
-                 "| 문서 정리부터 시작해야 한다 | M4 | C3 |\n" + rows)
+    # 덱 흐름(다섯 칸 ③, E25)과 그 장 계획(④)에도 같은 수를 더한다
+    rows = "".join(f"| 추가 주장 {i}은 뒷받침된다 | M{i} | A3 | C3 | - |\n" for i in range(5, 9))
+    text = _edit(text, "| 문서 정리부터 시작해야 한다 | M4 | A3 | C3 | 6 |\n",
+                 "| 문서 정리부터 시작해야 한다 | M4 | A3 | C3 | 6 |\n" + rows)
+    slides = "".join(f"| {i} | 근거 | 헤드라인, 그림 | 수치 | - | - | 추가 그림 | 추가 결론 | - |\n"
+                     for i in range(5, 9))
+    text = _edit(text, "| 요청은 한 문장과 단계 이름으로 충분하다 |\n",
+                 "| 요청은 한 문장과 단계 이름으로 충분하다 |\n" + slides)
     model = _model(text)
     assert len(model.plan.messages) == 8
     out = REGISTRY["V101"](model)
@@ -302,10 +307,12 @@ def test_r_plan_v102_infeasible_chapter_needs_scope_or_risk():
 
 def test_r_plan_deck_flow_covers_all_messages():
     """덱 형식이 있으면 덱 절 — 흐름 항목마다 메시지 id, 모든 메시지가 흐름에 한 번 이상."""
-    text = _edit(_full(), "| 문서 정리부터 시작해야 한다 | M4 | C3 |\n", "")
+    # 흐름은 덱 절 ③ 어떻게(다섯 칸, E25) — 지적 위치 `기획서:덱 기획/어떻게`
+    text = _edit(_full(), "| 문서 정리부터 시작해야 한다 | M4 | A3 | C3 | 6 |\n", "")
     out = _run("V103", text)
-    assert [(f.loc, "M4" in f.msg) for f in _blocks(out)] == [("기획서:덱 기획", True)]
-    text2 = _edit(_full(), "| 문서 정리부터 시작해야 한다 | M4 | C3 |", "| 문서 정리부터 시작해야 한다 | - | C3 |")
+    assert [(f.loc, "M4" in f.msg) for f in _blocks(out)] == [("기획서:덱 기획/어떻게", True)]
+    text2 = _edit(_full(), "| 문서 정리부터 시작해야 한다 | M4 | A3 | C3 | 6 |",
+                  "| 문서 정리부터 시작해야 한다 | - | A3 | C3 | 6 |")
     msgs = [f.msg for f in _blocks(_run("V103", text2))]
     assert any("메시지 id" in m for m in msgs) and any("M4" in m for m in msgs), msgs
     no_deck = _full().split("## 14. 덱 기획")[0] + "## 15. 판 기획" + _full().split("## 15. 판 기획")[1]
@@ -435,8 +442,8 @@ def test_r_plan_gates_unique_findings(gid):
     text = _edit(text, "- 쪽 밀도: 보통", "- 쪽 밀도: 미정")
     text = _edit(text, "| 발표 시간은 몇 분인가 | 20분 |",
                  "| 발표 시간은 몇 분인가 |  |\n| 발표 시간은 몇 분인가 |  |")
-    text = _edit(text, "| 문서 정리부터 시작해야 한다 | M4 | C3 |",
-                 "| 문서 정리부터 시작해야 한다 | - | C3 |\n| 같은 줄 | - | C3 |")
+    text = _edit(text, "| 문서 정리부터 시작해야 한다 | M4 | A3 | C3 | 6 |",
+                 "| 문서 정리부터 시작해야 한다 | - | A3 | C3 | 6 |\n| 같은 줄 | - | A3 | C3 | 6 |")
     raw = REGISTRY[gid].__wrapped__(_model(text)).findings
     assert raw, gid
     keys = [(f.loc, f.msg) for f in raw]
