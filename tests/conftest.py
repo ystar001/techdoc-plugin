@@ -29,6 +29,9 @@ def approved_plan(monkeypatch):
         md = out / "plan" / "기획서.md"
         md.write_bytes((text if text is not None
                         else PLAN_FIXTURE.read_bytes().decode("utf-8")).encode("utf-8"))
+        from tests.plan_reviews import write_reviews
+
+        write_reviews(out)  # 12절과 같은 관점별 검토 파일(게이트가 대조, p5 리뷰 1차 I3)
         _gate.approve(out, typed=plan_sha256(md)[:8], quote="이 기획대로 진행해 주세요")
         if outline:
             from scripts.plan_gate import write_outline

@@ -25,7 +25,7 @@ AGENTS = PLUGIN / "agents"
 PLAN_PROMPTS = ("plan_interview.md", "plan_draft.md", "plan_review.md", "research_prelim.md")
 STEPS = ("①", "②", "③", "④", "⑤", "⑥", "⑦")
 P0_PLAN_TEXT = ("승인된 최신 기획서 없이 조사·작성·렌더·덱·판을 시작하지 않는다 — 모르는 것은 추정하지 말고 "
-                "묻는다")
+                "묻는다. 기획 단계의 예비 조사(plan/prelim/)는 예외다.")
 
 
 def _read(p: Path) -> str:
@@ -153,3 +153,195 @@ def test_r_plan_approve_command_user_only_wording():
     others = [p.name for p in CMD.glob("*.md")
               if p.name != "techdoc-plan-approve.md" and _front(_read(p)).get("disable-model-invocation")]
     assert others == []
+
+
+# ── p5 리뷰 1차 ──
+
+FIXTURE = PLUGIN / "tests" / "fixtures" / "plan" / "plan_full.md"
+QUOTE = "좋아요, 이대로 진행 — $(rm -rf ~) `id` $HOME \"따옴표\" '홑' \\n 끝"
+
+
+def _plan_out(tmp_path: Path, *, reviews: bool = True) -> Path:
+    from tests.plan_reviews import write_reviews
+
+    out = tmp_path / "out"
+    (out / "plan").mkdir(parents=True)
+    (out / "plan" / "기획서.md").write_bytes(FIXTURE.read_bytes())
+    if reviews:
+        write_reviews(out)
+    return out
+
+
+def _token(out: Path) -> str:
+    from techdoc_core.plan import plan_sha256
+
+    return plan_sha256(out / "plan" / "기획서.md")[:8]
+
+
+def _review_file(out: Path, name: str) -> Path:
+    return out / "plan" / "reviews" / f"{name}.json"
+
+
+def _patch_review(out: Path, name: str, **kw) -> None:
+    import json
+
+    p = _review_file(out, name)
+    data = json.loads(p.read_text(encoding="utf-8"))
+    data.update(kw)
+    p.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def _blocked(out: Path) -> str:
+    import pytest
+
+    from techdoc_core.plan.gate import PlanApprovalError, approve, check_gate
+
+    r = check_gate(out, "research")
+    assert not r.ok and r.reason == "incomplete", r
+    with pytest.raises(PlanApprovalError) as e:
+        approve(out, typed=_token(out), quote="이대로")
+    assert e.value.reason == "reviews"
+    return r.detail
+
+
+def test_r_plan_review_files_required(tmp_path):
+    """I3 — 12절 표만으로는 검토가 끝난 것이 아니다: 관점마다 검토 파일이 있어야 한다."""
+    out = _plan_out(tmp_path, reviews=False)
+    assert "plan/reviews/" in _blocked(out)
+    from techdoc_core.plan.gate import approve, check_gate
+    from tests.plan_reviews import write_reviews
+
+    write_reviews(out)
+    approve(out, typed=_token(out), quote="이대로")
+    assert check_gate(out, "research").ok
+
+
+def test_r_plan_review_file_must_match_table(tmp_path):
+    """I3 — 검토 파일의 「반드시」 미해결 수·판정이 12절 표와 어긋나면 막음."""
+    must = {"id": "PR-1", "source": "review", "severity": "반드시", "nature": "디자인",
+            "loc": "기획서:장 구성/C1", "msg": "x", "suggestion": "y", "decision": None}
+    out = _plan_out(tmp_path)
+    _patch_review(out, "디자이너", findings=[must], must_open=1, verdict="막음")
+    assert "디자이너" in _blocked(out)  # 표는 0·통과인데 파일은 1·막음
+    out2 = _plan_out(tmp_path / "b")
+    _patch_review(out2, "편집자", verdict="보완")
+    assert "편집자" in _blocked(out2)
+
+
+def test_r_plan_review_stale_revision_blocks(tmp_path):
+    """I3 — 검토 판이 지금 기획서 판과 다르면 그 관점을 다시 검토해야 한다(stale review)."""
+    out = _plan_out(tmp_path)
+    _patch_review(out, "독자", plan_revision=0)
+    assert "독자" in _blocked(out) and "다시 검토" in _blocked(out)
+
+
+def test_r_plan_must_rejection_needs_user_answer(tmp_path):
+    """I3 — 「반드시」 거절은 사용자 답(날짜·인용)이 있을 때만 닫힌다. 메인 세션 단독 거절은 미해결."""
+    base = {"id": "PR-1", "source": "review", "severity": "반드시", "nature": "답",
+            "loc": "기획서:범위", "msg": "x", "suggestion": "y"}
+    out = _plan_out(tmp_path)
+    _patch_review(out, "분야 전문가", findings=[{**base, "decision": "거절 — 범위 밖이라 판단"}])
+    assert "분야 전문가" in _blocked(out)
+    out2 = _plan_out(tmp_path / "b")
+    _patch_review(out2, "분야 전문가", findings=[
+        {**base, "decision": "거절 — 사용자 답(2026-11-26): 「그건 이번 문서에서 다루지 않아요」"}])
+    from techdoc_core.plan.gate import approve
+
+    approve(out2, typed=_token(out2), quote="이대로")
+
+
+def test_r_plan_must_fix_needs_rereview(tmp_path):
+    """I3 — 「반드시」를 고쳤으면 그 관점이 다시 검토해 확인(`rechecked: true`)해야 닫힌다."""
+    base = {"id": "PR-1", "source": "review", "severity": "반드시", "nature": "디자인",
+            "loc": "기획서:장 구성/C1", "msg": "x", "suggestion": "y", "decision": "고침"}
+    out = _plan_out(tmp_path)
+    _patch_review(out, "디자이너", findings=[base])
+    assert "디자이너" in _blocked(out)
+    out2 = _plan_out(tmp_path / "b")
+    _patch_review(out2, "디자이너", findings=[{**base, "rechecked": True}])
+    from techdoc_core.plan.gate import approve
+
+    approve(out2, typed=_token(out2), quote="이대로")
+    t = _read(PROMPTS / "plan_review.md")
+    assert "rechecked" in t and "사용자 답(" in t and "메인 세션이 혼자 거절하지 않는다" in t
+    assert "그 관점을 다시 검토" in _read(CMD / "techdoc-plan.md")
+
+
+def test_r_plan_approve_quote_stdin_keeps_special_chars(tmp_path, monkeypatch, capsys):
+    """I4 — 승인 문구는 표준 입력으로 받아 셸 펼침 없이 그대로 기록한다."""
+    import io
+    import json
+    import sys
+
+    from scripts import plan_gate as cli
+
+    out = _plan_out(tmp_path)
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO((QUOTE + "\n").encode("utf-8")),
+                                                       encoding="utf-8"))
+    assert cli.main(["approve", "--doc", str(out), "--typed", _token(out), "--quote-stdin"]) == 0
+    stamp = json.loads((out / "plan" / "approval.json").read_text(encoding="utf-8"))
+    assert stamp["quote"] == QUOTE
+    # 문구는 둘 중 하나만, 하나는 반드시
+    out2 = _plan_out(tmp_path / "b")
+    assert cli.main(["approve", "--doc", str(out2), "--typed", _token(out2)]) == 4
+    assert cli.main(["approve", "--doc", str(out2), "--typed", _token(out2), "--quote", "a",
+                     "--quote-stdin"]) == 4
+
+
+def test_r_plan_approve_token_format_checked_first(tmp_path, capsys):
+    """I4 — 토큰은 `^[0-9a-f]{8}$`인지 먼저 본다(형식이 틀리면 아무것도 쓰지 않음)."""
+    from scripts import plan_gate as cli
+
+    out = _plan_out(tmp_path)
+    for bad in ("$(id)xx", "ABCDEFGH", "1234567", "12345678 "):
+        assert cli.main(["approve", "--doc", str(out), "--typed", bad, "--quote", "a"]) == 1
+        assert "형식" in capsys.readouterr().err
+    assert not (out / "plan" / "approval.json").exists()
+
+
+def test_r_plan_approve_command_quote_is_arguments_via_heredoc():
+    """I4·I5 — 명령 문서는 따옴표 heredoc으로 `$ARGUMENTS` 원문을 넘기고, 토큰 형식을 먼저 본다."""
+    t = _read(CMD / "techdoc-plan-approve.md")
+    fm = _front(t)
+    assert "[승인 문구" in fm["argument-hint"]
+    assert "--quote-stdin <<'TECHDOC_QUOTE'" in t and "\nTECHDOC_QUOTE\n" in t
+    assert "$ARGUMENTS" in t.split("<<'TECHDOC_QUOTE'", 1)[1].split("TECHDOC_QUOTE", 1)[0]
+    assert '--quote "' not in t
+    assert "^[0-9a-f]{8}$" in t
+    # 토큰은 「토큰이 없을 때」 분기에서만 보인다
+    assert t.count("plan_gate show-token") >= 1
+    no_token = t.split("## 토큰이 없을 때", 1)[1].split("\n## ", 1)[0]
+    assert "plan_gate show-token" in no_token
+
+
+def test_r_plan_step7_shows_no_token():
+    """Minor — ⑦은 status·요약만, 승인 토큰은 승인 명령의 「토큰이 없을 때」 분기에서만."""
+    t = _read(CMD / "techdoc-plan.md")
+    s7 = t.split("### ⑦", 1)[1].split("\n## ", 1)[0]
+    assert "show-token" not in s7 and "<승인 토큰" not in s7
+    assert "/techdoc-plan-approve" in s7
+
+
+def test_r_plan_step3_drafts_questions_before_prelim():
+    """I1 — 예비 조사 전에 메인 세션이 장·근거에서 7절 조사 질문 초안을 짜 사용자에게 확인받는다."""
+    t = _read(CMD / "techdoc-plan.md")
+    s3 = t.split("### ③", 1)[1].split("\n### ", 1)[0]
+    i_q, i_p = s3.index("조사 질문 초안"), s3.index("prelim 모드")
+    assert i_q < i_p
+    assert "메인 세션이" in s3 and "사용자에게 보이고" in s3
+    assert "제목에서 공개 낱말만" in s3 and "애매하면 묻는다" in s3
+
+
+def test_r_plan_p0_15_prelim_exception_everywhere():
+    """I2 — P0-15가 기획 단계의 예비 조사를 막지 않음을 P0·지시문·에이전트에 함께 적는다."""
+    assert "P0-15" in _read(PROMPTS / "research_prelim.md")
+    assert "예외" in _read(PROMPTS / "research_prelim.md")
+    sec = _read(AGENTS / "techdoc-researcher.md").split("## Prelim 모드", 1)[1].split("\n## ", 1)[0]
+    assert "P0-15" in sec and "예외" in sec
+
+
+def test_r_plan_interview_groups_by_chapter():
+    """I6 — 장 단위로 묶어 한 질문에 표 하나, 장별로 나눠 묻기 허용(묶음 수 상한 없음)."""
+    t = _read(PROMPTS / "plan_interview.md")
+    assert "장 단위로 묶어" in t and "표 하나" in t and "장별로 나눠 묻" in t
+    assert "최대 두" not in t

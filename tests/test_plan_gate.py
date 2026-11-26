@@ -25,6 +25,7 @@ from techdoc_core.plan.gate import (
     compute_impact,
     revise,
 )
+from tests.plan_reviews import write_reviews
 
 PLUGIN = Path(__file__).resolve().parents[1]
 FIXTURE = PLUGIN / "tests" / "fixtures" / "plan" / "plan_full.md"
@@ -40,6 +41,7 @@ def _out(tmp_path: Path, text: str | None = None) -> Path:
     (out / "plan").mkdir(parents=True)
     text = text if text is not None else FIXTURE.read_bytes().decode("utf-8")
     (out / "plan" / "기획서.md").write_bytes(text.encode("utf-8"))  # 줄끝 그대로(LF)
+    write_reviews(out)  # 12절과 같은 관점별 검토 파일(p5 리뷰 1차 I3)
     return out
 
 
@@ -271,6 +273,9 @@ def test_r_plan_revise_keeps_history_and_reports_impact(tmp_path):
     assert not (out / "plan" / "approval.json").exists()
     assert "| 2 |" in _md(out).read_text(encoding="utf-8")
     assert ws.read_text(encoding="utf-8") == '{"cards": {"C1": {"status": "done"}}}'
+    r = check_gate(out, "write")  # 판이 올라 옛 판 검토는 낡음 — 관점마다 다시 검토(p5 리뷰 1차 I3)
+    assert (r.ok, r.reason) == (False, "incomplete") and "stale review" in r.detail
+    write_reviews(out)
     r = check_gate(out, "write")
     assert (r.ok, r.reason) == (False, "not_approved")
 
@@ -291,6 +296,7 @@ def test_r_plan_revise_then_reapprove_passes(tmp_path):
     _approve(out)
     _change_m2_and_c2(out)
     revise(out, why="비용 자료 범위 조정")
+    write_reviews(out)  # 새 판을 관점마다 다시 검토
     ap = _approve(out)
     assert ap.revision == 2
     r = check_gate(out, "write")

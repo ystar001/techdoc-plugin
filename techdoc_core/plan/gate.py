@@ -59,6 +59,13 @@ DERIVED_TARGETS = ("draft_outline.json",)
 DIRECT_MODE = "직접"  # 기획 승인은 직접만 — D8의 위임 승인은 S0에 쓰지 않는다(노트 4절 ⑤·6.3)
 PLAN_GATES = ("V101", "V102", "V103")
 REQUIRED_PERSPECTIVES = ("독자", "분야 전문가", "편집자", "디자이너")
+# 관점별 검토 파일 `plan/reviews/<관점>.json`(reviewer 기획 모드, D9 finding 꼴) — 12절 표와 대조(p5 리뷰 1차 I3)
+REVIEWS_DIR = "reviews"
+REVIEW_SCHEMA = "techdoc-plan-review/1"
+MUST_SEVERITY = "반드시"
+# 「반드시」 거절을 닫는 사용자 답 — 「사용자 답(YYYY-MM-DD): 「인용」」
+_USER_ANSWER = re.compile(r"사용자 답\(\d{4}-\d{2}-\d{2}\)\s*:?\s*「[^」]+」")
+TOKEN_RE = re.compile(r"[0-9a-f]{8}")  # 승인 토큰 형식(해시 앞 8자, 소문자 16진)
 AUDIENCE_PERSPECTIVE = "청중"
 ORIGINAL_LEVEL = "expert"  # 전문가용 = 원본 — 판 단계가 만드는 판이 아니다
 
@@ -374,7 +381,55 @@ def completeness_blocking(out_dir, plan: PlanDoc | None, plan_error: str | None 
     return found
 
 
-def _review_problems(plan: PlanDoc) -> list[str]:
+def finding_open(f: dict) -> bool:
+    """검토 지적 하나가 아직 「반드시」 미해결인가 (v1.12-p5 리뷰 1차 I3).
+
+    닫힘은 둘뿐이다: ① `decision`이 「고침」이고 그 관점이 다시 검토해 `rechecked: true`를 단 것
+    ② `decision`이 「거절」이고 사용자 답(날짜·「인용」)이 붙은 것 — 메인 세션 단독 거절은 미해결이다."""
+    if not isinstance(f, dict) or str(f.get("severity") or "").strip() != MUST_SEVERITY:
+        return False
+    d = str(f.get("decision") or "").strip()
+    if d.startswith("고침"):
+        return f.get("rechecked") is not True
+    if d.startswith("거절"):
+        return not _USER_ANSWER.search(d)
+    return True
+
+
+def _review_file_problems(out_dir, plan: PlanDoc, name: str, rows: list) -> list[str]:
+    """관점 검토 파일 `plan/reviews/<관점>.json`과 12절 표 행 대조 — 표만 고쳐 막음을 지우지 못하게."""
+    rel = f"{PLAN_DIR}/{REVIEWS_DIR}/{name}.json"
+    path = _paths(out_dir)["dir"] / REVIEWS_DIR / f"{name}.json"
+    if not path.is_file():
+        return [f"「{name}」 관점 검토 파일 없음 — {rel}(reviewer 기획 모드가 쓴다)"]
+    data = _read_json(path)
+    if not isinstance(data, dict) or data.get("schema") != REVIEW_SCHEMA:
+        return [f"{rel}을 읽지 못함(JSON·schema {REVIEW_SCHEMA} 아님)"]
+    out: list[str] = []
+    if "".join(str(data.get("perspective") or "").split()) != "".join(name.split()):
+        out.append(f"{rel}의 관점이 「{name}」이 아님")
+    rev = data.get("plan_revision")
+    if not isinstance(rev, int) or isinstance(rev, bool) or rev != plan.revision:
+        out.append(f"「{name}」 검토 판 rev{rev} ≠ 기획서 rev{plan.revision} — 그 관점 다시 검토"
+                   "(stale review)")
+    findings = data.get("findings")
+    if not isinstance(findings, list):
+        return [*out, f"{rel}의 findings가 목록이 아님"]
+    opened = sum(1 for f in findings if finding_open(f))
+    if data.get("must_open") != opened:
+        out.append(f"{rel}의 must_open({data.get('must_open')}) ≠ 닫히지 않은 「반드시」 {opened}건")
+    if opened:
+        out.append(f"「{name}」 검토 파일에 「반드시」 미해결 {opened}건(고침은 다시 검토 확인, 거절은 사용자 답)")
+    verdict = str(data.get("verdict") or "").strip()
+    for r in rows:
+        if r.must_open is not None and r.must_open != opened:
+            out.append(f"12절 「{name}」 행의 반드시 미해결 {r.must_open} ≠ 검토 파일 {opened}")
+        if r.verdict.strip() != verdict:
+            out.append(f"12절 「{name}」 행의 판정 「{r.verdict.strip()}」 ≠ 검토 파일 「{verdict}」")
+    return out
+
+
+def _review_problems(plan: PlanDoc, out_dir=None) -> list[str]:
     need = list(REQUIRED_PERSPECTIVES)
     if any(f.media in DECK_MEDIA for f in plan.formats) or plan.kind in ("deck", "book+deck"):
         need.append(AUDIENCE_PERSPECTIVE)
@@ -392,6 +447,8 @@ def _review_problems(plan: PlanDoc) -> list[str]:
                 out.append(f"「{name}」 관점의 「반드시 미해결」 수를 읽지 못함(빈 칸·숫자 아님)")
             elif r.must_open > 0:
                 out.append(f"「{name}」 관점 「반드시」 미해결 {r.must_open}건")
+        if out_dir is not None:
+            out += _review_file_problems(out_dir, plan, name, rows)
     return out
 
 
@@ -468,7 +525,7 @@ def approve(out_dir, *, typed: str, quote: str, mode: str = DIRECT_MODE) -> Appr
     plan, err = _load(out_dir)
     if plan is None:
         raise PlanApprovalError("incomplete", err or "기획서를 읽지 못함")
-    problems = _review_problems(plan)
+    problems = _review_problems(plan, out_dir)
     if problems:
         raise PlanApprovalError("reviews", "; ".join(problems))
     blocking = completeness_blocking(out_dir, plan)
@@ -659,7 +716,7 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
     if blocking:
         return res(False, "incomplete", f"완전성 검사 막음 {len(blocking)}건 — {blocking[0]}",
                    f"/techdoc-plan  (보완 뒤 python -m scripts.plan_gate status --doc {doc})", **kw)
-    problems = _review_problems(plan)
+    problems = _review_problems(plan, out)
     if problems:
         return res(False, "incomplete", "; ".join(problems), "/techdoc-plan  (다관점 검토)", **kw)
 

@@ -26,6 +26,7 @@ from techdoc_core.plan.gate import (
     is_techdoc_project,
     require_plan,
 )
+from tests.plan_reviews import write_reviews
 
 PLUGIN = Path(__file__).resolve().parents[1]
 
@@ -158,6 +159,7 @@ def _techdoc_out(tmp_path: Path, *, unapproved_plan: bool = False) -> Path:
         (out / "plan").mkdir()
         (out / "plan" / "기획서.md").write_bytes(
             (PLUGIN / "tests" / "fixtures" / "plan" / "plan_full.md").read_bytes())
+        write_reviews(out)
     return out
 
 
@@ -286,6 +288,7 @@ def test_r_plan_legacy_with_plan_dir_gets_full_gate(tmp_path, monkeypatch, capsy
     assert rc == PLAN_REFUSED_EXIT and _snapshot(tmp_path) == before
     (out / "plan" / "기획서.md").write_bytes(
         (PLUGIN / "tests" / "fixtures" / "plan" / "plan_full.md").read_bytes())
+    write_reviews(out)
     assert check_gate(out / "cards", "render", formats="md").reason == "not_approved"
 
 
@@ -424,6 +427,7 @@ def test_r_plan_outline_refused_before_approval(tmp_path, capsys):
     (out / "plan").mkdir(parents=True)
     (out / "plan" / "기획서.md").write_bytes(
         (PLUGIN / "tests" / "fixtures" / "plan" / "plan_full.md").read_bytes())
+    write_reviews(out)
     assert cli.main(["outline", "--doc", str(out)]) == 1
     assert "not_approved" in capsys.readouterr().out
     assert not (out / "draft_outline.json").exists()

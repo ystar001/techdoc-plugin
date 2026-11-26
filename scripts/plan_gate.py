@@ -6,7 +6,7 @@
     python -m scripts.plan_gate check      --doc <out> --stage <단계> [--formats webbook,pdf] [--level general]
                                            [--project <루트>]
     python -m scripts.plan_gate show-token --doc <out>              사람이 읽는 기획서 요약 + 승인 토큰
-    python -m scripts.plan_gate approve    --doc <out> --typed <승인 토큰> --quote "<사용자가 쓴 말>"
+    python -m scripts.plan_gate approve    --doc <out> --typed <승인 토큰> (--quote "<사용자가 쓴 말>" | --quote-stdin)
     python -m scripts.plan_gate revise     --doc <out> --why "<개정 사유>"
     python -m scripts.plan_gate outline    --doc <out>              승인된 기획서 6절 → draft_outline.json
                                                                     + plan/derived.json (S1 목차 파생, p4)
@@ -32,6 +32,7 @@ from techdoc_core.models import Outline
 from techdoc_core.plan import PlanDoc, plan_sha256
 from techdoc_core.plan.gate import (
     STAGES,
+    TOKEN_RE,
     PlanApprovalError,
     PlanGateError,
     approve,
@@ -113,6 +114,14 @@ def _read_plan(doc: Path) -> PlanDoc:
         return parse_plan_md((doc / "plan" / "기획서.md").read_bytes().decode("utf-8"))
 
 
+def _read_stdin() -> str:
+    """승인 문구(표준 입력) — 바이트를 UTF-8로 읽어 그대로(끝 줄바꿈만 approve가 다듬는다)."""
+    buf = getattr(sys.stdin, "buffer", None)
+    if buf is not None:
+        return buf.read().decode("utf-8", errors="replace")
+    return sys.stdin.read()
+
+
 class _UsageError(Exception):
     pass
 
@@ -138,7 +147,10 @@ def _build() -> argparse.ArgumentParser:
             sp.add_argument("--outline", default=None, help="그 단계가 읽을 목차 파일(승인된 프로젝트는 파생 목차만)")
         elif name == "approve":
             sp.add_argument("--typed", required=True, help="사용자가 입력한 승인 토큰(8자)")
-            sp.add_argument("--quote", required=True, help="사용자가 쓴 승인 문구 그대로")
+            q = sp.add_mutually_exclusive_group(required=True)
+            q.add_argument("--quote", help="사용자가 쓴 승인 문구 그대로")
+            q.add_argument("--quote-stdin", action="store_true",
+                           help="승인 문구를 표준 입력에서 그대로 읽음(셸 펼침 없이 — 따옴표 heredoc과 함께)")
             sp.add_argument("--mode", default="직접", help="승인 방식 — 「직접」만 받는다")
         elif name == "revise":
             sp.add_argument("--why", required=True, help="개정 사유")
@@ -238,7 +250,12 @@ def _run(args) -> int:
         return gate_exit_code(r)
     try:
         if args.cmd == "approve":
-            stamp = approve(out, typed=args.typed, quote=args.quote, mode=args.mode)
+            if not TOKEN_RE.fullmatch(args.typed):
+                print("거부 typed: 승인 토큰 형식이 아님(소문자 16진 8자 `^[0-9a-f]{8}$`) — 아무것도 쓰지 않음",
+                      file=sys.stderr)
+                return 1
+            quote = _read_stdin() if args.quote_stdin else args.quote
+            stamp = approve(out, typed=args.typed, quote=quote, mode=args.mode)
             for note in stamp.notes:
                 print(f"[알림] {note}", file=sys.stderr)
             _emit(args, stamp.to_dict(), [f"승인 — 기획서 rev{stamp.revision} ({stamp.at})"])

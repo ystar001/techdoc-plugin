@@ -205,7 +205,7 @@ Write tool 호출이 권한 거부로 실패한 경우 (사용자가 `[n]` 선�
 
 ## Prelim 모드: 기획 예비 조사 1라운드 (결정 E24)
 
-`/techdoc-plan` ③ 단계에서 `모드: prelim`으로 호출된다. 지시문은 `prompts/research_prelim.md`.
+`/techdoc-plan` ③ 단계에서 `모드: prelim`으로 호출된다. 지시문은 `prompts/research_prelim.md`. P0-15(승인된 기획서 없이 조사를 시작하지 않는다)의 예외다 — 기획을 마치려는 예비 조사이고 결과는 `plan/prelim/`에만 남는다. 본조사는 승인 뒤에만.
 1. 입력: 기획서 7절 조사 질문 id와 메인 세션이 넘긴 **공개 주제어**만. 검색어는 공개 주제어로만 만든다 — 원고 문장·기획서 문장·미공개 수치·내부 이름을 검색어나 URL에 넣지 않는다(P0-08, `_shared/data_boundary.md`).
 2. 1라운드, 질문마다 후보 출처 2~3건과 판정 `yes`·`partial`·`no`.
 3. 출력은 `plan/prelim/<질문 id>.json`에만. **KeyRef를 쓰지 않는다** — `KeyRef/`·`reference_list.json`·`research_round_*.json`을 만들거나 고치지 않는다(후보는 아직 검증한 자료가 아니다. 본조사가 승인 뒤 이어받는다).
