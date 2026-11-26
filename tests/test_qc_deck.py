@@ -197,6 +197,19 @@ def test_v97_capacity_warns_not_truncates(tmp_path):
     assert json.loads(before)["slides"][0]["body"]["bullets"] == bullets
 
 
+def test_v97_user_type_slide_not_capacity_failure(tmp_path):
+    """사용자 장 유형(slide_types, v1.12-h6) 장은 모양·상한을 그 모듈이 정한다 — V97이 「용량 검사 못 함」으로 잡지
+    않는다. 웹 실측 넘침이 없으면(PPTX 전용 장 표지) 통과."""
+    root = _project(tmp_path)
+    _book(root, {"C1": "# C1\n\n글\n"})
+    user = {"id": "u1", "type": "BANNER", "crumb": "", "headline": "", "source": "", "hidden": False,
+            "word_wrap": False, "user_type": {"module": "my_types", "spec_dir": "."},
+            "body": {"title": "가", "lines": ["나", "다"]}}
+    _deck(root, [_slide("s1", body={"bullets": ["가"]}), user])
+    row = _row(root, "V97")
+    assert not [i for i in row["items"] if "u1" in i["loc"]], row
+
+
 def test_v97_measured_overflow_blocks(tmp_path):
     from techdoc_core.deck.checks import (
         ir_digest,

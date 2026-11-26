@@ -287,6 +287,8 @@ class SlideSpec(BaseModel):
     plan_msg: str | None = None
     word_wrap: bool | None = None
     body: dict[str, Any] = Field(default_factory=dict)
+    # 사용자 장 유형(설정 slide_types, v1.12-h6) — {"module": 모듈 이름, "spec_dir": 설정 폴더 기준 설계 파일 폴더}
+    user_type: dict[str, str] | None = None
 
     @field_validator("id", "crumb", "source", "headline", mode="before")
     @classmethod
@@ -307,6 +309,8 @@ class SlideSpec(BaseModel):
 
     @model_validator(mode="after")
     def _shape(self):
+        if self.user_type is not None:  # 사용자 유형 — 모양은 그 모듈이 안다(원본 생성기와 같음)
+            return self
         if self.type not in BODY_MODELS:
             raise ValueError(f"모르는 유형 {self.type!r} — {', '.join(SLIDE_TYPES)} 중 하나")
         if self.type in BODY_TYPES and not self.headline.strip():
@@ -516,8 +520,15 @@ def _warn(msg: str, cat: type[Warning] = DeckSpecWarning) -> None:
     warnings.warn(msg, cat, stacklevel=3)
 
 
-def load_spec(path: str | Path) -> list[SlideSpec]:
-    """설계 파일 하나 → 장 목록. 모르는 필드·상한 넘음은 경고, 필수 필드 없음·모양 틀림은 `DeckSpecError`."""
+USER_TYPE_ANY = "*"  # 사용자 장 유형 이름을 모를 때(모듈을 실행하지 않는 읽기 — qc·수치 대조) 「모르는 유형 = 사용자 유형」
+
+
+def load_spec(path: str | Path, user_types: dict[str, str] | str | None = None) -> list[SlideSpec]:
+    """설계 파일 하나 → 장 목록. 모르는 필드·상한 넘음은 경고, 필수 필드 없음·모양 틀림은 `DeckSpecError`.
+
+    `user_types`(v1.12-h6): 설정 `slide_types` 모듈이 등록한 {유형 이름: 모듈 이름}. 그 유형의 장은 모양 검사 없이
+    원본 필드를 그대로 `body`에 싣고 `user_type={"module": …}`을 단다(생성기가 원본 생성기처럼 사용자 함수에 넘긴다).
+    `USER_TYPE_ANY`면 공식 14종이 아닌 유형을 모두 사용자 유형으로 본다(모듈을 실행하지 않는 읽기)."""
     path = Path(path)
     raw = _read_yaml(path)
     if not isinstance(raw, dict) or not isinstance(raw.get("slides"), list):
@@ -537,6 +548,18 @@ def load_spec(path: str | Path) -> list[SlideSpec]:
             sp["no"] = sp.pop(False)
         sid = str(sp.get("id", f"#{n}"))
         stype = sp.get("type")
+        module = (user_types.get(stype) if isinstance(user_types, dict)
+                  else "*" if user_types == USER_TYPE_ANY and stype not in TYPE_FIELDS else None)
+        if module is not None:
+            common = {k: v for k, v in sp.items() if k in COMMON_FIELDS}
+            if "word_wrap" in options and "word_wrap" not in common:
+                common["word_wrap"] = bool(options["word_wrap"])
+            raw_body = {k: v for k, v in sp.items() if k not in ("id", "type")}
+            try:
+                out.append(SlideSpec(**common, body=raw_body, user_type={"module": module}))
+            except ValidationError as e:
+                raise DeckSpecError(f"{path.name} [{sid}] {stype}(사용자 유형 {module}): {e}") from e
+            continue
         if stype not in TYPE_FIELDS:
             raise DeckSpecError(f"{path.name} [{sid}]: 모르는 유형 {stype!r} — {', '.join(SLIDE_TYPES)} 중 하나")
         fields = TYPE_FIELDS[stype]
@@ -615,9 +638,6 @@ def load_deck_config(path: str | Path) -> DeckConfig:
         data.setdefault("theme_file", theme)
         theme = "light"
     data["theme"] = THEME_ALIASES.get(theme, theme)
-    if data.get("slide_types"):
-        _warn(f"{path.name}: slide_types(사용자 장 유형 모듈)는 아직 지원하지 않음 — 유형 14종만 쓴다 "
-              f"({', '.join(SLIDE_TYPES)}). 모듈을 실행하지 않는다")
     try:
         return DeckConfig(**data, base_dir=path.parent)
     except ValidationError as e:
@@ -629,7 +649,7 @@ def load_specs(config: DeckConfig) -> list[SlideSpec]:
     out: list[SlideSpec] = []
     seen: set[str] = set()
     for p in config.spec_paths():
-        for sp in load_spec(p):
+        for sp in load_spec(p, USER_TYPE_ANY if config.slide_types else None):
             if sp.id in seen:
                 _warn(f"{p.name} [{sp.id}]: 같은 id가 앞 장에 있음")
             seen.add(sp.id)

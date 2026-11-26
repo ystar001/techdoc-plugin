@@ -689,6 +689,19 @@ class HtmlDeckExporter:
         lines = str(notes).replace("**", "").split("\n")
         return '<aside class="notes" hidden>' + "".join(f"<p>{_e(x)}</p>" for x in lines) + "</aside>"
 
+    def _pptx_only(self, sp: dict, slide: dict, n: int) -> str:
+        """사용자 장 유형 — 웹으로 그릴 수 없다. 장을 빼지 않고 표지·제목·노트를 내고 경고(`pptx_only`)."""
+        module = (slide.get("user_type") or {}).get("module", "")
+        title = next((str(sp[k]) for k in ("headline", "title", "name") if sp.get(k)), str(sp.get("type", "")))
+        self.warn("pptx_only", f"사용자 장 유형 {sp.get('type')}(모듈 {module})은 웹으로 그리지 않는다 — "
+                               "PPTX 전용 장 표지로 냄")
+        return (f'<header class="sl-top"><span class="pptx-only">PPTX 전용 장</span></header>'
+                f'<h2 class="sl-headline" data-fit="headline">{_t(title)}</h2>'
+                f'<div class="sl-body" data-fit="body"><div class="sl-main"><p class="pptx-only-note">'
+                f'이 장은 사용자 장 유형 {_e(sp.get("type"))}(으)로 PPTX에서만 그려진다.</p></div></div>'
+                f'<footer class="sl-foot"><span class="sl-src"></span>'
+                f'<span class="sl-pg">{_e(self.label)} · {_e(self.version)}   {n}</span></footer>')
+
     def _slides(self, slides: list[dict]) -> str:
         self.chap_start: dict[Any, int] = {}
         for n, slide in enumerate(slides, 1):
@@ -705,12 +718,15 @@ class HtmlDeckExporter:
             self.sid = str(sp.get("id", ""))
             typ = str(sp.get("type"))
             fn = getattr(self, typ, None)
-            if fn is None or typ not in ("COVER", "TOC", "DIV", *(f"T{i}" for i in range(1, 12))):
+            if slide.get("user_type"):  # 사용자 장 유형(slide_types, v1.12-h6) — 빼지 않고 「PPTX 전용 장」 표지
+                inner = self._pptx_only(sp, slide, n)
+            elif fn is None or typ not in ("COVER", "TOC", "DIV", *(f"T{i}" for i in range(1, 12))):
                 raise ValueError(f"웹 덱 생성 실패 [{self.sid}] 모르는 유형 {typ!r}")
-            try:
-                inner = fn(sp, n)
-            except (KeyError, IndexError, TypeError, ValueError) as e:
-                raise ValueError(f"웹 덱 생성 실패 [{self.sid}] {type(e).__name__}: {e}") from e
+            else:
+                try:
+                    inner = fn(sp, n)
+                except (KeyError, IndexError, TypeError, ValueError) as e:
+                    raise ValueError(f"웹 덱 생성 실패 [{self.sid}] {type(e).__name__}: {e}") from e
             h = hashlib.sha1(json.dumps(slide, sort_keys=True, ensure_ascii=False, default=str)
                              .encode("utf-8")).hexdigest()[:10]
             seen[h] = seen.get(h, 0) + 1

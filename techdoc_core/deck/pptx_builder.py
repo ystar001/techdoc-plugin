@@ -1605,10 +1605,41 @@ class PptxDeckBuilder:
         for msg in check_limits(spec):
             self.warn("capacity", msg)
 
+    def _user_slide(self, api: Any, slide: dict, opts: dict) -> None:
+        """사용자 장 유형(설정 slide_types, v1.12-h6) — `legacy_api.LegacyAPI`로 원본처럼 `TYPES[type](d, sp)`."""
+        ut = slide.get("user_type") or {}
+        self.sid = str(slide.get("id", ""))
+        if api is None or not api.is_user(str(slide.get("type"))):
+            raise DeckBuildError(f"생성 실패 [{self.sid}] 사용자 유형 {slide.get('type')!r}을 등록한 slide_types 모듈이 "
+                                 f"없다(모듈 {ut.get('module', '?')})")
+        sp = {"id": slide.get("id"), "type": slide.get("type"), **(slide.get("body") or {})}
+        self.set_word_wrap(bool(slide.get("word_wrap", opts.get("word_wrap", False))))
+        api.SPEC_DIR[0] = (self.base_dir / ut.get("spec_dir", ".")).resolve()
+        n0 = self.n
+        try:
+            api.draw(sp)
+        except Exception as e:
+            raise DeckBuildError(f"생성 실패 [{self.sid}] 사용자 유형 {sp['type']}(모듈 {api.user.get(sp['type'])}) "
+                                 f"{type(e).__name__}: {e}") from e
+        for w in api.WARN:
+            self.warn("user_type", str(w))
+        api.WARN.clear()
+        if self.n > n0:
+            self._finish_slide(self.prs.slides[n0], sp)
+
     def build(self, ir: Any, out: str | Path) -> BuildReport:
         """덱 IR(`DeckIR` 또는 그 dict) → `out`(.pptx). 저장 뒤 zip을 고정 시각으로 다시 묶는다."""
+        api = getattr(ir, "user_types", None)
         d = ir.to_dict() if hasattr(ir, "to_dict") else dict(ir)
         self._reset()
+        if api is None and d.get("slide_types"):  # dict IR — 설정 폴더 기준으로 모듈을 다시 불러온다
+            from techdoc_core.deck.legacy_api import load_user_types, read_theme
+
+            tf = d.get("theme_file")
+            theme = read_theme(self.base_dir / tf if tf and not Path(tf).is_absolute() else tf)
+            api = load_user_types(d["slide_types"], base_dir=self.base_dir, theme=theme)
+        if api is not None:
+            api.bind(self)
         opts = d.get("options") or {}
         self.ir_title, self.ir_org = d.get("title", ""), d.get("org", "")
         self.version = str(d.get("version", ""))
@@ -1620,6 +1651,9 @@ class PptxDeckBuilder:
         self.prs.slide_width = I(self.W)
         self.prs.slide_height = I(self.H)
         for slide in d.get("slides") or []:
+            if slide.get("user_type"):  # 사용자 장 유형 — 원본 필드 그대로 모듈 함수에(원본 생성기와 같음)
+                self._user_slide(api, slide, opts)
+                continue
             sp = {**{k: v for k, v in slide.items() if k != "body"}, **(slide.get("body") or {})}
             self.sid = str(sp.get("id", ""))
             self.set_word_wrap(bool(sp.get("word_wrap", opts.get("word_wrap", False))))

@@ -248,6 +248,35 @@ slides:
     image: {src: fig_flow.svg, caption: 그림 — 가상 정원 물 순환}
     takeaway: 세 단계를 모임 하나가 끝까지 맡는다.
 
+  - id: 2-12
+    type: T2
+    chap: 제2장 계획
+    crumb: 제3절 일정 · 3.4
+    headline: 왼쪽 글을 좁히면 오른쪽 표가 넓어진다
+    source: 가상 계획서 표 4-4
+    left_w: 5.2
+    bullets:
+      - 표가 넓은 장은 글머리 폭을 줄여 오른쪽 표에 자리를 준다
+      - 줄인 폭에서도 글머리는 자르지 않는다
+    visuals:
+      - {kind: table, title: 구역별 당번, header: [구역, 당번 가구, 주기], rows: [[도심, "5", 매주], [강변, "4", 격주]]}
+
+  - id: 2-13
+    type: T8
+    chap: 제2장 계획
+    crumb: 제3절 일정 · 3.5
+    headline: 차트 폭을 줄이면 오른쪽 글이 넓어진다
+    source: 가상 계획서 표 4-5
+    chart_w: 5.0
+    chart:
+      kind: column
+      title: 구역별 물 사용(가상 단위)
+      categories: [도심, 강변, 언덕]
+      series: [[물, [30, 45, 25]]]
+    bullets:
+      - 강변 구역이 물을 가장 많이 쓴다
+      - 언덕 구역은 빗물만으로도 버틴다
+
   - id: 9-01
     type: T1
     chap: 부록

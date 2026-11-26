@@ -23,11 +23,16 @@ DATE = "2026-01-15"
 ASSETS = PLUGIN / "techdoc_core" / "renderers" / "assets"
 
 
-def _copy_fixture(tmp: Path) -> Path:
+def _copy_fixture(tmp: Path, *, user: bool = False) -> Path:
     for f in sorted(FIX.iterdir()):
-        if f.suffix in (".yaml", ".svg"):
+        if f.suffix in (".yaml", ".svg", ".py"):
             shutil.copy2(f, tmp / f.name)
-    return tmp / "deck.yaml"
+    cfg = tmp / "deck.yaml"
+    if user:  # 사용자 장 유형 모듈(slide_types, v1.12-h6)
+        cfg.write_text(cfg.read_text(encoding="utf-8").replace(
+            "specs: [spec_all_types.yaml]",
+            "specs: [spec_all_types.yaml, spec_user_types.yaml]\nslide_types: [types_fixture.py]"), encoding="utf-8")
+    return cfg
 
 
 def _placeholders(d: Path) -> None:
@@ -265,7 +270,7 @@ def test_html_deck_all_types_render(tmp_path):
     assert index.parent.parent == (out / DECK_IR).parent  # IR(deck.json)과 같은 render/deck 아래
     html = index.read_text(encoding="utf-8")
     secs = _sections(html)
-    assert len(secs) == len(ir.slides) == 20
+    assert len(secs) == len(ir.slides) == 22
     types = [re.search(r'data-type="([^"]+)"', s).group(1) for s in secs]
     assert set(types) == set(SLIDE_TYPES)
     assert types == [s["type"] for s in ir.slides]
@@ -336,6 +341,15 @@ def _parity_errors(ir, pslides, secs) -> list[str]:
     show_source = bool(ir.options.get("show_source", True))
     for n, (sl, ps, hs) in enumerate(zip(ir.slides, pslides, secs, strict=True), 1):
         sid = sl["id"]
+        p_notes = ps.notes_slide.notes_text_frame.text if ps.has_notes_slide else ""
+        m = re.search(r'<aside class="notes"[^>]*>(.*?)</aside>', hs, re.S)
+        h_notes = _html.unescape(re.sub(r"<[^>]+>", "\n", m.group(1))) if m else ""
+        if sl.get("user_type"):  # 사용자 장 유형 — 웹은 「PPTX 전용 장」 표지·제목·노트만(v1.12-h6)
+            if "PPTX 전용 장" not in hs or f'data-type="{sl["type"]}"' not in hs:
+                errs.append(f"[{sid}] 웹 PPTX 전용 장 표지 없음")
+            if _squash(p_notes) != _squash(h_notes):
+                errs.append(f"[{sid}] 노트")
+            continue
         p_text = " ".join(_shape_text(sh) for sh in ps.shapes)
         p_stream = _squash(p_text)
         h_stream = _squash(_html_text(hs))
@@ -366,9 +380,6 @@ def _parity_errors(ir, pslides, secs) -> list[str]:
         if not pc <= h_all or not set(_chart_values(sl)) <= pc:
             errs.append(f"[{sid}] 차트 값 PPTX {sorted(pc)} · 웹에 없음 {sorted(pc - h_all)}")
         # 발표자 노트도 같은 글
-        p_notes = ps.notes_slide.notes_text_frame.text if ps.has_notes_slide else ""
-        m = re.search(r'<aside class="notes"[^>]*>(.*?)</aside>', hs, re.S)
-        h_notes = _html.unescape(re.sub(r"<[^>]+>", "\n", m.group(1))) if m else ""
         if _squash(p_notes) != _squash(h_notes):
             errs.append(f"[{sid}] 노트")
     return errs
@@ -394,6 +405,38 @@ def twin(tmp_path_factory):
     index = HtmlDeckExporter(tokens, base_dir=config.base_dir, date=DATE).export(ir, tmp / "w")
     assert rep.slides == len(ir.slides)
     return ir, list(Presentation(str(rep.out)).slides), _sections(index.read_text(encoding="utf-8"))
+
+
+def test_html_user_types_pptx_only_marker(tmp_path):
+    """사용자 장 유형(slide_types)은 웹에서 빼지 않고 「PPTX 전용 장」 표지·제목·노트, 경고 pptx_only —
+    같은 IR의 PPTX와 쌍둥이 시험도 통과(v1.12-h6 리뷰 1차 S1)."""
+    pytest.importorskip("pptx")
+    from pptx import Presentation
+
+    from scripts.deck_build import load_deck
+    from techdoc_core.deck.html_deck import HtmlDeckExporter
+    from techdoc_core.deck.measure import FontMissingError
+    from techdoc_core.deck.pptx_builder import PptxDeckBuilder
+
+    config, ir, tokens = load_deck(_copy_fixture(tmp_path, user=True))
+    _placeholders(tmp_path)
+    ex = HtmlDeckExporter(tokens, base_dir=config.base_dir, date=DATE)
+    index = ex.export(ir, tmp_path / "w")
+    secs = _sections(index.read_text(encoding="utf-8"))
+    assert len(secs) == len(ir.slides) == 25
+    user = [s for s in ir.slides if s.get("user_type")]
+    # 모듈이 공식 DIV를 바꾸므로 본보기 설계 파일의 DIV 장도 사용자 유형(원본 생성기와 같음)
+    assert user == [s for s in ir.slides if s["type"] in ("BANNER", "DIV", "NOTE")]
+    assert {s["type"] for s in user} == {"BANNER", "DIV", "NOTE"}
+    assert [w["slide_id"] for w in ex.warnings if w["kind"] == "pptx_only"] == [s["id"] for s in user]
+    banner = next(s for s in secs if 'data-id="u-01"' in s)
+    assert "PPTX 전용 장" in banner and "가상 정원의 네 계절" in banner and "사용자 유형 장의 발표자 노트" in banner
+    assert 'data-hidden="1"' in next(s for s in secs if 'data-id="u-03"' in s)
+    try:
+        rep = PptxDeckBuilder(tokens, base_dir=config.base_dir, date=DATE).build(ir, tmp_path / "d.pptx")
+    except FontMissingError as e:
+        pytest.skip(f"덱 글꼴 없음: {e}")
+    assert _parity_errors(ir, list(Presentation(str(rep.out)).slides), secs) == []
 
 
 def test_html_pptx_text_parity(twin):
@@ -534,7 +577,7 @@ def test_html_deck_deterministic(tmp_path):
     html = ia.read_text(encoding="utf-8")
     assert DATE in html and "1980" not in html
     ids = re.findall(r'<section class="slide[^"]*" id="([^"]+)"', html)
-    assert len(ids) == len(set(ids)) == 20 and all(re.fullmatch(r"s-[0-9a-f]{10}(-\d+)?", i) for i in ids)
+    assert len(ids) == len(set(ids)) == 22 and all(re.fullmatch(r"s-[0-9a-f]{10}(-\d+)?", i) for i in ids)
     # 날짜를 주지 않으면 SOURCE_DATE_EPOCH > 1980-01-01 (오늘을 쓰지 않음)
     from techdoc_core.deck.html_deck import HtmlDeckExporter
 

@@ -49,6 +49,7 @@ from techdoc_core.deck.ir import DeckIR, build_deck_ir
 from techdoc_core.deck.spec import (
     DeckConfig,
     DeckLimitWarning,
+    DeckSpecError,
     SlideSpec,
     load_deck_config,
     load_legacy_theme,
@@ -102,25 +103,47 @@ def _theme_path(name: str, base_dir: Path) -> Path:
 def load_deck(config_path: str | Path, specs: list[str | Path] | None = None, *,
               theme_file: str | Path | None = None,
               word_wrap: bool | None = None,
-              theme: str | None = None) -> tuple[DeckConfig, DeckIR, Tokens]:
+              theme: str | None = None,
+              allow_slide_types: bool = True) -> tuple[DeckConfig, DeckIR, Tokens]:
     """설정·설계 파일 → (설정, 덱 IR, 덱 토큰). 용량 상한 경고는 생성기가 장마다 다시 알린다.
-    `theme`은 설정 `theme`을 덮는다(`/techdoc-deck --theme`)."""
+    `theme`은 설정 `theme`을 덮는다(`/techdoc-deck --theme`).
+
+    설정 `slide_types`(사용자 장 유형 모듈, v1.12-h6)는 원본 생성기처럼 불러 `register(B)`를 부른다 — 설정이 적은
+    모듈만 실행(원본과 같은 신뢰). `allow_slide_types=False`(TechDoc 덱 `--doc`)면 `DeckSpecError`."""
     config = load_deck_config(config_path)
     if theme:
         config = config.model_copy(update={"theme": theme})
+    theme_path: Path | None = None
+    if theme_file is not None:
+        theme_path = Path(theme_file)
+    elif config.theme_file:
+        theme_path = _theme_path(config.theme_file, config.base_dir)
+    api = None
+    if config.slide_types:
+        if not allow_slide_types:
+            raise DeckSpecError("TechDoc 덱(--doc)은 설정 slide_types(사용자 장 유형 모듈 — 사용자 코드 실행)를 쓰지 "
+                                f"않는다: {', '.join(config.slide_types)} — 외부 deck.yaml은 deck_build(--doc 없이)로")
+        from techdoc_core.deck.legacy_api import load_user_types, read_theme
+
+        api = load_user_types(config.slide_types, base_dir=config.base_dir, theme=read_theme(theme_path))
     paths = [Path(p) for p in specs] if specs else config.spec_paths()
     slides: list[SlideSpec] = []
     seen: set[str] = set()
     for p in paths:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeckLimitWarning)
-            loaded = load_spec(p)
+            loaded = load_spec(p, dict(api.user) if api is not None else None)
         for sp in loaded:
             if sp.id in seen:
                 warnings.warn(f"{p.name} [{sp.id}]: 같은 id가 앞 장에 있음", stacklevel=2)
             seen.add(sp.id)
-            slides.append(_rebase_images(sp, p.parent, config.base_dir))
+            if sp.user_type is not None:  # 사용자 유형 — 원본 필드 그대로, 그림은 설계 파일 폴더 기준(원본과 같음)
+                slides.append(sp.model_copy(update={"user_type": {
+                    **sp.user_type, "spec_dir": _rel(".", p.parent, config.base_dir)}}))
+            else:
+                slides.append(_rebase_images(sp, p.parent, config.base_dir))
     ir = build_deck_ir(config, slides)
+    ir.user_types = api
     if word_wrap is not None:
         ir.options["word_wrap"] = bool(word_wrap)
         for s in ir.slides:
@@ -209,7 +232,6 @@ def main(argv: list[str] | None = None, *, shell: bool = False) -> int:
         except ImportError as e:
             print(f"오류: {e}", file=sys.stderr)
             return 3
-    from techdoc_core.deck.spec import DeckSpecError
     from techdoc_core.design.tokens import TokenLayerError
 
     ww = None if args.word_wrap is None else args.word_wrap == "on"
@@ -217,7 +239,7 @@ def main(argv: list[str] | None = None, *, shell: bool = False) -> int:
         warnings.simplefilter("always")
         try:
             config, ir, tokens = load_deck(cfg, args.specs or None, theme_file=args.theme_file,
-                                           word_wrap=ww, theme=args.theme)
+                                           word_wrap=ww, theme=args.theme, allow_slide_types=not args.doc)
         except (DeckSpecError, TokenLayerError, FileNotFoundError) as e:
             print(f"오류: {e}", file=sys.stderr)
             return 4
@@ -245,7 +267,13 @@ def main(argv: list[str] | None = None, *, shell: bool = False) -> int:
         elif args.doc and not args.out and not config.out:
             out = Path(report_dir) / f"{_safe_name(config.title)}.pptx"
         out.parent.mkdir(parents=True, exist_ok=True)
-        report = builder.build(ir, out)
+        from techdoc_core.deck.pptx_builder import DeckBuildError
+
+        try:
+            report = builder.build(ir, out)
+        except DeckBuildError as e:
+            print(f"오류: {e}", file=sys.stderr)
+            return 4
         warns = report.warnings
         print(f"  → {out} ({report.slides}장)")
     for w in caught:

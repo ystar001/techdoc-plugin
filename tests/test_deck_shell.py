@@ -302,7 +302,7 @@ def test_shell_build_matches_golden(tmp_path):
              _env(TECHDOC_PLUGIN_DIR=str(PLUGIN), TECHDOC_INSTALLED_PLUGINS=str(tmp_path / "n.json")),
              tmp_path)
     assert r.returncode == 0, r.stderr
-    assert "(20장)" in r.stdout
+    assert "(22장)" in r.stdout
     want = json.loads(GOLDEN.read_text(encoding="utf-8"))["variants"]["wrap"]
     assert json.loads(json.dumps(deck_fingerprint(out), ensure_ascii=False)) == want
 
@@ -344,10 +344,12 @@ def test_install_shell_backup_then_replace(tmp_path, monkeypatch, capsys):
     assert after["themes/house.yaml"] == before["themes/house.yaml"]  # 사적 테마는 그대로
     assert after["templates/framework.md"] == before["templates/framework.md"]
     assert after["scripts/build_deck.py.bak_2020-01-01"] == before["scripts/build_deck.py.bak_2020-01-01"]
-    local = after["SKILL.local.md"].decode("utf-8")
+    local_all = after["SKILL.local.md"].decode("utf-8")
+    local, _sep, ref = local_all.partition("## 참고 — 틀로 대체된 원래 절")
     assert "## 사적 관례 (2020-01)" in local and "집 테마로 그린다" in local and "## 테마" in local
-    assert "## 작업 순서" not in local and "## 원칙" not in local  # 틀에 있는 절은 옮기지 않음
+    assert "## 작업 순서" not in local and "## 원칙" not in local  # 틀에 있는 절은 관례로 옮기지 않음
     assert "코드 안 제목" not in local
+    assert "> ## 작업 순서" in ref and "> 1. 진단" in ref  # 비교용으로만 남김
     assert after["local.yaml"].decode("utf-8").strip().endswith("default_theme: house")
     # 다시 적용 — 이미 껍데기면 바꿀 것이 없다(덮어쓰기·백업 없음)
     capsys.readouterr()
@@ -386,6 +388,109 @@ def test_install_shell_restore(tmp_path, monkeypatch, capsys):
     assert _install(["--skill-dir", str(sk), "--restore", DATE, "--apply"], monkeypatch) == 0
     assert _snapshot(sk) == before  # 원래 바이트·파일 그대로(미리 있던 같은 백업도 남음)
     assert _install(["--skill-dir", str(sk), "--restore", DATE, "--apply"], monkeypatch) == 1  # 기록 없음
+
+
+def test_install_shell_rolls_back_on_failure(tmp_path, monkeypatch, capsys):
+    """리뷰 1차 I1 — 적용 도중 쓰기가 실패하면 이미 옮긴 것을 되돌려 설치 전 바이트 그대로, 기록도 남지 않는다.
+    그 뒤 다시 적용·되돌리기가 된다."""
+    import scripts.install_deck_shell as inst
+
+    sk = _orig_skill(tmp_path)
+    before = _snapshot(sk)
+    real = inst._write
+    calls = {"n": 0}
+
+    def flaky(p, data):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise OSError("디스크 가득")
+        real(p, data)
+
+    monkeypatch.setattr(inst, "_write", flaky)
+    assert _install(["--skill-dir", str(sk), "--date", DATE, "--apply"], monkeypatch) == 1
+    assert "디스크 가득" in capsys.readouterr().out
+    assert _snapshot(sk) == before
+    monkeypatch.setattr(inst, "_write", real)
+    assert _install(["--skill-dir", str(sk), "--date", DATE, "--apply"], monkeypatch) == 0
+    assert _install(["--skill-dir", str(sk), "--restore", DATE, "--apply"], monkeypatch) == 0
+    assert _snapshot(sk) == before
+
+
+def test_install_shell_shows_and_keeps_replaced_section_lines(tmp_path, monkeypatch, capsys):
+    """리뷰 1차 M1 — 틀과 이름이 같은 절(원칙 등) 안의 사용자 줄이 조용히 빠지지 않는다: dry-run에 사라지는 줄을
+    보이고, SKILL.local.md에 「틀로 대체된 원래 절」(비교용)로 남긴다."""
+    sk = _orig_skill(tmp_path)
+    md = sk / "SKILL.md"
+    md.write_text(md.read_text(encoding="utf-8").replace("- 한 장 한 메시지\n",
+                                                         "- 한 장 한 메시지\n- 우리만의 원칙 줄\n"), encoding="utf-8")
+    assert _install(["--skill-dir", str(sk), "--date", DATE], monkeypatch) == 0
+    out = capsys.readouterr().out
+    assert "틀로 대체되는 절" in out and "원칙" in out and "우리만의 원칙 줄" in out
+    assert "호환 회귀" in out  # 적용 전 확인 안내
+    assert _install(["--skill-dir", str(sk), "--date", DATE, "--apply"], monkeypatch) == 0
+    local = (sk / "SKILL.local.md").read_text(encoding="utf-8")
+    assert "틀로 대체된 원래 절" in local and "우리만의 원칙 줄" in local and "1. 진단" in local
+
+
+def test_shell_template_keeps_generic_guidance():
+    """리뷰 1차 M1·M7 — 원래 틀의 범용 지침을 플러그인 이름으로 살리고, 설명에 기본 디자인 뜻을 남긴다."""
+    text = (SHELL / "SKILL.md").read_text(encoding="utf-8")
+    assert "prompts/deck_spec.md" in text and "bundles/core/deck/samples.yaml" in text
+    assert "기준 품질" in text and "에이전트 프롬프트" in text
+    assert "웹북 스타일" in text.split("---")[1]
+    assert "다를 수 있다" in text and "numcheck" in text  # M3
+    assert "호환 회귀" in text  # 적용 조건
+
+
+def test_install_shell_restore_modified_needs_flag(tmp_path, monkeypatch, capsys):
+    """리뷰 1차 M4 — 설치 뒤 고친 바꾼 파일은 dry-run에 「설치 뒤 고쳐짐」, --apply는 --overwrite-modified 없이 거부."""
+    sk = _orig_skill(tmp_path)
+    before = _snapshot(sk)
+    assert _install(["--skill-dir", str(sk), "--date", DATE, "--apply"], monkeypatch) == 0
+    w = sk / "scripts" / "build_deck.py"
+    w.write_bytes(w.read_bytes() + b"# my edit\n")
+    capsys.readouterr()
+    assert _install(["--skill-dir", str(sk), "--restore", DATE], monkeypatch) == 0
+    assert "설치 뒤 고쳐짐" in capsys.readouterr().out
+    mid = _snapshot(sk)
+    assert _install(["--skill-dir", str(sk), "--restore", DATE, "--apply"], monkeypatch) == 1
+    assert "--overwrite-modified" in capsys.readouterr().out
+    assert _snapshot(sk) == mid
+    assert _install(["--skill-dir", str(sk), "--restore", DATE, "--apply", "--overwrite-modified"],
+                    monkeypatch) == 0
+    assert _snapshot(sk) == before
+
+
+def test_install_shell_restore_refuses_earlier_date(tmp_path, monkeypatch, capsys):
+    """리뷰 1차 M4 — 날짜 기록이 여럿이면 늦은 것부터 — 이른 날짜 되돌리기는 거부하고 안내."""
+    sk = _orig_skill(tmp_path)
+    assert _install(["--skill-dir", str(sk), "--date", "2026-01-02", "--apply"], monkeypatch) == 0
+    w = sk / "scripts" / "numcheck.py"
+    w.write_bytes(b"# changed\n")
+    assert _install(["--skill-dir", str(sk), "--date", "2026-01-05", "--apply"], monkeypatch) == 0
+    capsys.readouterr()
+    assert _install(["--skill-dir", str(sk), "--restore", "2026-01-02", "--apply"], monkeypatch) == 1
+    out = capsys.readouterr().out
+    assert "2026-01-05" in out and "먼저" in out
+
+
+def test_shell_uses_first_install_entry_like_update_plugin(tmp_path):
+    """리뷰 1차 M5 — 설치 목록의 첫 techdoc 항목(update_plugin.find_install_entry와 같은 규칙). 그 판에 덱 도구가
+    없으면 다음 항목으로 넘어가지 않고 종료 2, 본 항목들을 메시지에 보인다."""
+    from scripts.update_plugin import find_install_entry
+
+    old = _fake_plugin(tmp_path / "old", with_deck_shell=False)
+    new = _fake_plugin(tmp_path / "new")
+    js = tmp_path / "installed_plugins.json"
+    js.write_text(json.dumps({"plugins": {"techdoc-plugin@m": [{"installPath": str(old)}, {"installPath": str(new)}]}}),
+                  encoding="utf-8")
+    loc = _load_locator()
+    assert loc.chosen_install_path(js) == find_install_entry(js).install_path == old
+    r = _run(SHELL / "scripts" / "build_deck.py", ["--config", "d.yaml"],
+             _env(TECHDOC_INSTALLED_PLUGINS=str(js), SHELL_RECORD=str(tmp_path / "rec.json")), tmp_path)
+    assert r.returncode == 2
+    msg = r.stderr.strip()
+    assert str(old) in msg and str(new) in msg and len(msg.splitlines()) == 1
 
 
 # ── 공개 경계 ──

@@ -1,6 +1,6 @@
 ---
 name: message-deck
-description: 문서(MD 원고·보고서·계획서)를 「한 장 한 메시지」 발표자료 PPTX로 만든다. 원고 진단 → 기획 틀 → 콘티 → 시안 → 설계 YAML → 생성기 빌드 → 수치 대조·넘침 렌더 검사까지. "발표자료 만들어", "덱 만들어", "PPT로 정리", "슬라이드로 만들어", "검토 덱", "보고 덱" 같은 요청에 쓴다. 생성기는 TechDoc 플러그인(`/techdoc-deck`) 한 벌이고, 이 스킬은 그것을 부르는 껍데기다.
+description: 문서(MD 원고·보고서·계획서)를 「한 장 한 메시지」 발표자료 PPTX로 만든다. 원고 진단 → 기획 틀 → 콘티 → 시안 → 설계 YAML → 생성기 빌드 → 수치 대조·넘침 렌더 검사까지. "발표자료 만들어", "덱 만들어", "PPT로 정리", "슬라이드로 만들어", "검토 덱", "보고 덱" 같은 요청에 쓴다. 기본 디자인은 웹북 스타일(종이색 바탕·가로 규선 표·녹색 강조 — 이 컴퓨터의 기본 테마). 생성기는 TechDoc 플러그인(`/techdoc-deck`) 한 벌이고, 이 스킬은 그것을 부르는 껍데기다.
 ---
 <!-- techdoc:message-deck-shell — install_deck_shell이 쓴 껍데기 틀. 이 컴퓨터만의 관례·테마·참고 구현은 SKILL.local.md -->
 
@@ -8,7 +8,7 @@ description: 문서(MD 원고·보고서·계획서)를 「한 장 한 메시지
 
 원고를 슬라이드에 흘려 붓지 않는다. **슬라이드마다 결론형 헤드라인 1개**를 정하고, 표·그림은 메시지에 맞게 가공해 차트·카드·매트릭스·도식으로 바꾼 뒤, 설계 파일(YAML)을 생성기로 빌드한다. 수치는 원고 그대로 옮기고 기계로 대조한다.
 
-**먼저 `SKILL.local.md`를 읽는다** — 이 컴퓨터만의 관례(그림 중심 덱 등)·테마 설명·참고 구현이 있다(설치 때 원래 SKILL.md에서 옮겨 온 절). 거기 적힌 관례가 이 틀과 다르면 거기를 따른다.
+**먼저 `SKILL.local.md`를 읽는다** — 이 컴퓨터만의 관례(그림 중심 덱 등)·테마 설명·참고 구현이 있다(설치 때 원래 SKILL.md에서 옮겨 온 절). 거기 적힌 관례가 이 틀과 다르면 거기를 따른다. 단 그 파일의 「참고 — 틀로 대체된 원래 절」은 예전 지침을 잃지 않으려고 남긴 비교용이다 — 따르지 않고, 거기서 살릴 사적 지침은 관례 절로 옮겨 적는다.
 
 ## 구성
 
@@ -46,8 +46,8 @@ message-deck/
 2. **기획 승인** — 사용자가 기획서를 읽고 `/techdoc-plan-approve`를 직접 입력한다. **승인 전에는 콘티로 가지 않는다**(기획 게이트, 끄는 플래그 없음).
 3. **콘티** — `/techdoc-deck --doc <출력 폴더> --step storyboard`: 장별 `storyboard_<장>.md`(장마다 메시지·유형·헤드라인·시각·근거). 원 표·그림은 모두 「본편 가공 / 부록 원표 / 원고 참조」로 배정한다. 사용자가 콘티를 읽고 `/techdoc-deck-approve <토큰>`을 직접 입력해야 다음으로 간다. 도판(SVG)은 병렬로 맡기지 않는다.
 4. **설정** — 덱 폴더의 `deck.yaml`(예시 `templates/deck.example.yaml`): 제목·버전·기관·테마·표지·조립 순서(`specs`)·원고 경로(`sources`). `theme:`은 플러그인 테마(`light`·`green`·`premium`·`slate`), 이 스킬 `themes/`의 이름, 또는 테마 YAML 경로.
-5. **시안** — 유형별 5~10장을 먼저 설계·빌드해 사용자에게 보여주고 디자인·밀도를 확정한다(`/techdoc-deck`의 ③ 시안, `--draft`).
-6. **설계 YAML** — 콘티를 `spec_<장>.yaml`로 옮긴다(`/techdoc-deck --step spec`). `templates/spec_schema.md` 규칙(헤드라인 40자·글머리 5개·표 8행×5열 등 용량 상한)을 지킨다. 장마다 에이전트 1개로 병렬 작성 가능 — **PowerPoint 렌더는 병렬로 돌리지 말고** 조정자가 한 번에 하나씩 돌린다.
+5. **시안** — 유형별 5~10장을 먼저 설계·빌드해 사용자에게 보여주고 디자인·밀도를 확정한다(`/techdoc-deck`의 ③ 시안, `--draft`). 본보기 `bundles/core/deck/samples.yaml`(플러그인 — 유형 14종 한 장씩)이 기준 품질이다(이 스킬 `templates/samples.yaml`이 있으면 그것도).
+6. **설계 YAML** — 콘티를 `spec_<장>.yaml`로 옮긴다(`/techdoc-deck --step spec`). 설계 규칙 `prompts/deck_spec.md`(플러그인 — 이 스킬 `templates/spec_schema.md`가 있으면 그것도)의 용량 상한(헤드라인 40자·글머리 5개·표 8행×5열 등)을 지킨다. 장마다 에이전트 1개로 병렬 작성 가능 — 에이전트 프롬프트에 설계 규칙과 본보기(samples.yaml)를 읽으라고 적고, 장별로 빌드·numcheck까지 하게 한다. **PowerPoint 렌더는 병렬로 돌리지 말고** 조정자가 한 번에 하나씩 돌린다.
 7. **빌드·검사** — TechDoc 출력 폴더의 덱이면 `/techdoc-deck --doc <출력 폴더> --step build`·`--step check`(qc V96 수치·V97 넘침·V98 디자인). 외부 `deck.yaml`을 그대로 빌드할 때는 래퍼(원래 인자 그대로):
    ```
    python $S/build_deck.py --config deck.yaml spec_제N장.yaml --out out/제N장.pptx   # 경고(!) 0
@@ -56,7 +56,8 @@ message-deck/
    python $S/contact_sheet.py out/제N장_png 12                                          # 모아 보기
    python $S/build_deck.py --config deck.yaml                                           # specs 전체 → deck.yaml의 out
    ```
-   numcheck에 남는 숫자는 계산값·오기·연도축 라벨 중 무엇인지 확인해 고치거나 사유를 보고한다.
+   numcheck에 남는 숫자는 계산값·오기·연도축 라벨 중 무엇인지 확인해 고치거나 사유를 보고한다. 래퍼 numcheck는 플러그인 대조(qc V96과 같이 **값으로** 맞춤 — 「12」가 「123」 속에 있어도 통과시키지 않음, 만·억 단위 풀기)라 예전 numcheck와 결과가 다를 수 있다.
+   deck.yaml `slide_types:`(프로젝트의 사용자 장 유형 모듈)는 예전처럼 그 모듈의 `register(B)`를 불러 쓴다 — 설정이 적은 파이썬 코드를 그대로 실행하므로 믿는 모듈만 적는다. 웹 덱에서는 그 장이 「PPTX 전용 장」 표지로 나온다. TechDoc 덱(`--doc`)에서는 쓰지 않는다.
 8. **눈으로 확인** — 접촉 시트와 PNG 몇 장을 Read로 열어 겹침·빈 공간·어색한 배치를 본다(`/techdoc-deck --step review`의 디자인 검토). 고친 뒤 7을 반복한다.
 9. **보고** — 파일 경로, 장별 슬라이드 수, 검사 결과(경고·미대조 숫자·넘침), 작성 중 발견한 원고의 문제(고치지 않고 목록만).
 
@@ -81,3 +82,5 @@ python -m scripts.install_deck_shell --skill-dir ~/.claude/skills/message-deck  
 python -m scripts.install_deck_shell --skill-dir ~/.claude/skills/message-deck --apply    # <파일>.bak_<YYYY-MM-DD> 백업 뒤 교체
 python -m scripts.install_deck_shell --skill-dir ~/.claude/skills/message-deck --restore <YYYY-MM-DD> --apply   # 원래대로
 ```
+
+**적용 조건**: 이 컴퓨터의 실제 덱으로 호환 회귀(원래 생성기 ↔ 껍데기 지문 비교)가 **전부 같음**인 것을 확인한 뒤 `--apply`한다. 설치 뒤 고친 껍데기 파일이 있으면 되돌리기는 `--overwrite-modified` 없이 거부하고, 날짜 기록이 여럿이면 늦은 날짜부터 되돌린다.

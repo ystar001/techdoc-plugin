@@ -267,6 +267,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── design/   tokens                                   # v1.12 디자인 토큰 층 로더 — 렌더러는 값을 여기서만 읽음(F92), 덱 매체 media="deck"
 │   ├── deck/     spec · ir · outline                      # v1.12 덱 설계 파일(유형 14종·상한)·덱 IR techdoc-deck/1·책 IR → 덱 뼈대 (E23-1)
 │   │             pptx_builder · measure · shapes          # v1.12-h2 PPTX 생성기(덱 IR·덱 토큰, 호환 지문·결정적 zip)·글자 폭 측정·편집 가능한 도판 ([deck])
+│   │             legacy_api                               # v1.12-h6 사용자 장 유형 모듈(deck.yaml slide_types) 호환 — 원본 생성기 이름 B를 생성기 인스턴스에 묶음
 │   │             html_deck                                # v1.12-h3 웹 프레젠테이션(같은 IR·같은 토큰, 오프라인·키보드 이동·인쇄 한 장 한 쪽·넘침 재기)
 │   │             checks                                   # v1.12-h4 덱 검사 — 수치 대조·용량 상한·넘침 보고(overflow_report.json)·화면 글·강조 셈 (V96~V98)
 │   │             storyboard                               # v1.12-h5 콘티 묶음 해시·승인 도장·낡음(storyboard_approval.json, 결정 E25)
@@ -416,6 +417,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core.design (토큰 층 로더, v1.12 F92)          │
 │   techdoc_core.deck.{spec,ir} (덱 설계·덱 IR, v1.12 E23) │
 │   techdoc_core.deck.{pptx_builder,measure,shapes} (PPTX, [deck]) │
+│   techdoc_core.deck.legacy_api (slide_types 호환, h6)    │
 │   techdoc_core.deck.html_deck (웹 덱, v1.12-h3 E23)      │
 │   techdoc_core.render (중간 표현 IR, v1.12 D5.1)         │
 │   wiki/markers.py · frontmatter.py · filename.py · assets.py · lint.py · mkdocs_setup.py (v1.1.0) │

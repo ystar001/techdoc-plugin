@@ -39,11 +39,16 @@ def _placeholders(d: Path) -> None:
         os.utime(png, (st.st_atime + 10, st.st_mtime + 10))
 
 
-def _fixture(tmp: Path, *, editable: bool = False) -> Path:
+def _fixture(tmp: Path, *, editable: bool = False, user: bool = False) -> Path:
     for f in sorted(FIX.iterdir()):
-        if f.suffix in (".yaml", ".svg"):
+        if f.suffix in (".yaml", ".svg", ".py"):
             shutil.copy2(f, tmp / f.name)
     _placeholders(tmp)
+    if user:  # 사용자 장 유형 모듈(slide_types) — 골든 변형 user와 같은 설정(v1.12-h6)
+        cfg = tmp / "deck.yaml"
+        cfg.write_text(cfg.read_text(encoding="utf-8").replace(
+            "specs: [spec_all_types.yaml]",
+            "specs: [spec_all_types.yaml, spec_user_types.yaml]\nslide_types: [types_fixture.py]"), encoding="utf-8")
     if editable:
         from techdoc_core.deck.measure import resolve_fonts
         from techdoc_core.deck.shapes import svg_to_shapes
@@ -90,19 +95,20 @@ def _first_diff(a, b, path="") -> str:
 
 # ── 호환 지문 ──
 
-@pytest.mark.parametrize("variant", ["wrap", "nowrap", "editable"])
+@pytest.mark.parametrize("variant", ["wrap", "nowrap", "editable", "user"])
 def test_deck_compat_fingerprint(tmp_path, variant):
-    """플러그인 빌드 지문 = 원본 생성기로 만든 골든 지문 (같은 설계 YAML·같은 테마)."""
+    """플러그인 빌드 지문 = 원본 생성기로 만든 골든 지문 (같은 설계 YAML·같은 테마).
+    user: 사용자 장 유형 모듈(slide_types — 새 유형 BANNER·NOTE, 공식 DIV 바꿈)도 원본과 같은 장(v1.12-h6)."""
     pytest.importorskip("pptx")
     from techdoc_core.deck.pptx_builder import deck_fingerprint
 
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
     assert golden["date"] == DATE
-    cfg = _fixture(tmp_path, editable=variant == "editable")
+    cfg = _fixture(tmp_path, editable=variant == "editable", user=variant == "user")
     _ir, rep = _build(cfg, tmp_path / "out.pptx", word_wrap=False if variant == "nowrap" else None)
     got = json.loads(json.dumps(deck_fingerprint(rep.out), ensure_ascii=False))
     want = golden["variants"][variant]
-    assert got["count"] == want["count"] == 20
+    assert got["count"] == want["count"] == (25 if variant == "user" else 22)
     assert got == want, _first_diff(got, want)
 
 
@@ -112,13 +118,13 @@ def test_pptx_all_types_build_no_warnings(tmp_path, capsys):
     cfg = _fixture(tmp_path)
     ir, rep = _build(cfg, tmp_path / "out.pptx")
     assert {s["type"] for s in ir.slides} == set(SLIDE_TYPES)  # 유형 14종을 다 쓴다
-    assert rep.slides == 20
+    assert rep.slides == 22
     assert rep.warnings == []
     # CLI(원본과 같은 인자)도 같은 덱을 만든다
     from scripts.deck_build import main
 
     assert main(["--config", str(cfg), "--out", str(tmp_path / "cli.pptx"), "--date", DATE]) == 0
-    assert "(20장)" in capsys.readouterr().out
+    assert "(22장)" in capsys.readouterr().out
     assert hashlib.sha256((tmp_path / "cli.pptx").read_bytes()).digest() == \
         hashlib.sha256(rep.out.read_bytes()).digest()
 
@@ -179,8 +185,68 @@ def test_pptx_t2_left_w_and_t8_chart_w_kept(tmp_path):
     prs = Presentation(str(rep.out))
     bullets = next(sh for sh in prs.slides[0].shapes if sh.has_text_frame and "첫째 글머리" in sh.text_frame.text)
     assert round(bullets.width / 914400, 2) == 5.2
-    chart = next(sh for sh in prs.slides[1].shapes if getattr(sh, "has_chart", False) and sh.has_chart)
-    assert round(chart.width / 914400, 2) <= 5.0
+    # T8: 차트 폭 5.0 → 옆 글머리는 x = ML + 5.0 + 0.4, 폭 = CW - 5.0 - 0.4 (원본 생성기 배치 그대로)
+    side = next(sh for sh in prs.slides[1].shapes if sh.has_text_frame and "차트 옆 글머리" in sh.text_frame.text)
+    assert round(side.left / 914400, 2) == round(0.8 + 5.0 + 0.4, 2)
+    assert round(side.width / 914400, 2) == round(11.73 - 5.0 - 0.4, 2)
+
+
+def _user_cfg(tmp: Path, module_text: str | None, name: str = "my_types.py") -> Path:
+    cfg = _fixture(tmp)
+    if module_text is not None:
+        (tmp / name).write_text(module_text, encoding="utf-8")
+    (tmp / "spec_u.yaml").write_text("slides:\n- {id: u-09, type: BANNER2, title: 가}\n", encoding="utf-8")
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace(
+        "specs: [spec_all_types.yaml]", f"specs: [spec_u.yaml]\nslide_types: [{name}]"), encoding="utf-8")
+    return cfg
+
+
+@pytest.mark.parametrize("module_text,needle", [
+    (None, "slide_types 모듈이 없다: my_types.py"),
+    ("def register(b):\n    raise RuntimeError('일부러')\n", "my_types.py register 실패 — RuntimeError: 일부러"),
+    ("x = 1\n", "my_types.py에 register(B)가 없다"),
+    ("raise ImportError('깨짐')\n", "my_types.py 불러오기 실패"),
+])
+def test_slide_types_load_failures_are_loud(tmp_path, capsys, module_text, needle):
+    """사용자 장 유형 모듈 없음·register 오류는 모듈 이름과 함께 실패(조용히 건너뛰지 않음) — CLI 종료 4."""
+    from scripts.deck_build import load_deck, main
+    from techdoc_core.deck.legacy_api import SlideTypeError
+
+    cfg = _user_cfg(tmp_path, module_text)
+    with pytest.raises(SlideTypeError, match=re.escape(needle)):
+        load_deck(cfg)
+    assert main(["--config", str(cfg), "--out", str(tmp_path / "o.pptx"), "--date", DATE]) == 4
+    assert needle in capsys.readouterr().err
+    assert not (tmp_path / "o.pptx").exists()
+
+
+def test_slide_types_draw_failure_names_slide(tmp_path, capsys):
+    """사용자 유형 함수가 그리다 실패하면 장 id·모듈 이름과 함께 종료 4."""
+    from scripts.deck_build import main
+
+    mod = ("B = None\ndef BANNER2(d, sp):\n    d.new()\n    raise ValueError('그림 실패')\n"
+           "def register(b):\n    global B\n    B = b\n    B.TYPES['BANNER2'] = BANNER2\n")
+    cfg = _user_cfg(tmp_path, mod)
+    try:
+        from techdoc_core.deck.measure import resolve_fonts
+        from techdoc_core.deck.spec import load_legacy_theme
+
+        resolve_fonts(load_legacy_theme(tmp_path / "theme_fixture.yaml"))
+    except Exception as e:
+        pytest.skip(f"덱 글꼴 없음: {e}")
+    assert main(["--config", str(cfg), "--out", str(tmp_path / "o.pptx"), "--date", DATE]) == 4
+    err = capsys.readouterr().err
+    assert "[u-09]" in err and "BANNER2" in err and "my_types" in err and "그림 실패" in err
+
+
+def test_slide_types_refused_for_techdoc_deck(tmp_path):
+    """TechDoc 덱(--doc — LLM이 쓰는 설정)은 사용자 코드 모듈을 실행하지 않는다(결정 기록)."""
+    from scripts.deck_build import load_deck
+    from techdoc_core.deck.spec import DeckSpecError
+
+    cfg = _user_cfg(tmp_path, "def register(b):\n    raise SystemExit('실행되면 안 됨')\n")
+    with pytest.raises(DeckSpecError, match="slide_types"):
+        load_deck(cfg, allow_slide_types=False)
 
 
 def test_pptx_notes_and_hidden(tmp_path):
@@ -192,12 +258,12 @@ def test_pptx_notes_and_hidden(tmp_path):
     slides = list(prs.slides)
     notes = slides[17].notes_slide.notes_text_frame.text
     assert notes == "발표자 메모 첫 줄 — 굵게 표식은 노트에서 지운다\n발표자 메모 둘째 줄"
-    assert slides[19]._element.get("show") == "0"
-    assert slides[19].notes_slide.notes_text_frame.text == "숨긴 장의 발표자 메모"
-    assert [i for i, s in enumerate(slides) if s._element.get("show") == "0"] == [19]
+    assert slides[21]._element.get("show") == "0"  # h6: T2 left_w·T8 chart_w 장 둘이 앞에 들어감
+    assert slides[21].notes_slide.notes_text_frame.text == "숨긴 장의 발표자 메모"
+    assert [i for i, s in enumerate(slides) if s._element.get("show") == "0"] == [21]
     # 목차 자리표시 §P부록§ → 표식(mark) 장 번호
     toc = " ".join(sh.text_frame.text for sh in slides[1].shapes if sh.has_text_frame)
-    assert "§P" not in toc and "20" in toc
+    assert "§P" not in toc and "22" in toc
 
 
 def test_pptx_word_wrap_eojeol(tmp_path):

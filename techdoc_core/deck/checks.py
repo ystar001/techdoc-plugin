@@ -46,7 +46,7 @@ SKIP = frozenset({"id", "src", "image", "type", "chap", "crumb", "item", "source
                   "hidden"})
 # 더 뺄 칸 — 기획서 메시지 id(덱 IR)는 슬라이드 글이 아니고, 대표 참조 줄 `refs`(「원고 4.5.6」)는 원본 SKIP의
 # source(출처 줄)·ref(메시지 참조)와 같은 원고 위치 표기다(숫자가 사실이 아니라 위치)
-IR_SKIP = frozenset({"plan_msg", "refs"})
+IR_SKIP = frozenset({"plan_msg", "refs", "user_type"})  # user_type: 사용자 장 유형 표지(모듈·폴더 이름, h6)
 
 
 def _walk(o: Any, key: Any = None) -> Iterator[str]:
@@ -117,6 +117,8 @@ def capacity_issues(slide: dict) -> list[str]:
 
     from techdoc_core.deck.spec import SlideSpec, check_limits
 
+    if slide.get("user_type"):  # 사용자 장 유형(slide_types) — 모양·상한은 그 모듈이 정한다(원본과 같음)
+        return []
     fields = SlideSpec.model_fields
     try:
         sp = SlideSpec(**{k: v for k, v in slide.items() if k in fields})
@@ -222,6 +224,18 @@ def _texts(value: Any, key: str = "") -> list[str]:
     return []
 
 
+_USER_COMMON = frozenset({"id", "type", "crumb", "item", "headline", "source", "takeaway", "badge", "notes",
+                          "hidden", "chap", "refs", "mark", "plan_msg", "word_wrap"})
+
+
+def _body_items(slide: dict) -> list[tuple[str, Any]]:
+    """본문 칸 — 사용자 장 유형(slide_types)의 body는 원본 필드 전부라 공통 칸(위에서 이미 셈)은 뺀다."""
+    body = slide.get("body") or {}
+    if slide.get("user_type"):
+        return [(k, v) for k, v in body.items() if k not in _USER_COMMON]
+    return list(body.items())
+
+
 def screen_fields(slide: dict) -> list[tuple[str, str]]:
     """(칸 이름, 화면 글) — 칸 이름은 기획 낱말 사전 `labels.scope`가 쓰는 이름: 공통 칸(headline·crumb·item·
     chap·badge·takeaway·source) · 구조 장 `<유형>.<필드>`(DIV.name·TOC.items·COVER.title1 …) · 본문 장 `body`."""
@@ -231,7 +245,7 @@ def screen_fields(slide: dict) -> list[tuple[str, str]]:
         if v:
             out += [(k, t) for t in _texts(v, k)]
     stype = str(slide.get("type", ""))
-    for k, v in (slide.get("body") or {}).items():
+    for k, v in _body_items(slide):
         field = f"{stype}.{k}" if stype in STRUCTURE_TYPES else "body"
         out += [(field, t) for t in _texts(v, str(k))]
     return out
@@ -367,7 +381,7 @@ def text_lines(slide: dict) -> list[tuple[str, str, str]]:
         if k != "source" and slide.get(k):
             add(k, k, slide[k])
     stype = str(slide.get("type", ""))
-    for k, v in (slide.get("body") or {}).items():
+    for k, v in _body_items(slide):
         # 카드·표·매트릭스·차트 안의 글은 칸 이름과 무관하게 이름표·값(table) — 카드 설명 같은 문장도 짧은 칸 글
         inner = "table" if k in ("cards", "table", "matrix", "chart", "visuals", "side", "timeline",
                                  "gantt", "diagram", "stats") else None

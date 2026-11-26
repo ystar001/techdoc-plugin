@@ -1,0 +1,26 @@
+# 덱 호환 시험용 사용자 장 유형 설계 파일 — types_fixture.py(slide_types)가 그리는 장(합성 중립 내용, v1.12-h6).
+slides:
+  - id: u-01
+    type: BANNER
+    kicker: 가상 시리즈
+    title: 가상 정원의 네 계절
+    lines: [봄에는 씨를 뿌린다, 여름에는 물을 댄다, 가을에는 거둔다, 겨울에는 쉰다]
+    image: fig_small.svg
+    notes: [사용자 유형 장의 발표자 노트]
+
+  - id: u-02
+    type: DIV
+    "no": 3
+    name: 운영
+    part: 제2부 · 확산
+    sections: [[제1절, 모임 꾸리기], [제2절, 물 나누기]]
+
+  - id: u-03
+    type: NOTE
+    crumb: 제3장 운영 · 3.1
+    headline: 낱말 두 개만 알면 모임을 꾸릴 수 있다
+    source: 가상 계획서 3.1
+    head: [말, 뜻]
+    rows: [[물 당번, 한 주 동안 물을 대는 가구], [씨앗 상자, 함께 쓰는 씨앗 보관함]]
+    tip: 당번은 달마다 바꾼다
+    hidden: true

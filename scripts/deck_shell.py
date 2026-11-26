@@ -114,7 +114,7 @@ def _numcheck(argv: list[str], skill_dir: Path | None) -> int:
     """원래 numcheck 그대로 — 설정 sources(키 고르기)의 원고를 이어 붙여 장마다 없는 숫자를 보인다."""
     from techdoc_core.deck.checks import check_numbers
     from techdoc_core.deck.ir import build_deck_ir
-    from techdoc_core.deck.spec import DeckSpecError, load_deck_config, load_spec
+    from techdoc_core.deck.spec import USER_TYPE_ANY, DeckSpecError, load_deck_config, load_spec
 
     ap = argparse.ArgumentParser(prog="numcheck.py", description="설계 파일 숫자 ↔ 원고 대조")
     ap.add_argument("spec")
@@ -126,7 +126,8 @@ def _numcheck(argv: list[str], skill_dir: Path | None) -> int:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             config = load_deck_config(cfgp)
-            slides = build_deck_ir(config, load_spec(a.spec)).slides
+            # 사용자 장 유형(slide_types)은 모듈을 실행하지 않고 원본 필드 그대로 대조(원래 numcheck와 같음)
+            slides = build_deck_ir(config, load_spec(a.spec, USER_TYPE_ANY if config.slide_types else None)).slides
     except (DeckSpecError, OSError) as e:
         print(f"오류: {e}", file=sys.stderr)
         return 4

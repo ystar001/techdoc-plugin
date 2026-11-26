@@ -7,8 +7,8 @@
 플러그인 찾는 차례:
 1. 환경 변수 `TECHDOC_PLUGIN_DIR` — 플러그인 폴더(개발 작업 트리·호환 회귀용). 주면 이것만 본다.
 2. Claude Code 설치 목록(`TECHDOC_INSTALLED_PLUGINS`, 없으면 `~/.claude/plugins/installed_plugins.json`)의
-   `techdoc-plugin@…` 항목 `installPath` 차례 — 플러그인 `scripts/update_plugin.py`의 찾기와 같은 규칙
-   (`tests/test_deck_shell.py`가 같은 json에서 같은 차례인지 대조한다).
+   **첫** `techdoc-plugin@…` 항목 `installPath` — 플러그인 `scripts/update_plugin.py`의 `find_install_entry`와 같은
+   규칙(`tests/test_deck_shell.py`가 같은 json에서 같은 차례·같은 선택인지 대조한다).
 
 쓸 수 있는 플러그인 = 덱 도구(`techdoc_core/deck/`·`scripts/deck_shell.py`, v1.12 이상)가 있는 폴더.
 못 찾으면 한 줄 안내 + 종료 2 — 옛 생성기로 돌지 않는다.
@@ -58,20 +58,26 @@ def usable(p: Path) -> bool:
         (p / "scripts" / "deck_shell.py").is_file()
 
 
+def chosen_install_path(json_path: Path) -> Path | None:
+    """설치 목록의 **첫** techdoc 항목 installPath — `update_plugin.find_install_entry`와 같은 규칙."""
+    paths = install_paths(json_path)
+    return paths[0] if paths else None
+
+
 def find_plugin() -> tuple[Path | None, str]:
-    """(플러그인 폴더 또는 None, 못 찾은 까닭)."""
+    """(플러그인 폴더 또는 None, 못 찾은 까닭). 첫 항목에 덱 도구가 없으면 다음 항목으로 넘어가지 않는다."""
     env = os.environ.get(PLUGIN_DIR_ENV, "").strip()
     if env:
         p = Path(env)
         return (p, "") if usable(p) else (None, f"{PLUGIN_DIR_ENV}={env}에 덱 도구가 없음")
     js = installed_plugins_path()
     paths = install_paths(js)
-    for p in paths:
-        if usable(p):
-            return p, ""
     if not paths:
         return None, f"설치 목록({js})에 {PLUGIN_NAME} 항목이 없음"
-    return None, f"설치된 판({paths[0]})에 덱 도구가 없음(v1.12 이상 필요)"
+    if usable(paths[0]):
+        return paths[0], ""
+    seen = " · ".join(f"{p}({'덱 도구 있음' if usable(p) else '덱 도구 없음'})" for p in paths)
+    return None, f"설치 목록 첫 항목에 덱 도구가 없음(v1.12 이상 필요) — 본 항목: {seen}"
 
 
 def main(tool: str, argv: list[str] | None = None) -> int:

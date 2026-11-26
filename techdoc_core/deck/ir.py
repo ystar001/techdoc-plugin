@@ -9,6 +9,9 @@
      sources{키: [원고 md 경로]}, source_hash, numcheck_skip_types?}
 
 - `numcheck_skip_types`: 설정의 수치 대조(qc V96)에서 뺄 장 유형 — 있을 때만 싣는다(v1.12-h4).
+- `slide_types`(v1.12-h6): 설정의 사용자 장 유형 모듈 경로(설정 폴더 기준, 있을 때만). 그 유형의 장은
+  `user_type{module, spec_dir}`을 달고 `body`에 원본 필드를 그대로 싣는다 — PPTX 생성기가 모듈 함수에 넘기고,
+  웹 덱은 「PPTX 전용 장」 표지로 낸다(`techdoc_core.deck.legacy_api`). 선택 칸이라 없는 IR 바이트는 그대로.
 - `sources_base`: `sources` 상대 경로의 기준(설정 폴더)을 덱 IR 폴더에서 본 상대 경로 — `write_deck_ir`가 출처가
   있을 때만 싣는다(v1.12-h4 리뷰 1차 M3, 선택 칸이라 출처 없는 IR 바이트는 그대로).
 
@@ -41,7 +44,7 @@ __all__ = ["DECK_SCHEMA", "DeckIR", "build_deck_ir", "deck_ir_bytes", "resolve_s
            "set_sources_base", "write_deck_ir"]
 
 DECK_SCHEMA = "techdoc-deck/1"
-_OPTIONAL = ("item", "takeaway", "badge", "notes", "chap", "refs", "mark", "plan_msg")
+_OPTIONAL = ("item", "takeaway", "badge", "notes", "chap", "refs", "mark", "plan_msg", "user_type")
 
 
 @dataclass
@@ -62,7 +65,10 @@ class DeckIR:
     # `sources` 상대 경로의 기준(설정 폴더)을 덱 IR 폴더에서 본 상대 경로 — 쓸 때 정한다(`set_sources_base`).
     # 원고 출처가 있을 때만 싣는다(선택 칸 — 출처 없는 IR 바이트는 그대로)
     sources_base: str | None = None
+    slide_types: list[str] = field(default_factory=list)  # 사용자 장 유형 모듈(설정 폴더 기준, 있을 때만 싣는다)
     base_dir: Path | None = field(default=None, repr=False, compare=False)  # 설정 폴더(싣지 않음)
+    # 불러온 사용자 장 유형(`legacy_api.LegacyAPI`) — `deck_build.load_deck`이 달고 생성기가 쓴다(싣지 않음)
+    user_types: Any = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"schema": DECK_SCHEMA, "title": self.title, "version": self.version,
@@ -78,6 +84,8 @@ class DeckIR:
             d["numcheck_skip_types"] = list(self.numcheck_skip_types)
         if self.sources_base is not None:
             d["sources_base"] = self.sources_base
+        if self.slide_types:
+            d["slide_types"] = list(self.slide_types)
         return d
 
 
@@ -143,6 +151,7 @@ def build_deck_ir(config: DeckConfig, specs: list[SlideSpec]) -> DeckIR:
                            "editable": config.editable},
                   cover=dict(config.cover),
                   numcheck_skip_types=list(config.numcheck_skip_types),
+                  slide_types=[str(p) for p in config.slide_types],
                   base_dir=config.base_dir)
 
 
