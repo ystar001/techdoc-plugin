@@ -34,6 +34,82 @@ def _urls(book: IRBook) -> list[str]:
     return [f"{p.id}/{c.id}.html" for p in book.parts for c in p.chapters]
 
 
+def test_r4_capture_selects_references_page_from_webbook():
+    """참고문헌이 IR 장이 아니라 웹북의 별도 뒷쪽(references.html)일 때 그 쪽이 「참고문헌」 역할."""
+    from scripts.qc_capture import select_pages_with_roles
+    from techdoc_core.renderers.cite import REFERENCES_PAGE
+
+    book = IRBook("책", [IRPart("A", "부", [_ch("A1", "# 일\n글\n"), _ch("A2", "# 이\n글\n")])],
+                  [], {}, [], "sha256:0")
+    roles = dict(select_pages_with_roles(book, _urls(book), references=REFERENCES_PAGE))
+    assert "참고문헌" in roles[REFERENCES_PAGE]
+    # 쪽이 없으면(references=None) 장 이름 대체 경로를 타되, 이름 맞는 장도 없으면 역할이 없다
+    assert not any("참고문헌" in r for r in dict(select_pages_with_roles(book, _urls(book))).values())
+
+
+def test_r4_capture_references_chapter_name_fallback():
+    """별도 참고문헌 쪽이 없을 때만 장 이름(참고문헌)으로 찾는다."""
+    from scripts.qc_capture import select_pages_with_roles
+
+    book = _book()
+    roles = dict(select_pages_with_roles(book, _urls(book)))
+    assert "참고문헌" in roles["B/B3.html"]
+
+
+def test_r4_capture_pdf_capture_pairs_spreads_and_gray(tmp_path):
+    """합성 PDF(5쪽)로 래스터 → 펼침면 → 흑백 → manifest 통합 경로 — Playwright 없이."""
+    fitz = pytest.importorskip("fitz")
+    from scripts.qc_capture import _pdf_capture, add_grayscale, build_manifest
+
+    pdf = tmp_path / "t.pdf"
+    doc = fitz.open()
+    for i in range(5):
+        pg = doc.new_page()
+        pg.insert_text((72, 72), f"page {i} " * (1 + i * 30))
+        if i == 3:
+            pg.draw_rect(fitz.Rect(10, 10, 100, 100))
+    doc.save(str(pdf))
+    doc.close()
+    out = tmp_path / "cap"
+    out.mkdir()
+    items, spreads = _pdf_capture(pdf, out)
+    assert all(i["status"] == "ok" for i in items)
+    assert [s["pages"] for s in spreads] == [[1], [2, 3], [4, 5]]
+    assert all((out / s["file"]).is_file() for s in spreads)
+    gray = add_grayscale(out, items)
+    assert gray and all((out / g["file"]).is_file() for g in gray)
+    m = build_manifest({"kind": "book"}, items, rows=[], floor_px=11.0, widths=(1280,),
+                       grayscale=gray, spreads=spreads)
+    assert m["grayscale"] == gray and m["failures"] == 0
+
+
+def test_r4_capture_pdf_without_pymupdf_recorded_as_failure(tmp_path, monkeypatch):
+    """PyMuPDF(fitz)를 못 불러오면 traceback이 아니라 「PDF 열기」 실패 항목 + 종료 비 0, manifest는 남는다."""
+    import builtins
+
+    import scripts.qc_capture as qc
+
+    real_import = builtins.__import__
+
+    def no_fitz(name, *a, **k):
+        if name == "fitz":
+            raise ImportError("fitz 없음(시험)")
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", no_fitz)
+    monkeypatch.setattr(qc, "_shoot_pages", lambda wb, items, out: [{**i, "status": "ok"} for i in items])
+    monkeypatch.setattr("techdoc_core.render.measure.measure_web_figures", lambda *a, **k: [])
+    _book().write(tmp_path)
+    (tmp_path / "x.pdf").write_bytes(b"%PDF-1.4")
+    out = tmp_path / "cap"
+    code = qc.main(["--book", str(tmp_path / "render" / "ir"), "--pdf", str(tmp_path / "x.pdf"),
+                    "--out", str(out)])
+    assert code != 0
+    m = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    bad = [i for i in m["items"] if i["role"] == "PDF 열기"]
+    assert bad and bad[0]["status"] == "fail" and "fitz" in bad[0]["error"]
+
+
 def test_r4_capture_selects_representative_pages():
     from scripts.qc_capture import select_pages, select_pages_with_roles
 
@@ -150,17 +226,38 @@ def test_r4_capture_failure_recorded_and_exit_nonzero(tmp_path, monkeypatch):
 
 
 # ── 실제 브라우저(Playwright)가 있을 때만 ─────────────────────────
-def _have_browser() -> bool:
+def _require_browser() -> None:
+    """수집 단계에선 브라우저를 띄우지 않는다 — 시험 본문에서 한 번 띄워 보고 안 되면 건너뛴다."""
+    pytest.importorskip("playwright.sync_api")
+    from techdoc_core.render.measure import MeasureUnavailableError, browser_session
+
     try:
-        from techdoc_core.render.measure import browser_session
         with browser_session():
-            return True
-    except Exception:
-        return False
+            pass
+    except MeasureUnavailableError as e:
+        pytest.skip(f"Playwright chromium 없음: {e}")
 
 
-@pytest.mark.skipif(not _have_browser(), reason="Playwright chromium 없음")
+def test_r4_capture_real_deck_slides(tmp_path):
+    _require_browser()
+    from scripts.qc_capture import main
+
+    deck = tmp_path / "deck"
+    (deck / "web").mkdir(parents=True)
+    (deck / "web" / "index.html").write_text(
+        "<html><body><section class='slide' style='height:200px'>A</section>"
+        "<section class='slide' style='height:200px'>B</section></body></html>", encoding="utf-8")
+    (deck / "deck.json").write_text(json.dumps({"schema": "techdoc-deck/1", "title": "t", "slides": [
+        {"id": "a", "type": "COVER"}, {"id": "b", "type": "T1"}]}), encoding="utf-8")
+    out = tmp_path / "cap"
+    assert main(["--deck", str(deck / "deck.json"), "--out", str(out)]) == 0
+    m = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert [i["file"] for i in m["items"]] == ["s001.png", "s002.png"]
+    assert all((out / i["file"]).is_file() for i in m["items"]) and m["grayscale"]
+
+
 def test_r4_capture_real_pages(tmp_path):
+    _require_browser()
     from scripts.qc_capture import main
 
     web = tmp_path / "wb"

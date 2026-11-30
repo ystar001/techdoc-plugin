@@ -75,10 +75,13 @@ def _argmax(values: list[int]) -> int | None:
 
 
 def select_pages_with_roles(ir, urls: list[str] | None = None, *, cover: str = "index.html",
-                            contents: str = "contents.html") -> list[tuple[str, str]]:
+                            contents: str = "contents.html",
+                            references: str | None = None) -> list[tuple[str, str]]:
     """대표 쪽 → [(웹북 쪽 주소, 역할)] — 표지·목차·부 첫 쪽·표 최다·그림 최다·가장 긺·참고문헌.
 
     `urls`는 `ir.chapters()` 순서의 쪽 주소(없으면 `<부>/<장>.html`). 한 쪽이 여러 역할이면 역할을 ` · `로 합친다.
+    `references`: 웹북의 별도 참고문헌 뒷쪽 주소(있을 때) — 있으면 그 쪽이 「참고문헌」이고,
+    없을 때만 장 이름(참고문헌·references)으로 찾는다.
     """
     chapters = ir.chapters()
     urls = list(urls) if urls is not None else _urls_default(ir)
@@ -108,11 +111,14 @@ def select_pages_with_roles(ir, urls: list[str] | None = None, *, cover: str = "
         at = _argmax(vals)
         if at is not None:
             take(urls[at], role)
-    for c, u in zip(chapters, urls, strict=True):
-        text = f"{c.id} {c.label}".casefold()
-        if any(w in text for w in _REF_WORDS):
-            take(u, "참고문헌")
-            break
+    if references:
+        take(references, "참고문헌")
+    else:
+        for c, u in zip(chapters, urls, strict=True):
+            text = f"{c.id} {c.label}".casefold()
+            if any(w in text for w in _REF_WORDS):
+                take(u, "참고문헌")
+                break
     return [(u, " · ".join(r)) for u, r in picks.items()]
 
 
@@ -326,12 +332,13 @@ def _pdf_stats(doc) -> list[dict]:
 
 def _pdf_capture(pdf: Path, out_dir: Path) -> tuple[list[dict], list[dict]]:
     """PDF 대표 쪽 PNG + 그 쪽이 속한 펼침면 PNG. 실패는 항목에 남긴다."""
-    import fitz
     from PIL import Image
 
     items: list[dict] = []
     spreads: list[dict] = []
     try:
+        import fitz
+
         doc = fitz.open(str(pdf))
     except Exception as e:
         return [{"role": "PDF 열기", "page": 0, "file": "", "status": "fail",
@@ -390,13 +397,15 @@ def _resolve_ir(arg: str) -> Path | None:
 
 
 def _plan_book(ir, webbook: Path, widths: tuple[int, ...]) -> tuple[list[dict], list[str]]:
+    from techdoc_core.renderers.cite import REFERENCES_PAGE
     from techdoc_core.renderers.pdf_book import PdfBookError, page_urls_for
 
     try:
         urls = page_urls_for(webbook, ir)
     except PdfBookError:
         urls = _urls_default(ir)  # 못 찾은 쪽은 캡처 단계에서 「쪽 파일이 없음」 실패 항목으로 남는다
-    picks = select_pages_with_roles(ir, urls)
+    refs = REFERENCES_PAGE if (Path(webbook) / REFERENCES_PAGE).is_file() else None
+    picks = select_pages_with_roles(ir, urls, references=refs)
     items = []
     for idx, (url, role) in enumerate(picks, 1):
         for w in widths:
