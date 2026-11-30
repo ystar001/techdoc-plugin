@@ -227,13 +227,22 @@ def test_deck_sources_glob_escape_missing_and_relative(tmp_path):
     assert build_deck_ir(load_deck_config(src / "deck.yaml"), []).source_hash != h1
 
 
-def test_deck_config_slide_types_warns_unsupported(tmp_path):
-    """리뷰 1차 M3 — 사용자 장 유형 모듈(slide_types)은 아직 지원하지 않는다고 경고한다."""
+def test_deck_config_slide_types_accepted_no_unsupported_warning(tmp_path):
+    """h6 리뷰 1차에서 slide_types를 지원하게 바뀜 — 옛 h1 M3 경고 시험 대체.
+
+    `slide_types`는 정식 설정 필드이므로 「지원하지 않」 경고가 나오면 안 되고,
+    읽은 설정에 모듈 목록이 그대로 실려야 한다.
+    """
     from techdoc_core.deck.spec import DeckSpecWarning, load_deck_config
 
     _write(tmp_path / "deck.yaml", {"title": "t", "slide_types": ["my_types.py"]})
-    with pytest.warns(DeckSpecWarning, match="slide_types"):
-        load_deck_config(tmp_path / "deck.yaml")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        cfg = load_deck_config(tmp_path / "deck.yaml")
+    unsupported = [w for w in caught
+                   if issubclass(w.category, DeckSpecWarning) and "지원하지 않" in str(w.message)]
+    assert unsupported == []
+    assert cfg.slide_types == ["my_types.py"]
 
 
 # ── 책 IR → 덱 뼈대 ──
