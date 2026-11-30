@@ -9,7 +9,7 @@
 
 ## 입력
 
-- **디자인 검토 캡처** — 표지·대표 쪽·대표 장 이미지와 목록(`qc_capture` 출력: 쪽 번호·판·최소 글자 실측). 캡처가 없으면 렌더 산출물(웹북 HTML·PDF·덱)을 직접 열어 같은 자리를 본다.
+- **디자인 검토 캡처** — 표지·대표 쪽·대표 장 이미지와 목록(`python -m scripts.qc_capture --book <출력>/render/ir [--pdf 책.pdf]` 또는 `--deck <deck.json>` 출력: `manifest.json`의 쪽 번호·판·역할·최소 글자 실측, PDF는 펼침면 이미지, 같은 쪽의 흑백 확인 PNG). 흑백판에서 색에만 기대던 구분이 사라지면 지적한다. 캡처가 실패했으면 manifest의 실패 항목 원인을 먼저 해결하고, 그래도 안 되면 렌더 산출물(웹북 HTML·PDF·덱)을 직접 열어 같은 자리를 본다.
 - **qc 실측 결과** — `/techdoc-qc` 결과의 디자인 관련 게이트(웹북 렌더 결함 V91·그림 글자 하한·대비)와 `figure_report.json`. 실측이 이미 잡은 결함은 다시 세지 않고, 실측이 못 보는 판단(위계가 맞는가·결론이 보이는가)에 집중한다.
 - **토큰 정본** — `bundles/core/tokens.yaml`(글자 하한 `web.size.min`·`print.size.min`·`web.size.diagram_min`, 대비 `contrast.text_min`·`contrast.graphic_min`). 지적의 기준 값은 토큰 이름으로 적는다(숫자를 새로 정하지 않음).
 

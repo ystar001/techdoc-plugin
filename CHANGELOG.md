@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (v1.12-h7 — 디자인 검토 캡처 `qc_capture`, 요구 R4)
+
+- **새 `scripts/qc_capture.py`** `--book <IR>`(`--webbook`·`--pdf`)·`--deck <deck.json>` `--out` — 표지·목차·부마다 첫 쪽·표 최다·그림 최다·가장 긴 쪽·참고문헌(책), 표지·간지 1·유형마다 첫 장(덱)을 결정적으로 골라(`select_pages`·`select_slides`) 너비 400·1280 PNG·모아 보기 `sheet.png`·`manifest.json`(c4 `render.measure`의 그림 글자 하한 실측 요약)을 낸다. PDF는 PyMuPDF로 대표 쪽 + 펼침면(표지 혼자·[짝, 홀] 쌍) 이미지, 가장 넓은 캡처의 흑백 확인 PNG를 함께 낸다. 캡처 실패는 manifest 실패 항목 + 종료 1. `render.measure`에 `browser_session()`(Playwright 기동 공용)·`measure_web_figures(pages=)` 추가, `design_review.md`·`/techdoc-deck` ⑦의 「없는 판이면 대체」 문구 정리.
+
 ### Added (v1.12-h6 — 발표 스킬 껍데기: 플러그인을 부르는 래퍼·백업·되돌리기, 결정 E23)
 
 - **껍데기 원본** 새 `shell/message-deck/` — `SKILL.md` 틀(트리거 설명·흐름 9단계 유지, 1~2단계 「진단·기획 틀」 → `/techdoc-plan --kind deck` 기획서·`/techdoc-plan-approve`, **승인 전에는 콘티로 가지 않음**, 콘티 승인 `/techdoc-deck-approve`, 실행 줄은 `/techdoc-deck` 또는 래퍼) + 얇은 래퍼 6종(`build_deck`·`numcheck`·`render_check`·`contact_sheet`·`setup_check`·`svg2shapes` — 생성기 코드 없음, 원래 인자 그대로) + `_techdoc.py`(플러그인 찾기: 환경 변수 `TECHDOC_PLUGIN_DIR` > `installed_plugins.json` installPath — `update_plugin`과 같은 규칙, 덱 도구 있는 판(v1.12 이상)을 못 찾으면 한 줄 안내 + 종료 2, 옛 생성기로 돌지 않음). 사용자 낱말·경로·테마 없음. 릴리스 ZIP에 `shell/` 포함.

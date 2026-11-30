@@ -218,6 +218,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── deck_build.py                             # v1.12 설계 YAML → PPTX 덱(발표 생성기와 같은 인자, [deck] extra, --report-dir 넘침 예측) (E23-1) · h5 --doc·--formats web,pptx·--theme(기획 게이트·콘티 승인 관문 → 웹 덱·PPTX)
 │   ├── deck_storyboard.py                        # v1.12-h5 콘티 승인 관문 — status·check·show(토큰 없음)·show-token·approve(토큰·승인은 사용자 전용 /techdoc-deck-approve 경로만) (결정 E25)
 │   ├── deck_render_check.py                      # v1.12-h4 덱 렌더 실측 — PowerPoint COM 넘침(Windows·PowerPoint 있을 때만, 없으면 건너뜀)·웹 덱 넘침·--sheet 모음 이미지 → overflow_report.json (V97)
+│   ├── qc_capture.py                             # v1.12-h7 디자인 검토 캡처(R4) — 표지·목차·부 첫 쪽·표/그림 최다·가장 긴 쪽·참고문헌(책 IR)·덱 유형별 첫 장을 결정적으로 골라 PNG·모아 보기·manifest(실측 글자 하한 요약), PDF 펼침면·흑백 확인 PNG
 │   ├── deck_shell.py                             # v1.12-h6 발표 스킬 껍데기 진입점 — 래퍼 6종(build_deck·numcheck·render_check·contact_sheet·setup_check·svg2shapes)을 원래 인자 그대로 덱 도구로 (E23-1)
 │   ├── install_deck_shell.py                     # v1.12-h6 사용자 발표 스킬 → 껍데기 설치(기본 dry-run·--apply·.bak_<날짜> 백업·--restore <날짜>, 사적 절은 SKILL.local.md로)
 │   ├── migrate.py         generate_chart.py
@@ -386,6 +387,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   check_prompts.py (원칙 include lint·P0 동기, v1.12)    │
 │   techdoc_core.plan.gate (기획 승인·단계 게이트, v1.12)  │
 │   deck_render_check.py (덱 렌더 실측, v1.12-h4)          │
+│   qc_capture.py (디자인 검토 캡처, v1.12-h7 R4)          │
 │   deck_storyboard.py + techdoc_core.deck.storyboard      │
 │     (콘티 승인 관문, v1.12-h5 E25)                       │
 │   doctor.py (환경 진단 21항목)                           │

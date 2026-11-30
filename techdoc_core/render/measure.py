@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import json
 from pathlib import Path
 
@@ -68,19 +69,16 @@ def _diagram_min_px() -> float:
     return float(load_tokens().px("web.size.diagram_min"))
 
 
-def measure_web_figures(webbook_dir, viewport_widths=(400, 1280)) -> list[dict]:
-    """웹북 폴더의 쪽마다 그림의 가장 작은 글자 크기를 잰다 → [{page, fig_id, viewport, min_px}].
+@contextlib.contextmanager
+def browser_session():
+    """Playwright chromium 한 번 띄워 `browser`를 내주고 끝나면 닫는다. 없으면 `MeasureUnavailableError`.
 
-    글자가 없거나 그리지 못한 그림은 min_px=None. 쪽·너비·그림 순서가 정해져 있어 결과 순서가 같다.
+    웹 실측(`measure_web_figures`)과 디자인 검토 캡처(`scripts.qc_capture`)가 같은 기동 경로를 쓴다.
     """
-    root = Path(webbook_dir).resolve()
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as e:
         raise MeasureUnavailableError("playwright가 설치되어 있지 않다 (pip install playwright)") from e
-    pages = sorted(p for p in root.rglob("*.html")
-                   if "assets" not in p.relative_to(root).parts)
-    rows: list[dict] = []
     pw = sync_playwright().start()
     try:
         try:
@@ -88,21 +86,37 @@ def measure_web_figures(webbook_dir, viewport_widths=(400, 1280)) -> list[dict]:
         except Exception as e:
             raise MeasureUnavailableError(f"chromium을 띄우지 못했다 ({e}) — playwright install chromium") from e
         try:
-            for path in pages:
-                rel = path.relative_to(root).as_posix()
-                for w in viewport_widths:
-                    page = browser.new_page(viewport={"width": int(w), "height": 900})
-                    try:
-                        page.goto(path.as_uri())
-                        for r in page.evaluate(_MEASURE_JS):
-                            rows.append({"page": rel, "fig_id": r["fig_id"], "viewport": int(w),
-                                         "min_px": r["min_px"]})
-                    finally:
-                        page.close()
+            yield browser
         finally:
             browser.close()
     finally:
         pw.stop()
+
+
+def measure_web_figures(webbook_dir, viewport_widths=(400, 1280), pages=None) -> list[dict]:
+    """웹북 폴더의 쪽마다 그림의 가장 작은 글자 크기를 잰다 → [{page, fig_id, viewport, min_px}].
+
+    글자가 없거나 그리지 못한 그림은 min_px=None. 쪽·너비·그림 순서가 정해져 있어 결과 순서가 같다.
+    `pages`(웹북 폴더 기준 상대 주소 목록)를 주면 그 쪽만 잰다(없는 쪽은 건너뜀 — 호출처가 따로 알린다).
+    """
+    root = Path(webbook_dir).resolve()
+    if pages is None:
+        paths = sorted(p for p in root.rglob("*.html") if "assets" not in p.relative_to(root).parts)
+    else:
+        paths = [root / u for u in sorted(set(pages)) if (root / u).is_file()]
+    rows: list[dict] = []
+    with browser_session() as browser:
+        for path in paths:
+            rel = path.relative_to(root).as_posix()
+            for w in viewport_widths:
+                page = browser.new_page(viewport={"width": int(w), "height": 900})
+                try:
+                    page.goto(path.as_uri())
+                    for r in page.evaluate(_MEASURE_JS):
+                        rows.append({"page": rel, "fig_id": r["fig_id"], "viewport": int(w),
+                                     "min_px": r["min_px"]})
+                finally:
+                    page.close()
     return rows
 
 

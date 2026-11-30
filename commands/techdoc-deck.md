@@ -123,7 +123,7 @@ python -m scripts.deck_render_check --web "$DECK_DIR/web/index.html" --report-di
    ```bash
    python -m scripts.qc_capture --deck "$DECK_DIR/deck.json" --out "$DECK_DIR/capture"
    ```
-   `qc_capture`가 아직 없는 판(No module named)이면 ⑥의 `deck_render_check --png --sheet` 모아 보기와 웹 덱을 직접 열어 같은 자리를 본다.
+   `$DECK_DIR/capture/`에 장 PNG·흑백 한 벌·모아 보기 `sheet.png`·`manifest.json`이 생긴다. 캡처가 실패하면 manifest에 실패 항목으로 남고 종료 1이다 — 조용히 넘기지 말고 원인(웹 덱 없음·브라우저 없음)을 해결하거나 ⑥의 `deck_render_check --png --sheet` 모아 보기로 같은 자리를 직접 본다.
 2. **디자인 검토** — reviewer(Agent `techdoc-reviewer`)에게 `prompts/design_review.md`의 「덱 — 다섯 물음」을 **디자이너·청중 두 관점**으로 맡긴다. 입력: 캡처·승인된 콘티·기획서 ④ 잘 칸·`bundles/core/deck/{principles,roles}.yaml`. 다섯 물음: 3초 안에 결론이 보이나 · 시선 순서 = 이야기 순서 · 의미색·모양이 덱 내내 한 뜻 · 기획이 글로 드러난 곳 없음 · 각 장이 다음 물음을 낳나.
 3. **내용 전문가 검토** — reviewer 분야 관점(`prompts/review_tech.md` 등 그 문서의 분야 지시문): 헤드라인 주장이 원고에 있는가, 수치·단정의 강도가 원고와 같은가. 원고 오류는 덱에서 고치지 않고 `원고_확인사항.md`로.
 4. 판정이 **「반대」면 고친다** — ④ 설계(또는 콘티 → ②′ 재승인) → ⑤ → ⑥ → ⑦을 「반드시」 지적 0까지 반복한다. 지적은 `finding` 꼴로 `$OUTPUT_DIR/review/design_findings.json`에 규칙 id(`DP-NN`·qc 규칙 id)와 함께 남긴다 — `python -m scripts.qc "$PROJECT_ROOT" --recurring`이 반복 실수를 모아 학습한다.
