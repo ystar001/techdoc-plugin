@@ -6,7 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Changed (v1.12-k5 — 본체 규칙 정본 이전 1단계, 결정 E28)
+### Changed (v1.12-k5 — 본체 규칙 정본 이전, 결정 E28)
 
 - **본체 규칙 정본 자리 이동** — 생성물 `bundles/core/rules.yaml`(시리즈 대장 → `bundle_split --public-out`)을 없애고 손 정본 `bundles/core/rules/<영역>.yaml`(규칙 기록 꼴 `techdoc-rule/2`, 영역 A·B·C·D·E·F·G·I·J·W)로 옮김. id 297 그대로·문구 그대로(`ea7ef16` 손 수정 반영본이 출발점), 옛 Q 영역은 `legacy_area`로 남음. 공개 `status`(편별 적용 상태)·`edition`(문구 바꿈 표시)은 걷음. 등급은 기본 S, M1 후보 17건은 `level: M1` + `lifecycle: trial`(사용자 일괄 수락 전 — `history.decided_by: agent`). 출력·디자인 판정은 새 칸 `design_class`(근거 한 줄은 `rationale`). 게이트 동작 불변(qc 지적 집합 고정 시험 그대로).
 - **새 `techdoc_core/rules/legacy_view.py`** — 규칙 기록 ↔ 옛 규칙 명세 행(enforce ↔ check·achieve, 왕복 손실 0·차례 보존). `load_rule_specs`가 층 폴더 `rules/*.yaml`도 옛 행으로 비춰 읽어 `review_rules`·교정기 대응이 그대로 돈다(`new_form=False`는 규칙 층 로더 몫). `RuleSpec.status` 기본값 빈 값.

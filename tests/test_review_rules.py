@@ -40,7 +40,7 @@ def _cli(*args: str, cwd: Path = PLUGIN) -> subprocess.CompletedProcess:
 def test_f104_review_rules_grouped_by_perspective():
     """F104 ③ — 공개 본체 review 규칙은 관점을 싣고, 관점별로 묶인다."""
     rows = core_rows()  # v1.12-k5: 본체 규칙 정본의 옛 꼴 보기
-    reviews =[e for r in rows for e in r["enforce"] if "review" in e]
+    reviews = [e for r in rows for e in r["enforce"] if "review" in e]
     assert len(reviews) > 30
     assert all(e.get("perspective") in PERSPECTIVE_PROMPTS for e in reviews)
     groups = group_review_rules(_core())
