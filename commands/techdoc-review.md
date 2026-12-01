@@ -113,7 +113,7 @@ print(f'High severity: {s[\"severity_counts\"].get(\"high\", 0)}건')
 python -m scripts.review_rules --check-facts "$OUTPUT_DIR/domain_review.json" --doc "$OUTPUT_DIR" --stage review
 ```
 
-종료 1이면 `[막음]` 줄의 지적은 writer에 넘기지 않는다 — reviewer에게 원문·초록을 열어 `checked`·`locator`를 채우게 하거나(발췌에 값이 없으면 researcher가 KeyRef 발췌를 먼저 보강) 그 지적을 지운다. 다듬기·판·덱 단계 검토 JSON은 `--stage enrich|edition|deck`으로 돌리며, 그 단계의 사실 추가 지적은 모두 막힌다.
+종료 1이면 `[막음]` 줄의 지적은 writer에 넘기지 않는다 — reviewer에게 원문·초록을 열어 `checked`·`locator`를 채우게 하거나(발췌에 값이 없으면 researcher가 KeyRef 발췌를 먼저 보강) 그 지적을 지운다. 다듬기·판·덱·디자인 검토 JSON은 `--stage enrich|edition|deck|design`으로 돌리며, 그 단계의 사실 추가 지적은 모두 막힌다.
 
 ### 3. 보완 대상 선별
 

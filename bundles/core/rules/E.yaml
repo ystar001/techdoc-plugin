@@ -21,7 +21,7 @@ rules:
   level: M1
   statement: 낯선 용어는 `tok.terms.first_gloss_unit` 단위(본체 기본 장)의 첫 출현에서 풀이한다.
   rationale: >-
-    독자가 모르는 말이 풀이 없이 나오면 그 뒤 문장이 따라오지 않는다. 풀이 단위는 시리즈 결정 D-FIRST대로 장이고
+    독자가 모르는 말이 풀이 없이 나오면 그 뒤 문장이 따라오지 않는다. 풀이 단위는 사용자 결정(설계 C.5 ⑧)대로 장이고
     (웹북 각주는 절), 정착 약어 생략 목록은 `tok.terms.no_gloss_list`다(C.5 ⑧). 약어 풀이는 Q3-009가 같은 단위로 잰다.
   examples:
     bad: ["3장 첫 문단에서 「증발산」을 풀이 없이 쓴다."]
@@ -40,7 +40,7 @@ rules:
   lifecycle: {status: active, since: 1.12.0}
   review_by: {release: 1.13.0, trigger: 약어 밖 용어 첫 풀이 점검(q4) 들어옴}
   history:
-  - {date: '2026-12-01', change: '설계 D.5 이름 규칙 등록 — P0-13 첫째 의무, 풀이 단위는 D-FIRST 토큰', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-01', change: '설계 D.5 이름 규칙 등록 — P0-13 첫째 의무, 풀이 단위는 토큰(설계 C.5 ⑧)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
   tests: [tests/test_charter_k6.py::test_d_first_tokens_and_abbreviation_rules]
 - id: QE-104
   alias: [P0-06]
@@ -380,10 +380,10 @@ rules:
     status: trial
     since: 1.12.0
     promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
+      acceptance: 사용자 일괄 수락
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: 사용자 일괄 수락 — 수락되면 active, 아니면 S로 되돌림
   tests:
   - tests/test_core_rules_k5.py::test_m1_trial_records_complete
   - tests/test_qc_gates_notation.py
@@ -395,7 +395,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ①②) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ①②) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent
@@ -730,10 +730,10 @@ rules:
     status: trial
     since: 1.12.0
     promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
+      acceptance: 사용자 일괄 수락
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: 사용자 일괄 수락 — 수락되면 active, 아니면 S로 되돌림
   tests:
   - tests/test_core_rules_k5.py::test_m1_trial_records_complete
   - tests/test_qc_gates_captions.py
@@ -745,7 +745,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent
@@ -1002,7 +1002,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent
@@ -2234,10 +2234,10 @@ rules:
     status: trial
     since: 1.12.0
     promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
+      acceptance: 사용자 일괄 수락
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: 사용자 일괄 수락 — 수락되면 active, 아니면 S로 되돌림
   tests:
   - tests/test_core_rules_k5.py::test_m1_trial_records_complete
   history:
@@ -2248,7 +2248,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent
@@ -2321,7 +2321,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent

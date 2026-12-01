@@ -4,7 +4,7 @@
 # 들지 않고 규칙 층 로더(techdoc_core.rules.loader, 파일 이름 tokens*.yaml)만 class·direction·rule을 읽는다.
 # 아래 층(문서 종류·분야·시리즈·프로젝트)이 같은 이름으로 값을 바꾼다 — 토큰 class를 따른다(설계 D.4 ④).
 # 변경 기록:
-# - 2026-12-01 k6: terms.first_gloss_unit·terms.no_gloss_list(시리즈 결정 D-FIRST, C.5 ⑧) · deck.headline_form(C.5 ④)
+# - 2026-12-01 k6: terms.first_gloss_unit·terms.no_gloss_list(사용자 결정, 설계 C.5 ⑧) · deck.headline_form(C.5 ④)
 schema: techdoc-tokens/1
 tokens:
   - name: terms.first_gloss_unit
@@ -13,7 +13,7 @@ tokens:
     class: kind_layout
     direction: n/a
     rule: QE-103
-    why: 낯선 용어·약어의 첫 풀이 단위 — 시리즈 결정 D-FIRST(장, 웹북 각주는 절). 옛 지시문의 「카드 단위」를 바꿈
+    why: 낯선 용어·약어의 첫 풀이 단위 — 사용자 결정(설계 C.5 ⑧ — 장, 웹북 각주는 절). 옛 지시문의 「카드 단위」를 바꿈
   - name: terms.no_gloss_list
     value: [AI, ML, DL, CNN, RNN, LSTM, GNN, ViT, LLM, VLM, NDVI, LAI, SAR, GPS, RTK, IoT, LPWAN, LoRa, UAV, UAS,
             API, CLI, GUI, SDK, OSS, HTTP, JSON, YAML, SQL, URL, USDA, NRCS, NIFA, RDA, KMA, MAFRA, FAO, OECD,
@@ -29,4 +29,4 @@ tokens:
     class: kind_layout
     direction: n/a
     rule: DP-02
-    why: 덱 헤드라인 꼴은 덱 종류의 설정값(시리즈 결정 D-HEADLINE) — 본체 기본은 결론형(결정 E25). 덱 종류가 바꾼다
+    why: 덱 헤드라인 꼴은 덱 종류의 설정값(사용자 결정, 설계 C.5 ④) — 본체 기본은 결론형(결정 E25). 덱 종류가 바꾼다

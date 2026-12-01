@@ -24,7 +24,7 @@ rules:
     독자는 도표를 이미 보고 있다. 「물음 → 조건 → 뜻」은 순서 규정이 아니라 내용 규정이다 — 설명 글에 담을 수
     있는 것은 도표에 없는 판단(그 도표가 답하는 물음과 그 뜻, QF-008)과 잘못 읽힐 위험이 있을 때의 조건 한
     문장(QF-009)뿐이며 차례는 글이 정한다. 틀 문장을 그대로 찍어 내면 셈하기 서두와 같은 되풀이가 된다. 옛
-    「표·그림 앞뒤에 해석을 쓴다」(P0-11·Q7-030b)는 셈하기 서두를 낳아 시리즈 결정 D-B02로 바뀌었다. 「설명 없음」은
+    「표·그림 앞뒤에 해석을 쓴다」(P0-11·Q7-030b)는 셈하기 서두를 낳아 사용자 결정(설계 C.5 ①)으로 바뀌었다. 「설명 없음」은
     이 규칙의 위반이 아니다.
   examples:
     bad:
@@ -48,7 +48,7 @@ rules:
   lifecycle: {status: active, since: 1.12.0}
   review_by: {release: 1.13.0, trigger: V95 정밀도 < tok.rules.precision_min}
   history:
-  - {date: '2026-12-01', change: 'P0-11·Q7-030b를 시리즈 결정 D-B02 꼴로(금지 쪽 극성, 설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-01', change: 'P0-11·Q7-030b를 사용자 결정 꼴로(금지 쪽 극성, 설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
   rel: {supersedes: [P0-11, Q7-030b], refines: [Q2-016]}
   tests: [tests/test_charter_k6.py::test_qf007_must_not_no_explain_required, tests/test_r6_v95_captions.py]
 - id: QF-008
@@ -62,7 +62,7 @@ rules:
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
   history:
-  - {date: '2026-12-01', change: '시리즈 결정 D-B02 꼴 — 설명 필수를 없앰(설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-01', change: '사용자 결정 꼴 — 설명 필수를 없앰(설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
 - id: QF-009
   alias: [P0-11]
   title: 잘못 읽힐 위험에는 조건 한 문장
@@ -77,7 +77,7 @@ rules:
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
   history:
-  - {date: '2026-12-01', change: '시리즈 결정 D-B02 꼴 — 위험할 때만 조건(설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-01', change: '사용자 결정 꼴 — 위험할 때만 조건(설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
 - id: QF-010
   title: 척도가 허락하는 비교만
   level: M1
@@ -813,7 +813,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 물러남 — 「무엇을 보이나 → 읽는 법 → 결론」 차례 규정은 시리즈 결정 D-B02(물음 → 조건 → 뜻은 순서가 아니라 내용, 짜임 옮기기 없음)와 부딪혀 QF-007~009로 바꿈(설계 C.5 ①)
+    change: 물러남 — 「무엇을 보이나 → 읽는 법 → 결론」 차례 규정은 사용자 결정(물음 → 조건 → 뜻은 순서가 아니라 내용, 짜임 옮기기 없음)와 부딪혀 QF-007~009로 바꿈(설계 C.5 ①)
     origin:
     - E28
     decided_by: 사용자

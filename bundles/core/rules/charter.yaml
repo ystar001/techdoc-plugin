@@ -82,7 +82,7 @@ rules:
   lifecycle: {status: active, since: 1.12.0}
   review_by: {release: 1.13.0, trigger: 판 사실 보존 게이트(i4 V106) 들어옴}
   history:
-  - {date: '2026-12-01', change: '헌장 등록 — 파생 단계 경계(시리즈 결정 A-ㄷ2)·P0-16 원고 밖 수치, reviewer 사실 추가는 내용 보완 단계에서만(C.5 ⑥)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-01', change: '헌장 등록 — 파생 단계 경계(사용자 결정, 설계 C.2)·P0-16 원고 밖 수치, reviewer 사실 추가는 내용 보완 단계에서만(C.5 ⑥)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
   rel: {refines: [K-01]}
   tests: [tests/test_charter_k6.py::test_derived_reviews_no_fact_addition]
 
@@ -90,7 +90,7 @@ rules:
   alias: [P0-02, P0-12]
   title: 맞추려고 근거·수치를 빼지 않는다
   level: M0
-  statement: 분량·서식·꼴을 맞추려고 원고를 고칠 때 원본의 근거(REF)와 수치를 빼지 않는다.
+  statement: 분량·서식·꼴을 맞추려고 원고나 렌더 출력에서 원본의 근거(REF)와 수치를 빼지 않는다.
   rationale: >-
     잘라 낸 근거는 되살릴 수 없다(E17·E18). 원고를 좋게 만든 편집의 상당 부분은 기록된 삭제였으므로 이 조항이 막는
     것은 「맞추려고 뺌」이고 「고치려고 지움」은 정정 대장으로 남긴다. 넘칠 때의 처리(별첨·나누기·경고)는 achieve다.
@@ -238,7 +238,7 @@ rules:
   rationale: >-
     사용자 맨 위 기준(E6)의 품질에는 디자인 품질이 들어 있다. 독립 디자인 관점 검토자가 콘셉트 설명을 읽기 전에 실제
     크기 캡처로 10항목 0~10점을 매긴다(시작값 평균 8.0·항목 하한 5·회차 상한 3). 기계 게이트의 막음 실패는 점수와
-    무관하게 고치고, 시리즈 결정 D3의 경고는 채점 입력일 뿐 자동 실패가 아니다(C.5 ⑨). 바닥은 QG-101·QG-103~109.
+    무관하게 고치고, 사용자가 경고로 정한 실측(결정된 경고)은 채점 입력일 뿐 자동 실패가 아니다(C.5 ⑨). 바닥은 QG-101·QG-103~109.
   examples:
     bad: ["캡처를 보지 않고 콘셉트 설명만 읽어 디자인 검토를 통과로 적는다."]
     good: ["웹북 대표 쪽·PDF 펼침면 캡처를 먼저 채점하고 평균·항목 하한을 넘은 뒤 확정한다."]
@@ -306,7 +306,7 @@ rules:
   lifecycle: {status: active, since: 1.12.0}
   review_by: {release: 1.13.0, trigger: 기획 승인 문 운영 기록 검토}
   history:
-  - {date: '2026-12-01', change: 헌장 등록 — P0-15 그대로. 결정 E24(2026-11-25)가 시리즈 F-2(층 승인 문은 기록 + 보고)를 기획(범위·골격) 승인에 한해 대체했다(C.5 ⑤), origin: [E24, E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-01', change: 헌장 등록 — P0-15 그대로. 결정 E24(2026-11-25)가 앞선 사용자 결정(층 승인 문은 기록 + 보고)을 기획(범위·골격) 승인에 한해 대체했다(설계 C.5 ⑤), origin: [E24, E28], decided_by: 사용자, method: 설계 승인(k6)}
   rel: {supersedes: [P0-15]}
   tests: [tests/test_plan_gate.py]
 

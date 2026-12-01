@@ -4,7 +4,8 @@
 - B.2 정의 문단·효력 순서 — 규칙 파일 머리와 헌장 블록에 그대로
 - P0 16 → 새 자리(부록 1) — P0 id는 새 규칙의 `alias`
 - C.5 ①~⑩ — 도표 설명(QF-007~009, 금지 쪽 극성) · 30% 조항 삭제 · reviewer 사실 추가 꼴(`adds_fact`·`checked`·
-  `locator`) · 덱 본체 규칙·`deck.headline_form` · E24/F-2 기록 · D-FIRST 토큰 · D3 결정된 경고 · F-3 W-312
+  `locator`) · 덱 본체 규칙·`deck.headline_form` · E24와 층 승인 문 기록 · 첫 풀이 단위 토큰 · 결정된 경고 · 디자인 확정 위임 W-312
+- 공개 파일에는 비공개 결정 번호를 쓰지 않는다 — 결정 연결은 비공개 provenance(regression/bundles/charter_provenance.yaml)
 - D.5 이름 규칙(기존 id 우선). 설계의 W-201~214는 자리표시 — 아래 층이 W-200~211을 이미 써서 W-301~314로 둔다
 - D.5 이름 규칙(기존 id 우선)
 """
@@ -84,6 +85,17 @@ def test_charter_passes_L10_L11_L12(charter):  # noqa: N802 — 이름은 설계
     assert any("종결" in p for p in lint_statement(bad4))
 
 
+def test_charter_statement_covers_scope_stages(charter):
+    """B.2 — statement만 규범이다. 길이(L12)를 맞추려고 범위를 좁히지 않는다: 범위에 렌더 단계가 있는 조항은
+    statement에도 렌더가 든다(k6 리뷰 1차 — K-03이 「원고를 고칠 때」로 렌더를 빠뜨렸던 결함)."""
+    with_render = [r for r in charter if "render" in r.scope.stages]
+    assert {r.id for r in with_render} >= {"K-02", "K-03", "K-08", "PR-02"}
+    for r in with_render:
+        assert "렌더" in r.statement, r.id
+    k03 = next(r for r in charter if r.id == "K-03")
+    assert "원고" in k03.statement and "렌더 출력" in k03.statement
+
+
 def test_charter_records_complete(charter):
     """E절 — M0·M1 필수 칸(예 bad·good·exceptions·review_by·tests·achieve·check 또는 plan), M0은 forbidden."""
     for r in charter:
@@ -97,9 +109,9 @@ def test_charter_records_complete(charter):
             assert (PLUGIN / t.split("::")[0]).is_file(), (r.id, t)
     m0 = [r.id for r in read_records(CORE) if r.level == "M0"]
     assert sorted(m0) == sorted(r.id for r in charter if r.level == "M0")   # M0은 헌장뿐
-    # PR-02 — E24가 시리즈 F-2를 기획 승인에 한해 대체(C.5 ⑤)
+    # PR-02 — E24가 앞선 층 승인 결정을 기획 승인에 한해 대체(설계 C.5 ⑤)
     pr02 = next(r for r in charter if r.id == "PR-02")
-    assert any("F-2" in h.change and "E24" in h.change for h in pr02.history)
+    assert any("E24" in h.change and "C.5 ⑤" in h.change for h in pr02.history)
 
 
 def test_definition_paragraph_in_rule_files():
@@ -192,7 +204,7 @@ def test_qf007_must_not_no_explain_required(records):
     assert "순서 규정이 아니라 내용 규정" in q7.rationale
     assert len(q7.examples.bad) >= 2 and q7.examples.good
     assert {"P0-04", "P0-11"} <= set(q7.alias)
-    assert any("D-B02" in h.change for h in q7.history)
+    assert any("C.5 ①" in h.change for h in q7.history)
     assert "P0-11" in q7.rel.supersedes and "Q7-030b" in q7.rel.supersedes
     # V95는 QF-007의 점검 쪽(경고) — 판정 동작 그대로
     assert any(m.means == "gate" and m.ref == "V95" and m.action == "경고" for m in q7.check)
@@ -306,7 +318,7 @@ def test_adds_fact_number_in_ref_excerpt(tmp_path):
 def test_derived_reviews_no_fact_addition(tmp_path):
     """C.5 ⑥ — enrich·edition·deck 검토는 사실 추가를 지시하지 않는다(K-02). 지시문에도 그 문장이 있다."""
     out = _keyref(tmp_path)
-    for stage in ("enrich", "edition", "deck"):
+    for stage in ("enrich", "edition", "deck", "design"):   # design — 디자인 검토(design_review.md, k6 리뷰 1차)
         probs = rf.check_review(_review(_fact()), doc=out, stage=stage)
         assert probs and "K-02" in probs[0].message, stage
     assert rf.check_review(_review(_fact()), doc=out, stage="review") == []
@@ -354,7 +366,7 @@ def test_deck_rules_core_scoped(records):
     assert form["value"] == "결론형" and form["rule"] == "DP-02"
 
 
-# ── C.5 ⑧ D-FIRST · ⑨ D3 · ⑩ F-3 · D.5 ──
+# ── C.5 ⑧ 첫 풀이 단위 · ⑨ 결정된 경고 · ⑩ 디자인 확정 위임 · D.5 ──
 
 def test_d_first_tokens_and_abbreviation_rules(records):
     """C.5 ⑧ — 첫 풀이 단위는 토큰 tok.terms.first_gloss_unit(본체 장), 정착 약어 목록은 tok.terms.no_gloss_list."""
@@ -368,15 +380,15 @@ def test_d_first_tokens_and_abbreviation_rules(records):
 
 
 def test_d3_design_rules_are_decided_warnings(records):
-    """C.5 ⑨ — 디자인·조판·덱 렌더 실측 M1은 결정된 경고(사용자 D3), Q8-064의 시리즈 덮기는 S 규칙이라 예외 불필요."""
+    """C.5 ⑨ — 디자인·조판·덱 렌더 실측 M1은 결정된 경고(사용자 결정), Q8-064의 아래 층 덮기는 S 규칙이라 예외 불필요."""
     for rid in ("QG-101", "QG-103", "QG-104", "QG-105", "QG-106", "QG-107", "QG-108", "QG-109", "DP-20"):
         d = records[rid].enforcement.decided
-        assert records[rid].level == "M1" and d is not None and d.action == "경고" and d.ref == "D3", rid
+        assert records[rid].level == "M1" and d is not None and d.action == "경고" and "C.5 ⑨" in d.ref, rid
     assert records["Q8-064"].level == "S"
 
 
 def test_f3_w212_and_procedure_rules(records):
-    """C.5 ⑩ — F-3은 W-312(설계 W-212, 등급 M1) 그대로: 인쇄본·표지는 메인 세션, 덱은 사용자가 확정.
+    """C.5 ⑩ — 디자인 확정 위임은 W-312(설계 W-212, 등급 M1) 그대로: 인쇄본·표지는 메인 세션, 덱은 사용자가 확정.
     ⑤ W-313(설계 W-213, 등급 S) 절 설계 기록."""
     w212 = records["W-312"]
     assert w212.level == "M1" and "메인 세션" in w212.statement and "사용자" in w212.statement

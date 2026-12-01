@@ -12,7 +12,7 @@ changes:
   change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
   origin:
   - E28
-- {date: '2026-12-01', change: 'k6 설계 D.5 절차 규칙 — 설계 자리표시 W-201~204·W-210~214를 W-301~304·W-310~314로(W-2xx는 아래 층이 이미 씀, W-312 = 시리즈 F-3, W-313 = 시리즈 F-2)', origin: [E28]}
+- {date: '2026-12-01', change: 'k6 설계 D.5 절차 규칙 — 설계 자리표시 W-201~204·W-210~214를 W-301~304·W-310~314로(W-2xx는 아래 층이 이미 씀)', origin: [E28]}
 rules:
 # ── k6 설계 D.5 절차 규칙(헌장 PR·G를 받침) ──
 - id: W-301
@@ -165,7 +165,7 @@ rules:
   level: M1
   statement: 인쇄본·표지 디자인은 독립 검토 2회차 통과 때 메인 세션이 확정하고 덱 디자인은 사용자가 확정한다.
   rationale: >-
-    시리즈 결정 F-3을 그대로 옮겼다(C.5 ⑩). 「조정자」는 메인 세션이다. 인쇄본·표지 확정은 사용자가 미리 맡긴
+    사용자 결정을 그대로 옮겼다(설계 C.5 ⑩). 「조정자」는 메인 세션이다. 인쇄본·표지 확정은 사용자가 미리 맡긴
     확정이라 사용자 전용 승인 명령이 아니며 PR-01과 부딪히지 않는다.
   examples:
     bad: ["디자인 검토 1회차 뒤 메인 세션이 덱 디자인을 확정한다."]
@@ -183,7 +183,7 @@ rules:
   lifecycle: {status: active, since: 1.12.0}
   review_by: {release: 1.13.0, trigger: 상태 파일 확정 칸(q2) 들어옴}
   history:
-  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — 시리즈 결정 F-3 그대로(C.5 ⑩), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — 사용자 결정 그대로(설계 C.5 ⑩), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
   rel: {refines: [K-08]}
   tests: [tests/test_charter_k6.py::test_f3_w212_and_procedure_rules]
 - id: W-313
@@ -191,7 +191,7 @@ rules:
   level: S
   statement: 원고 작성 전에 절 설계(절마다 목표 물음·핵심 질문·항 차례·결론 요지)를 만들고 사용자 수락 기록을 남긴다.
   rationale: >-
-    시리즈 결정 F-2대로 이 층 사이 승인 문은 기록과 보고만 하고 막지 않는다. 기획(범위·골격) 승인은 E24가 대체해
+    사용자 결정(설계 C.5 ⑤)대로 이 층 사이 승인 문은 기록과 보고만 하고 막지 않는다. 기획(범위·골격) 승인은 E24가 대체해
     막는 문이다(PR-02). 문서 종류 방법론은 이 단계를 기본으로 켜고 본체는 끈다(물음 Q2).
   scope: {layer: core, areas: [W], stages: [outline]}
   core: [품질]
@@ -201,7 +201,7 @@ rules:
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
   history:
-  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — 시리즈 결정 F-2(층 승인 문 기록 + 보고)·E24와의 관계(C.5 ⑤), origin: [E24, E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — 층 승인 문 기록 + 보고·E24와의 관계(설계 C.5 ⑤), origin: [E24, E28], decided_by: 사용자, method: 설계 승인(k6)}
   rel: {refines: [QB-101]}
 - id: W-314
   title: 덜어 낸 수치·REF 목록

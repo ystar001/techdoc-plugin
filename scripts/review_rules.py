@@ -16,7 +16,7 @@
 
 `--check-facts`(v1.12-k6, 설계 C.5 ⑥·QD-107)는 검토 지적 가운데 사실을 더하라는 것(`adds_fact: true`)이
 `checked`(원문·초록)·`locator`·인용 REF를 갖췄고 더하는 수치가 그 REF 발췌에 있는지 본다. 파생 단계
-(`--stage enrich·edition·deck`) 검토의 사실 추가는 막는다(K-02). 막으면 종료 1.
+(`--stage enrich·edition·deck·design`) 검토의 사실 추가는 막는다(K-02). 막으면 종료 1.
 
 `--plan-brief`는 승인된 기획서(`<out>/plan/기획서.md`)에서 그 장의 메시지·주장·근거·시각 계획을 뽑아
 검토 지시문의 `<!-- techdoc:plan-brief -->` 자리에 넣을 글을 낸다(결정 E24 ⑧ — 메시지가 실제로 말해졌는지는
@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
                                   "(plan/기획서.md·KeyRef/가 있는 곳)")
     ap.add_argument("--stage", default="review", choices=STAGES,
                     help="--check-facts와 함께: 검토 단계(review = 내용 보완, "
-                         "enrich·edition·deck = 파생 — 사실 추가 지시 없음)")
+                         "enrich·edition·deck·design = 파생 — 사실 추가 지시 없음)")
     args = ap.parse_args(argv)
     if args.check_facts is not None:
         return check_facts(Path(args.check_facts), Path(args.doc) if args.doc else None, args.stage)

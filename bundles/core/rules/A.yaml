@@ -406,7 +406,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent

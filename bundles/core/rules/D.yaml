@@ -117,7 +117,7 @@ rules:
   statement: 내용 보완 단계에서 더한 사실은 검토 지적 기록에 adds_fact·확인 수준(원문·초록)·위치를 남긴다.
   rationale: >-
     검토자가 더하라고 한 사실도 K-01의 확인 기준을 지나야 한다. 확인 수준 값은 원문·초록 둘뿐이다 — KeyRef 발췌만
-    보고 더한 값이 통과하던 구멍을 닫았다(C.5 ⑥, 시리즈 결정 A-ㄷ2). 더하는 수치가 그 REF 발췌에 있는지는
+    보고 더한 값이 통과하던 구멍을 닫았다(사용자 결정, 설계 C.5 ⑥). 더하는 수치가 그 REF 발췌에 있는지는
     review_rules --check-facts가 보고, REF 확인 수준과의 대조는 k9에서 더한다.
   examples:
     bad: ['{"suggestion": "지연 12 ms를 더한다", "adds_fact": true, "checked": "KeyRef"}']
@@ -255,10 +255,10 @@ rules:
     status: trial
     since: 1.12.0
     promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
+      acceptance: 사용자 일괄 수락
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: 사용자 일괄 수락 — 수락되면 active, 아니면 S로 되돌림
   tests:
   - tests/test_core_rules_k5.py::test_m1_trial_records_complete
   - tests/test_qc_gates_citation.py
@@ -272,7 +272,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent
@@ -312,10 +312,10 @@ rules:
     status: trial
     since: 1.12.0
     promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
+      acceptance: 사용자 일괄 수락
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: 사용자 일괄 수락 — 수락되면 active, 아니면 S로 되돌림
   tests:
   - tests/test_core_rules_k5.py::test_m1_trial_records_complete
   - tests/test_qc_gates_citation.py
@@ -327,7 +327,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ①②) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ①②) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent
@@ -532,7 +532,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent
@@ -643,10 +643,10 @@ rules:
     status: trial
     since: 1.12.0
     promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
+      acceptance: 사용자 일괄 수락
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: 사용자 일괄 수락 — 수락되면 active, 아니면 S로 되돌림
   tests:
   - tests/test_core_rules_k5.py::test_m1_trial_records_complete
   - tests/test_review_rules.py
@@ -658,7 +658,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent
@@ -743,7 +743,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent
@@ -911,10 +911,10 @@ rules:
     status: trial
     since: 1.12.0
     promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
+      acceptance: 사용자 일괄 수락
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: 사용자 일괄 수락 — 수락되면 active, 아니면 S로 되돌림
   tests:
   - tests/test_core_rules_k5.py::test_m1_trial_records_complete
   - tests/test_qc_gates_notation.py
@@ -926,7 +926,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent

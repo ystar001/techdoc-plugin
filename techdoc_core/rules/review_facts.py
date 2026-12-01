@@ -1,8 +1,8 @@
-"""검토 지적의 사실 추가 검사 — QD-107·K-02 (v1.12-k6, 설계 C.5 ⑥·D.5, 시리즈 결정 A-ㄷ2).
+"""검토 지적의 사실 추가 검사 — QD-107·K-02 (v1.12-k6, 설계 C.5 ⑥·D.5, 사용자 결정).
 
 reviewer는 **내용 보완 단계**(`/techdoc-review`)에서만 사실 추가를 지시하고, 그 지적에
 `adds_fact: true` + `checked ∈ {원문, 초록}` + `locator`(REF와 쪽·절·표 위치)를 단다. 파생 단계 검토
-(enrich·edition·deck)는 사실 추가를 지시하지 않는다(K-02).
+(enrich·edition·deck·design)는 사실 추가를 지시하지 않는다(K-02).
 
 검사(막음 — 하나라도 있으면 그 지적을 writer에 넘기지 않는다):
 - 파생 단계 검토에 `adds_fact` 지적이 있음
@@ -27,7 +27,7 @@ from techdoc_core.textnum import digits, iter_numbers
 __all__ = ["CHECKED_VALUES", "DERIVED_STAGES", "NO_FACT_SENTENCE", "STAGES", "FactProblem", "check_review"]
 
 CHECKED_VALUES = ("원문", "초록")
-DERIVED_STAGES = ("enrich", "edition", "deck")
+DERIVED_STAGES = ("enrich", "edition", "deck", "design")   # design — 디자인 검토(design_review.md)
 STAGES = ("review", *DERIVED_STAGES)
 # 파생 단계 검토 지시문에 그대로 싣는 문장(시험이 본다)
 NO_FACT_SENTENCE = "이 단계의 검토는 사실·수치 추가를 지시하지 않는다(K-02·QD-107)"

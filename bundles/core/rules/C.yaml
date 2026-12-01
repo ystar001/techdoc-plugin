@@ -144,7 +144,7 @@ rules:
   title: 산문 속 자리표시 없음
   level: M1
   statement: 근거가 없는 자리를 산문 속 자리표시(「확인 필요」 같은 꼬리표)로 남기지 않는다.
-  rationale: 산문 속 꼬리표는 배포본에 그대로 나가 독자에게 미완성 원고로 보인다. 빈자리는 한계 항(K-06)으로 옮긴다(시리즈 결정 A-ㄷ1).
+  rationale: 산문 속 꼬리표는 배포본에 그대로 나가 독자에게 미완성 원고로 보인다. 빈자리는 한계 항(K-06)으로 옮긴다(사용자 결정, 설계 D.5).
   examples:
     bad: ["「설치비는 약 [확인 필요] 원이다.」"]
     good: ["설치비 문장을 빼고 한계 항에 「설치비 원문 미확인」을 적는다."]
@@ -202,10 +202,10 @@ rules:
     status: trial
     since: 1.12.0
     promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
+      acceptance: 사용자 일괄 수락
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: 사용자 일괄 수락 — 수락되면 active, 아니면 S로 되돌림
   tests:
   - tests/test_core_rules_k5.py::test_m1_trial_records_complete
   - tests/test_qc_gates_notation.py
@@ -218,7 +218,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent
@@ -457,10 +457,10 @@ rules:
     status: trial
     since: 1.12.0
     promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
+      acceptance: 사용자 일괄 수락
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: 사용자 일괄 수락 — 수락되면 active, 아니면 S로 되돌림
   tests:
   - tests/test_core_rules_k5.py::test_m1_trial_records_complete
   - tests/test_review_rules.py
@@ -472,7 +472,7 @@ rules:
     decided_by: 사용자
     method: 일괄 이전
   - date: '2026-12-01'
-    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락(F-1) 전 trial
+    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락 전 trial
     origin:
     - E28
     decided_by: agent

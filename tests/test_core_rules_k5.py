@@ -127,8 +127,35 @@ def test_no_private_fields_public(records):
     assert all(r["status"] == "" for r in rows) and not [r for r in rows if "edition" in r]
 
 
+# 비공개 시리즈 결정 번호 꼴 — 공개 쪽은 사용자 결정(E#)·설계 절 번호·공개 규칙 id만 쓴다(k6 리뷰 1차).
+# 결정 번호와 규칙의 연결은 비공개 regression/bundles/charter_provenance.yaml·provenance.yaml에 둔다.
+# 이 시험 파일은 걸리는 꼴 보기를 담아 훑기에서 뺀다.
+SERIES_DECISION_ID = re.compile(
+    r"D-B\d{2}|A-ㄷ\d|D-(?:FIRST|HEADLINE)|(?<![A-Za-z0-9.-])F-[1-9](?![0-9A-Za-z.-])"
+    r"|(?:시리즈|결정|ref:)\s*D[1-9](?![0-9A-Za-z.])")
+_PUBLIC_TEXT = (".py", ".md", ".yaml", ".yml", ".json", ".txt", ".toml")
+
+
+def test_no_series_decision_ids_public():
+    """설계 E(provenance 비공개)·A.3 — 플러그인(공개 미러 대상) 어디에도 시리즈 결정 번호가 없다."""
+    caught = ("시리즈 결정 D3대로", "ref: D3,", "사용자 일괄 수락(F-1)", "시리즈 F-2(", "D-FIRST", "A-ㄷ2")
+    assert all(SERIES_DECISION_ID.search(s) for s in caught)
+    passed = ("설계 D3.5", "설계 D9", "F-10", "PLG-F-12", "결정 E28", "findings F103")
+    assert not [s for s in passed if SERIES_DECISION_ID.search(s)]
+    hits = []
+    for p in PLUGIN.rglob("*"):
+        rel = p.relative_to(PLUGIN).as_posix()
+        if not p.is_file() or p.suffix not in _PUBLIC_TEXT or rel.startswith(("tests/fixtures/", "dist/")) \
+                or rel == "tests/test_core_rules_k5.py" \
+                or "/." in f"/{rel}" or "__pycache__" in rel:
+            continue
+        text = p.read_text(encoding="utf-8", errors="ignore")
+        hits += [(rel, m.group(0)) for m in SERIES_DECISION_ID.finditer(text)]
+    assert hits == []
+
+
 def test_m1_trial_records_complete(records):
-    """D.6: 본체 영역 M1은 상한 60 이하(헌장 밖), 사용자 일괄 수락(F-1) 전 후보는 trial + decided_by agent,
+    """D.6: 본체 영역 M1은 상한 60 이하(헌장 밖), 사용자 일괄 수락 전 후보는 trial + decided_by agent,
     설계가 이름을 댄 M1(D.5·D.7, k6)은 active. M1 꼴(E절)을 갖춘다."""
     from techdoc_core.rules.charter import part_of
 

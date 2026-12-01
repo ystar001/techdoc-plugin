@@ -12,17 +12,17 @@ changes:
   change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
   origin:
   - E28
-- {date: '2026-12-01', change: 'k6 설계 D.5 — K-08 바닥 QG-101·QG-103~109(시리즈 결정 D3 결정된 경고)·QG-102', origin: [E28]}
+- {date: '2026-12-01', change: 'k6 설계 D.5 — K-08 바닥 QG-101·QG-103~109(사용자 결정의 결정된 경고, 설계 C.5 ⑨)·QG-102', origin: [E28]}
 rules:
-# ── k6 설계 D.5 이름 규칙(헌장 K-08을 받침) — 렌더 실측은 시리즈 결정 D3대로 「결정된 경고」(C.5 ⑨) ──
+# ── k6 설계 D.5 이름 규칙(헌장 K-08을 받침) — 렌더 실측은 사용자 결정대로 「결정된 경고」(설계 C.5 ⑨) ──
 - id: QG-101
   title: 글자를 줄여 맞추지 않는다
   level: M1
   statement: 넘치는 표·그림·장은 글자를 매체 하한 토큰(`tok.*.min`) 아래로 줄여 맞추지 않는다.
   rationale: >-
     글자를 줄여 넘침을 감추면 인쇄·화면에서 읽히지 않는다 — K-03(근거를 빼서 맞추기)의 디자인 쪽 같은 병이다.
-    넘치면 돌림·나눔·별첨으로 옮긴다. 인쇄 도형 글자 실측과 그 보고는 Q8-064가 맡고, 시리즈 층은 그 보고를 경고로
-    둔다(D3). 이 규칙의 집행도 사용자 결정 D3의 「결정된 경고」라, 시리즈 층이 이 규칙을 낮추는 덮기는 필요 없다.
+    넘치면 돌림·나눔·별첨으로 옮긴다. 인쇄 도형 글자 실측과 그 보고는 Q8-064가 맡고, 아래 층은 그 보고를 경고로
+    둘 수 있다. 이 규칙의 집행도 사용자 결정의 「결정된 경고」(설계 C.5 ⑨)라, 아래 층이 이 규칙을 낮추는 덮기는 필요 없다.
   examples:
     bad: ["넓은 표를 본문 폭에 맞추려고 표 글자를 6pt로 줄인다."]
     good: ["넓은 표를 90° 돌린 한 쪽에 두거나 두 표로 나눈다."]
@@ -36,7 +36,7 @@ rules:
   - {means: measure, ref: AT-pdf-bodypt, action: 경고}
   - {means: gate, ref: V97, action: 막음}
   enforcement:
-    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록 → 디자인 기준표 채점 입력(K-08)}
+    decided: {action: 경고, by: 사용자, ref: 설계 C.5 ⑨(E28), report: 배포 보고 경고 목록 → 디자인 기준표 채점 입력(K-08)}
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
   review_by: {release: 1.13.0, trigger: 재발 사다리 B(H.5) — 막음 격상은 정밀도·RC·사용자 결정이 있을 때만}
@@ -76,7 +76,7 @@ rules:
   check:
   - {means: procedure, ref: check_design_literals, action: 경고}
   enforcement:
-    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+    decided: {action: 경고, by: 사용자, ref: 설계 C.5 ⑨(E28), report: 배포 보고 경고 목록}
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
   review_by: {release: 1.13.0, trigger: 디자인 리터럴 래칫 0 도달}
@@ -100,7 +100,7 @@ rules:
   check:
   - {means: review, ref: 'perspective:design', reviewer: 디자인 검토자}
   enforcement:
-    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+    decided: {action: 경고, by: 사용자, ref: 설계 C.5 ⑨(E28), report: 배포 보고 경고 목록}
     plan: {task: q2, due: 1.13.0}
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
@@ -125,7 +125,7 @@ rules:
   check:
   - {means: review, ref: 'perspective:design', reviewer: 디자인 검토자}
   enforcement:
-    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+    decided: {action: 경고, by: 사용자, ref: 설계 C.5 ⑨(E28), report: 배포 보고 경고 목록}
     plan: {task: q2, due: 1.13.0}
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
@@ -150,7 +150,7 @@ rules:
   check:
   - {means: measure, ref: AT-pdf-width, action: 경고}
   enforcement:
-    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+    decided: {action: 경고, by: 사용자, ref: 설계 C.5 ⑨(E28), report: 배포 보고 경고 목록}
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
   review_by: {release: 1.13.0, trigger: 재발 사다리 B(H.5)}
@@ -174,7 +174,7 @@ rules:
   check:
   - {means: review, ref: 'perspective:design', reviewer: 디자인 검토자}
   enforcement:
-    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+    decided: {action: 경고, by: 사용자, ref: 설계 C.5 ⑨(E28), report: 배포 보고 경고 목록}
     plan: {task: q2, due: 1.13.0}
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
@@ -199,7 +199,7 @@ rules:
   check:
   - {means: review, ref: 'perspective:design', reviewer: 디자인 검토자}
   enforcement:
-    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+    decided: {action: 경고, by: 사용자, ref: 설계 C.5 ⑨(E28), report: 배포 보고 경고 목록}
     plan: {task: q2, due: 1.13.0}
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
@@ -225,7 +225,7 @@ rules:
   - {means: measure, ref: AT-pdf-bodypt, action: 경고}
   - {means: gate, ref: PLG-FIG-web_min_text, action: 경고}
   enforcement:
-    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+    decided: {action: 경고, by: 사용자, ref: 설계 C.5 ⑨(E28), report: 배포 보고 경고 목록}
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
   review_by: {release: 1.13.0, trigger: 재발 사다리 B(H.5)}
