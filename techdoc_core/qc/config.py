@@ -362,6 +362,17 @@ def validate_gate_ids(cfg: ProjectConfig, known: set[str] | Mapping[str, GateSpe
                                     f"{gid} @ {key} — 이 지적은 그대로 남는다")
 
 
+def load_rules(cfg: ProjectConfig, *, version: str | None = None, doc_final: bool = False):
+    """규칙 층 읽기(v1.12-k4, 설계 D.1·E) — 새 꼴 `techdoc-rule/2`·옛 `rules.yaml`·`principles.yaml`·
+    예외 기록(층 폴더 `exceptions.yaml`, 프로젝트 몫은 `<root>/.techdoc/`)·오탐 판정·정정 대장(카드 폴더의
+    부모 `.techdoc/`). 읽기만 한다 — 게이트 동작은 그대로(qc 엔진은 이 결과를 쓰지 않는다).
+    """
+    from techdoc_core.rules.loader import load_rule_set
+
+    return load_rule_set(layer_dirs(cfg), output_dir=cfg.paths.cards.parent, version=version,
+                         doc_final=doc_final)
+
+
 def layer_dirs(cfg: ProjectConfig) -> list[tuple[str, Path | None]]:
     """load_gate_specs 입력 — 본체 → 문서 종류 → 분야 → 시리즈 → 프로젝트."""
     core = core_bundle_dir()

@@ -256,6 +256,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── card_id.py  keyref_normalize.py                    # v1.10.2 (F101·F78)
 │   ├── terms.py                                         # v1.12 용어 대장·문체 목록 층 로더 (D6, F94 — V93·V94가 읽음)
 │   ├── principles.py                                    # v1.12 P0 최우선 규칙 층 로더·P0 블록 렌더 (D16, F103·R1-1)
+│   ├── rules/    schema · loader · status · exceptions  # v1.12-k4 규칙 기록 꼴 techdoc-rule/2·층 로더(옛 rules.yaml·principles.yaml 읽기)·계산 집행 상태·예외·오탐 판정·정정 대장 읽기 (결정 E28)
 │   ├── plan/     model · parse · hashing · gate · migrate · trace   # v1.12 기획서 techdoc-plan/1 모델·결정적 파서·정규화 해시·승인 게이트·기존 프로젝트 이전 골격·사후 대조 V104 (결정 E24)
 │   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
 │   ├── textnum.py                                       # v1.12-h4 글 속 숫자 찾기·정규화(쉼표·전각·만/억/조) — 덱 수치 대조 V96과 판 사실 보존(i4)이 같은 함수
@@ -414,6 +415,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core.text.fence · ordering (v1.12, F83)        │
 │   techdoc_core.textnum (숫자 정규화, v1.12-h4 V96·i4)    │
 │   techdoc_core.principles (P0 층 로더, v1.12 F103)       │
+│   techdoc_core.rules (규칙 기록 꼴·층 로더, v1.12-k4)    │
 │   techdoc_core.plan.{model,parse,hashing} (v1.12 E24)    │
 │   techdoc_core.bundles + bundles/{core,kinds} (v1.11.0)  │
 │   techdoc_core.design (토큰 층 로더, v1.12 F92)          │

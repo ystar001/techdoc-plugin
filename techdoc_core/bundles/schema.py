@@ -9,6 +9,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from techdoc_core.rules.schema import LEGACY_RULE_ID_PATTERN
+
 Level = Literal["막음", "경고", "기록만", "시범", "구조"]
 Layer = Literal["본체", "문서종류", "분야", "시리즈", "프로젝트"]
 Core = Literal["품질", "일관성", "쉬운 말"]
@@ -19,7 +21,9 @@ Input = Literal["cards", "tree", "references", "reference_md", "output", "plan",
 class RuleSpec(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    id: str = Field(..., pattern=r"^(P|W|Q[1-9])-\d{3}[a-z]?$")
+    # 옛 꼴 id — 접두 레지스트리(`techdoc_core.rules.schema.ID_PREFIXES`)의 「legacy」 갈래와 같은 꼴.
+    # 새 접두(K-·PR-·G-·QA~QJ-·층 머리글자)는 새 꼴 규칙 기록(techdoc-rule/2)에서만 받는다(v1.12-k4)
+    id: str = Field(..., pattern=LEGACY_RULE_ID_PATTERN)
     title: str
     rule: str
     core: list[Core]
