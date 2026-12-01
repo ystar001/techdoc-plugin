@@ -47,14 +47,14 @@ class StatusContext:
     - `review_has_rule(ref, rule_id)`: 관점 지시문에 그 규칙 id가 실제로 있나(L15). 기본 — 확인 못 함.
     - `example_blocks(rule, check)`: 규칙의 bad 예가 그 check에서 막히고 good이 통과하나(L18).
       True·False·None(미측정). 기본 — 미측정.
-    - `token_defined(name)`: rubric 문턱 토큰이 정의돼 있나(L3). 기본 — 이름이 적혀 있으면 참.
+    - `token_defined(name)`: rubric 문턱 토큰이 정의돼 있나(L3). 기본 — 확인 못 함(거짓).
     """
 
     gate_levels: Mapping[str, str] = field(default_factory=dict)
     known_refs: Collection[str] = field(default_factory=frozenset)
     review_has_rule: Callable[[str, str], bool] = _never
     example_blocks: Callable[[RuleRecord, Means], bool | None] = _unmeasured
-    token_defined: Callable[[str], bool] = bool
+    token_defined: Callable[[str], bool] = _never
     plugin_root: Path = _PLUGIN_ROOT
 
 
@@ -83,6 +83,9 @@ def _blocking(m: Means, ctx: StatusContext) -> bool:
     if m.means == "gate":
         return ctx.gate_levels.get(m.ref) == "막음"
     if m.means == "measure":
+        # 잠정: 실측 수단(pdf_release·qc_capture …)은 아직 수준을 적은 레지스트리가 없어 선언한 action을
+        # 읽는다. k8이 실측 레지스트리(또는 L18 실행 결과)를 꽂으면 게이트처럼 거기서 수준을 읽는다.
+        # 그 전에도 「집행」은 L18(example_blocks)이 참이어야 나오므로 선언만으로 집행이 되지는 않는다.
         return m.action == "막음"
     if m.means in ("template", "procedure"):
         return True

@@ -166,7 +166,70 @@ def test_m1_action_downgrade_requires_exception(tmp_path):
     assert [n.kind for n in rs.notes] == ["낮춘 것"]
 
 
+_TWO_ACHIEVE = [{"means": "inject", "stage": "write"}, {"means": "inject", "stage": "enrich"}]
+_OUTSIDE = {
+    "lifecycle": {"lifecycle": {"status": "retired", "since": "1.12.0"}},
+    "applies": {"applies": "none"},
+    "effective": {"effective": {"since": "9.0.0"}},
+    "achieve": {"achieve": [{"means": "inject", "stage": "write"}]},
+    "enforcement": {"enforcement": {"decided": {"action": "경고", "by": "사용자", "ref": "D9"}}},
+}
+
+
+def test_m1_override_outside_allow_list_rejected(tmp_path):
+    """k4 리뷰 1차 — M1은 허용 목록(문턱·검사·범위·allowed_when·정보 칸) 밖 칸을 아래 층이 바꾸지 못한다.
+
+    `why`만으로 규칙을 사실상 끄던 길(퇴역·범위 밖·발효 미루기·achieve 빼기·스스로 적은 decided)을 막는다.
+    적용 중인 예외 기록이 있어도 마찬가지다(예외는 낮춤의 근거이지 기록 꼴 바꾸기가 아니다).
+    """
+    core = rule_dict(achieve=_TWO_ACHIEVE)
+    for name, change in _OUTSIDE.items():
+        base = tmp_path / name
+        _write_exceptions(base / "project", [_exc()])
+        row = {"id": "QE-901", "override": True, "why": "끄고 싶다",
+               "exception": "DV-20261201-001", **change}
+        with pytest.raises(RuleLoadError, match="바꿀 수 없는 칸"):
+            _load(base, {"core": [core], "project": [row]})
+    # 정보 칸(rationale·examples·history)과 achieve 더하기는 된다 — 낮춤 기록 없음
+    info = {"id": "QE-901", "override": True, "why": "이 문서 예",
+            "rationale": "이 문서에서는 표 머리가 길다.",
+            "examples": {"bad": ["다른 합성 나쁜 예"], "good": ["다른 합성 좋은 예"]},
+            "achieve": [*_TWO_ACHIEVE, {"means": "inject", "stage": "review"}]}
+    rs = _load(tmp_path / "info", {"core": [core], "project": [info]})
+    assert [n.kind for n in rs.notes if n.kind != "엄격"] == []
+
+
+def test_s_override_outside_fields_recorded_as_lowered(tmp_path):
+    """S·MAY는 같은 칸을 why로 바꿀 수 있지만 모두 「낮춘 것」으로 남긴다(qc 보고·원장)."""
+    s = rule_dict(id="QE-910", level="S", exceptions={"deviation": "free"}, achieve=_TWO_ACHIEVE)
+    for name, change in _OUTSIDE.items():
+        row = {"id": "QE-910", "override": True, "why": "이 문서는 초안", **change}
+        rs = _load(tmp_path / name, {"core": [s], "project": [row]})
+        notes = [n for n in rs.notes if n.kind == "낮춘 것"]
+        assert len(notes) == 1 and name in notes[0].detail, (name, rs.notes)
+
+
 # ── 예외·오탐 판정·정정 대장 읽기 ──
+
+def test_legacy_p0_treated_as_m0_for_exceptions_and_dismissals(tmp_path):
+    """k4 리뷰 1차 — 옛 꼴 P0(principles.yaml)은 k6 전까지 M0으로 본다: 예외는 로더 오류, 오탐 판정은 사용자 승인."""
+    core = tmp_path / "core"
+    core.mkdir()
+    (core / "principles.yaml").write_text(
+        (core_bundle_dir() / "principles.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    _write_exceptions(core, [_exc(rule="P0-01")])
+    with pytest.raises(RuleLoadError, match="M0"):
+        load_rule_set([("core", core)], version="1.12.0")
+    (core / "exceptions.yaml").unlink()
+    out = tmp_path / "output"
+    (out / ".techdoc").mkdir(parents=True)
+    lines = [_dismissal(rule="P0-01", approved_by=""), _dismissal(id="FP-20261201-002", rule="P0-01")]
+    (out / ".techdoc" / "qc_dismissals.jsonl").write_text(
+        "\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n", encoding="utf-8")
+    rs = load_rule_set([("core", core)], output_dir=out, version="1.12.0")
+    assert [d.id for d in rs.side.dismissals] == ["FP-20261201-002"]
+    assert any("FP-20261201-001" in w and "사용자" in w for w in rs.warnings)
+
 
 def test_exception_needs_user_token_and_expiry(tmp_path):
     core = _write_rules(tmp_path / "core", [rule_dict(), rule_dict(id="QE-910", level="S",

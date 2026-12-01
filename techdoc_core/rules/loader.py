@@ -60,8 +60,16 @@ LEGACY_RULES_FILE = "rules.yaml"
 TOKENS_GLOB = "tokens*.yaml"
 _FILE_KEYS = {"schema", "owner", "changes", "rules"}
 _OVERRIDE_KEYS = {"id", "override", "why", "exception"}
-# M0을 덮을 때 바꿀 수 있는 칸 — 엄격하게 하는 쪽만(D.4 표 「올리기 자유」)
+# 덮기 허용 목록(D.4). 목록 밖 칸을 바꾸면 M0·M1은 로더 오류, S·MAY는 「낮춘 것」 기록이다.
+# M0 — 엄격하게 하는 쪽만(D.4 표 「올리기 자유」). achieve는 더하기만(빼면 오류).
 _M0_FREE = {"threshold", "check", "achieve"}
+# 정보 칸 — 규범이 아니다(B.2 「statement만 규범이며 rationale·examples·주석은 규범이 아니다」,
+# history는 변경 기록 W-203). 바꿔도 낮춤이 아니다.
+_INFO_FIELDS = {"rationale", "examples", "history"}
+# M1 — D.4 표의 행(threshold·scope·check.action, allowed_when은 범위 밖 정의라 scope와 같이 셈) +
+# 정보 칸 + achieve 더하기. 낮추는 쪽은 적용 중인 예외 기록이 있어야 한다(「예외 적용」).
+# lifecycle·applies·effective·enforcement(decided 포함)·level·statement 따위는 목록 밖 — 로더 오류.
+_M1_FREE = {"threshold", "check", "scope", "exceptions", "achieve", *_INFO_FIELDS}
 
 
 def plugin_version() -> str:
@@ -259,10 +267,10 @@ def _apply_override(rs: RuleSet, layer: str, row: dict, where: str, directions: 
     lowered = [*narrowed, *(f"threshold.{k}" for k in th_low), *(f"check {c}" for c in ck_low)]
     raised = [*(f"threshold.{k}" for k in th_up), *(f"check {c}" for c in ck_up)]
 
+    kept = [a.model_dump() for a in merged.achieve]
+    dropped = [f"achieve {a.means}:{a.ref or a.stage} 뺌" for a in upper.achieve
+               if a.model_dump() not in kept]
     if lv == "M0":
-        kept = [a.model_dump() for a in merged.achieve]
-        dropped = [f"achieve {a.means}:{a.ref or a.stage} 뺌" for a in upper.achieve
-                   if a.model_dump() not in kept]
         bad = sorted(changed - _M0_FREE) + lowered + dropped
         if bad:
             raise RuleLoadError(f"{where}: {rid}은 M0 — 어떤 층도 바꾸거나 끄지 못한다"
@@ -274,13 +282,21 @@ def _apply_override(rs: RuleSet, layer: str, row: dict, where: str, directions: 
             raise RuleLoadError(f"{where}: {rid}를 {merged.level}로 바꾸지 못한다(M0은 헌장, I는 guidance.yaml)")
         rs.notes.append(OverrideNote(rid, layer, "엄격" if merged.level == "M1" else "등급 S↔MAY",
                                      f"level {lv}→{merged.level}", why))
+    outside = sorted(changed - _M1_FREE - {"level"})
     if lv == "M1":
-        if {"statement", "title"} & changed:
-            raise RuleLoadError(f"{where}: {rid} M1 문구(statement·title)는 위 층 정본 — 바꾸려면 RC")
+        bad = outside + dropped
+        if bad:
+            raise RuleLoadError(f"{where}: {rid}은 M1 — 아래 층이 바꿀 수 없는 칸: {', '.join(bad)} "
+                                "(바꿀 수 있는 것: 문턱·검사·범위·allowed_when·정보 칸, 낮추려면 예외 기록. "
+                                "문구는 RC)")
         if lowered:
             pending.append(_Pending(rid, layer, row.get("exception"), lowered))
-    elif lv in ("S", "MAY") and lowered:
-        rs.notes.append(OverrideNote(rid, layer, "낮춘 것", ", ".join(lowered), why))
+    elif lv in ("S", "MAY"):
+        # M1로 올릴 때 새로 채워야 하는 칸(tests·review_by)은 낮춤이 아니다
+        raising = {"tests", "review_by"} if merged.level == "M1" else set()
+        lowered += [f"{k} 바꿈" for k in outside if k not in raising] + dropped
+        if lowered:
+            rs.notes.append(OverrideNote(rid, layer, "낮춘 것", ", ".join(lowered), why))
     if raised:
         rs.notes.append(OverrideNote(rid, layer, "엄격", ", ".join(raised), why))
     merged = merged.model_copy(update={"override": True, "why": why,
@@ -382,6 +398,12 @@ def load_rule_set(layers: list[tuple[str, Path | None]], *, output_dir: Path | N
 
     # 곁 파일 — 예외(층마다)·오탐 판정·정정 대장(산출물)
     levels = rs.levels()
+    # 옛 꼴 P0(principles.yaml)은 아직 등급 칸이 없다. 헌장·규칙 기록으로 옮기는 k6(부록 1 대응)
+    # 전까지는 가장 엄격한 M0으로 보고 판정한다 — 예외 대상이면 로더 오류, 오탐 판정은 사용자 승인 필요.
+    # k6에서 P0마다 등급이 정해지면(헌장 M0 · 그 밖 M1) 그 기록의 등급을 쓴다.
+    if rs.legacy_principles is not None:
+        for item in rs.legacy_principles.items:
+            levels.setdefault(item.id, "M0")
     for _layer, d in present:
         entries, warns = read_exceptions(d / EXCEPTIONS_FILE, levels, version=version, today=today,
                                          doc_final=doc_final)

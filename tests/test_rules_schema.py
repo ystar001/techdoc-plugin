@@ -146,7 +146,7 @@ def test_unknown_field_rejected():
 def _ctx(**kw) -> StatusContext:
     base = {"gate_levels": {"V94": "막음", "V95": "경고"}, "known_refs": {"plan_gate"},
             "review_has_rule": lambda ref, rid: True,
-            "example_blocks": lambda r, c: True}
+            "example_blocks": lambda r, c: True, "token_defined": lambda t: True}
     base.update(kw)
     return StatusContext(**base)
 
@@ -173,6 +173,10 @@ def test_status_kinds():
     assert compute_status(rec(check=[{**rv, "blocking": True}]), _ctx()) == "사람(막음 판정)"
     assert compute_status(rec(check=[{**rv, "kind": "rubric", "threshold": "tok.design.min"}]),
                           _ctx()) == "사람(채점·문턱)"
+    # 문턱 토큰을 확인하지 못하면(기본값) 채점·문턱으로 세지 않는다 — 확인 못 한 것은 낮게
+    rubric = rec(check=[{**rv, "kind": "rubric", "threshold": "tok.design.min"}])
+    assert compute_status(rubric, StatusContext(review_has_rule=lambda ref, rid: True)) == "사람(권고)"
+    assert compute_status(rubric, _ctx(token_defined=lambda t: False)) == "사람(권고)"
     assert compute_status(rec(check=[rv]), _ctx()) == "사람(권고)"
     # 관점 지시문에 규칙 id가 없으면(L15) 그 검토는 없는 것
     assert compute_status(rec(check=[{**rv, "blocking": True}]),
