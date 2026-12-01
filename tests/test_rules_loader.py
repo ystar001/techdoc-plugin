@@ -186,7 +186,7 @@ _OUTSIDE = {
     "applies": {"applies": "none"},
     "effective": {"effective": {"since": "9.0.0"}},
     "achieve": {"achieve": [{"means": "inject", "stage": "write"}]},
-    "enforcement": {"enforcement": {"decided": {"action": "경고", "by": "사용자", "ref": "D9"}}},
+    "enforcement": {"enforcement": {"decided": {"action": "경고", "by": "사용자", "ref": "설계 C.5 ⑨(E28)"}}},
 }
 
 

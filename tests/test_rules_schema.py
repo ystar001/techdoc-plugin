@@ -130,7 +130,7 @@ def test_promote_when_only_trial():
 
 
 def test_decided_by_user_only():
-    d = {"action": "경고", "by": "사용자", "ref": "D3", "report": "배포 보고 경고 목록"}
+    d = {"action": "경고", "by": "사용자", "ref": "설계 C.5 ⑨(E28)", "report": "배포 보고 경고 목록"}
     assert rec(enforcement={"decided": d}).enforcement.decided.by == "사용자"
     with pytest.raises(ValueError):
         rec(enforcement={"decided": {**d, "by": "에이전트"}})
@@ -181,7 +181,7 @@ def test_status_kinds():
     # 관점 지시문에 규칙 id가 없으면(L15) 그 검토는 없는 것
     assert compute_status(rec(check=[{**rv, "blocking": True}]),
                           _ctx(review_has_rule=lambda ref, rid: False)) == "부분"
-    d = {"action": "경고", "by": "사용자", "ref": "D3", "report": "목록"}
+    d = {"action": "경고", "by": "사용자", "ref": "설계 C.5 ⑨(E28)", "report": "목록"}
     assert compute_status(rec(check=[{"means": "gate", "ref": "V95"}],
                               enforcement={"decided": d}), _ctx()) == "결정된 경고"
     assert compute_status(rec(check=[{"means": "procedure", "ref": "plan_gate"}]), _ctx()) == "집행"

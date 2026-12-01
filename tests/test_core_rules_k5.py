@@ -132,13 +132,14 @@ def test_no_private_fields_public(records):
 # 이 시험 파일은 걸리는 꼴 보기를 담아 훑기에서 뺀다.
 SERIES_DECISION_ID = re.compile(
     r"D-B\d{2}|A-ㄷ\d|D-(?:FIRST|HEADLINE)|(?<![A-Za-z0-9.-])F-[1-9](?![0-9A-Za-z.-])"
-    r"|(?:시리즈|결정|ref:)\s*D[1-9](?![0-9A-Za-z.])")
+    r"|(?:시리즈|결정|ref[\"']?\s*:)\s*[\"']?D[1-9](?![0-9A-Za-z.])")
 _PUBLIC_TEXT = (".py", ".md", ".yaml", ".yml", ".json", ".txt", ".toml")
 
 
 def test_no_series_decision_ids_public():
     """설계 E(provenance 비공개)·A.3 — 플러그인(공개 미러 대상) 어디에도 시리즈 결정 번호가 없다."""
-    caught = ("시리즈 결정 D3대로", "ref: D3,", "사용자 일괄 수락(F-1)", "시리즈 F-2(", "D-FIRST", "A-ㄷ2")
+    caught = ("시리즈 결정 D3대로", "ref: D3,", '"ref": "D3"', "'ref': 'D3'", "사용자 일괄 수락(F-1)",
+              "시리즈 F-2(", "D-FIRST", "A-ㄷ2")
     assert all(SERIES_DECISION_ID.search(s) for s in caught)
     passed = ("설계 D3.5", "설계 D9", "F-10", "PLG-F-12", "결정 E28", "findings F103")
     assert not [s for s in passed if SERIES_DECISION_ID.search(s)]
