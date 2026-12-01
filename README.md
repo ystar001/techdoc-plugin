@@ -239,8 +239,9 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │           └── log.py
 │
 ├── bundles/                                     # v1.11.0 규칙·게이트 묶음 (배포 ZIP 포함)
-│   ├── core/     gates.yaml · rules/ · dicts/            # 본체 게이트 명세 107종 · 본체 규칙 정본 297건(rules/<영역>.yaml, 규칙 기록 꼴 — v1.12-k5부터 손 정본, 옛 생성물 rules.yaml 없앰) · 사전
+│   ├── core/     gates.yaml · rules/ · dicts/            # 본체 게이트 명세 107종 · 본체 규칙 정본 297건(rules/<영역>.yaml, 규칙 기록 꼴 — v1.12-k5부터 손 정본, 옛 생성물 rules.yaml 없앰) · 사전 · v1.12-k6 헌장 17조 rules/charter.yaml(K 8·PR 4·G 5)·참고 rules/guidance.yaml·본체 덱 규칙 rules/DP.yaml·설계 D.5 이름 규칙(영역 파일)
 │   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
+│   │             tokens_rules.yaml                        # v1.12-k6 규칙 설정값 토큰(첫 풀이 단위·정착 약어·덱 헤드라인 꼴 — CSS로 나가지 않음)
 │   │             tokens_deck.yaml · themes/deck/          # v1.12 덱 토큰(16:9·본문 영역·글자 크기)·웹북과 같은 이름의 덱 테마 4종 (E23-1)
 │   │             style.yaml · terms.schema.yaml           # v1.12 문체 금지 목록(번역투·명사 나열, R5)·용어 대장 형식 (D6)
 │   │             principles.yaml                          # v1.12 P0 최우선 규칙(반드시 하지 말 것·반드시 할 것, R1-1·F103)
@@ -256,7 +257,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── card_id.py  keyref_normalize.py                    # v1.10.2 (F101·F78)
 │   ├── terms.py                                         # v1.12 용어 대장·문체 목록 층 로더 (D6, F94 — V93·V94가 읽음)
 │   ├── principles.py                                    # v1.12 P0 최우선 규칙 층 로더·P0 블록 렌더 (D16, F103·R1-1)
-│   ├── rules/    schema · loader · status · exceptions · legacy_view  # v1.12-k4 규칙 기록 꼴 techdoc-rule/2·층 로더(옛 rules.yaml·principles.yaml 읽기)·계산 집행 상태·예외·오탐 판정·정정 대장 읽기 · v1.12-k5 옛 꼴 보기(규칙 기록 ↔ 옛 규칙 명세 행) (결정 E28)
+│   ├── rules/    schema · loader · status · exceptions · legacy_view · charter · wording · review_facts  # v1.12-k4 규칙 기록 꼴 techdoc-rule/2·층 로더(옛 rules.yaml·principles.yaml 읽기)·계산 집행 상태·예외·오탐 판정·정정 대장 읽기 · v1.12-k5 옛 꼴 보기(규칙 기록 ↔ 옛 규칙 명세 행) · v1.12-k6 헌장·참고 생성 블록·P0 → 새 자리·문구 lint L10~L12·검토 지적 사실 추가 검사 (결정 E28)
 │   ├── plan/     model · parse · hashing · gate · migrate · trace   # v1.12 기획서 techdoc-plan/1 모델·결정적 파서·정규화 해시·승인 게이트·기존 프로젝트 이전 골격·사후 대조 V104 (결정 E24)
 │   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
 │   ├── textnum.py                                       # v1.12-h4 글 속 숫자 찾기·정규화(쉼표·전각·만/억/조) — 덱 수치 대조 V96과 판 사실 보존(i4)이 같은 함수
@@ -487,7 +488,7 @@ TechDoc의 핵심 혁신 — 섹션은 **카드의 집합**이고, 핵심 카드
 
 ### 👥 기능 5 — 도메인 전문가 검토 (`/techdoc-review`)
 
-tech · market · policy · **consistency**(표기 일관성 — 약어·기관명·외래어·참고문헌·glossary) · **design**(디자인 전문가 — 표지·쪽·슬라이드·판별, `prompts/design_review.md`, v1.12 요구 R4) 5개 도메인 중 선택. 호출 때 `scripts.review_rules`가 그 관점의 사람 검토 규칙 id·한 줄을 지시문 자리 `<!-- techdoc:review-rules -->`에 넣는다(F104 ③ — 문장·현장 관점은 아직 reviewer 없음, 「검토 관점 없음」으로 보고). reviewer subagent가 카드·별첨 단위로 `revision_instruction` 생성 → writer가 **외과적 수정** (다른 카드 보존). `/techdoc-outline` 단계에서 `extract_glossary`가 KeyRef·카드에서 약어·용어를 자동 추출해 `outline.glossary`를 채우며(비면 WARN), `check_quality`가 표기 일관성을 측정한다 (v1.4). `extract_glossary --terms-draft`는 카드에서 용어 대장 초안 `terms_draft.yaml`(약어·정의 자리·같은 뜻 후보 쌍 — 후보와 증거만, 확정은 사람·Claude)을 만든다 (v1.12-e2). 모든 agent·명령·지시문은 머리의 include 표지로 `prompts/_shared/principles.md`(핵심 규칙 셋·세 물음·판단 우선순위·**P0 최우선 규칙** — 「반드시 하지 말 것」·「반드시 할 것」, 정본 `bundles/core/principles.yaml`)를 먼저 읽고, reviewer는 P0 어긋남을 「반드시」로 지적한다. 단계별 지시문 틀은 `prompts/briefs/`, 누락 검사는 `python -m scripts.check_prompts` (v1.12-f2-1 — F103·요구 R1-1).
+tech · market · policy · **consistency**(표기 일관성 — 약어·기관명·외래어·참고문헌·glossary) · **design**(디자인 전문가 — 표지·쪽·슬라이드·판별, `prompts/design_review.md`, v1.12 요구 R4) 5개 도메인 중 선택. 호출 때 `scripts.review_rules`가 그 관점의 사람 검토 규칙 id·한 줄을 지시문 자리 `<!-- techdoc:review-rules -->`에 넣는다(F104 ③ — 문장·현장 관점은 아직 reviewer 없음, 「검토 관점 없음」으로 보고). reviewer subagent가 카드·별첨 단위로 `revision_instruction` 생성 → writer가 **외과적 수정** (다른 카드 보존). `/techdoc-outline` 단계에서 `extract_glossary`가 KeyRef·카드에서 약어·용어를 자동 추출해 `outline.glossary`를 채우며(비면 WARN), `check_quality`가 표기 일관성을 측정한다 (v1.4). `extract_glossary --terms-draft`는 카드에서 용어 대장 초안 `terms_draft.yaml`(약어·정의 자리·같은 뜻 후보 쌍 — 후보와 증거만, 확정은 사람·Claude)을 만든다 (v1.12-e2). 모든 agent·명령·지시문은 머리의 include 표지로 `prompts/_shared/principles.md`(v1.12-k6 **헌장**(정의 문단·효력 순서·산출물 헌장 K 8조)·진행 헌장 PR·참고(핵심 규칙 셋·세 물음)·**P0 최우선 규칙**(줄마다 새 자리 규칙 id) — 「반드시 하지 말 것」·「반드시 할 것」, 정본 `bundles/core/principles.yaml`)를 먼저 읽고, reviewer는 P0 어긋남을 「반드시」로 지적한다. 단계별 지시문 틀은 `prompts/briefs/`, 누락 검사는 `python -m scripts.check_prompts` (v1.12-f2-1 — F103·요구 R1-1).
 
 ### 🔄 기능 6 — 카드 단위 재실행 (`/techdoc-rewrite`)
 

@@ -1,0 +1,34 @@
+# 참고(등급 I) — 규범이 아닌 판단 기준·배경 (규칙 기록 꼴 techdoc-rule/2, v1.12-k6 결정 E28, 설계 B.1·C.6·D.1).
+# 손 정본이다(생성물 아님). 이 파일에는 등급 I만 두고 check·achieve·examples.bad를 두지 않는다(L1).
+# principles.md 참고 블록은 python -m scripts.check_prompts --sync-charter가 이 파일에서 만든다(≤ 800자).
+# 정의 문단(설계 B.2 — 규칙 파일·헌장 블록 머리에 그대로):
+# 이 규칙 묶음에서 규범의 힘은 각 규칙의 `level` 칸만이 정한다. 「반드시(고정)」(등급 M0)은 어떤 층·문서·사용자 결정으로도 벗어날 수 없고, 바꾸려면 헌장을 개정한다. 「반드시」(등급 M1)는 사용자가 승인한 예외 기록이 있을 때만 벗어날 수 있다. 「권장」(등급 S)은 벗어날 수 있으며 qc 보고의 경고가 그 기록이다. 「해도 된다」(등급 MAY)는 선택이다. 「참고」(등급 I)는 규범이 아니다. 규칙이 적용되지 않는 경우는 각 규칙의 `allowed_when`(범위 밖)에 적혀 있고, 그것은 벗어남이 아니다. 규칙의 `statement`만 규범이며 `rationale`·`examples`·주석은 규범이 아니다.
+# 효력 순서. 무엇이 참인가: 원문(KeyRef가 가리키는 원문·초록) > 검토자 확인 > 작성자 기억. 무엇을 해야 하나: M0 > 사용자 결정(M1 예외 기록·S 층 덮기 — 기록된 것만 효력) > M1 > 프로젝트 층 S > 상위 층 S > 검토자 제안 > 작성자 판단. 원문은 사실 판단에서만 위에 있으며 행위의 허용(반출·승인 등)을 넓히지 않는다.
+schema: techdoc-rule/2
+owner: 규칙 관리자(플러그인)
+changes:
+- {date: '2026-12-01', change: k6 참고 등록 — 옛 principles.md 핵심 규칙 셋·세 물음(설계 C.6), origin: [E28]}
+rules:
+- id: QA-120
+  title: 핵심 규칙 셋
+  level: I
+  statement: 산출물 판단의 핵심 규칙은 품질·일관성·쉬운 말 셋이며 중복 줄이기는 품질 아래에 둔다.
+  rationale: 품질(내용과 디자인)이 먼저이고 분량·속도는 그 뒤다. 되풀이를 줄이더라도 이해에 필요한 설명·근거는 남긴다. 셋이 부딪힐 때는 QA-110.
+  scope: {layer: core}
+  core: [품질, 일관성, 쉬운 말]
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 옛 principles.md 2절(핵심 규칙 셋)을 참고 등급으로 옮김, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [QA-110]}
+- id: QA-121
+  title: 세 물음
+  level: I
+  statement: 판단이 갈리면 지금의 최선인가·미래를 위한 최선인가·그 분야의 실무자를 위한 최선인가 세 물음으로 고른다.
+  rationale: 지금 가진 자료·규칙으로 가장 나은가, 나중에 다시 쓰고 고치고 이어 쓰기 쉬운가, 읽는 사람이 바로 이해하고 자기 일에 쓸 수 있는가를 묻는다.
+  scope: {layer: core}
+  core: [품질]
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 옛 principles.md 3절(세 물음)을 참고 등급으로 옮김, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}

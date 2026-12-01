@@ -3,7 +3,8 @@
 검사(기본, 어긋나면 종료 1):
   - agent·명령·지시문(`agents/*.md`·`commands/*.md`·`prompts/*.md`·`prompts/briefs/*.md`) 머리에
     include 표지 `<!-- techdoc:include principles -->`와 원칙 파일 참조 줄이 있는가
-  - `prompts/_shared/principles.md`의 P0 블록이 `bundles/core/principles.yaml`과 같은가
+  - `prompts/_shared/principles.md`의 P0 블록이 `bundles/core/principles.yaml`과 같은가, 헌장·진행·참고 블록이
+    `bundles/core/rules/charter.yaml`·`guidance.yaml`과 같은가(v1.12-k6, 설계 G.3 — 생성 블록, 손으로 고치지 않음)
   - 지시문 틀(`prompts/briefs/*.md`)에 목표·입력·산출·끝 기준·관련 규칙 id 자리가 있고, 적은 P0 id가 있는가
   - 기획 게이트(v1.12-p4, 결정 E24): 막는 명령 문서마다 첫 실행 블록이 `plan_gate check --stage <단계>`이고
     멈춤 규칙이 바로 뒤에 있는가 · 승인 하위 명령(plan_gate의 approve) 글자가 승인 명령 문서 밖에 없는가
@@ -12,7 +13,7 @@
     `review_rules --plan-brief` 출력을 그 자리에 넣는가
 
   python -m scripts.check_prompts                    # 검사
-  python -m scripts.check_prompts --sync-p0          # yaml → principles.md P0 블록 다시 씀(id 정렬, 결정적)
+  python -m scripts.check_prompts --sync-charter     # yaml → principles.md 생성 블록 다시 씀(= --sync-p0, 결정적)
   python -m scripts.check_prompts --fix-includes     # 빠진 include 표지를 머리에 넣음(멱등)
   python -m scripts.check_prompts --project <root> --print   # 층을 겹친 원칙(더한 P0·분야 낱말)
 
@@ -26,6 +27,7 @@ import sys
 from pathlib import Path
 
 from techdoc_core import principles as pr
+from techdoc_core.rules import charter
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 INCLUDE_MARK = "<!-- techdoc:include principles -->"
@@ -34,6 +36,10 @@ INCLUDE_LINE = ("> **원칙·P0 최우선 규칙**: `prompts/_shared/principles.
 INCLUDE_BLOCK = INCLUDE_MARK + "\n" + INCLUDE_LINE + "\n"
 P0_START = "<!-- techdoc:p0-start -->"
 P0_END = "<!-- techdoc:p0-end -->"
+# 헌장·진행·참고 생성 블록(v1.12-k6, 설계 G.3) — bundles/core/rules/{charter,guidance}.yaml에서 만든다
+CHARTER_START, CHARTER_END = "<!-- techdoc:charter-start -->", "<!-- techdoc:charter-end -->"
+PR_START, PR_END = "<!-- techdoc:pr-start -->", "<!-- techdoc:pr-end -->"
+GUIDANCE_START, GUIDANCE_END = "<!-- techdoc:guidance-start -->", "<!-- techdoc:guidance-end -->"
 PRINCIPLES_MD = Path("prompts") / "_shared" / "principles.md"
 CORE_YAML = Path("bundles") / "core" / pr.PRINCIPLES_FILE
 TARGET_GLOBS = ("agents/*.md", "commands/*.md", "prompts/*.md", "prompts/briefs/*.md")
@@ -202,10 +208,32 @@ def _core(root: Path) -> pr.Principles:
     return pr.merge_layers([("core", Path(root) / CORE_YAML)])
 
 
+def _core_dir(root: Path) -> Path:
+    return Path(root) / CORE_YAML.parent
+
+
+def _places(root: Path) -> dict[str, list[str]]:
+    """옛 P0 id → 새 규칙 id(부록 1) — 본체 규칙 기록의 alias. 규칙 폴더가 없으면 빈 표."""
+    from techdoc_core.rules.legacy_view import read_records
+
+    return charter.p0_places(read_records(_core_dir(root)))
+
+
 def _p0_rendered(root: Path) -> tuple[str, str]:
+    """(지금 글, 생성 블록을 다시 쓴 글) — P0 블록(새 자리 표시) · 헌장·진행 블록(charter.yaml) · 참고 블록
+    (guidance.yaml). 원천 파일이 없는 블록은 그대로 둔다(일부만 둔 시험 폴더)."""
     md_path = Path(root) / PRINCIPLES_MD
     md = md_path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    new = pr.replace_block(md, P0_START, P0_END, "\n" + pr.render_p0_block(_core(root).items))
+    new = pr.replace_block(md, P0_START, P0_END,
+                           "\n" + pr.render_p0_block(_core(root).items, _places(root)))
+    rules = _core_dir(root) / "rules"
+    if (rules / charter.CHARTER_FILE).is_file():
+        recs = charter.charter_records(_core_dir(root))
+        new = pr.replace_block(new, CHARTER_START, CHARTER_END, charter.render_charter_block(recs))
+        new = pr.replace_block(new, PR_START, PR_END, charter.render_pr_block(recs))
+    if (rules / charter.GUIDANCE_FILE).is_file():
+        new = pr.replace_block(new, GUIDANCE_START, GUIDANCE_END,
+                               charter.render_guidance_block(charter.guidance_records(_core_dir(root))))
     return md, new
 
 
@@ -250,8 +278,9 @@ def check(root: Path) -> list[str]:
                 for p in missing_include(root)]
     if ((root / CORE_YAML).is_file() and (root / PRINCIPLES_MD).is_file()
             and not p0_in_sync(root)):
-        problems.append(f"{PRINCIPLES_MD.as_posix()}: P0 블록이 {CORE_YAML.as_posix()}와 다름 "
-                        "— python -m scripts.check_prompts --sync-p0")
+        problems.append(f"{PRINCIPLES_MD.as_posix()}: 생성 블록(P0·헌장·진행·참고)이 원천"
+                        f"({CORE_YAML.as_posix()}·bundles/core/rules/charter.yaml·guidance.yaml)과 다름 "
+                        "— python -m scripts.check_prompts --sync-charter")
     problems += check_briefs(root)
     problems += check_assembly(root)
     problems += check_plan_gate(root)
@@ -310,7 +339,8 @@ def check_assembly(root: Path) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="check_prompts", description=__doc__.splitlines()[0])
     ap.add_argument("--root", type=Path, default=PLUGIN_ROOT, help="플러그인 폴더(기본: 이 플러그인)")
-    ap.add_argument("--sync-p0", action="store_true", help="principles.yaml → principles.md P0 블록")
+    ap.add_argument("--sync-p0", "--sync-charter", dest="sync_p0", action="store_true",
+                    help="principles.yaml·rules/charter.yaml·guidance.yaml → principles.md 생성 블록")
     ap.add_argument("--fix-includes", action="store_true", help="빠진 include 표지를 머리에 넣음")
     ap.add_argument("--project", type=Path, help="프로젝트 폴더 — 층(문서 종류·분야·시리즈·프로젝트) 겹침")
     ap.add_argument("--print", dest="print_", action="store_true",
@@ -328,7 +358,7 @@ def main(argv: list[str] | None = None) -> int:
             merged = pr.load_principles(load_config(args.project), core_dir=root / CORE_YAML.parent)
             if args.print_:
                 md = (root / PRINCIPLES_MD).read_text(encoding="utf-8").replace("\r\n", "\n")
-                sys.stdout.write(pr.render_principles(md, merged, P0_START, P0_END))
+                sys.stdout.write(pr.render_principles(md, merged, P0_START, P0_END, places=_places(root)))
             else:
                 print(f"P0 {len(merged.items)}건 · 끈 항목 {len(merged.dropped)}건 · "
                       f"층 파일 {len(merged.sources)}개")

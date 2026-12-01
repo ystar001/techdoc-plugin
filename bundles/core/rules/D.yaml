@@ -2,6 +2,9 @@
 # 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
 # 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
 # 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+# 정의 문단(설계 B.2 — 규칙 파일·헌장 블록 머리에 그대로):
+# 이 규칙 묶음에서 규범의 힘은 각 규칙의 `level` 칸만이 정한다. 「반드시(고정)」(등급 M0)은 어떤 층·문서·사용자 결정으로도 벗어날 수 없고, 바꾸려면 헌장을 개정한다. 「반드시」(등급 M1)는 사용자가 승인한 예외 기록이 있을 때만 벗어날 수 있다. 「권장」(등급 S)은 벗어날 수 있으며 qc 보고의 경고가 그 기록이다. 「해도 된다」(등급 MAY)는 선택이다. 「참고」(등급 I)는 규범이 아니다. 규칙이 적용되지 않는 경우는 각 규칙의 `allowed_when`(범위 밖)에 적혀 있고, 그것은 벗어남이 아니다. 규칙의 `statement`만 규범이며 `rationale`·`examples`·주석은 규범이 아니다.
+# 효력 순서. 무엇이 참인가: 원문(KeyRef가 가리키는 원문·초록) > 검토자 확인 > 작성자 기억. 무엇을 해야 하나: M0 > 사용자 결정(M1 예외 기록·S 층 덮기 — 기록된 것만 효력) > M1 > 프로젝트 층 S > 상위 층 S > 검토자 제안 > 작성자 판단. 원문은 사실 판단에서만 위에 있으며 행위의 허용(반출·승인 등)을 넓히지 않는다.
 schema: techdoc-rule/2
 owner: 규칙 관리자(플러그인)
 changes:
@@ -9,7 +12,178 @@ changes:
   change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
   origin:
   - E28
+- {date: '2026-12-01', change: 'k6 설계 D.5 이름 규칙 — QD-101·103·104·106~109, Q1-025(QD-102 자리)·Q1-033(QD-105 자리) active', origin: [E28]}
 rules:
+# ── k6 설계 D.5 이름 규칙(헌장을 받침) ──
+- id: QD-101
+  title: KeyRef 확인 수준과 위치
+  level: M1
+  statement: KeyRef는 확인 수준(원문·초록·미확인)과 확인 위치(쪽·절·표)를 기록한다.
+  rationale: K-01의 「확인한 자료」는 이 칸으로 판정한다. 칸이 없는 옛 KeyRef는 미확인으로 읽는다(경과 1판).
+  examples:
+    bad: ["KeyRef에 발췌만 있고 그 값을 원문 몇 쪽에서 확인했는지 없다."]
+    good: ["KeyRef 머리에 `verified: {level: 원문, locator: 12쪽 표 3}`을 둔다."]
+  scope: {layer: core, areas: [D], deliverables: [참고자료], stages: [research]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: template, ref: agents/techdoc-researcher.md}
+  check:
+  - {means: gate, ref: REV-claim_screen, action: 기록만}
+  enforcement:
+    plan: {task: k9, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: KeyRef 스키마 검사(k9) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록(뜻이 다른 Q1-030과 따로 둠), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [K-01]}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: QD-103
+  title: 1차 자료로 받친다
+  level: M1
+  statement: 값·주장은 백과사전·출처 불명 보고서·내부 기획 문서·재게재·2차 인용이 아니라 같은 주제·대상을 다룬 1차 자료로 받친다.
+  rationale: 2차 자료의 값은 옮기는 과정에서 조건이 빠지거나 바뀐다. 1차 자료를 찾을 수 없으면 그 값을 한계 항으로 옮긴다.
+  examples:
+    bad: ["온라인 백과사전 문단을 효율 값의 근거로 단다."]
+    good: ["효율 값을 처음 발표한 시험 보고서를 근거로 단다."]
+  scope: {layer: core, areas: [D], stages: [research, write, review]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: research}
+  check:
+  - {means: gate, ref: V13, action: 막음}
+  - {means: gate, ref: V68, action: 경고}
+  - {means: gate, ref: V87, action: 경고}
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  enforcement:
+    plan: {task: k9, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: KeyRef primary 칸 경고(k9) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: QD-104
+  title: 서지는 원문과 대조한 값
+  level: M1
+  statement: 인용 서지(지은이·학술지·연도)는 원문과 대조한 값으로 쓴다.
+  rationale: 서지 오기는 독자가 원문을 찾지 못하게 하고 인용 전체의 신뢰를 떨어뜨린다. 분야 관점 검토의 대조 범위 대장이 이 대조를 남긴다.
+  examples:
+    bad: ["검색 결과 요약에 나온 지은이 이름을 그대로 서지에 쓴다."]
+    good: ["원문 첫 쪽의 지은이·학술지·연도를 서지에 옮긴다."]
+  scope: {layer: core, areas: [D], deliverables: [참고자료], stages: [research, review]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: research}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  enforcement:
+    plan: {task: q4, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 대조 범위 대장(q4) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: QD-106
+  title: 가정 표지의 내용
+  level: M1
+  statement: 가정 표지에는 정한 값·까닭·찾아본 범위·바뀌면 달라지는 것을 적는다.
+  rationale: 표지만 있고 까닭이 없는 가정은 사실처럼 읽힌다. 가정값이 표·임계값에 들어갈 때 그 표에도 표지를 다는 일은 Q1-032가 맡는다. 작업 가정을 둘 수 있는 값은 Q1-033(QD-105 자리)이 정한다.
+  examples:
+    bad: ["「작업 가정: 교체 주기 5년」만 적는다."]
+    good: ["「작업 가정: 교체 주기 5년 — 제조사 권장 범위 4~6년의 가운데, 국내 시험 자료 없음, 3년이면 연 비용 1.7배」를 적는다."]
+  scope: {layer: core, areas: [D], stages: [write, review]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: write}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  enforcement:
+    plan: {task: s3, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 웹북·PDF 「근거·가정」 상자 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록(표 표시 부분은 기존 Q1-032), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: QD-107
+  title: 내용 보완 사실 추가 기록
+  level: M1
+  statement: 내용 보완 단계에서 더한 사실은 검토 지적 기록에 adds_fact·확인 수준(원문·초록)·위치를 남긴다.
+  rationale: >-
+    검토자가 더하라고 한 사실도 K-01의 확인 기준을 지나야 한다. 확인 수준 값은 원문·초록 둘뿐이다 — KeyRef 발췌만
+    보고 더한 값이 통과하던 구멍을 닫았다(C.5 ⑥, 시리즈 결정 A-ㄷ2). 더하는 수치가 그 REF 발췌에 있는지는
+    review_rules --check-facts가 보고, REF 확인 수준과의 대조는 k9에서 더한다.
+  examples:
+    bad: ['{"suggestion": "지연 12 ms를 더한다", "adds_fact": true, "checked": "KeyRef"}']
+    good: ['{"suggestion": "지연 12 ms를 더한다 [REF-023]", "adds_fact": true, "checked": "원문", "locator": "REF-023 4절 표 2"}']
+  scope: {layer: core, areas: [D], stages: [review]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, ref: agents/techdoc-reviewer.md, stage: review}
+  check:
+  - {means: procedure, ref: review_rules --check-facts, action: 막음}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: REF verified.level 대조(k9) 들어옴}
+  history:
+  - {date: '2026-12-01', change: '설계 D.5 이름 규칙 등록 — K-02 둘째 의무, checked 값은 원문·초록만', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [K-02]}
+  tests: [tests/test_charter_k6.py::test_adds_fact_needs_locator, tests/test_charter_k6.py::test_adds_fact_number_in_ref_excerpt]
+- id: QD-108
+  alias: [P0-05]
+  title: 원고 인용 위치
+  level: M1
+  statement: 원고의 [REF-xxx]는 문장 끝 마침표 바로 앞에 둔다.
+  rationale: 인용 위치가 흔들리면 어느 문장의 근거인지 흐려지고 렌더러의 인용 변환이 어긋난다.
+  examples:
+    bad: ["처리 시간이 줄었다. [REF-023]"]
+    good: ["처리 시간이 줄었다 [REF-023]."]
+  scope: {layer: core, areas: [D], deliverables: [원고], stages: [write, enrich]}
+  core: [일관성]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, ref: prompts/_shared/citation_rules.md, stage: write}
+  check:
+  - {means: review, ref: 'perspective:consistency', reviewer: 조정자}
+  enforcement:
+    plan: {task: s2, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 인용 위치 게이트(s2) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — P0-05, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-05]}
+  tests: [tests/test_charter_k6.py::test_every_p0_mapped]
+- id: QD-109
+  alias: [P0-07]
+  title: 독자 표기는 렌더러가
+  level: M1
+  statement: 원고의 인용은 [REF-xxx] 꼴로만 쓰고 지은이·연도 같은 독자 표기를 덧붙이지 않는다.
+  rationale: 원고와 독자 표기를 섞으면 렌더 결과에 같은 인용이 두 번 찍히고 목록·앵커 연결이 끊긴다. 독자 표기는 렌더러가 KeyRef에서 만든다.
+  examples:
+    bad: ["Kim(2024)[REF-023]은 효율을 보고했다."]
+    good: ["REF-023은 효율을 보고했다."]
+  scope: {layer: core, areas: [D], deliverables: [원고], stages: [write, enrich]}
+  core: [일관성]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, ref: prompts/_shared/citation_rules.md, stage: write}
+  check:
+  - {means: gate, ref: V92, action: 막음}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: V92 정밀도 확인}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — P0-07, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-07]}
+  tests: [tests/test_charter_k6.py::test_every_p0_mapped]
 - id: Q1-001
   title: 개정 때 쓰는 값·출처는 잃지 않음
   level: S
@@ -342,15 +516,13 @@ rules:
     since: 1.12.0
     grace_until: null
   lifecycle:
-    status: trial
+    status: active
     since: 1.12.0
-    promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: KeyRef 확인 수준 칸(k9) 들어옴 — 근거 표기 게이트로 집행
   tests:
-  - tests/test_core_rules_k5.py::test_m1_trial_records_complete
+  - tests/test_charter_k6.py::test_d5_named_rules_registered
   - tests/test_review_rules.py
   history:
   - date: '2026-12-01'
@@ -365,6 +537,12 @@ rules:
     - E28
     decided_by: agent
     method: 후보 — 사용자 확인 대기
+  - date: '2026-12-01'
+    change: 설계 D.5 이름 규칙 QD-102 자리(같은 뜻 기존 id 우선) — 설계가 이름을 댄 M1이라 active(D.6 ①)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 설계 승인(k6)
 - id: Q1-028
   title: 값에는 산출 근거(계산·인용·가정)를 붙임
   level: S
@@ -549,15 +727,13 @@ rules:
     since: 1.12.0
     grace_until: null
   lifecycle:
-    status: trial
+    status: active
     since: 1.12.0
-    promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: 가정 표지 안 성과 지표어 게이트(s3) 들어옴
   tests:
-  - tests/test_core_rules_k5.py::test_m1_trial_records_complete
+  - tests/test_charter_k6.py::test_d5_named_rules_registered
   - tests/test_review_rules.py
   history:
   - date: '2026-12-01'
@@ -572,6 +748,12 @@ rules:
     - E28
     decided_by: agent
     method: 후보 — 사용자 확인 대기
+  - date: '2026-12-01'
+    change: 설계 D.5 이름 규칙 QD-105 자리(같은 뜻 기존 id 우선) — 설계가 이름을 댄 M1이라 active(D.6 ①)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 설계 승인(k6)
 - id: Q1-034
   title: 건강하지 않은 출처의 값은 지움
   level: S

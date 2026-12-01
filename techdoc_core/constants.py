@@ -17,7 +17,9 @@ DESIGN_TEMPLATE_DIR: Path = TECHDOC_CORE_DIR / "design_templates"
 QUALITY_THRESHOLD: float = 4.5
 MIN_SECTION_LENGTH: int = 300  # HTML 태그 제거 후 최소 텍스트 길이
 MIN_REF_PER_SECTION: int = 2  # 섹션당 최소 레퍼런스 인용 수
-MAX_AI_ESTIMATE_RATIO: float = 0.3  # AI 추정 비율 상한
+# 옛 AI 추정 비율 게이트 문턱 — 지시문의 30% 허용치는 지웠다(v1.12-k6 C.5 ②). 새 계수(근거 없는
+# 추정 표현 수, doc_metrics.count_unsupported_estimates)가 시범을 마치면(s3) 이 비율 게이트를 대신한다.
+MAX_AI_ESTIMATE_RATIO: float = 0.3
 MAX_SECTION_RETRY: int = 3  # 섹션 작성 재시도 횟수
 
 # ── 카드 분량 기준 (v1.2) ──

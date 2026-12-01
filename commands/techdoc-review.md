@@ -107,9 +107,17 @@ print(f'High severity: {s[\"severity_counts\"].get(\"high\", 0)}건')
 "
 ```
 
+사실 추가 검사(QD-107·K-02, v1.12-k6) — 원고에 없는 사실을 더하라는 지적(`adds_fact: true`)이 원문·초록 확인(`checked`)·위치(`locator`)·인용 REF를 갖췄고 더하는 수치가 그 REF 발췌에 있는지 본다:
+
+```bash
+python -m scripts.review_rules --check-facts "$OUTPUT_DIR/domain_review.json" --doc "$OUTPUT_DIR" --stage review
+```
+
+종료 1이면 `[막음]` 줄의 지적은 writer에 넘기지 않는다 — reviewer에게 원문·초록을 열어 `checked`·`locator`를 채우게 하거나(발췌에 값이 없으면 researcher가 KeyRef 발췌를 먼저 보강) 그 지적을 지운다. 다듬기·판·덱 단계 검토 JSON은 `--stage enrich|edition|deck`으로 돌리며, 그 단계의 사실 추가 지적은 모두 막힌다.
+
 ### 3. 보완 대상 선별
 
-`status == "보완 필요"` 이면서 `severity == "high"` 우선. medium·low는 사용자 선택.
+`status == "보완 필요"` 이면서 `severity == "high"` 우선. medium·low는 사용자 선택. 사실 추가 검사에서 막힌 지적은 빼고 고른다.
 
 ### 4. Writer 호출 (revise 모드, 병렬 가능)
 

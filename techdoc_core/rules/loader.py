@@ -5,7 +5,8 @@
   등급 I(참고)는 `rules/guidance.yaml`에만 둔다(B.1).
 - **옛 꼴** `rules.yaml`(RuleSpec, `bundles.loader.load_rule_specs`)·`principles.yaml`(P0,
   `techdoc_core.principles.merge_layers`) — 그대로 읽고 「옛 꼴」 경고를 단다. 옛 꼴의 등급은 만들지 않는다
-  (집행 수준에서 등급을 옮기지 않는다 — D.6, 이전은 k5).
+  (집행 수준에서 등급을 옮기지 않는다 — D.6, 이전은 k5). P0 id의 등급은 그 id를 alias로 가진 새 규칙
+  기록에서 받는다(k6 부록 1, `rules.charter.p0_levels`) — 대응이 없으면 M0.
 - `tokens*.yaml`의 토큰 메타(`class`·`direction`·`rule`) — 읽고 꼴만 본다.
 - `exceptions.yaml`(예외 기록), 산출물 폴더 `.techdoc/`의 오탐 판정·정정 대장 — `rules.exceptions`.
 
@@ -31,6 +32,7 @@ from pydantic import ValidationError
 from techdoc_core.bundles.loader import BundleError, load_rule_specs
 from techdoc_core.bundles.schema import RuleSpec
 from techdoc_core.principles import PRINCIPLES_FILE, Principles, PrinciplesError, merge_layers
+from techdoc_core.rules.charter import p0_levels
 from techdoc_core.rules.exceptions import (
     CORRECTIONS_FILE,
     DISMISSALS_FILE,
@@ -64,7 +66,7 @@ _OVERRIDE_KEYS = {"id", "override", "why", "exception"}
 # M0 — 엄격하게 하는 쪽만(D.4 표 「올리기 자유」). achieve는 더하기만(빼면 오류).
 _M0_FREE = {"threshold", "check", "achieve"}
 # 정보 칸 — 규범이 아니다(B.2 「statement만 규범이며 rationale·examples·주석은 규범이 아니다」,
-# history는 변경 기록 W-203). 바꿔도 낮춤이 아니다.
+# history는 변경 기록 W-303). 바꿔도 낮춤이 아니다.
 _INFO_FIELDS = {"rationale", "examples", "history"}
 # M1 — D.4 표의 행(threshold·scope·check.action, allowed_when은 범위 밖 정의라 scope와 같이 셈) +
 # 정보 칸 + achieve 더하기. 낮추는 쪽은 적용 중인 예외 기록이 있어야 한다(「예외 적용」).
@@ -375,7 +377,8 @@ def load_rule_set(layers: list[tuple[str, Path | None]], *, output_dir: Path | N
             rs.sources.append(d / LEGACY_RULES_FILE)
         if (d / PRINCIPLES_FILE).is_file():
             p0_layers.append((layer, d / PRINCIPLES_FILE))
-            rs.warnings.append(f"옛 꼴 {d / PRINCIPLES_FILE} — P0은 헌장·규칙 기록으로 옮길 것(k6)")
+            rs.warnings.append(f"옛 꼴 {d / PRINCIPLES_FILE} — P0 id는 새 규칙의 alias로 대응했다(k6 부록 1). "
+                               "P0 목록·층 덮기는 지시문 주입이 규칙 기록으로 옮겨 가는 k11까지 옛 꼴로 읽는다")
             rs.sources.append(d / PRINCIPLES_FILE)
     if p0_layers:
         try:
@@ -398,9 +401,11 @@ def load_rule_set(layers: list[tuple[str, Path | None]], *, output_dir: Path | N
 
     # 곁 파일 — 예외(층마다)·오탐 판정·정정 대장(산출물)
     levels = rs.levels()
-    # 옛 꼴 P0(principles.yaml)은 아직 등급 칸이 없다. 헌장·규칙 기록으로 옮기는 k6(부록 1 대응)
-    # 전까지는 가장 엄격한 M0으로 보고 판정한다 — 예외 대상이면 로더 오류, 오탐 판정은 사용자 승인 필요.
-    # k6에서 P0마다 등급이 정해지면(헌장 M0 · 그 밖 M1) 그 기록의 등급을 쓴다.
+    # 옛 꼴 P0 id(principles.yaml)는 k6에서 새 규칙의 alias가 됐다(부록 1). 예외·오탐 판정이 P0 id를 가리키면
+    # 그 alias를 가진 기록 가운데 가장 엄한 등급으로 판정한다(P0-01 → K-01 M0 · P0-11 → QF-007 M1 등).
+    # 대응 기록이 없는 P0(아래 층이 더한 P0-K01 따위, 또는 규칙 폴더 없는 층)은 k4대로 가장 엄한 M0으로 본다.
+    for p0, lv in p0_levels(rs.records.values()).items():
+        levels.setdefault(p0, lv)
     if rs.legacy_principles is not None:
         for item in rs.legacy_principles.items:
             levels.setdefault(item.id, "M0")

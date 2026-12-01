@@ -2,6 +2,9 @@
 # 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
 # 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
 # 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+# 정의 문단(설계 B.2 — 규칙 파일·헌장 블록 머리에 그대로):
+# 이 규칙 묶음에서 규범의 힘은 각 규칙의 `level` 칸만이 정한다. 「반드시(고정)」(등급 M0)은 어떤 층·문서·사용자 결정으로도 벗어날 수 없고, 바꾸려면 헌장을 개정한다. 「반드시」(등급 M1)는 사용자가 승인한 예외 기록이 있을 때만 벗어날 수 있다. 「권장」(등급 S)은 벗어날 수 있으며 qc 보고의 경고가 그 기록이다. 「해도 된다」(등급 MAY)는 선택이다. 「참고」(등급 I)는 규범이 아니다. 규칙이 적용되지 않는 경우는 각 규칙의 `allowed_when`(범위 밖)에 적혀 있고, 그것은 벗어남이 아니다. 규칙의 `statement`만 규범이며 `rationale`·`examples`·주석은 규범이 아니다.
+# 효력 순서. 무엇이 참인가: 원문(KeyRef가 가리키는 원문·초록) > 검토자 확인 > 작성자 기억. 무엇을 해야 하나: M0 > 사용자 결정(M1 예외 기록·S 층 덮기 — 기록된 것만 효력) > M1 > 프로젝트 층 S > 상위 층 S > 검토자 제안 > 작성자 판단. 원문은 사실 판단에서만 위에 있으며 행위의 허용(반출·승인 등)을 넓히지 않는다.
 schema: techdoc-rule/2
 owner: 규칙 관리자(플러그인)
 changes:
@@ -9,7 +12,212 @@ changes:
   change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
   origin:
   - E28
+- {date: '2026-12-01', change: 'k6 설계 D.5 절차 규칙 — 설계 자리표시 W-201~204·W-210~214를 W-301~304·W-310~314로(W-2xx는 아래 층이 이미 씀, W-312 = 시리즈 F-3, W-313 = 시리즈 F-2)', origin: [E28]}
 rules:
+# ── k6 설계 D.5 절차 규칙(헌장 PR·G를 받침) ──
+- id: W-301
+  title: 지시문의 규범 낱말은 규칙 id와 함께
+  level: M1
+  statement: 지시문의 규범 낱말(`tok.rules.normative_words`)은 규칙 id를 단 문장이나 생성 블록 안에서만 쓴다.
+  rationale: 규칙 id 없는 규범 문장은 정본 밖 규칙이 되어 정본과 갈라지고 lint로 잴 수 없다. 정의 문단 끝에 숨어 있던 의무를 규칙으로 올렸다(std-19).
+  examples:
+    bad: ["지시문 본문에 규칙 id 없이 「절대 표를 넣지 않는다」를 적는다."]
+    good: ["「표 넓이는 본문 폭을 넘지 않는다(QG-106).」처럼 규칙 id를 단다."]
+  scope: {layer: core, areas: [W]}
+  core: [일관성]
+  threshold: {words: tok.rules.normative_words}
+  exceptions: {deviation: record, allowed_when: '`<!-- techdoc:procedure -->` 구역 안의 실행 절차'}
+  achieve:
+  - {means: procedure, ref: check_prompts}
+  check:
+  - {means: procedure, ref: check_rules, action: 막음}
+  enforcement:
+    plan: {task: k10, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: L9(k8)·생성 블록(k10) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [G-03]}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: W-302
+  title: 검토 지적에는 규칙 id
+  level: M1
+  statement: 검토 지적에는 위반한 규칙 id(없으면 `none`)를 단다.
+  rationale: 규칙 id가 있어야 되풀이 집계·원장·규칙 개선으로 이어진다. PR-04에서 내린 의무다.
+  examples:
+    bad: ['{"problem": "그림 설명이 짜임을 옮김", "rules": []}']
+    good: ['{"problem": "그림 설명이 짜임을 옮김", "rules": ["QF-007"]}']
+  scope: {layer: core, areas: [W], stages: [review, design_review]}
+  core: [일관성]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, ref: agents/techdoc-reviewer.md, stage: review}
+  check:
+  - {means: review, ref: 'perspective:consistency', reviewer: 조정자}
+  enforcement:
+    plan: {task: k9, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 검토 JSON 판정 칸 검사(k9) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [PR-04]}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: W-303
+  title: 정본 규칙 변경 이력
+  level: M1
+  statement: 정본 규칙 기록을 바꾸면 history에 출처·결정자·날짜·방법을 남긴다.
+  rationale: 이력이 없으면 규칙이 왜 바뀌었는지, 낮춤(G-01)인지 알 수 없다.
+  examples:
+    bad: ["규칙 문구를 고치고 history 줄을 더하지 않는다."]
+    good: ["history에 `{date, change, origin: [E28], decided_by: 사용자, method}`를 더한다."]
+  scope: {layer: core, areas: [W]}
+  core: [일관성]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: template, ref: techdoc_core/rules/schema.py}
+  check:
+  - {means: procedure, ref: check_rules, action: 막음}
+  enforcement:
+    plan: {task: k8, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: L1·L19(k8) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [G-03]}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: W-304
+  title: 사용자 지적은 그 세션 안에 원장으로
+  level: M1
+  statement: 산출물에 대한 사용자 지적은 그 세션 안에 위반 원장에 남긴다.
+  rationale: 사용자가 직접 본 결함은 가장 값진 위반 기록이다. 세션이 끝나면 맥락이 사라진다.
+  examples:
+    bad: ["사용자가 덱 넘침을 지적했는데 고치기만 하고 원장에 적지 않는다."]
+    good: ["지적을 고친 뒤 원장에 출처 「사용자」로 한 줄 남긴다."]
+  scope: {layer: core, areas: [W]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: procedure, ref: ledger}
+  check:
+  - {means: procedure, ref: ledger, action: 경고}
+  enforcement:
+    plan: {task: k12, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: ledger report 「사용자 출처 0」 경고(k12) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [G-05]}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: W-310
+  title: 낮춤에는 규칙 변경 제안
+  level: M1
+  statement: G-01 낮춤 표에 드는 변경은 규칙 변경 제안(RC) 기록 없이 하지 않는다.
+  rationale: RC가 까닭·시리즈 기준선 대비 판정·결정자를 남겨야 「분량·속도·중복」만을 까닭으로 한 낮춤을 가를 수 있다.
+  examples:
+    bad: ["게이트 수준을 막음에서 경고로 내리고 RC를 남기지 않는다."]
+    good: ["RC-002에 까닭과 기준선 대비 판정을 적고 사용자 결정을 받은 뒤 내린다."]
+  scope: {layer: core, areas: [W]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: procedure, ref: docs/superpowers/rules/changes}
+  check:
+  - {means: procedure, ref: check_rules, action: 막음}
+  enforcement:
+    plan: {task: k8, due: 1.12.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: L19·L20(k8) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [G-01]}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: W-311
+  title: 기준선보다 낮은 본체 값의 까닭
+  level: M1
+  statement: 계산된 기준선 비교에서 더 낮다고 나온 본체 규칙·토큰은 범용 문서에 맞지 않는 까닭을 단다.
+  rationale: 범용 기본값이 시리즈보다 낮은 것은 낮춤(변경 행위)이 아니라 「기준선과 다름」이다. 까닭이 있어야 그 차이가 판단인지 실수인지 가른다.
+  examples:
+    bad: ["본체 시각 밀도 하한이 시리즈보다 낮은데 까닭 칸이 비어 있다."]
+    good: ["「범용 문서는 표가 적은 보고서도 있어 시리즈 값을 기본으로 두지 않는다」를 까닭으로 단다."]
+  scope: {layer: core, areas: [W]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: procedure, ref: docs/superpowers/notes/2026-11-24-generic-defaults-review.md}
+  check:
+  - {means: procedure, ref: check_rules, action: 막음}
+  enforcement:
+    plan: {task: k14, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 기준선 계산·L14(k14) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [G-01]}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: W-312
+  title: 디자인 확정 위임
+  level: M1
+  statement: 인쇄본·표지 디자인은 독립 검토 2회차 통과 때 메인 세션이 확정하고 덱 디자인은 사용자가 확정한다.
+  rationale: >-
+    시리즈 결정 F-3을 그대로 옮겼다(C.5 ⑩). 「조정자」는 메인 세션이다. 인쇄본·표지 확정은 사용자가 미리 맡긴
+    확정이라 사용자 전용 승인 명령이 아니며 PR-01과 부딪히지 않는다.
+  examples:
+    bad: ["디자인 검토 1회차 뒤 메인 세션이 덱 디자인을 확정한다."]
+    good: ["덱은 시안을 사용자에게 보이고 사용자 확정을 기다린다. 인쇄본은 2회차 통과 뒤 메인 세션이 확정하고 알린다."]
+  scope: {layer: core, areas: [W], deliverables: [PDF, PPTX, 웹 덱, 표지], stages: [design_review, cover, deck_spec]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: procedure, ref: commands/techdoc-deck.md}
+  check:
+  - {means: procedure, ref: deck_storyboard, action: 막음}
+  enforcement:
+    plan: {task: q2, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 상태 파일 확정 칸(q2) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — 시리즈 결정 F-3 그대로(C.5 ⑩), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [K-08]}
+  tests: [tests/test_charter_k6.py::test_f3_w212_and_procedure_rules]
+- id: W-313
+  title: 원고 전 절 설계
+  level: S
+  statement: 원고 작성 전에 절 설계(절마다 목표 물음·핵심 질문·항 차례·결론 요지)를 만들고 사용자 수락 기록을 남긴다.
+  rationale: >-
+    시리즈 결정 F-2대로 이 층 사이 승인 문은 기록과 보고만 하고 막지 않는다. 기획(범위·골격) 승인은 E24가 대체해
+    막는 문이다(PR-02). 문서 종류 방법론은 이 단계를 기본으로 켜고 본체는 끈다(물음 Q2).
+  scope: {layer: core, areas: [W], stages: [outline]}
+  core: [품질]
+  exceptions: {deviation: free, allowed_when: ''}
+  check:
+  - {means: procedure, ref: commands/techdoc-outline.md, action: 기록만}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — 시리즈 결정 F-2(층 승인 문 기록 + 보고)·E24와의 관계(C.5 ⑤), origin: [E24, E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [QB-101]}
+- id: W-314
+  title: 덜어 낸 수치·REF 목록
+  level: S
+  statement: 덱·수준별 판은 원고에서 덜어 낸 수치·REF 목록을 산출 보고에 남긴다.
+  rationale: 덱과 판은 고르는 것이 본질이라 K-03의 범위 밖이다. 덜어 낸 목록이 있어야 무엇을 골랐는지 검토자가 본다.
+  scope: {layer: core, areas: [W], deliverables: [PPTX, 웹 덱, 수준별 판]}
+  core: [품질]
+  exceptions: {deviation: free, allowed_when: ''}
+  check:
+  - {means: review, ref: 'perspective:consistency', reviewer: 조정자}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [K-03]}
 - id: P-014
   title: 확산은 글이 아니라 코드로
   level: S

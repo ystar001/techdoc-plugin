@@ -31,7 +31,8 @@ WRITER_REVIEWER_GLOBS = ("*_card.md", "appendix_*.md", "section_*.md", "review_*
 # 에이전트 출력 JSON 계약(f2-1 이전 값) — 원칙 주입은 머리 표지·참조 줄만 더하고 출력 형식은 그대로
 AGENT_JSON_SHA = {
     "techdoc-researcher": (2, "3ee22dfb6c70f42ddba6564881c49e03341cc0d33fcd67e32e4096e28a30fcbd"),
-    "techdoc-reviewer": (2, "c6b292a42e6ad6eb5ff79c0c6c8a6bc0874bf1658cd128e0462f8588223fa842"),
+    # v1.12-k6(설계 C.5 ⑥·QD-107): 지적에 adds_fact·checked·locator를 단 꼴로 바꿈(의도한 계약 변경)
+    "techdoc-reviewer": (2, "aa21ef4da490be9967de481ea627e75f6e15f7c2bc3f659fc2eff5563b33befa"),
     "techdoc-writer": (3, "0dfc60320d86f286e4dd18ec41c1627a6881ab9217d38ed7edc5b2f31958f6be"),
 }
 # 본체 문구에 들어가면 안 되는 분야 낱말 예(공개 경계 낱말 파일과 함께 본다)
@@ -92,9 +93,12 @@ def test_f103_principles_no_domain_words():
         assert [w for w in words if w in t] == [], p
     md = _read(PRINCIPLES_MD)
     assert pr.PRACTITIONER_DEFAULT == "그 분야의 실무자" and pr.PRACTITIONER_DEFAULT in md
-    for key in ("품질", "일관성", "쉬운 말", "중복성 배제는 품질 아래"):
+    # 핵심 규칙 셋·세 물음은 참고 블록(guidance.yaml QA-120·QA-121), 판단 순서는 효력 순서(설계 B.2, k6 C.5 ③)
+    for key in ("품질", "일관성", "쉬운 말", "중복 줄이기는 품질 아래"):
         assert key in md, key
-    assert "원문 > 확정 규칙 > 사용자 결정 > 검토자 제안 > 작성자 판단" in md
+    from techdoc_core.rules.charter import EFFECT_ORDER
+
+    assert EFFECT_ORDER in md and "원문 > 확정 규칙 > 사용자 결정" not in md
     for q in ("지금", "미래"):
         assert q in md
 

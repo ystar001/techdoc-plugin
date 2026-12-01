@@ -2,6 +2,9 @@
 # 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
 # 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
 # 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+# 정의 문단(설계 B.2 — 규칙 파일·헌장 블록 머리에 그대로):
+# 이 규칙 묶음에서 규범의 힘은 각 규칙의 `level` 칸만이 정한다. 「반드시(고정)」(등급 M0)은 어떤 층·문서·사용자 결정으로도 벗어날 수 없고, 바꾸려면 헌장을 개정한다. 「반드시」(등급 M1)는 사용자가 승인한 예외 기록이 있을 때만 벗어날 수 있다. 「권장」(등급 S)은 벗어날 수 있으며 qc 보고의 경고가 그 기록이다. 「해도 된다」(등급 MAY)는 선택이다. 「참고」(등급 I)는 규범이 아니다. 규칙이 적용되지 않는 경우는 각 규칙의 `allowed_when`(범위 밖)에 적혀 있고, 그것은 벗어남이 아니다. 규칙의 `statement`만 규범이며 `rationale`·`examples`·주석은 규범이 아니다.
+# 효력 순서. 무엇이 참인가: 원문(KeyRef가 가리키는 원문·초록) > 검토자 확인 > 작성자 기억. 무엇을 해야 하나: M0 > 사용자 결정(M1 예외 기록·S 층 덮기 — 기록된 것만 효력) > M1 > 프로젝트 층 S > 상위 층 S > 검토자 제안 > 작성자 판단. 원문은 사실 판단에서만 위에 있으며 행위의 허용(반출·승인 등)을 넓히지 않는다.
 schema: techdoc-rule/2
 owner: 규칙 관리자(플러그인)
 changes:
@@ -9,7 +12,158 @@ changes:
   change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
   origin:
   - E28
+- {date: '2026-12-01', change: 'k6 설계 D.5 이름 규칙 — QC-101~107', origin: [E28]}
 rules:
+# ── k6 설계 D.5 이름 규칙(헌장을 받침) ──
+- id: QC-101
+  title: 조건마다 값
+  level: M1
+  statement: 조건에 따라 값이 다르면 값마다 그 조건을 값 옆에 함께 적는다.
+  rationale: 조건 없는 값은 다른 조건의 값과 섞여 K-04(채택 값 하나)의 상충처럼 보이거나 그대로 잘못 쓰인다. K-04에서 내린 둘째 의무다.
+  examples:
+    bad: ["「효율은 72%와 85%다.」로 두 값을 조건 없이 나란히 쓴다."]
+    good: ["「효율은 저부하에서 72%, 정격 부하에서 85%다.」로 쓴다."]
+  scope: {layer: core, areas: [C], stages: [write, review]}
+  core: [품질, 일관성]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: write}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  enforcement:
+    plan: {task: s3, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 「지표 + 값」 쌍 대조 후보(s3) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — K-04 둘째 의무, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [K-04]}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: QC-102
+  title: 다른 곳에서 잰 값은 조건을 밝힌다
+  level: M1
+  statement: 다른 지역·환경·대상에서 잰 값은 값 옆에 그 조건(나라·환경·대상·잰 방법)을 밝힌다.
+  rationale: 다른 조건에서 잰 값은 독자의 현장에 그대로 옮겨지지 않는다. 조건이 보여야 독자가 옮겨 써도 되는지 판단한다.
+  examples:
+    bad: ["「수명은 15년이다 [REF-020].」(REF-020은 다른 나라 실험실 시험)"]
+    good: ["「다른 나라 실험실 시험에서 수명은 15년이었다 [REF-020].」"]
+  scope: {layer: core, areas: [C], stages: [write, review]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: write}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  enforcement:
+    plan: {task: k9, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: KeyRef conditions 칸(k9) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: QC-103
+  title: 한 조건의 값을 다른 조건의 기준값으로 쓰지 않는다
+  level: M1
+  statement: 한 조건에서 잰 값을 다른 조건의 기준값으로 쓰지 않는다.
+  rationale: 조건을 옮긴 기준값은 그 위에 쌓은 판단을 모두 틀리게 만든다. 옮겨 쓸 근거가 있으면 그 근거를 REF로 단 유도 값(K-01 범위 밖 (b))이 된다.
+  examples:
+    bad: ["실험실 시험의 최대 효율을 현장 설계의 기준 효율로 쓴다."]
+    good: ["현장 시험 값을 기준 효율로 쓰고 실험실 값은 비교로만 둔다."]
+  scope: {layer: core, areas: [C], stages: [write, review]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: write}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  enforcement:
+    plan: {task: q4, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 분야 관점 대조 범위 대장(q4) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: QC-104
+  title: 최고값을 대표값처럼 쓰지 않는다
+  level: S
+  statement: 여러 결과 가운데 최고값 하나를 대표값처럼 쓰지 않는다.
+  rationale: 최고값만 고르면 독자는 흔한 결과를 실제보다 좋게 읽는다. 범위나 중앙값을 함께 보이면 고른 값의 자리가 드러난다.
+  scope: {layer: core, areas: [C], stages: [write, review]}
+  core: [품질]
+  exceptions: {deviation: free, allowed_when: ''}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QC-105
+  title: 성과 수치의 주체와 검증 방법
+  level: M1
+  statement: 성과 수치는 값을 낸 주체(업체 자료·독립 시험·연구)와 검증 방법을 값 옆에 밝힌다.
+  rationale: 업체 자료의 성과와 독립 시험의 성과는 같은 숫자라도 무게가 다르다. 게이트는 KeyRef 출처 갈래(source_kind) 칸이 생기면 시범으로 시작한다.
+  examples:
+    bad: ["「물 사용량이 40% 줄었다 [REF-031].」(REF-031은 업체 홍보 자료)"]
+    good: ["「제조사 자료에 따르면 물 사용량이 40% 줄었다(독립 검증 없음) [REF-031].」"]
+  scope: {layer: core, areas: [C], stages: [write, review]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: write}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  enforcement:
+    plan: {task: k9, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle:
+    status: trial
+    since: 1.12.0
+    promote_when: {sample_n: 30, precision_min: tok.rules.precision_min, recall_cases: all}
+  review_by: {release: 1.13.0, trigger: KeyRef source_kind ↔ 표기 게이트 정밀도}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — 설계가 M1 시범(trial)으로 이름을 댐, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: QC-106
+  title: 시점에 따라 바뀌는 값의 기준 시점
+  level: S
+  statement: 시점에 따라 바뀌는 값(통계·가격·보급·예산·법령)은 기준 시점을 값 옆에 밝힌다.
+  rationale: 기준 시점이 없는 가격·통계는 읽는 때에 따라 틀린 값이 된다.
+  scope: {layer: core, areas: [C], stages: [write, review]}
+  core: [품질]
+  exceptions: {deviation: free, allowed_when: ''}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QC-107
+  alias: [P0-01]
+  title: 산문 속 자리표시 없음
+  level: M1
+  statement: 근거가 없는 자리를 산문 속 자리표시(「확인 필요」 같은 꼬리표)로 남기지 않는다.
+  rationale: 산문 속 꼬리표는 배포본에 그대로 나가 독자에게 미완성 원고로 보인다. 빈자리는 한계 항(K-06)으로 옮긴다(시리즈 결정 A-ㄷ1).
+  examples:
+    bad: ["「설치비는 약 [확인 필요] 원이다.」"]
+    good: ["설치비 문장을 빼고 한계 항에 「설치비 원문 미확인」을 적는다."]
+  scope: {layer: core, areas: [C], deliverables: [원고, 웹북, PDF, DOCX/MD, 수준별 판], stages: [write, review]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: '표 근거 등급 칸의 「조사 필요」(등급 값이라 범위 밖)'}
+  achieve:
+  - {means: inject, stage: write}
+  check:
+  - {means: gate, ref: V87, action: 경고}
+  enforcement:
+    plan: {task: s2, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 자리표시 꼴 게이트(s2) 들어옴}
+  history:
+  - {date: '2026-12-01', change: '설계 D.5 이름 규칙 등록 — P0-01의 「빈자리로 보고」를 산문 밖으로', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [K-06]}
+  tests: [tests/test_charter_k6.py::test_every_p0_mapped]
 - id: Q1-002
   title: 요약은 본문에 없는 것을 말하지 않음
   level: M1

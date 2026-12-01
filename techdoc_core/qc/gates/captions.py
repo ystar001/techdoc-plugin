@@ -847,7 +847,7 @@ def plg_fig_web_min_text(model: DocModel) -> GateOutput:
     return GateOutput(len(items), finds)
 
 
-# ═══ V95 그림 설명 구성 나열 (요구 R6-2, v1.12-c5) ═══
+# ═══ V95 그림 설명 짜임 옮김 (요구 R6-2, v1.12-c5 · k6부터 QF-007의 점검 쪽) ═══
 # 캡션과 그 바로 앞뒤 문단(설명 묶음)에 배치·구성 표지어가 있고 해석 표지가 한 문장도 없으면 지적한다.
 # 표지어 목록은 사전 `dicts/caption_layout_words.json`(layout·interpretive, 층이 덮음). 배치 언급 자체는
 # 막지 않는다 — 해석 문장이 같이 있으면 통과. 원고(카드, 없으면 산문 원고)와 웹북 출력 모델(`<figcaption>`·
@@ -979,9 +979,11 @@ def _v95_label(cap: str) -> str:
     return f"{m.group(1)} {m.group(2)}" if m else _v95_norm(cap)[:20]
 
 
+_V95_TAIL = "도표에 없는 판단만 쓰고, 없으면 설명 글을 쓰지 않아도 된다(QF-007·QF-008)"
+
+
 def _v95_msg(where: str, cap: str, hit: str) -> str:
-    return (f"{where} {_v95_label(cap)} — 설명이 배치·구성만 적고(「{hit}」) 무엇을 읽어야 하는지·"
-            "무엇을 뜻하는지가 없다")
+    return f"{where} {_v95_label(cap)} — 설명이 도표의 짜임·배치를 글로 옮겼다(「{hit}」) — {_V95_TAIL}"
 
 
 def _v95_manuscript(model: DocModel, layout, interp, seen: set) -> tuple[int, list[Finding]]:
@@ -1049,7 +1051,10 @@ _V95_FIG = "```mermaid\nflowchart LR\nA --> B\n```\n\n"
                                                        "있다. 따라서 B가 병목이다.")}), expect=0),
 ])
 def v95_layout_only_description(model: DocModel) -> GateOutput:
-    """그림·표 설명이 배치·구성 나열(왼쪽에는·~로 구성된다·흐름은 ~로 이어진다)로만 끝나고 해석이 없다."""
+    """그림·표 설명이 도표의 짜임·배치를 글로 옮겼다(왼쪽에는·~로 구성된다·흐름은 ~로 이어진다) — QF-007의 점검 쪽.
+
+    판정은 v1.12-c5 그대로다(설명 문장이 모두 배치 표지어 문장일 때만). 「설명 없음」은 지적하지 않는다(QF-008,
+    설계 C.5 ① — k6에서 메시지만 「짜임·배치를 옮긴」 쪽으로)."""
     layout, interp = _v95_words(layers_key(model))
     if layout is None:
         return GateOutput(0, [])
@@ -1083,6 +1088,6 @@ def _v95_deck(out_model: OutputModel | None, layout, interp) -> tuple[int, list[
         if hit:
             sid = str(sl.get("id", ""))
             out.append(Finding(f"덱:{sid}", f"덱 {sid} 「{_v95_norm(str(sl.get('headline', '')))[:30]}」 — "
-                                           f"설명이 배치·구성만 적고(「{hit}」) 무엇을 읽어야 하는지·"
-                                           "무엇을 뜻하는지가 없다"))
+                                           f"설명이 장 시각의 짜임·배치를 글로 옮겼다(「{hit}」) — "
+                                           f"{_V95_TAIL}"))
     return n, out

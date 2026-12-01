@@ -2,6 +2,9 @@
 # 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
 # 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
 # 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+# 정의 문단(설계 B.2 — 규칙 파일·헌장 블록 머리에 그대로):
+# 이 규칙 묶음에서 규범의 힘은 각 규칙의 `level` 칸만이 정한다. 「반드시(고정)」(등급 M0)은 어떤 층·문서·사용자 결정으로도 벗어날 수 없고, 바꾸려면 헌장을 개정한다. 「반드시」(등급 M1)는 사용자가 승인한 예외 기록이 있을 때만 벗어날 수 있다. 「권장」(등급 S)은 벗어날 수 있으며 qc 보고의 경고가 그 기록이다. 「해도 된다」(등급 MAY)는 선택이다. 「참고」(등급 I)는 규범이 아니다. 규칙이 적용되지 않는 경우는 각 규칙의 `allowed_when`(범위 밖)에 적혀 있고, 그것은 벗어남이 아니다. 규칙의 `statement`만 규범이며 `rationale`·`examples`·주석은 규범이 아니다.
+# 효력 순서. 무엇이 참인가: 원문(KeyRef가 가리키는 원문·초록) > 검토자 확인 > 작성자 기억. 무엇을 해야 하나: M0 > 사용자 결정(M1 예외 기록·S 층 덮기 — 기록된 것만 효력) > M1 > 프로젝트 층 S > 상위 층 S > 검토자 제안 > 작성자 판단. 원문은 사실 판단에서만 위에 있으며 행위의 허용(반출·승인 등)을 넓히지 않는다.
 schema: techdoc-rule/2
 owner: 규칙 관리자(플러그인)
 changes:
@@ -9,7 +12,57 @@ changes:
   change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
   origin:
   - E28
+- {date: '2026-12-01', change: 'k6 설계 D.5 이름 규칙 — QB-101·QB-102', origin: [E28]}
 rules:
+# ── k6 설계 D.5 이름 규칙(헌장을 받침) ──
+- id: QB-101
+  title: 절은 목표 물음 하나에 답한다
+  level: M1
+  statement: 절은 하나의 목표 물음을 가지며 절의 결론은 그 물음에 답한다.
+  rationale: 목표 물음이 없는 절은 나열로 흐르고 결론이 앞의 내용과 따로 논다. 절 설계 단계(W-313)가 물음을 먼저 세우고 이 규칙이 결과를 잰다. 층 배정은 물음 Q2 권장대로 본체다.
+  examples:
+    bad: ["절 끝을 「이상으로 여러 방식을 살펴보았다.」로 맺는다."]
+    good: ["절 머리 물음 「어느 방식이 작은 현장에 맞나」에 절 끝이 「설치비와 관리 인력 때문에 B 방식이 맞다」로 답한다."]
+  scope: {layer: core, areas: [B], deliverables: [원고, 웹북, PDF, DOCX/MD, 수준별 판], stages: [outline, write, review]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: write}
+  check:
+  - {means: gate, ref: V104, action: 경고}
+  - {means: review, ref: 'perspective:prose', reviewer: 문장·독자 검토}
+  enforcement:
+    plan: {task: s1, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 절 설계 생성(s1)·V104 절 단위 확장 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록(물음 Q2 본체), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: QB-102
+  title: 같은 내용은 정의 자리 한 곳에
+  level: M1
+  statement: 같은 내용·같은 데이터(두 번째 도표 포함)는 정의 자리 한 곳에만 싣고 다른 자리는 그곳을 부른다.
+  rationale: 같은 것을 두 곳에 두면 한쪽만 고쳐져 어긋난다. 줄이는 규칙이 설명 완결(Q2-016)을 넘지 않도록 refines로 묶는다. 본체 P-002(중복성 배제)의 기준을 바닥 규칙으로 좁힌 것이다.
+  examples:
+    bad: ["같은 측정값 표를 2장과 5장에 따로 싣는다."]
+    good: ["5장은 「값은 표 2-3」으로 부르고 그 값으로 내린 판단만 쓴다."]
+  scope: {layer: core, areas: [B], deliverables: [원고, 웹북, PDF, DOCX/MD, 수준별 판], stages: [write, review]}
+  core: [품질, 일관성]
+  exceptions: {deviation: record, allowed_when: '요약·핵심요약처럼 본문을 줄여 다시 말하는 정해진 자리'}
+  achieve:
+  - {means: inject, stage: write}
+  check:
+  - {means: review, ref: 'perspective:consistency', reviewer: 조정자}
+  enforcement:
+    plan: {task: s3, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 중복 검출(s3) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [Q2-016]}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
 - id: Q1-039b
   title: 재구성 때 설명 문단은 지우지 않고 옮김
   level: S

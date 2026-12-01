@@ -178,8 +178,12 @@ def load_principles(config=None, *, core_dir: Path | None = None) -> Principles:
     return merge_layers(layers)
 
 
-def render_p0_block(items: list[P0Item]) -> str:
-    """P0 블록 본문(표지 사이) — 결정적: 금지 → 필수, 묶음 안은 본체 → K·D·S·P 층, 번호 순."""
+def render_p0_block(items: list[P0Item], places: dict[str, list[str]] | None = None) -> str:
+    """P0 블록 본문(표지 사이) — 결정적: 금지 → 필수, 묶음 안은 본체 → K·D·S·P 층, 번호 순.
+
+    `places`(옛 P0 id → 새 규칙 id, v1.12-k6 부록 1 — `rules.charter.p0_places`)가 있으면 줄마다 「→ 새 자리」."""
+    places = places or {}
+
     def key(i: P0Item) -> tuple[int, int, str]:
         m = ID_RE.fullmatch(i.id)
         if m is None:
@@ -191,7 +195,8 @@ def render_p0_block(items: list[P0Item]) -> str:
         lines += ["", f"### {KIND_TITLE[kind]}", ""]
         for i in sorted((i for i in items if i.kind == kind), key=key):
             src = " · ".join(i.source)
-            lines.append(f"- **{i.id}** [{AREA_TITLE[i.area]}] {i.text.strip()} — 출처: {src}")
+            where = f" → 새 자리 {'·'.join(places[i.id])}" if places.get(i.id) else ""
+            lines.append(f"- **{i.id}** [{AREA_TITLE[i.area]}] {i.text.strip()}{where} — 출처: {src}")
     return "\n".join(lines) + "\n\n"
 
 
@@ -213,7 +218,8 @@ def replace_block(md: str, start: str, end: str, body: str) -> str:
 
 def render_principles(md: str, principles: Principles,
                       start: str = "<!-- techdoc:p0-start -->",
-                      end: str = "<!-- techdoc:p0-end -->") -> str:
+                      end: str = "<!-- techdoc:p0-end -->",
+                      places: dict[str, list[str]] | None = None) -> str:
     """principles.md 글에 층을 겹친 P0 블록과 낱말을 넣은 글(프로젝트용 출력)."""
-    body = "\n" + render_p0_block(principles.items)
+    body = "\n" + render_p0_block(principles.items, places)
     return apply_words(replace_block(md, start, end, body), principles.words)

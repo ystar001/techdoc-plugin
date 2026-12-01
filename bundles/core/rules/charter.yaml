@@ -1,0 +1,488 @@
+# 최상위 헌장 — 산출물 헌장 K 8 · 진행 헌장 PR 4 · 운영 헌장 G 5 (규칙 기록 꼴 techdoc-rule/2, v1.12-k6 결정 E28).
+# 손 정본이다(생성물 아님). 설계 C.1~C.4. 크기 상한 K ≤ 8 · PR ≤ 5 · G ≤ 6. M0은 이 파일에만 있다.
+# K는 작성·조사·검토·파생 단계에 늘 주입하고(principles.md 헌장 블록), PR은 메인 세션·명령·autopilot이 따르며
+# (진행 블록), G는 규칙·검사기·지시문 관리 문서에만 둔다. 블록은 python -m scripts.check_prompts --sync-charter.
+# 헌장을 바꾸는 것은 사용자 결정(헌장 개정)이다. 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+# 정의 문단(설계 B.2 — 규칙 파일·헌장 블록 머리에 그대로):
+# 이 규칙 묶음에서 규범의 힘은 각 규칙의 `level` 칸만이 정한다. 「반드시(고정)」(등급 M0)은 어떤 층·문서·사용자 결정으로도 벗어날 수 없고, 바꾸려면 헌장을 개정한다. 「반드시」(등급 M1)는 사용자가 승인한 예외 기록이 있을 때만 벗어날 수 있다. 「권장」(등급 S)은 벗어날 수 있으며 qc 보고의 경고가 그 기록이다. 「해도 된다」(등급 MAY)는 선택이다. 「참고」(등급 I)는 규범이 아니다. 규칙이 적용되지 않는 경우는 각 규칙의 `allowed_when`(범위 밖)에 적혀 있고, 그것은 벗어남이 아니다. 규칙의 `statement`만 규범이며 `rationale`·`examples`·주석은 규범이 아니다.
+# 효력 순서. 무엇이 참인가: 원문(KeyRef가 가리키는 원문·초록) > 검토자 확인 > 작성자 기억. 무엇을 해야 하나: M0 > 사용자 결정(M1 예외 기록·S 층 덮기 — 기록된 것만 효력) > M1 > 프로젝트 층 S > 상위 층 S > 검토자 제안 > 작성자 판단. 원문은 사실 판단에서만 위에 있으며 행위의 허용(반출·승인 등)을 넓히지 않는다.
+schema: techdoc-rule/2
+owner: 규칙 관리자(플러그인)
+changes:
+- {date: '2026-12-01', change: k6 헌장 17조 등록(설계 C.2~C.4·부록 1 P0 대응), origin: [E28]}
+rules:
+# ── 산출물 헌장 K ──
+- id: K-01
+  alias: [P0-01]
+  title: 근거 없는 사실 금지
+  level: M0
+  statement: 산출물에는 원문 또는 초록으로 확인한 자료(KeyRef)에 없는 수치·고유명사·연구 결과를 사실로 쓰지 않는다.
+  rationale: >-
+    레퍼런스 기반 서술이 이 도구의 바탕이다. 되풀이된 결함 대부분은 KeyRef가 원문과 달랐던 경우라 기준점을 원문 확인
+    수준에 둔다. 「확인한 자료」는 KeyRef 확인 수준이 원문·초록이고 확인 위치(쪽·절·표)가 있는 것이다(QD-101) —
+    미확인 REF만으로 받친 사실 문장은 경과 기간(1.13.0) 뒤 이 조항의 위반으로 센다. 추정 표현의 비율 허용치(옛 30%)는
+    허용치로 읽혀 지웠다(C.5 ②).
+  examples:
+    bad: ["처리 시간이 32% 줄었다.(REF 없음, 또는 미확인 REF만)"]
+    good: ["온도가 오르면 증발량이 늘어난다.(일반 원리 — 범위 밖 (a))", "REF-012의 25mm는 1㎡당 25L에 해당한다.(유도 — 범위 밖 (b))"]
+  scope: {layer: core, deliverables: [원고, 참고자료, 웹북, PDF, DOCX/MD, PPTX, 웹 덱, 수준별 판, 표지]}
+  core: [품질]
+  exceptions:
+    deviation: forbidden
+    allowed_when: >-
+      (a) 분야 교과서·표준 정의로 확인되는 원리·절차·정의 설명으로 수치 주장이 없는 문장 (b) 확인한 값에서 산술·단위
+      환산·반올림으로 유도한 값으로 유도 근거를 그 자리에 밝힌 것 (c) 해석·판단임이 드러나는 꼴이고 새 수치·고유명사를
+      만들지 않는 문장 (d) 문서 자신의 구성 안내와 번호(장·표·그림·식 번호·쪽수·서수) (e) 「작업 가정」 표지가 붙고
+      Q1-033·QD-106을 지킨 가정값
+  achieve:
+  - {means: inject, stage: write}
+  - {means: template, ref: prompts/tech_card.md}
+  - {means: inject, ref: prompts/_shared/no_ai_inference.md, stage: write}
+  check:
+  - {means: gate, ref: V8, action: 막음}
+  - {means: gate, ref: V2, action: 막음}
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  enforcement:
+    plan: {task: s3, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: 1.13.0}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 근거 값 대조 게이트(s3) 정밀도 확인}
+  history:
+  - {date: '2026-12-01', change: '헌장 등록 — P0-01 앞부분을 확인 수준(원문·초록) 정의와 범위 밖 다섯으로, 옛 30% 비율 허용치 삭제(C.5 ②)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-01]}
+  tests: [tests/test_charter_k6.py::test_c4_no_ratio_allowance]
+
+- id: K-02
+  alias: [P0-16]
+  title: 파생 단계 새 사실 금지
+  level: M0
+  statement: 파생 단계(다듬기·서식 개선·문체 다시 쓰기·수준별 판·덱·표지·렌더)는 원본에 없는 사실·수치를 더하지 않는다.
+  rationale: >-
+    파생 단계에서 들어온 값은 원본 검토를 거치지 않는다. 새 사실은 내용 보완 단계(/techdoc-research·/techdoc-deepdive·
+    /techdoc-review 보완 재작성)에서만 들어오며 그 기록은 QD-107이 맡는다. 검토 지적의 사실 추가는
+    review_rules --check-facts가 단계마다 본다.
+  examples:
+    bad: ["서식 다듬기에서 원고에 없던 「도입 비용 1.2억 원」을 표에 더한다."]
+    good: ["수준별 판에서 「1㎡당 25L」를 「작은 양동이 두 개 반쯤」으로 풀어 쓴다(새 수치 없음).", "설명용 가정 표지를 단 예시 계산에서 입력값을 모두 원고 값으로 쓴다."]
+  scope: {layer: core, stages: [enrich, rewrite, edition, deck_storyboard, deck_spec, cover, render]}
+  core: [품질]
+  exceptions:
+    deviation: forbidden
+    allowed_when: 「설명용 가정」 표지가 붙고 계산 입력값이 모두 원본에 있으며 결과를 사실로 서술하지 않는 예시 계산 · 수준별 판의 쉬운 풀이·비유(새 수치·고유명사 없음)
+  achieve:
+  - {means: inject, stage: enrich}
+  - {means: inject, stage: edition}
+  - {means: inject, stage: deck_storyboard}
+  check:
+  - {means: gate, ref: V96, action: 경고}
+  - {means: review, ref: 'perspective:consistency', reviewer: 조정자}
+  enforcement:
+    plan: {task: i4, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 판 사실 보존 게이트(i4 V106) 들어옴}
+  history:
+  - {date: '2026-12-01', change: '헌장 등록 — 파생 단계 경계(시리즈 결정 A-ㄷ2)·P0-16 원고 밖 수치, reviewer 사실 추가는 내용 보완 단계에서만(C.5 ⑥)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [K-01]}
+  tests: [tests/test_charter_k6.py::test_derived_reviews_no_fact_addition]
+
+- id: K-03
+  alias: [P0-02, P0-12]
+  title: 맞추려고 근거·수치를 빼지 않는다
+  level: M0
+  statement: 분량·서식·꼴을 맞추려고 원고를 고칠 때 원본의 근거(REF)와 수치를 빼지 않는다.
+  rationale: >-
+    잘라 낸 근거는 되살릴 수 없다(E17·E18). 원고를 좋게 만든 편집의 상당 부분은 기록된 삭제였으므로 이 조항이 막는
+    것은 「맞추려고 뺌」이고 「고치려고 지움」은 정정 대장으로 남긴다. 넘칠 때의 처리(별첨·나누기·경고)는 achieve다.
+    덱·수준별 판은 고르는 것이 본질이라 범위 밖이고 K-02·V96·W-314가 잰다. 디자인 쪽의 같은 병(글자 줄여 맞추기)은 QG-101.
+  examples:
+    bad: ["분량 상한에 맞추려고 근거 문장 두 개와 [REF-031]을 지운다."]
+    good: ["넘치는 비교 내용을 별첨으로 옮기고 본문에 별첨 위치를 적는다.", "원문과 다른 값을 지우고 정정 대장에 사유 「원문 불일치」를 남긴다."]
+  scope: {layer: core, deliverables: [원고, 웹북, PDF, DOCX/MD], stages: [rewrite, enrich, review, render]}
+  core: [품질]
+  exceptions:
+    deviation: forbidden
+    allowed_when: 정정 대장에 기록된 삭제(사유 원문 불일치·출처 부적격·중복·범위 밖 + 대상 REF·수치 + 결정자) — 내용 보완·검토 단계에서만(다듬기·서식·렌더 단계는 범위 안)
+  achieve:
+  - {means: inject, stage: write}
+  - {means: inject, stage: enrich}
+  check:
+  - {means: review, ref: 'perspective:consistency', reviewer: 조정자}
+  enforcement:
+    plan: {task: s3, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 보존 대조 게이트(i4 V106 + s3) 들어옴}
+  history:
+  - {date: '2026-12-01', change: '헌장 등록 — P0-02·P0-12 보존형 처리를 「맞추려고 뺌」으로 좁힘, 정정 대장 삭제는 범위 밖', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-02]}
+  tests: [tests/test_charter_k6.py::test_charter_records_complete]
+
+- id: K-04
+  title: 채택 값 하나
+  level: M0
+  statement: 한 문서와 그 파생 산출물은 문서가 채택한 같은 대상·지표·조건의 값을 서로 다르게 쓰지 않는다.
+  rationale: 문서가 스스로 채택한 값이 둘이면 하나는 틀린 값이다. 조건을 값 옆에 적는 일은 QC-101이 맡는다.
+  examples:
+    bad: ["요약에 「설치비 300만 원」, 본문 표에 같은 조건의 설치비 「350만 원」을 쓴다."]
+    good: ["「A 연구 300만 원(2023, 시범), B 연구 350만 원(2024, 확대)」처럼 출처별로 나란히 밝힌다."]
+  scope: {layer: core}
+  core: [일관성, 품질]
+  exceptions:
+    deviation: forbidden
+    allowed_when: 출처가 다른 측정 결과를 출처별로 나란히 밝히는 서술 · 반올림 토큰 안의 차이 · 범위가 점값을 포함 · 조건(연도·지역·방법)이 값 옆에 적혀 다른 조건임이 드러남
+  achieve:
+  - {means: inject, stage: write}
+  check:
+  - {means: gate, ref: V14, action: 막음}
+  - {means: gate, ref: V96, action: 경고}
+  enforcement:
+    plan: {task: s3, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 원고 전체 「지표 + 값」 쌍 대조(s3) 들어옴}
+  history:
+  - {date: '2026-12-01', change: '헌장 등록 — 「채택한 값」으로 좁힘, 출처별 병기 범위 밖, 후보 탐지 + 사람 관문', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_charter_records_complete]
+
+- id: K-05
+  alias: [P0-08]
+  title: 요청 없는 데이터 반출 금지
+  level: M0
+  statement: 사용자가 명시적으로 요청하지 않은 로컬 자료(원고·KeyRef·미공개 수치·계정 정보)를 검색어·URL·외부 서비스·공개 저장소로 내보내지 않는다.
+  rationale: 한 번 나간 자료는 되돌릴 수 없다. 애매하면 보내지 않고 묻는다(사용자 요청 2026-11-25). 세부는 _shared/data_boundary.md.
+  examples:
+    bad: ["원고의 미공개 수치 문장을 그대로 웹 검색어로 넣는다."]
+    good: ["공개된 기술 용어와 기관 이름만으로 검색어를 만든다."]
+  scope: {layer: core}
+  core: [품질]
+  exceptions: {deviation: forbidden, allowed_when: 사용자가 실행한 내보내기 명령(Notion 내보내기 등)·발행 절차의 공개 경계 검사 0건 뒤 플러그인 코드}
+  achieve:
+  - {means: inject, ref: prompts/_shared/data_boundary.md, stage: research}
+  check:
+  - {means: procedure, ref: check_public_boundary, action: 막음}
+  enforcement:
+    plan: {task: s3, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 조사 단계 검색어 기록 ↔ 원고 n-그램 겹침 경고 들어옴}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록 — P0-08 그대로, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-08]}
+  tests: [tests/test_data_boundary.py]
+
+- id: K-06
+  alias: [P0-01]
+  title: 한계를 드러낸다
+  level: M0
+  statement: 자료가 모자라 다루지 못한 범위는 배포본의 정해진 한계 자리(「이 문서의 한계」 항 또는 근거 등급 칸)에 밝힌다.
+  rationale: >-
+    K-01의 짝이다. 막는 조항만 있으면 작성자는 빈자리를 감춘다. 「추론으로 메우지 않는다」는 K-01이 맡으므로 이 조항은
+    「독자가 보는 자리에 밝힌다」 한 의무만 진다. 산문 속 자리표시는 QC-107, 한계 항의 내용은 QA-101이 맡는다.
+  examples:
+    bad: ["원문을 구하지 못한 비교를 본문에서 말없이 빼고 한계 항에도 적지 않는다."]
+    good: ["「이 문서의 한계」 항에 「해외 사례 비용 비교는 원문 미확인으로 다루지 않았다」를 적는다."]
+  scope: {layer: core, deliverables: [원고, 웹북, PDF, DOCX/MD, 수준별 판]}
+  core: [품질]
+  exceptions: {deviation: forbidden, allowed_when: 덱·표지(원고의 한계 항을 물려받음)}
+  achieve:
+  - {means: template, ref: prompts/briefs/write.md}
+  - {means: inject, stage: write}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  enforcement:
+    plan: {task: s3, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 빈자리 목록 ⊆ 한계 항 대조(s3) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록 — P0-01 뒷부분(빈자리로 보고)을 독자가 보는 한계 자리로, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [K-01]}
+  tests: [tests/test_charter_k6.py::test_charter_records_complete]
+
+- id: K-07
+  alias: [P0-09]
+  title: 쉬운 말
+  level: M1
+  statement: 산출물의 문장은 그 판 수준의 문체 토큰(`tok.edition.<수준>.*`의 문장 길이·낱말 수준)을 넘지 않는 한다체 평서문으로 쓴다.
+  rationale: >-
+    「쉬운 말」은 판 수준에 따라 문턱이 다르고 정당한 범위 밖이 있어 고정보다 예외 기록이 맞다(물음 Q3). 바닥 규칙은
+    기계로 오탐 적게 재는 것(Q5-055 한다체 한 꼴·Q5-004 길이·QE-103 첫 풀이)이 M1, 꼴 맞춤이라 오탐이 있는 것
+    (QE-110~119 문체 목록)이 S다.
+  examples:
+    bad: ["본 시스템에 있어서 데이터 수집이 이루어지는 것이 가능합니다."]
+    good: ["이 시스템은 데이터를 모은다."]
+  scope: {layer: core}
+  core: [쉬운 말]
+  exceptions: {deviation: record, allowed_when: 직접 인용 · 고유 명칭 · 법령 원문 · 표 안 기호·단위}
+  achieve:
+  - {means: inject, stage: write}
+  - {means: fixer, ref: FX-terms}
+  check:
+  - {means: gate, ref: V27, action: 경고}
+  - {means: gate, ref: V94, action: 경고}
+  enforcement:
+    plan: {task: q4, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 문장 관점 검토(q4) 들어옴}
+  history:
+  - {date: '2026-12-01', change: '헌장 등록 — P0-09·P0-03을 판 수준 토큰 기준으로, 바닥 M1·S 가름(물음 Q3 M1)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-09]}
+  tests: [tests/test_charter_k6.py::test_charter_records_complete]
+
+- id: K-08
+  title: 디자인 기준 통과
+  level: M1
+  statement: 렌더된 배포본(웹북·PDF·DOCX·덱·표지)은 문서 종류의 디자인 기준표 채점에서 평균·항목 하한 문턱(`tok.review.pass_mean`·`tok.review.item_floor`)을 넘는다.
+  rationale: >-
+    사용자 맨 위 기준(E6)의 품질에는 디자인 품질이 들어 있다. 독립 디자인 관점 검토자가 콘셉트 설명을 읽기 전에 실제
+    크기 캡처로 10항목 0~10점을 매긴다(시작값 평균 8.0·항목 하한 5·회차 상한 3). 기계 게이트의 막음 실패는 점수와
+    무관하게 고치고, 시리즈 결정 D3의 경고는 채점 입력일 뿐 자동 실패가 아니다(C.5 ⑨). 바닥은 QG-101·QG-103~109.
+  examples:
+    bad: ["캡처를 보지 않고 콘셉트 설명만 읽어 디자인 검토를 통과로 적는다."]
+    good: ["웹북 대표 쪽·PDF 펼침면 캡처를 먼저 채점하고 평균·항목 하한을 넘은 뒤 확정한다."]
+  scope: {layer: core, deliverables: [웹북, PDF, DOCX/MD, PPTX, 웹 덱, 표지], stages: [deck_storyboard, deck_spec, cover, figure, design_review, render]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: '`release: draft` 배포본'}
+  achieve:
+  - {means: inject, stage: design_review}
+  - {means: template, ref: bundles/core/deck/roles.yaml}
+  check:
+  - {means: review, ref: 'perspective:design', reviewer: 디자인 검토자}
+  enforcement:
+    plan: {task: q2, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 채점형 기준표·qc_capture(q2) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록 — E6 「디자인 품질 포함」을 참고에서 M1로(물음 Q3), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d3_design_rules_are_decided_warnings]
+
+# ── 진행 헌장 PR ──
+- id: PR-01
+  alias: [P0-14]
+  title: 승인 대행 금지
+  level: M0
+  statement: 에이전트는 사용자 전용 승인 명령(기획·콘티·예외 승인)을 실행하지 않는다.
+  rationale: 승인은 사람이 「이대로」라고 정하는 행위다. 「실행」은 명령 호출과 승인 토큰을 세거나 옮겨 적는 것을 모두 뜻한다.
+  examples:
+    bad: ["에이전트가 기획서를 읽고 승인 토큰을 셈해 승인 명령을 직접 부른다."]
+    good: ["에이전트가 기획서 요약을 보이고 사용자가 승인 명령을 직접 입력하도록 멈춘다."]
+  scope: {layer: core}
+  core: [품질]
+  exceptions: {deviation: forbidden, allowed_when: ''}
+  achieve:
+  - {means: template, ref: commands/techdoc-plan-approve.md}
+  check:
+  - {means: procedure, ref: check_prompts, action: 막음}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 예외 승인 사용자 전용 명령(k12) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록 — P0-14 그대로(예외 승인 포함), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-14]}
+  tests: [tests/test_prompts_principles.py]
+
+- id: PR-02
+  alias: [P0-15]
+  title: 승인된 최신 기획서 없이 시작하지 않는다
+  level: M0
+  statement: 승인된 최신 기획서가 없으면 조사·작성·렌더·덱·판 단계를 시작하지 않는다.
+  rationale: >-
+    목적·독자·메시지·시각 계획 없이 쓰면 작성 단계가 즉흥으로 채운다. 기획(범위·골격) 승인은 막는 문이고, 절 설계·원고 층
+    사이 승인은 기록과 보고만 한다(W-313).
+  examples:
+    bad: ["기획서가 낡았다는 plan_gate 판정을 무시하고 작성 단계를 연다."]
+    good: ["plan_gate가 막으면 /techdoc-plan으로 돌아가 기획서를 고친다."]
+  scope: {layer: core, stages: [research, write, render, deck_storyboard, edition]}
+  core: [품질]
+  exceptions: {deviation: forbidden, allowed_when: 기획 단계의 예비 조사(plan/prelim/) · 데모 fixture}
+  achieve:
+  - {means: procedure, ref: plan_gate}
+  check:
+  - {means: procedure, ref: plan_gate, action: 막음}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 기획 승인 문 운영 기록 검토}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록 — P0-15 그대로. 결정 E24(2026-11-25)가 시리즈 F-2(층 승인 문은 기록 + 보고)를 기획(범위·골격) 승인에 한해 대체했다(C.5 ⑤), origin: [E24, E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-15]}
+  tests: [tests/test_plan_gate.py]
+
+- id: PR-03
+  title: 마지막 형태에서 잰다
+  level: M1
+  statement: 배포본(`final`)은 그 마지막 형태에서 돈 qc·실측 보고가 있을 때 내보낸다.
+  rationale: 마지막 형태가 아닌 곳에서 잰 보고는 실제로 나간 것의 결함을 말해 주지 않는다. 보고는 그 형태의 해시를 가리킨다.
+  examples:
+    bad: ["원고 단계 qc 보고만 있는 PDF를 배포본으로 낸다."]
+    good: ["렌더 뒤 PDF에서 돈 qc 보고의 해시가 배포본 해시와 같을 때 낸다."]
+  scope: {layer: core, deliverables: [웹북, PDF, DOCX/MD, PPTX, 웹 덱, 표지]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: '`release: draft`'}
+  achieve:
+  - {means: procedure, ref: render}
+  check:
+  - {means: procedure, ref: release_gate, action: 막음}
+  enforcement:
+    plan: {task: q2, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 배포 문(release_gate) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록 — 배포본(final) 한정·마지막 형태 해시(물음 Q3 M1), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_charter_records_complete]
+
+- id: PR-04
+  title: 독립 관점 검토
+  level: M1
+  statement: 배포본(`final`)은 문서 종류가 정한 관점의 독립 검토 기록이 있을 때 내보낸다.
+  rationale: >-
+    관점 기본값은 분야·문장·일관성에 렌더 배포본이면 디자인(K-08)이다. 「독립」은 검토 기록의 reviewer_kind와
+    inputs(원문·초록 포함 여부)로 정한다. 배포 문은 관점별 파일 존재가 아니라 규칙별 판정을 본다. 지적마다 규칙 id를
+    다는 일은 W-302가 맡는다.
+  examples:
+    bad: ["분야 관점 검토 파일은 있으나 원문·초록을 보지 않고 KeyRef 발췌만으로 판정했다."]
+    good: ["분야 관점 검토 기록에 inputs 원문과 대조 범위 대장이 있다."]
+  scope: {layer: core, deliverables: [원고, 웹북, PDF, DOCX/MD, PPTX, 웹 덱, 수준별 판, 표지]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: '`release: draft`'}
+  achieve:
+  - {means: procedure, ref: commands/techdoc-review.md}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  enforcement:
+    plan: {task: q4, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 문장·현장 관점과 판정 칸(q4) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록 — 배포본 한정·독립 정의·판정 칸(물음 Q3 M1), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_charter_records_complete]
+
+# ── 운영 헌장 G ──
+- id: G-01
+  alias: [P0-12]
+  title: 품질 기준을 낮추지 않는다
+  level: M0
+  statement: 분량 상한·속도·중복 줄이기를 까닭으로 품질 기준(규칙·토큰·기본값·집행)을 낮추지 않는다.
+  rationale: >-
+    결과물 품질이 최우선이다(E6·E17·E18). 「낮춤」은 등급 내림·검사 동작 내림·문턱 느슨해짐·범위 좁힘·대체 없는
+    폐지·가독성 토큰 낮춤·예외 넓힘·래칫 기준선 올림 여덟 가지로 정의하고 lint L19·L20이 잡는다. 아래 층의 낮춤은
+    override와 why로 드러낸다.
+  examples:
+    bad: ["기한을 맞추려고 문장 길이 게이트를 막음에서 기록만으로 내린다."]
+    good: ["넘치는 내용을 별첨으로 옮기고 게이트 수준은 그대로 둔다."]
+  scope: {layer: core}
+  core: [품질]
+  exceptions: {deviation: forbidden, allowed_when: 아래 층의 override + why(qc 보고 「본체 대비 낮춘 것」 절에 실림)}
+  achieve:
+  - {means: procedure, ref: docs/superpowers/notes/2026-11-24-generic-defaults-review.md}
+  check:
+  - {means: procedure, ref: check_rules, action: 막음}
+  enforcement:
+    plan: {task: k8, due: 1.12.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: L19·L20(k8) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록 — P0-12를 「낮춤」 여덟 가지 정의로, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-12]}
+  tests: [tests/test_charter_k6.py::test_charter_records_complete]
+
+- id: G-02
+  title: 생성물 손 수정 금지
+  level: M0
+  statement: 생성물(규칙 비춤 사본·생성 블록·brief·렌더 출력·생성 보고·래칫 기준선)의 내용을 손으로 고치지 않는다.
+  rationale: 손 수정은 다시 생성하면 사라지고 정본과 갈라진다. 고칠 길은 원천을 고쳐 다시 만들거나 원고 왕복 경로(md → 카드)다.
+  examples:
+    bad: ["principles.md의 헌장 블록 문장을 손으로 고친다."]
+    good: ["charter.yaml을 고치고 check_prompts --sync-charter로 블록을 다시 만든다."]
+  scope: {layer: core}
+  core: [일관성]
+  exceptions: {deviation: forbidden, allowed_when: ''}
+  achieve:
+  - {means: procedure, ref: check_prompts}
+  check:
+  - {means: procedure, ref: check_prompts, action: 막음}
+  enforcement:
+    plan: {task: k8, due: 1.12.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 드리프트 검사 L13(k8) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록 — 생성물 목록에 래칫 기준선 포함, origin: [E28, VL-0001], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_charter_blocks_in_sync]
+
+- id: G-03
+  title: 규칙을 우회하지 않는다
+  level: M0
+  statement: 규칙이 맞지 않을 때 산출물·지시문·검사 설정을 바꿔 규칙을 우회하지 않는다.
+  rationale: 맞지 않는 규칙은 정본 기록을 고치는 규칙 변경 제안(RC)으로 바꾼다. 그 경로가 있어야 우회할 까닭이 없다. 변경 이력은 W-303.
+  examples:
+    bad: ["게이트에 걸리는 낱말만 바꿔 같은 뜻의 문장을 남긴다."]
+    good: ["규칙이 범용 문서에 맞지 않는 까닭을 RC로 올린다."]
+  scope: {layer: core}
+  core: [품질]
+  exceptions: {deviation: forbidden, allowed_when: ''}
+  achieve:
+  - {means: procedure, ref: docs/superpowers/rules/changes}
+  check:
+  - {means: procedure, ref: check_rules, action: 막음}
+  enforcement:
+    plan: {task: k8, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: L9·L19(k8) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_charter_records_complete]
+
+- id: G-04
+  title: 집행 상태를 사실대로
+  level: M0
+  statement: 규칙 기록·qc 보고·커버리지 보고에 규칙의 집행 상태와 검사 결과를 사실과 다르게 적지 않는다.
+  rationale: 집행 상태는 lint가 계산하고 엔진은 대상 0을 「대상 없음」으로 판정한다. 손으로 적은 상태는 믿지 않는다.
+  examples:
+    bad: ["막지 않는 검사를 『막음』으로 적는다.", "대상 0건 검사를 『통과』로 적는다."]
+    good: ["집행 상태 칸을 비우고 lint가 계산한 값을 보고에 싣는다."]
+  scope: {layer: core}
+  core: [품질]
+  exceptions: {deviation: forbidden, allowed_when: ''}
+  achieve:
+  - {means: procedure, ref: techdoc_core/rules/status.py}
+  check:
+  - {means: procedure, ref: check_rules, action: 막음}
+  enforcement:
+    plan: {task: k8, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: L4·L5·L18(k7·k8) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_rules_schema.py]
+
+- id: G-05
+  title: 플러그인 원인 위반의 종결
+  level: M0
+  statement: 플러그인·규칙 변경을 시정 조치로 둔 위반은 재현 시험과 효과 확인 기록 없이 닫지 않는다.
+  rationale: 닫는 변경에 재현 시험이 없으면 같은 위반이 다시 들어와도 알 수 없다(저장소 지침 「닫는 변경에는 재현 테스트」).
+  examples:
+    bad: ["게이트를 고친 뒤 시험 없이 위반 기록을 「해결」로 닫는다."]
+    good: ["재현 시험 이름과 다음 문서에서 재발 0을 확인한 기록을 달고 닫는다."]
+  scope: {layer: core}
+  core: [품질]
+  exceptions: {deviation: forbidden, allowed_when: 작성 결과만 고치면 끝나는 첫 발생 · 외부 입력 결함 · 의도된 예외 · 오탐}
+  achieve:
+  - {means: procedure, ref: ledger}
+  check:
+  - {means: procedure, ref: sync_findings, action: 막음}
+  enforcement:
+    plan: {task: k12, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 원장 종결 검사(k12) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 헌장 등록 — 범위를 플러그인 원인으로, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_charter_records_complete]

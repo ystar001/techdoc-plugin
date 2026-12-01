@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added / Changed (v1.12-k6 — 헌장·모순 판정, 결정 E28)
+
+- **헌장 17조** 새 `bundles/core/rules/charter.yaml` — 산출물 헌장 K 8(M0 6·M1 2)·진행 헌장 PR 4(M0 2·M1 2)·운영 헌장 G 5(M0). M0은 이 파일에만. 참고(등급 I) 새 `rules/guidance.yaml`(핵심 규칙 셋 QA-120·세 물음 QA-121). 규칙 파일 머리 주석에 정의 문단·효력 순서(설계 B.2).
+- **`principles.md` 생성 블록** — 헌장 블록(정의 문단 + 효력 순서 + K statement, ≤1,500자)·진행 블록(PR)·참고 블록(≤800자)을 새 `techdoc_core/rules/charter.py`가 만들고 `check_prompts --sync-charter`(= `--sync-p0`)가 다시 쓴다. 옛 「판단 우선순위」 두 줄은 효력 순서로(C.5 ③). P0 블록 줄마다 「→ 새 자리」.
+- **P0 16 → 새 자리**(설계 부록 1) — P0 id는 새 규칙의 `alias`. 규칙 로더는 P0 id를 가리키는 예외·오탐 판정을 alias 기록 가운데 가장 엄한 등급으로 판정(대응이 없으면 그대로 M0).
+- **도표 설명(C.5 ①, 시리즈 결정 D-B02)** — 영역 F `QF-007`(M1, 금지 쪽) 「도표를 설명하는 글은 도표의 짜임·읽는 법·값을 글로 옮기지 않는다.」 · `QF-008`(MAY) · `QF-009`(S). `Q7-030b`(설명 차례) 물러남(replaced_by QF-007). P0-11은 금지 쪽으로 셋을 가리킴. 카드·별첨·enrich·기획·디자인 검토·작성/덱/판 틀 지시문의 복사 문단을 같은 뜻으로. **V95**는 QF-007의 점검 쪽(`rules: [QF-007]`), 메시지를 「짜임·배치를 옮긴」 쪽으로 — 판정 동작 그대로. 「설명 없음」을 잡는 게이트·점검 항목은 두지 않음.
+- **30% 조항 삭제(C.5 ②)** — `citation_rules.md`·`no_ai_inference.md`·카드 점검표의 「AI 추정 표현 30% 이하」 → 「근거 REF·가정 표지·유도 표기 없는 추정 표현은 쓰지 않는다」. 새 시범 계수 `check_quality` 지표 `unsupported_estimate_count`(지표만 — 옛 비율 게이트 판정은 그대로).
+- **reviewer 사실 추가(C.5 ⑥, QD-107)** — 내용 보완 검토에서만, 지적에 `adds_fact: true` + `checked ∈ {원문, 초록}` + `locator`. 새 `techdoc_core/rules/review_facts.py` + `review_rules --check-facts <검토 JSON> --doc <out> [--stage review|enrich|edition|deck]`(막으면 종료 1, 파생 단계의 사실 추가는 모두 막음). `/techdoc-review`가 보완 대상 고르기 전에 돌림. reviewer 출력 예시 꼴 바뀜.
+- **덱 본체 규칙(C.5 ④·D.7)** — 새 `rules/DP.yaml`(DP-01~19 S + P0-16 덱 규칙 DP-03·DP-20~23 M1, `scope.deliverables: [PPTX, 웹 덱]`). DP-02 헤드라인 꼴은 설정값 `deck.headline_form`(본체 결론형). 새 `bundles/core/tokens_rules.yaml`(규칙 설정값 토큰, CSS로 나가지 않음).
+- **D-FIRST(C.5 ⑧)** — 첫 풀이 단위 `tok.terms.first_gloss_unit`(본체 장)·정착 약어 `tok.terms.no_gloss_list`, `abbreviation_rules.md`·`terminology_rules.md`·`review_consistency.md`의 「카드 내 첫 등장」을 바꿈.
+- **설계 D.5 이름 규칙** — QA-101·103·110 · QB-101·102 · QC-101~107 · QD-101·103·104·106~109 · QE-103·104·110~117·119 · QF-007~013 · QG-101~109 · W-301~304·310~314(설계 자리표시 W-201~214 — 아래 층이 W-2xx를 써서 3xx). 기존 id 우선: QD-102=Q1-025·QD-105=Q1-033·QA-102=Q2-016·QE-101=Q5-055·QE-102=Q5-004(trial → active). 디자인·조판·덱 실측 M1은 시리즈 결정 D3의 결정된 경고(`enforcement.decided`, C.5 ⑨). F-3은 W-312(C.5 ⑩), E24/F-2 관계는 PR-02 history·W-313(C.5 ⑤). 본체 영역 M1 60(헌장 밖).
+- 새 `techdoc_core/rules/wording.py`(문구 lint L10~L12). 테스트 `tests/test_charter_k6.py`(`test_charter_size_limits`·`test_charter_passes_L10_L11_L12`·`test_every_p0_mapped`·`test_c4_no_ratio_allowance`·`test_checked_only_original_or_abstract`·`test_qf007_must_not_no_explain_required`·`test_deck_rules_core_scoped`·`test_no_prompt_requires_figure_explanation`·`test_adds_fact_needs_locator`·`test_adds_fact_number_in_ref_excerpt`·`test_derived_reviews_no_fact_addition` 외).
+
 ### Changed (v1.12-k5 — 본체 규칙 정본 이전, 결정 E28)
 
 - **본체 규칙 정본 자리 이동** — 생성물 `bundles/core/rules.yaml`(시리즈 대장 → `bundle_split --public-out`)을 없애고 손 정본 `bundles/core/rules/<영역>.yaml`(규칙 기록 꼴 `techdoc-rule/2`, 영역 A·B·C·D·E·F·G·I·J·W)로 옮김. id 297 그대로·문구 그대로(`ea7ef16` 손 수정 반영본이 출발점), 옛 Q 영역은 `legacy_area`로 남음. 공개 `status`(편별 적용 상태)·`edition`(문구 바꿈 표시)은 걷음. 등급은 기본 S, M1 후보 17건은 `level: M1` + `lifecycle: trial`(사용자 일괄 수락 전 — `history.decided_by: agent`). 출력·디자인 판정은 새 칸 `design_class`(근거 한 줄은 `rationale`). 게이트 동작 불변(qc 지적 집합 고정 시험 그대로).

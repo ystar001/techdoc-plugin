@@ -110,7 +110,8 @@ def test_no_private_fields_public(records):
                         "basis"} & set(row), row["id"]
     for rec in records:
         assert rec.enforcement.status is None, rec.id          # 집행 상태는 계산값(B.3)
-        assert rec.alias == [], rec.id                          # 시리즈 조항 번호는 provenance에만
+        # 시리즈 조항 번호는 provenance에만 — 공개 alias는 옛 P0 번호뿐(k6 부록 1)
+        assert all(re.fullmatch(r"P0-\d{2}", a) for a in rec.alias), rec.id
         assert rec.scope.layer == "core"
         for h in rec.history:
             assert all(ORIGIN.match(o) for o in h.origin), (rec.id, h.origin)
@@ -127,20 +128,29 @@ def test_no_private_fields_public(records):
 
 
 def test_m1_trial_records_complete(records):
-    """D.6: 본체 M1은 상한 60 이하, 사용자 일괄 수락(F-1) 전 후보는 trial + decided_by agent. M1 꼴(E절)을 갖춘다."""
+    """D.6: 본체 영역 M1은 상한 60 이하(헌장 밖), 사용자 일괄 수락(F-1) 전 후보는 trial + decided_by agent,
+    설계가 이름을 댄 M1(D.5·D.7, k6)은 active. M1 꼴(E절)을 갖춘다."""
+    from techdoc_core.rules.charter import part_of
+
     m1 = [r for r in records if r.level == "M1"]
-    assert 0 < len(m1) <= M1_LIMIT
-    assert not [r.id for r in records if r.level == "M0"]          # M0은 헌장뿐(k6)
+    assert 0 < len([r for r in m1 if part_of(r.id) is None]) <= M1_LIMIT
+    assert not [r.id for r in records if r.level == "M0" and part_of(r.id) is None]   # M0은 헌장뿐(k6)
     for r in m1:
-        assert r.lifecycle.status == "trial", r.id
-        assert any(h.decided_by == "agent" for h in r.history), r.id
+        if r.lifecycle.status == "trial":       # k5 후보(agent) 또는 설계가 시범으로 이름을 댄 것(promote_when)
+            assert any(h.decided_by == "agent" for h in r.history) or r.lifecycle.promote_when, r.id
+        else:
+            assert r.lifecycle.status == "active", r.id
+            assert any(h.decided_by == "사용자" and h.method == "설계 승인(k6)" for h in r.history), r.id
         assert r.examples and r.examples.bad and r.examples.good, r.id
         assert r.exceptions and r.exceptions.deviation == "record", r.id
         assert r.review_by and r.tests, r.id
         assert (r.achieve and r.check) or r.enforcement.plan is not None, r.id
         for t in r.tests:
             assert (PLUGIN / t.split("::")[0]).is_file(), (r.id, t)
-    assert not [r.id for r in records if r.level == "S" and r.lifecycle.status != "active"]
+    # S는 active — 물러난 규칙(deprecated)은 대체 규칙이 있어야 한다(G-01 ⑤, k6 Q7-030b → QF-007)
+    for r in records:
+        if r.level == "S" and r.lifecycle.status != "active":
+            assert r.lifecycle.status == "deprecated" and r.lifecycle.replaced_by, r.id
 
 
 def test_legacy_view_roundtrip_all_entry_kinds():
@@ -163,7 +173,7 @@ def test_legacy_view_roundtrip_all_entry_kinds():
 def test_legacy_view_carries_design_judgment(records):
     """출력·디자인 판정(design_class)은 옛 꼴 보기에서 basis(= rationale)로 되비친다."""
     rows = {r["id"]: r for r in core_rows()}
-    judged = [r for r in records if r.design_class]
+    judged = [r for r in records if r.design_class and r.id in rows]   # 새 접두 id(k6 QG-)는 옛 꼴 보기에 없음
     assert len(judged) > 30
     for r in judged:
         assert rows[r.id]["design_class"] == r.design_class and rows[r.id]["basis"] == r.rationale

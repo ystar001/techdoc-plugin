@@ -2,6 +2,9 @@
 # 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
 # 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
 # 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+# 정의 문단(설계 B.2 — 규칙 파일·헌장 블록 머리에 그대로):
+# 이 규칙 묶음에서 규범의 힘은 각 규칙의 `level` 칸만이 정한다. 「반드시(고정)」(등급 M0)은 어떤 층·문서·사용자 결정으로도 벗어날 수 없고, 바꾸려면 헌장을 개정한다. 「반드시」(등급 M1)는 사용자가 승인한 예외 기록이 있을 때만 벗어날 수 있다. 「권장」(등급 S)은 벗어날 수 있으며 qc 보고의 경고가 그 기록이다. 「해도 된다」(등급 MAY)는 선택이다. 「참고」(등급 I)는 규범이 아니다. 규칙이 적용되지 않는 경우는 각 규칙의 `allowed_when`(범위 밖)에 적혀 있고, 그것은 벗어남이 아니다. 규칙의 `statement`만 규범이며 `rationale`·`examples`·주석은 규범이 아니다.
+# 효력 순서. 무엇이 참인가: 원문(KeyRef가 가리키는 원문·초록) > 검토자 확인 > 작성자 기억. 무엇을 해야 하나: M0 > 사용자 결정(M1 예외 기록·S 층 덮기 — 기록된 것만 효력) > M1 > 프로젝트 층 S > 상위 층 S > 검토자 제안 > 작성자 판단. 원문은 사실 판단에서만 위에 있으며 행위의 허용(반출·승인 등)을 넓히지 않는다.
 schema: techdoc-rule/2
 owner: 규칙 관리자(플러그인)
 changes:
@@ -9,7 +12,170 @@ changes:
   change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
   origin:
   - E28
+- {date: '2026-12-01', change: 'k6 설계 C.5 ①·D.5 — QF-007~013 등록, Q7-030b 물러남(replaced_by QF-007)', origin: [E28]}
 rules:
+# ── k6 설계 C.5 ① 도표 설명(금지 쪽 극성) · D.5 이름 규칙 ──
+- id: QF-007
+  alias: [P0-04, P0-11]
+  title: 도표 설명은 짜임·값을 옮기지 않는다
+  level: M1
+  statement: 도표를 설명하는 글은 도표의 짜임·읽는 법·값을 글로 옮기지 않는다.
+  rationale: >-
+    독자는 도표를 이미 보고 있다. 「물음 → 조건 → 뜻」은 순서 규정이 아니라 내용 규정이다 — 설명 글에 담을 수
+    있는 것은 도표에 없는 판단(그 도표가 답하는 물음과 그 뜻, QF-008)과 잘못 읽힐 위험이 있을 때의 조건 한
+    문장(QF-009)뿐이며 차례는 글이 정한다. 틀 문장을 그대로 찍어 내면 셈하기 서두와 같은 되풀이가 된다. 옛
+    「표·그림 앞뒤에 해석을 쓴다」(P0-11·Q7-030b)는 셈하기 서두를 낳아 시리즈 결정 D-B02로 바뀌었다. 「설명 없음」은
+    이 규칙의 위반이 아니다.
+  examples:
+    bad:
+    - 표 3-1에는 다섯 개의 열과 네 개의 행이 있다. 첫 행은 준비 단계, 둘째 행은 설치 단계를 보인다.
+    - 이 표가 답하는 물음은 어느 방식이 싼가이다. 이 표의 뜻은 B 방식이 싸다는 것이다.
+    good:
+    - 점검 주기는 장비 나이보다 사용 시간이 먼저 정한다(표 3-1).
+  scope: {layer: core, areas: [F], deliverables: [원고, 웹북, PDF, 수준별 판], stages: [write, figure, enrich, edition, review]}
+  core: [품질, 쉬운 말]
+  exceptions: {deviation: record, allowed_when: '읽는 법이 도표에 없고 독자가 모르는 특수 기호·척도(조건 한 문장은 QF-009)'}
+  risk: {severity: 중}
+  achieve:
+  - {means: inject, stage: write}
+  - {means: template, ref: prompts/tech_card.md}
+  check:
+  - {means: gate, ref: V95, action: 경고}
+  - {means: review, ref: 'perspective:prose', reviewer: 문장·독자 검토, kind: checklist, blocking: false}
+  enforcement:
+    plan: {task: k10, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: V95 정밀도 < tok.rules.precision_min}
+  history:
+  - {date: '2026-12-01', change: 'P0-11·Q7-030b를 시리즈 결정 D-B02 꼴로(금지 쪽 극성, 설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-11, Q7-030b], refines: [Q2-016]}
+  tests: [tests/test_charter_k6.py::test_qf007_must_not_no_explain_required, tests/test_r6_v95_captions.py]
+- id: QF-008
+  alias: [P0-11]
+  title: 판단이 없으면 설명 글을 쓰지 않아도 된다
+  level: MAY
+  statement: 도표에 없는 판단이 없으면 도표 설명 글을 쓰지 않아도 된다.
+  rationale: 도표가 스스로 말하면 덧붙인 글은 되풀이다. 판단이 있을 때만 한 번 쓴다 — 답하는 물음과 그 뜻.
+  scope: {layer: core, areas: [F], deliverables: [원고, 웹북, PDF, 수준별 판], stages: [write, figure, enrich, edition, review]}
+  core: [쉬운 말]
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: '시리즈 결정 D-B02 꼴 — 설명 필수를 없앰(설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QF-009
+  alias: [P0-11]
+  title: 잘못 읽힐 위험에는 조건 한 문장
+  level: S
+  statement: 잘못 읽힐 위험(값의 조건·척도의 성질)이 있는 도표에는 조건 한 문장을 단다.
+  rationale: 같은 축이라도 측정 조건이 다르거나 척도가 순서형이면 독자가 값을 잘못 비교한다. 조건 한 문장이 그 위험을 막는다.
+  scope: {layer: core, areas: [F], deliverables: [원고, 웹북, PDF, 수준별 판], stages: [write, figure, enrich, edition, review]}
+  core: [품질]
+  exceptions: {deviation: free, allowed_when: ''}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: '시리즈 결정 D-B02 꼴 — 위험할 때만 조건(설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QF-010
+  title: 척도가 허락하는 비교만
+  level: M1
+  statement: 도표는 순서형 평균·곱셈 관계 누적 막대·조건 없는 성능 비교처럼 데이터 척도의 성질이 허락하지 않는 비교를 보이지 않는다.
+  rationale: 척도에 맞지 않는 비교는 그림이 정확해 보여도 틀린 결론을 보인다(가독성 표준의 정확성 가드).
+  examples:
+    bad: ["만족도 다섯 단계 응답의 평균을 소수 둘째 자리 막대로 비교한다."]
+    good: ["만족도 다섯 단계 응답의 분포를 단계별 비율 막대로 보인다."]
+  scope: {layer: core, areas: [F], stages: [write, figure]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: figure}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  enforcement:
+    plan: {task: s1, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: generate_chart 명세 검사(s1) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: QF-011
+  alias: [P0-10]
+  title: 시각 자료 밀도 하한
+  level: M1
+  statement: 원고의 시각 자료 밀도는 1,000자당 하한 `tok.visual.min_per_1000`(본체 1.0)을 넘는다.
+  rationale: 비교·흐름·구조·수치 변화를 글로만 풀면 독자가 헤맨다. 밀도 문턱 하나만 두면 장식 그림을 부르므로 짝 규칙 QF-012(그림·표 고르기)·QF-013(그림 속 수치)과 함께 쓴다.
+  examples:
+    bad: ["세 방식의 비용·수명·효율 비교를 표 없이 네 문단으로 쓴다."]
+    good: ["세 방식의 비교를 표 하나로 보이고 판단만 문장으로 쓴다."]
+  scope: {layer: core, areas: [F], deliverables: [원고], stages: [write, figure]}
+  core: [품질, 쉬운 말]
+  threshold: {min_per_1000: tok.visual.min_per_1000}
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: write}
+  check:
+  - {means: gate, ref: PLG-RD-text_wall, action: 경고}
+  enforcement:
+    plan: {task: k7, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 밀도 게이트 기본값 정리(k7) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — P0-10, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-10]}
+  tests: [tests/test_charter_k6.py::test_every_p0_mapped]
+- id: QF-012
+  alias: [P0-10]
+  title: 그림과 표 고르기
+  level: M1
+  statement: 그림은 비교·순서·구조·비율처럼 본문만으로 읽기 어려운 정보가 있을 때 쓰고 찾아보는 값은 표로 쓴다.
+  rationale: 찾아볼 값을 그림에 넣으면 읽기 어렵고, 관계를 보일 정보를 표에 넣으면 관계가 보이지 않는다.
+  examples:
+    bad: ["장비 열두 개의 정격 값을 막대그래프 하나에 모두 그린다."]
+    good: ["정격 값은 표로 두고 두 방식의 연간 비용 추이만 선 그래프로 그린다."]
+  scope: {layer: core, areas: [F], stages: [write, figure]}
+  core: [품질]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: figure}
+  check:
+  - {means: review, ref: 'perspective:design', reviewer: 디자인 검토자}
+  enforcement:
+    plan: {task: q2, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 디자인 기준표(q2) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — QF-011의 짝, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
+- id: QF-013
+  alias: [P0-10]
+  title: 그림 속 수치는 원고 값만
+  level: M1
+  statement: 그림 속 수치는 원고에 있는 값만 쓴다.
+  rationale: 그림을 만드는 단계에서 들어온 값은 원고 검토를 거치지 않는다(K-02·K-04).
+  examples:
+    bad: ["원고에 없는 「2030년 전망 2.4배」를 그래프 끝에 더한다."]
+    good: ["그래프 값을 모두 원고 표 2-3에서 가져온다."]
+  scope: {layer: core, areas: [F], stages: [figure, deck_spec]}
+  core: [품질, 일관성]
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: figure}
+  check:
+  - {means: gate, ref: V96, action: 경고}
+  enforcement:
+    plan: {task: i4, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: V96 확장(원고 그림) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — QF-011의 짝, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [K-02]}
+  tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
 - id: Q5-079b
   title: 그림 안 글 길이 상한
   level: S
@@ -636,8 +802,9 @@ rules:
     since: 1.12.0
     grace_until: null
   lifecycle:
-    status: active
+    status: deprecated
     since: 1.12.0
+    replaced_by: QF-007
   history:
   - date: '2026-12-01'
     change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
@@ -645,6 +812,12 @@ rules:
     - E28
     decided_by: 사용자
     method: 일괄 이전
+  - date: '2026-12-01'
+    change: 물러남 — 「무엇을 보이나 → 읽는 법 → 결론」 차례 규정은 시리즈 결정 D-B02(물음 → 조건 → 뜻은 순서가 아니라 내용, 짜임 옮기기 없음)와 부딪혀 QF-007~009로 바꿈(설계 C.5 ①)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 설계 승인(k6)
 - id: Q7-031
   title: 그래프 축 이름과 단위
   level: S

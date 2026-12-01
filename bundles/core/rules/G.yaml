@@ -2,6 +2,9 @@
 # 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
 # 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
 # 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+# 정의 문단(설계 B.2 — 규칙 파일·헌장 블록 머리에 그대로):
+# 이 규칙 묶음에서 규범의 힘은 각 규칙의 `level` 칸만이 정한다. 「반드시(고정)」(등급 M0)은 어떤 층·문서·사용자 결정으로도 벗어날 수 없고, 바꾸려면 헌장을 개정한다. 「반드시」(등급 M1)는 사용자가 승인한 예외 기록이 있을 때만 벗어날 수 있다. 「권장」(등급 S)은 벗어날 수 있으며 qc 보고의 경고가 그 기록이다. 「해도 된다」(등급 MAY)는 선택이다. 「참고」(등급 I)는 규범이 아니다. 규칙이 적용되지 않는 경우는 각 규칙의 `allowed_when`(범위 밖)에 적혀 있고, 그것은 벗어남이 아니다. 규칙의 `statement`만 규범이며 `rationale`·`examples`·주석은 규범이 아니다.
+# 효력 순서. 무엇이 참인가: 원문(KeyRef가 가리키는 원문·초록) > 검토자 확인 > 작성자 기억. 무엇을 해야 하나: M0 > 사용자 결정(M1 예외 기록·S 층 덮기 — 기록된 것만 효력) > M1 > 프로젝트 층 S > 상위 층 S > 검토자 제안 > 작성자 판단. 원문은 사실 판단에서만 위에 있으며 행위의 허용(반출·승인 등)을 넓히지 않는다.
 schema: techdoc-rule/2
 owner: 규칙 관리자(플러그인)
 changes:
@@ -9,7 +12,227 @@ changes:
   change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
   origin:
   - E28
+- {date: '2026-12-01', change: 'k6 설계 D.5 — K-08 바닥 QG-101·QG-103~109(시리즈 결정 D3 결정된 경고)·QG-102', origin: [E28]}
 rules:
+# ── k6 설계 D.5 이름 규칙(헌장 K-08을 받침) — 렌더 실측은 시리즈 결정 D3대로 「결정된 경고」(C.5 ⑨) ──
+- id: QG-101
+  title: 글자를 줄여 맞추지 않는다
+  level: M1
+  statement: 넘치는 표·그림·장은 글자를 매체 하한 토큰(`tok.*.min`) 아래로 줄여 맞추지 않는다.
+  rationale: >-
+    글자를 줄여 넘침을 감추면 인쇄·화면에서 읽히지 않는다 — K-03(근거를 빼서 맞추기)의 디자인 쪽 같은 병이다.
+    넘치면 돌림·나눔·별첨으로 옮긴다. 인쇄 도형 글자 실측과 그 보고는 Q8-064가 맡고, 시리즈 층은 그 보고를 경고로
+    둔다(D3). 이 규칙의 집행도 사용자 결정 D3의 「결정된 경고」라, 시리즈 층이 이 규칙을 낮추는 덮기는 필요 없다.
+  examples:
+    bad: ["넓은 표를 본문 폭에 맞추려고 표 글자를 6pt로 줄인다."]
+    good: ["넓은 표를 90° 돌린 한 쪽에 두거나 두 표로 나눈다."]
+  scope: {layer: core, areas: [G], deliverables: [웹북, PDF, DOCX/MD, PPTX, 웹 덱, 표지], stages: [render, deck_spec, figure]}
+  core: [품질, 쉬운 말]
+  design_class: readability
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: template, ref: techdoc_core/renderers/webbook.py}
+  check:
+  - {means: measure, ref: AT-pdf-bodypt, action: 경고}
+  - {means: gate, ref: V97, action: 막음}
+  enforcement:
+    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록 → 디자인 기준표 채점 입력(K-08)}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 재발 사다리 B(H.5) — 막음 격상은 정밀도·RC·사용자 결정이 있을 때만}
+  history:
+  - {date: '2026-12-01', change: '설계 D.5 이름 규칙 등록 — Q8-064와 겹침은 「규범(이 규칙) ↔ 실측·보고(Q8-064)」로 가름, k5 보류 처리', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [K-03]}
+  tests: [tests/test_charter_k6.py::test_d3_design_rules_are_decided_warnings]
+- id: QG-102
+  title: 배포본은 같은 토큰 묶음과 판 번호
+  level: S
+  statement: 한 문서의 배포본들은 같은 토큰 묶음(테마·강조색·글꼴)과 같은 판 번호를 쓴다.
+  rationale: 웹북과 PDF와 덱이 서로 다른 색·판 번호를 쓰면 독자는 다른 문서로 읽는다.
+  scope: {layer: core, areas: [G], deliverables: [웹북, PDF, DOCX/MD, PPTX, 웹 덱, 표지]}
+  core: [일관성]
+  design_class: readability
+  exceptions: {deviation: free, allowed_when: ''}
+  check:
+  - {means: review, ref: 'perspective:design', reviewer: 디자인 검토자}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QG-103
+  title: 시각 값은 토큰에서만
+  level: M1
+  statement: 렌더러·덱 생성기의 시각 값(색·크기·여백)은 토큰에서만 읽고 코드에 디자인 리터럴을 두지 않는다.
+  rationale: 코드에 박은 값은 테마·층 덮기를 따르지 않아 배포본마다 어긋난다.
+  examples:
+    bad: ["렌더러 코드에 본문 색 `#333333`을 직접 적는다."]
+    good: ["렌더러가 토큰 `color.text`를 읽어 CSS 변수로 낸다."]
+  scope: {layer: core, areas: [G], deliverables: [웹북, PDF, DOCX/MD, PPTX, 웹 덱, 표지], stages: [render]}
+  core: [일관성, 품질]
+  design_class: function
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: template, ref: bundles/core/tokens.yaml}
+  check:
+  - {means: procedure, ref: check_design_literals, action: 경고}
+  enforcement:
+    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 디자인 리터럴 래칫 0 도달}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — K-08 바닥, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d3_design_rules_are_decided_warnings]
+- id: QG-104
+  title: 글자 대비
+  level: M1
+  statement: 배포본의 글자와 바탕은 대비 토큰(`tok.contrast.*`) 이상의 대비를 가진다.
+  rationale: 대비가 모자란 글자는 밝은 회의실·흑백 인쇄·저시력 독자에게 읽히지 않는다.
+  examples:
+    bad: ["옅은 회색 바탕에 옅은 회색 캡션 글자를 둔다."]
+    good: ["캡션 글자를 대비 토큰을 넘는 짙은 회색으로 둔다."]
+  scope: {layer: core, areas: [G], deliverables: [웹북, PDF, DOCX/MD, PPTX, 웹 덱, 표지], stages: [render, cover, deck_spec]}
+  core: [쉬운 말, 품질]
+  design_class: readability
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: template, ref: bundles/core/tokens.yaml}
+  check:
+  - {means: review, ref: 'perspective:design', reviewer: 디자인 검토자}
+  enforcement:
+    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+    plan: {task: q2, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: qc_capture 대비 실측(q2) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — K-08 바닥, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d3_design_rules_are_decided_warnings]
+- id: QG-105
+  title: 흑백에서도 남는 위계
+  level: M1
+  statement: 배포본의 제목·강조 위계는 흑백으로 찍어도 명도 차(`tok.color.deltaL.min`) 이상으로 남는다.
+  rationale: 색으로만 만든 위계는 흑백 인쇄와 색각 차이에서 사라진다.
+  examples:
+    bad: ["같은 명도의 빨강·초록 글자로 제목 단계를 가른다."]
+    good: ["제목 단계를 크기·굵기와 명도 차로 가른다."]
+  scope: {layer: core, areas: [G], deliverables: [웹북, PDF, DOCX/MD, PPTX, 웹 덱, 표지], stages: [render, cover, deck_spec]}
+  core: [쉬운 말, 품질]
+  design_class: readability
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: template, ref: bundles/core/tokens.yaml}
+  check:
+  - {means: review, ref: 'perspective:design', reviewer: 디자인 검토자}
+  enforcement:
+    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+    plan: {task: q2, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 흑백 캡처 채점(q2) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — K-08 바닥, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d3_design_rules_are_decided_warnings]
+- id: QG-106
+  title: 판면·쪽 폭 넘침 없음
+  level: M1
+  statement: 렌더된 배포본은 판면·쪽 폭을 넘는 요소를 두지 않는다.
+  rationale: 한 요소가 쪽 폭을 넘으면 브라우저 인쇄가 문서 전체를 줄여 찍는다. 실측 절차는 Q8-038이 맡는다.
+  examples:
+    bad: ["긴 코드 줄 하나가 쪽 폭을 넘어 PDF 전체가 92%로 찍힌다."]
+    good: ["긴 줄을 접고 넓은 표는 돌린 쪽에 둔다."]
+  scope: {layer: core, areas: [G], deliverables: [웹북, PDF, DOCX/MD, PPTX, 웹 덱], stages: [render]}
+  core: [품질]
+  design_class: function
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: template, ref: techdoc_core/renderers/webbook.py}
+  check:
+  - {means: measure, ref: AT-pdf-width, action: 경고}
+  enforcement:
+    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 재발 사다리 B(H.5)}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — K-08 바닥, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d3_design_rules_are_decided_warnings]
+- id: QG-107
+  title: 장 시작 면은 홀수 쪽
+  level: M1
+  statement: 인쇄본의 장 시작 면은 홀수 쪽에 둔다.
+  rationale: 펼친 책에서 장이 오른쪽 면에서 시작해야 장 구분이 눈에 들어온다.
+  examples:
+    bad: ["2장이 짝수 쪽(왼쪽 면)에서 시작한다."]
+    good: ["1장 끝에 빈 면을 하나 넣어 2장이 홀수 쪽에서 시작한다."]
+  scope: {layer: core, areas: [G], deliverables: [PDF], stages: [render]}
+  core: [품질]
+  design_class: function
+  exceptions: {deviation: record, allowed_when: '화면용 PDF(`release` 표시 화면판)'}
+  achieve:
+  - {means: template, ref: techdoc_core/renderers/webbook.py}
+  check:
+  - {means: review, ref: 'perspective:design', reviewer: 디자인 검토자}
+  enforcement:
+    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+    plan: {task: q2, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: PDF 출력 게이트(q2) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — K-08 바닥, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d3_design_rules_are_decided_warnings]
+- id: QG-108
+  title: Type3 글꼴 없음
+  level: M1
+  statement: 인쇄 PDF에는 Type3 글꼴을 넣지 않는다.
+  rationale: Type3 글꼴은 인쇄소 출력에서 깨지거나 흐리게 찍히고 글자 검색이 되지 않는다.
+  examples:
+    bad: ["수식 그림이 Type3 글꼴로 PDF에 들어간다."]
+    good: ["수식 글꼴을 묻어 넣는 꼴(TrueType·OpenType)로 넣는다."]
+  scope: {layer: core, areas: [G], deliverables: [PDF], stages: [render]}
+  core: [품질]
+  design_class: function
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: template, ref: techdoc_core/renderers/pdf.py}
+  check:
+  - {means: review, ref: 'perspective:design', reviewer: 디자인 검토자}
+  enforcement:
+    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+    plan: {task: q2, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: PDF 출력 게이트(q2) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — K-08 바닥, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d3_design_rules_are_decided_warnings]
+- id: QG-109
+  title: 렌더 글자 하한
+  level: M1
+  statement: 렌더된 배포본의 글자는 매체별 하한 토큰(`tok.web.size.min`·`tok.print.size.min`) 아래로 찍지 않는다.
+  rationale: 하한 아래 글자는 읽히지 않는다. 줄여 맞추는 방법을 막는 것은 QG-101, 이 규칙은 결과를 잰다.
+  examples:
+    bad: ["그림 속 눈금 글자가 인쇄에서 5pt로 찍힌다."]
+    good: ["그림을 다시 그려 눈금 글자가 인쇄 하한 이상으로 찍힌다."]
+  scope: {layer: core, areas: [G], deliverables: [웹북, PDF, DOCX/MD, PPTX, 웹 덱, 표지], stages: [render]}
+  core: [쉬운 말, 품질]
+  design_class: readability
+  exceptions: {deviation: record, allowed_when: ''}
+  achieve:
+  - {means: template, ref: bundles/core/tokens.yaml}
+  check:
+  - {means: measure, ref: AT-pdf-bodypt, action: 경고}
+  - {means: gate, ref: PLG-FIG-web_min_text, action: 경고}
+  enforcement:
+    decided: {action: 경고, by: 사용자, ref: D3, report: 배포 보고 경고 목록}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 재발 사다리 B(H.5)}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — K-08 바닥, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {refines: [QG-101]}
+  tests: [tests/test_charter_k6.py::test_d3_design_rules_are_decided_warnings]
 - id: Q8-003
   title: 그림 글자도 본문 글꼴로 지정
   level: S

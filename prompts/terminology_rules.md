@@ -14,7 +14,7 @@ writer가 카드·별첨을 작성할 때 **처음부터 지켜야 하는 표기
 ## 1. 학술용어 — 한글 우선 + 첫 등장 영문 병기
 
 - 한글 표기가 가능한 용어는 **한글 우선**.
-- 카드 내 첫 등장 시 `한글(English)` 또는 `한글(English, ABBR)` 병기. 이후 한글 또는 약어 단독.
+- 풀이 단위(`tok.terms.first_gloss_unit`, 본체 기본 장 — QE-103)의 첫 등장 시 `한글(English)` 또는 `한글(English, ABBR)` 병기. 이후 한글 또는 약어 단독.
 - 한글 단독으로 의미가 통하는 일반 표현(원격탐사·정밀농업)은 영문 병기 생략 가능.
 - 한국어로 정착하지 않은 표현은 영문 단독 허용(`sim-to-real`, `domain shift`).
 
@@ -25,8 +25,8 @@ writer가 카드·별첨을 작성할 때 **처음부터 지켜야 하는 표기
 
 ## 2. 약어 — 첫 등장 풀이 후 약어 사용
 
-- 카드 내 첫 등장 시 `정식명(ABBR)` 풀이 의무. 이후 약어 단독.
-- 정착 약어 50선(`abbreviation_rules.md §정착 약어`)은 풀이 생략 가능.
+- 풀이 단위(`tok.terms.first_gloss_unit`, 본체 기본 장)의 첫 등장 시 `정식명(ABBR)` 풀이 의무. 이후 약어 단독.
+- 정착 약어(`tok.terms.no_gloss_list`, `abbreviation_rules.md §정착 약어`)는 풀이 생략 가능.
 - 같은 약어는 카드 내 1표기로 고정(`standard_form`).
 - 상세 정책은 `abbreviation_rules.md` 참조.
 

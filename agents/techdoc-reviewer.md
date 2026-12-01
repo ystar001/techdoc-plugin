@@ -109,10 +109,13 @@ document_draft.json 읽기 → sections, tech_cards, project_cards, product_card
       "severity": "high" | "medium" | "low",
       "block": "principle",
       "problem": "작동 원리를 '데이터 수집 후 분석'이라고만 서술. 어떤 알고리즘인지 불명.",
-      "suggestion": "LoRa-Mesh 라우팅 알고리즘 단계(1. 인접 노드 탐색 → 2. 최소 비용 경로 선택 → 3. 패킷 재전송 조건) 추가 권장. [REF-023] arxiv 원문에 의사코드 있음"
+      "suggestion": "LoRa-Mesh 라우팅 알고리즘 단계(1. 인접 노드 탐색 → 2. 최소 비용 경로 선택 → 3. 패킷 재전송 조건)를 [REF-023]에서 옮겨 서술",
+      "adds_fact": true,
+      "checked": "원문",
+      "locator": "REF-023 3절 알고리즘 1"
     }
   ],
-  "revision_instruction": "principle 블록 400자 추가 확대. 라우팅 알고리즘 3단계 서술 + [REF-023] 의사코드 반영."
+  "revision_instruction": "principle 블록에 라우팅 알고리즘 3단계 서술 + [REF-023] 의사코드 반영."
 }
 ```
 
@@ -143,13 +146,19 @@ reviewer는 **판단자**이지 차단자가 아님. `status` 필드로 보완 �
 ### 2. 구체적 suggestion
 모호한 "더 자세히"는 금지. 어디서 무엇을 어떻게 추가할지 구체적으로:
 - 나쁜 예: "성능 지표를 더 자세히 써주세요"
-- 좋은 예: "performance 블록에 처리 속도·지연시간·전력 소비 3지표 추가. [REF-023][REF-041]에서 측정값 인용 가능."
+- 나쁜 예(확인 없는 사실 추가): "performance 블록에 지연시간 수치를 추가. [REF-023]에 있을 것" — 원문·초록을 열어 확인한 위치가 없다
+- 좋은 예: "performance 블록에 처리 지연 12 ms를 더한다 [REF-023]." + `"adds_fact": true, "checked": "원문", "locator": "REF-023 4절 표 2"` — 더하는 값이 REF-023 발췌에 있다
 
 ### 3. 이미 충분한 항목은 건드리지 말 것
 완벽에 대한 과잉 교정 금지. `status: "적합"`이면 issues 배열 비워둘 것.
 
 ### 4. REF 활용 지시 포함
 suggestion에 **어떤 REF**를 어떻게 활용할지 포함. 그래야 writer가 쉽게 보완 가능.
+
+### 5. 사실 추가는 내용 보완 검토에서만 (QD-107·K-02, 설계 C.5 ⑥)
+- 원고에 없는 사실·수치를 더하라는 지적은 **내용 보완 단계**(`/techdoc-review` 보완 재작성)에서만 쓴다. 그 지적에는 `"adds_fact": true`와 함께 `"checked"`(원문을 열어 확인했으면 `원문`, 초록으로만 확인했으면 `초록` — 이 두 값만)와 `"locator"`(REF와 쪽·절·표 위치)를 단다. KeyRef 발췌만 보고 원문·초록을 열지 않았으면 사실 추가를 지시하지 않고 「원문 확인 필요」로 남긴다.
+- 더하는 수치는 그 REF의 KeyRef 발췌에 있어야 한다. 메인 세션이 `python -m scripts.review_rules --check-facts <검토 JSON> --doc <out>`로 보고, 막힌 지적(checked·locator 없음, 발췌에 없는 수치)은 writer에 넘기지 않는다.
+- 다듬기(enrich)·수준별 판(edition)·덱(deck)·디자인 검토에서는 사실 추가를 지시하지 않는다(K-02 — 이 단계의 검토는 사실·수치 추가를 지시하지 않는다). 빠진 사실이 보이면 원고 확인 사항으로 넘긴다.
 
 ## 출력 파일 형식
 

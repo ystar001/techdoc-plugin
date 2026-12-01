@@ -2,6 +2,9 @@
 # 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
 # 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
 # 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+# 정의 문단(설계 B.2 — 규칙 파일·헌장 블록 머리에 그대로):
+# 이 규칙 묶음에서 규범의 힘은 각 규칙의 `level` 칸만이 정한다. 「반드시(고정)」(등급 M0)은 어떤 층·문서·사용자 결정으로도 벗어날 수 없고, 바꾸려면 헌장을 개정한다. 「반드시」(등급 M1)는 사용자가 승인한 예외 기록이 있을 때만 벗어날 수 있다. 「권장」(등급 S)은 벗어날 수 있으며 qc 보고의 경고가 그 기록이다. 「해도 된다」(등급 MAY)는 선택이다. 「참고」(등급 I)는 규범이 아니다. 규칙이 적용되지 않는 경우는 각 규칙의 `allowed_when`(범위 밖)에 적혀 있고, 그것은 벗어남이 아니다. 규칙의 `statement`만 규범이며 `rationale`·`examples`·주석은 규범이 아니다.
+# 효력 순서. 무엇이 참인가: 원문(KeyRef가 가리키는 원문·초록) > 검토자 확인 > 작성자 기억. 무엇을 해야 하나: M0 > 사용자 결정(M1 예외 기록·S 층 덮기 — 기록된 것만 효력) > M1 > 프로젝트 층 S > 상위 층 S > 검토자 제안 > 작성자 판단. 원문은 사실 판단에서만 위에 있으며 행위의 허용(반출·승인 등)을 넓히지 않는다.
 schema: techdoc-rule/2
 owner: 규칙 관리자(플러그인)
 changes:
@@ -9,7 +12,192 @@ changes:
   change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
   origin:
   - E28
+- {date: '2026-12-01', change: 'k6 설계 D.5 이름 규칙 — QE-103·QE-104·QE-110~117·QE-119, Q5-055(QE-101)·Q5-004(QE-102) active', origin: [E28]}
 rules:
+# ── k6 설계 D.5 이름 규칙(헌장 K-07을 받침) ──
+- id: QE-103
+  alias: [P0-13]
+  title: 낯선 용어는 첫 출현에서 풀이
+  level: M1
+  statement: 낯선 용어는 `tok.terms.first_gloss_unit` 단위(본체 기본 장)의 첫 출현에서 풀이한다.
+  rationale: >-
+    독자가 모르는 말이 풀이 없이 나오면 그 뒤 문장이 따라오지 않는다. 풀이 단위는 시리즈 결정 D-FIRST대로 장이고
+    (웹북 각주는 절), 정착 약어 생략 목록은 `tok.terms.no_gloss_list`다(C.5 ⑧). 약어 풀이는 Q3-009가 같은 단위로 잰다.
+  examples:
+    bad: ["3장 첫 문단에서 「증발산」을 풀이 없이 쓴다."]
+    good: ["3장 첫 출현에서 「증발산(땅과 식물에서 물이 날아가는 양)」으로 풀고 그 장의 뒤에서는 낱말만 쓴다."]
+  scope: {layer: core, areas: [E], stages: [write, enrich, edition]}
+  core: [쉬운 말]
+  threshold: {unit: tok.terms.first_gloss_unit, no_gloss: tok.terms.no_gloss_list}
+  exceptions: {deviation: record, allowed_when: '`tok.terms.no_gloss_list`의 정착 약어'}
+  achieve:
+  - {means: inject, ref: prompts/abbreviation_rules.md, stage: write}
+  check:
+  - {means: gate, ref: V64, action: 막음}
+  enforcement:
+    plan: {task: q4, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 약어 밖 용어 첫 풀이 점검(q4) 들어옴}
+  history:
+  - {date: '2026-12-01', change: '설계 D.5 이름 규칙 등록 — P0-13 첫째 의무, 풀이 단위는 D-FIRST 토큰', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  tests: [tests/test_charter_k6.py::test_d_first_tokens_and_abbreviation_rules]
+- id: QE-104
+  alias: [P0-06]
+  title: 버린 말을 쓰지 않는다
+  level: M1
+  statement: 용어 대장이 버린 말(버린 동의어)을 산출물에 쓰지 않는다.
+  rationale: 같은 것을 두 이름으로 부르면 독자는 두 개념으로 읽는다. 대장이 없으면 「대상 없음」이 아니라 「대장 없음」 경고로 보이게 하고, 기획서 「용어·문체 방침」과 extract_glossary로 기본 대장을 늘 만든다.
+  examples:
+    bad: ["대장이 「관측 지점」으로 정했는데 4장에서 「측점」을 쓴다."]
+    good: ["문서 전체에서 「관측 지점」만 쓴다."]
+  scope: {layer: core, areas: [E]}
+  core: [일관성]
+  exceptions: {deviation: record, allowed_when: '직접 인용 안의 원문 낱말'}
+  achieve:
+  - {means: template, ref: scripts/extract_glossary.py}
+  - {means: fixer, ref: FX-terms}
+  check:
+  - {means: gate, ref: V93, action: 경고}
+  enforcement:
+    plan: {task: k11, due: 1.13.0}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  review_by: {release: 1.13.0, trigger: 대장 늘 생성·「대장 없음」 경고(k11) 들어옴}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — P0-06, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-06]}
+  tests: [tests/test_charter_k6.py::test_every_p0_mapped]
+- id: QE-110
+  alias: [P0-03]
+  title: 문체 금지 목록
+  level: S
+  statement: 문체 금지 목록(`bundles/core/style.yaml` — 번역투·명사만 잇는 문장)에 걸린 꼴을 쓰지 않는다.
+  rationale: 번역 같은 글은 읽는 사람이 한 번 더 풀어야 한다. 꼴 맞춤이라 오탐이 있어 권장 등급이다. 고칠 때는 style.yaml의 replace_hint 쉬운 대안을 쓴다.
+  scope: {layer: core, areas: [E]}
+  core: [쉬운 말]
+  exceptions: {deviation: free, allowed_when: '직접 인용·법령 원문'}
+  achieve:
+  - {means: inject, ref: bundles/core/style.yaml, stage: write}
+  check:
+  - {means: gate, ref: V94, action: 경고}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — P0-03, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  rel: {supersedes: [P0-03]}
+- id: QE-111
+  title: 낯선 비유를 쓰지 않는다
+  level: S
+  statement: 독자에게 낯선 비유·은유·의인화로 뜻을 전하지 않는다.
+  rationale: 비유는 아는 것에 기대 뜻을 옮긴다. 독자가 비유의 원래 대상을 모르면 뜻이 더 흐려진다.
+  scope: {layer: core, areas: [E]}
+  core: [쉬운 말]
+  exceptions: {deviation: free, allowed_when: ''}
+  check:
+  - {means: review, ref: 'perspective:prose', reviewer: 문장·독자 검토}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QE-112
+  title: 당위 상투어
+  level: S
+  statement: 근거 없이 당위만 말하는 맺음말(「~이 시급하다」「~이 요구된다」)을 쓰지 않는다.
+  rationale: 당위 상투어는 판단을 말하는 것처럼 보이지만 근거가 없어 독자가 쓸 정보가 없다. 판단이 있으면 근거와 함께 쓴다(QA-103).
+  scope: {layer: core, areas: [E]}
+  core: [쉬운 말, 품질]
+  exceptions: {deviation: free, allowed_when: ''}
+  check:
+  - {means: review, ref: 'perspective:prose', reviewer: 문장·독자 검토}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QE-113
+  title: 「정한다·답한다」 남용
+  level: S
+  statement: 「~가 정한다」「~가 답한다」처럼 글이나 자료를 판정의 주어로 세우는 꼴을 되풀이해 쓰지 않는다.
+  rationale: 자료나 도표를 주어로 세운 판정 문장은 누가 무엇을 근거로 판단했는지 흐린다. 판단의 주어와 근거를 드러내 쓴다.
+  scope: {layer: core, areas: [E]}
+  core: [쉬운 말]
+  exceptions: {deviation: free, allowed_when: ''}
+  check:
+  - {means: review, ref: 'perspective:prose', reviewer: 문장·독자 검토}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QE-114
+  title: 길 안내·자칭
+  level: S
+  statement: 길 안내(「다음 절에서 살펴본다」)와 자칭(「본 보고서는」)으로 문장을 채우지 않는다.
+  rationale: 문서가 자기 구성을 말하는 문장은 내용을 늘리지 않는다. 구성 안내는 목차와 장 머리 한 줄이면 된다.
+  scope: {layer: core, areas: [E]}
+  core: [쉬운 말]
+  exceptions: {deviation: free, allowed_when: '장 머리 구성 안내 한 줄'}
+  check:
+  - {means: review, ref: 'perspective:prose', reviewer: 문장·독자 검토}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QE-115
+  title: 한자를 쓰지 않는다
+  level: S
+  statement: 한글로 쓸 수 있는 말을 한자로 적지 않는다.
+  rationale: 한자 표기는 읽는 속도를 떨어뜨리고 화면 읽기 도구에서 뜻이 바뀐다. 동음이의를 가를 때만 괄호에 둔다.
+  scope: {layer: core, areas: [E]}
+  core: [쉬운 말]
+  exceptions: {deviation: free, allowed_when: '동음이의를 가르는 괄호 병기 · 고유 명칭'}
+  check:
+  - {means: gate, ref: V94, action: 경고}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QE-116
+  title: 한 문장 한 생각
+  level: S
+  statement: 한 문장에는 생각 하나만 담아 쓴다.
+  rationale: 생각 둘을 한 문장에 묶으면 독자는 어느 쪽이 주장인지 가르느라 한 번 더 읽는다(옛 P0-09 뒷부분).
+  scope: {layer: core, areas: [E]}
+  core: [쉬운 말]
+  exceptions: {deviation: free, allowed_when: ''}
+  check:
+  - {means: review, ref: 'perspective:prose', reviewer: 문장·독자 검토}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QE-117
+  title: 문단은 결론 먼저
+  level: S
+  statement: 문단은 그 문단의 결론 문장을 첫머리에 둔다.
+  rationale: 결론이 먼저 오면 독자는 뒤 문장을 근거로 읽는다. 훑어 읽는 독자도 첫 문장만으로 흐름을 잡는다.
+  scope: {layer: core, areas: [E]}
+  core: [쉬운 말]
+  exceptions: {deviation: free, allowed_when: '절차를 차례로 적는 문단'}
+  check:
+  - {means: review, ref: 'perspective:prose', reviewer: 문장·독자 검토}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+- id: QE-119
+  title: 서술 꼴 한 벌
+  level: S
+  statement: 한 문서는 고른 서술 꼴(서술형 또는 개조식) 한 벌로 쓴다.
+  rationale: 서술형과 개조식이 섞이면 같은 무게의 내용이 다른 무게로 읽힌다. 서술형 문서의 산문을 목록으로 바꾸는 편집도 이 꼴을 깨므로 피한다.
+  scope: {layer: core, areas: [E]}
+  core: [일관성, 쉬운 말]
+  exceptions: {deviation: free, allowed_when: '절차·점검표처럼 목록이 본래 꼴인 자리'}
+  check:
+  - {means: review, ref: 'perspective:prose', reviewer: 문장·독자 검토}
+  effective: {since: 1.12.0, grace_until: null}
+  lifecycle: {status: active, since: 1.12.0}
+  history:
+  - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록(문단 길이 QE-118 자리는 이미 M1인 Q5-004가 맡아 따로 두지 않음), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
 - id: Q3-002
   title: 확정 용어·정식 명칭은 바꾸지 않음
   level: S
@@ -798,15 +986,13 @@ rules:
     since: 1.12.0
     grace_until: null
   lifecycle:
-    status: trial
+    status: active
     since: 1.12.0
-    promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: V27 정밀도 확인 뒤 막음 전환(판 수준 토큰)
   tests:
-  - tests/test_core_rules_k5.py::test_m1_trial_records_complete
+  - tests/test_charter_k6.py::test_d5_named_rules_registered
   - tests/test_qc_gates_sentences.py
   history:
   - date: '2026-12-01'
@@ -821,6 +1007,12 @@ rules:
     - E28
     decided_by: agent
     method: 후보 — 사용자 확인 대기
+  - date: '2026-12-01'
+    change: 설계 D.5 이름 규칙 QE-102 자리(같은 뜻 기존 id 우선, 문단 길이도 이 규칙에 있어 QE-118을 따로 두지 않음) — 설계가 이름을 댄 M1이라 active(D.6 ①)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 설계 승인(k6)
 - id: Q5-007
   title: 문서가 자기 이야기를 하지 않음
   level: S
@@ -2114,15 +2306,13 @@ rules:
     since: 1.12.0
     grace_until: null
   lifecycle:
-    status: trial
+    status: active
     since: 1.12.0
-    promote_when:
-      acceptance: 사용자 일괄 수락(F-1)
   review_by:
     release: 1.13.0
-    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+    trigger: 한다체 한 꼴 게이트 정밀도 확인
   tests:
-  - tests/test_core_rules_k5.py::test_m1_trial_records_complete
+  - tests/test_charter_k6.py::test_d5_named_rules_registered
   history:
   - date: '2026-12-01'
     change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
@@ -2136,6 +2326,12 @@ rules:
     - E28
     decided_by: agent
     method: 후보 — 사용자 확인 대기
+  - date: '2026-12-01'
+    change: 설계 D.5 이름 규칙 QE-101 자리(같은 뜻 기존 id 우선) — 설계가 이름을 댄 M1이라 active(D.6 ①)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 설계 승인(k6)
 - id: Q5-058
   title: 굵은 글씨는 세 경우만
   level: S

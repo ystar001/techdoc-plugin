@@ -8,6 +8,9 @@
 # - 수치가 든 원칙(「네 개 안팎」 등)은 **안내**다 — 넘친다고 내용을 자르거나 글자를 줄이지 않고 장을 나눈다(P0-02).
 # 역할 패턴(`roles.yaml`)·의미색(`tokens_deck.yaml`의 `deck.meaning.*`)·검토 물음(`prompts/design_review.md`)이
 # 이 id를 가리킨다.
+# v1.12-k6(설계 D.7): 같은 id의 규범 문구·등급·범위는 본체 덱 규칙 `bundles/core/rules/DP.yaml`(규칙 기록 꼴)이
+# 정본이다 — 이 파일은 원칙의 출처·근거 성격 정본으로 남는다(규칙 기록의 evidence가 여기를 가리킨다).
+# DP-02 헤드라인 꼴은 덱 종류 설정값 deck.headline_form(본체 기본 결론형, C.5 ④).
 schema: techdoc-deck-principles/1
 principles:
   - id: DP-01
@@ -16,7 +19,7 @@ principles:
     source: ["Kosslyn 외 2012, PowerPoint 발표의 결함 — 두드러짐 원칙", "Healey·Enns 2012, 시각화에서의 주의와 시각 기억"]
     basis: [연구]
   - id: DP-02
-    text: 헤드라인은 결론 한 문장으로 쓰고, 그 아래에는 그 결론을 보여 주는 시각 근거 하나를 둔다.
+    text: 헤드라인은 덱 종류의 헤드라인 꼴(본체 기본 결론 한 문장)로 쓰고, 그 아래에는 그 헤드라인을 보여 주는 시각 근거 하나를 둔다.
     why: 주제 낱말 제목과 글머리 목록보다 주장-근거 장이 이해를 높이고 오개념과 인지 부하를 줄였다.
     source: ["Garner·Alley 2013, 주장-근거 슬라이드와 청중 이해", "Alley 2013, 과학 발표의 기술"]
     basis: [연구]

@@ -60,6 +60,26 @@ def count_ai_estimates(html: str) -> int:
     return count
 
 
+# 근거 REF·가정 표지·유도 표기(v1.12-k6, 설계 C.5 ② — K-01 범위 밖 (b)·(e))
+_SUPPORT_RE = re.compile(r"\[?REF-\d+|작업 가정|설명용 가정|환산|에서 유도|으로 계산|로 계산")
+_SENT_RE = re.compile(r"(?<=[.!?])\s+|</p\s*>|<br\s*/?>|\n+", re.I)
+
+
+def count_unsupported_estimates(html: str) -> int:
+    """근거 REF·가정 표지·유도 표기가 없는 문장 속 추정 표현 수 (v1.12-k6, 설계 C.5 ② — 시범 계수).
+
+    옛 「AI 추정 표현은 총 인용 수의 30% 이하」 비율은 허용치로 읽혀 지웠다(K-01: 근거 없는 추정 표현은 0).
+    이 계수는 정밀도를 확인하는 동안 지표(`unsupported_estimate_count`)로만 싣는다 — 막음으로 올리는 것은
+    정밀도 확인 뒤(s3). 그동안 옛 비율 게이트(PLG-CQ-ai_estimate_ratio)의 판정은 그대로다(지적 집합 불변).
+    """
+    count = 0
+    for sent in _SENT_RE.split(html or ""):
+        if not sent or _SUPPORT_RE.search(sent):
+            continue
+        count += count_ai_estimates(sent)
+    return count
+
+
 def check_institution_number_pattern(html: str) -> int:
     """대학·기업·연구기관 + 수치 패턴 (REQ-012~014)."""
     text = strip_html(html)
@@ -268,6 +288,7 @@ def measure_document(
     metrics["total_citations"] = total_citations
     metrics["ai_estimate_count"] = total_ai_estimates
     metrics["ai_estimate_ratio"] = round(total_ai_estimates / max(1, total_citations), 3)
+    metrics["unsupported_estimate_count"] = count_unsupported_estimates(all_content)  # k6 C.5 ② 시범 계수
 
     # 섹션별 검증
     short_sections = 0

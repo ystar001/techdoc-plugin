@@ -155,7 +155,7 @@ projects:
 - `blocks_filled` (bool): 모든 블록 채움 (tech 7 / project 7 / product 6)
 - `refs_count` (int): [REF-xxx] 인용 건수 (최소 5건 권장)
 - `min_length_ok` (bool): 카드 사이즈별 최소 분량 충족
-- `ai_inference_below_threshold` (bool): AI 추정 표현 < 30%
+- `ai_inference_below_threshold` (bool): 근거 REF·가정 표지·유도 표기 없는 추정 표현 0 (K-01 — 비율 허용치는 없다, 키 이름은 카드 스키마라 그대로)
 - `no_unverified_markers` (bool): 본문에 `[근거 미확인]` 잔존 없음
 - `notes` (list[str]): 자유 메모 (선택). 본문과 반드시 분리.
 

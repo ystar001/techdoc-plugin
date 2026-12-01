@@ -32,7 +32,8 @@ def _v95(model):
 
 
 def test_r6_writer_prompts_have_caption_meaning_rule():
-    """R6-2 — 작성 지시문 셋과 별첨 지시문 둘이 「결론과 읽는 법」 규칙을 싣는다."""
+    """R6-2 — 작성 지시문 셋과 별첨 지시문 둘이 도표 설명 규칙을 싣는다. v1.12-k6(설계 C.5 ①)부터 시리즈 결정
+    D-B02 꼴 — 「결론과 읽는 법을 쓴다」(설명 필수)에서 「짜임·읽는 법·값을 옮기지 않는다」(QF-007, 금지 쪽)로."""
     for name in (
         "tech_card.md",
         "project_card.md",
@@ -41,11 +42,12 @@ def test_r6_writer_prompts_have_caption_meaning_rule():
         "appendix_project.md",
     ):
         text = (PROMPTS / name).read_text(encoding="utf-8")
-        assert "말하는 결론과 읽는 법" in text, name
+        assert "짜임·읽는 법·값을 글로 옮기지 않는다" in text, name
+        assert "말하는 결론과 읽는 법" not in text, name
         for must in (
-            "무엇을 비교하라",
-            "어느 값이 핵심인가",
-            "그래서 무엇을 뜻하나",
+            "QF-007",
+            "QF-008",
+            "QF-009",
             "왼쪽·오른쪽·위·아래 배치",
             "구성 요소 나열",
             "흐름은 ~로 이어진다",

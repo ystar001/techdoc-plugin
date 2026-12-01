@@ -545,8 +545,8 @@
   inputs: [output]   # 쓰임새는 기획서 덱 절(있으면) 또는 설정 extra.deck.usage — 기획 단계(S0) 게이트가 아니다
 # ── v1.12-c5: 그림 설명(요구 R6-2)·웹 그림 글자 실측(F91)·가독성(F71⑤) ──
 - id: V95
-  title: 그림 설명 구성 나열 — 배치·구성만 적고 해석(결론·읽는 법)이 없음
-  rules: []   # 신규 게이트(요구 R6-2) — 표지어는 dicts/caption_layout_words.json(layout·interpretive)
+  title: 그림 설명 짜임 옮김 — 설명 글이 도표의 짜임·배치를 글로 옮김
+  rules: [QF-007]   # k6 C.5 ① — QF-007의 점검 쪽(판정 그대로). 표지어는 dicts/caption_layout_words.json(layout·interpretive)
   layer: 본체
   core: [쉬운 말, 품질]
   level: 경고   # 가독성 규칙 — 본체 기본은 첫 문서를 막지 않는다(E18 ④), 문서 종류가 올린다

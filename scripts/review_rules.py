@@ -12,6 +12,11 @@
     python -m scripts.review_rules --perspective design --project <root>
     python -m scripts.review_rules --unassigned [--project <root>]   # 「검토 관점 없음」 목록
     python -m scripts.review_rules --plan-brief <장·카드 id> --doc <out>   # 기획서 발췌(v1.12-p7)
+    python -m scripts.review_rules --check-facts <out>/domain_review.json --doc <out> [--stage review]
+
+`--check-facts`(v1.12-k6, 설계 C.5 ⑥·QD-107)는 검토 지적 가운데 사실을 더하라는 것(`adds_fact: true`)이
+`checked`(원문·초록)·`locator`·인용 REF를 갖췄고 더하는 수치가 그 REF 발췌에 있는지 본다. 파생 단계
+(`--stage enrich·edition·deck`) 검토의 사실 추가는 막는다(K-02). 막으면 종료 1.
 
 `--plan-brief`는 승인된 기획서(`<out>/plan/기획서.md`)에서 그 장의 메시지·주장·근거·시각 계획을 뽑아
 검토 지시문의 `<!-- techdoc:plan-brief -->` 자리에 넣을 글을 낸다(결정 E24 ⑧ — 메시지가 실제로 말해졌는지는
@@ -24,6 +29,7 @@ reviewer가 판정, `nature: 답`). 카드 id(`C2.1`)는 그 위 장(`C2`)으로
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -38,6 +44,7 @@ from techdoc_core.bundles.review import (
     resolve_perspective,
     unassigned_perspectives,
 )
+from techdoc_core.rules.review_facts import STAGES, check_review
 
 
 def load_specs(project: Path | None) -> Mapping:
@@ -94,6 +101,30 @@ def render_plan_brief(doc: Path, target: str) -> tuple[int, str]:
         return 2, f"[ERR] 기획서에 장 {target!r}이 없음 — 기획 장: {ids}\n"
 
 
+def check_facts(review_json: Path, doc: Path | None, stage: str) -> int:
+    """검토 JSON의 사실 추가 지적 검사 — 0 통과 · 1 막음(지적을 writer에 넘기지 않는다) · 2 인자 · 4 읽기 오류."""
+    if doc is None:
+        print("[ERR] --check-facts는 --doc <출력 폴더>(KeyRef/가 있는 곳)가 필요함", file=sys.stderr)
+        return 2
+    try:
+        review = json.loads(review_json.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"[ERR] 검토 JSON을 읽지 못함: {e}", file=sys.stderr)
+        return 4
+    if not isinstance(review, dict):
+        print("[ERR] 검토 JSON 최상위는 표(dict)여야 함", file=sys.stderr)
+        return 4
+    problems = check_review(review, doc=doc, stage=stage)
+    for p in problems:
+        print(f"[막음] {p.message}")
+    if problems:
+        print(f"사실 추가 검사 막음: {len(problems)}건 — 이 지적들은 writer에 넘기지 않고 reviewer에게 "
+              "checked·locator·REF 발췌를 채우게 하거나 지운다")
+        return 1
+    print(f"사실 추가 검사 통과({stage})")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ensure_utf8_streams()
     ap = argparse.ArgumentParser(description="검토 관점별 사람 검토 규칙 목록 · 기획서 발췌")
@@ -102,9 +133,17 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--unassigned", action="store_true", help="「검토 관점 없음」 목록")
     g.add_argument("--plan-brief", metavar="CHAPTER",
                    help="기획서에서 이 장(또는 카드 id의 위 장)의 메시지·주장·시각 계획 발췌")
+    g.add_argument("--check-facts", metavar="REVIEW_JSON",
+                   help="검토 지적의 사실 추가 검사(QD-107·K-02) — adds_fact·checked·locator·REF 발췌 대조")
     ap.add_argument("--project", help="프로젝트 루트(techdoc.project.yaml) — 아래 층 규칙도 겹침")
-    ap.add_argument("--doc", help="--plan-brief와 함께: 출력 폴더(plan/기획서.md가 있는 곳)")
+    ap.add_argument("--doc", help="--plan-brief·--check-facts와 함께: 출력 폴더"
+                                  "(plan/기획서.md·KeyRef/가 있는 곳)")
+    ap.add_argument("--stage", default="review", choices=STAGES,
+                    help="--check-facts와 함께: 검토 단계(review = 내용 보완, "
+                         "enrich·edition·deck = 파생 — 사실 추가 지시 없음)")
     args = ap.parse_args(argv)
+    if args.check_facts is not None:
+        return check_facts(Path(args.check_facts), Path(args.doc) if args.doc else None, args.stage)
     if args.plan_brief is not None:
         if not args.doc:
             print("[ERR] --plan-brief는 --doc <출력 폴더>가 필요함", file=sys.stderr)

@@ -78,7 +78,8 @@ def test_legacy_rules_yaml_loads_with_warning(tmp_path):
     assert len(rs.legacy_rules) == len(rows) and rs.records == {}
     assert any("옛 꼴" in w and "rules.yaml" in w for w in rs.warnings)
     real = load_rule_set([("core", core_bundle_dir())], version="1.12.0")
-    assert real.legacy_rules == {} and len(real.records) == len(rows)
+    # 옛 꼴 보기는 옛 id 꼴만 — 새 접두(헌장·QA~QJ·DP, k6)·참고 등급은 규칙 기록에만 있다
+    assert real.legacy_rules == {} and {r["id"] for r in rows} <= set(real.records)
     assert real.legacy_principles is not None and real.legacy_principles.items
     old = [w for w in real.warnings if "옛 꼴" in w]
     assert any("principles.yaml" in w for w in old) and not any("rules.yaml" in w for w in old)

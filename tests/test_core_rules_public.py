@@ -36,9 +36,13 @@ def test_public_core_rules_load_and_validate(rules):
 
 
 def test_every_core_gate_rule_is_public_and_lower_rules_are_not(rules):
-    """gates.yaml `rules:` id는 모두 공개판에 있고, 아래 층으로 옮긴 규칙은 `lower_rules:`에만."""
+    """gates.yaml `rules:` id는 모두 공개판에 있고, 아래 층으로 옮긴 규칙은 `lower_rules:`에만.
+    새 접두 id(v1.12-k6 QF-007 따위)는 옛 꼴 보기에 자리가 없어 본체 규칙 기록에서 찾는다."""
+    from techdoc_core.rules.legacy_view import read_records
+
     specs = load_gate_specs([("core", core_bundle_dir())])
-    missing = {g: [r for r in s.rules if r not in rules] for g, s in specs.items()}
+    known = set(rules) | {r.id for r in read_records(core_bundle_dir())}
+    missing = {g: [r for r in s.rules if r not in known] for g, s in specs.items()}
     assert {g: v for g, v in missing.items() if v} == {}
     claimed = {g: [r for r in s.lower_rules if r in rules] for g, s in specs.items()}
     assert {g: v for g, v in claimed.items() if v} == {}
@@ -57,7 +61,9 @@ SERIES_WORDS = re.compile(
     r"(?<![가-힣])(?:편|권)(?=[\s·,.)」]|마다|별|을|이|은|에|과|도|만|째|$)"
     r"|덱|포털|시리즈|총서|슬라이드|판권|간지|인쇄본|발표자료|발표자|앞표지|뒷표지|PowerPoint|PPTX")
 # 층 이름 자체를 설명하는 규칙만 허용
-SERIES_WORDS_ALLOWED = {"P-019", "P-020"}
+# v1.12-k6(설계 D.7·D.5): 덱은 본체 산출물이라 덱·인쇄본 확정·덜어 낸 목록 절차 규칙(W-312 = 시리즈 결정 F-3,
+# W-314)은 그 낱말을 문구에 가진다 — 시리즈 관례가 아니라 본체 산출물 이름이다
+SERIES_WORDS_ALLOWED = {"P-019", "P-020", "W-312", "W-314"}
 
 
 def test_public_core_rules_have_no_series_book_deck_words(rules):
