@@ -1,0 +1,723 @@
+# 본체 규칙 정본 — 영역 I 기술 무결성 (규칙 기록 꼴 techdoc-rule/2, v1.12-k5 결정 E28).
+# 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
+# 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
+# 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+schema: techdoc-rule/2
+owner: 규칙 관리자(플러그인)
+changes:
+- date: '2026-12-01'
+  change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
+  origin:
+  - E28
+rules:
+- id: Q8-001
+  title: 인용과 괄호 덧말 사이 한 칸
+  level: M1
+  statement: 인용 뒤 괄호 덧말은 한 칸 띄운다 — 「[REF-262] (표 13.3-2)」. 붙여 쓰면 마크다운 링크가 되어 죽은 링크가 된다(괄호가 다음 줄에서 닫혀도 같다).
+  rationale: 인용 뒤 괄호 덧말 사이 공백이 없으면 마크다운이 죽은 링크를 만든다 — 렌더 결함 방지
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  examples:
+    bad:
+    - …로 보고되었다[REF-012](표 2-1).
+    good:
+    - …로 보고되었다[REF-012] (표 2-1).
+  exceptions:
+    deviation: record
+    allowed_when: ''
+  check:
+  - means: gate
+    ref: V45
+    action: 막음
+  enforcement:
+    plan:
+      task: k11
+      due: 1.13.0
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: trial
+    since: 1.12.0
+    promote_when:
+      acceptance: 사용자 일괄 수락(F-1)
+  review_by:
+    release: 1.13.0
+    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+  tests:
+  - tests/test_core_rules_k5.py::test_m1_trial_records_complete
+  - tests/test_qc_gates_citation.py
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+  - date: '2026-12-01'
+    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락(F-1) 전 trial
+    origin:
+    - E28
+    decided_by: agent
+    method: 후보 — 사용자 확인 대기
+- id: Q8-002
+  title: 표 마지막 행 뒤 빈 줄
+  level: M1
+  statement: 표 마지막 행 뒤에 빈 줄을 둔다. 없으면 설명 문단이 표의 마지막 행으로 삼켜진다.
+  rationale: 표 끝 빈 줄이 없으면 뒤 문단이 표 행으로 삼켜진다 — 마크다운 파싱 결함 방지
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  examples:
+    bad:
+    - '| 항목 | 값 |
+
+      |---|---|
+
+      | 가 | 1 |
+
+      표 아래 설명 문단이 빈 줄 없이 바로 이어진다.'
+    good:
+    - '| 항목 | 값 |
+
+      |---|---|
+
+      | 가 | 1 |
+
+
+      표 아래 설명 문단은 빈 줄 뒤에 둔다.'
+  exceptions:
+    deviation: record
+    allowed_when: ''
+  check:
+  - means: gate
+    ref: V15
+    action: 막음
+  enforcement:
+    plan:
+      task: k11
+      due: 1.13.0
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: trial
+    since: 1.12.0
+    promote_when:
+      acceptance: 사용자 일괄 수락(F-1)
+  review_by:
+    release: 1.13.0
+    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+  tests:
+  - tests/test_core_rules_k5.py::test_m1_trial_records_complete
+  - tests/test_qc_gates_captions.py
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+  - date: '2026-12-01'
+    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락(F-1) 전 trial
+    origin:
+    - E28
+    decided_by: agent
+    method: 후보 — 사용자 확인 대기
+- id: Q8-007
+  title: 수식 안 한글은 text 로, 첨자에 두지 않음
+  level: S
+  statement: 수식 안 한글은 text 명령으로 감싸고 첨자·underbrace 설명에 두지 않는다. 기호는 영문으로 두고 뜻은 수식 아래 「여기서 …」 문장으로 푼다.
+  rationale: 수식 안 한글이 text 명령 밖이면 수식 조판이 깨진다 — 수식 렌더 결함 방지
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: gate
+    ref: V48
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-008
+  title: 숫자가 뒤따르지 않는 통화 기호는 이스케이프
+  level: S
+  statement: 「US$는」·「21.50 $/m³」처럼 숫자가 뒤따르지 않는 통화 $ 는 역슬래시로 이스케이프한다. 코드 펜스 안은 이스케이프하지 않는다.
+  rationale: 이스케이프 없는 통화 $가 수식 구분자로 읽혀 본문이 깨진다 — 수식 렌더 결함 방지
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: gate
+    ref: V49
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-018
+  title: mermaid 마디 글의 물결표
+  level: S
+  statement: mermaid 마디 글 안에 「~」가 둘 있으면 지움줄로 읽히므로 홑 물결표를 그대로 두지 않는다.
+  rationale: 마디 글 안 물결표 둘이 지움줄로 읽혀 그림이 깨진다 — mermaid 렌더 결함 방지
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: gate
+    ref: V73
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-019
+  title: 그림 글자는 웹북·PDF 둘 다 실측
+  level: S
+  statement: 그래프·흐름도 글자의 글꼴·크기는 원고 명세가 아니라 그려진 결과물에서 웹북과 인쇄 PDF 둘 다 실측해 확인한다.
+  rationale: 그림 글자의 글꼴·크기는 그려진 결과물을 실측해야 확인된다 — 실측 기능
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: gate
+    ref: REV-qc_capture
+    action: 기록만
+  - means: gate
+    ref: REV-check_diagram_text
+    action: 막음
+  - means: gate
+    ref: AT-pdf-mermaid
+    action: 경고
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-022
+  title: 표 행 사이에 빈 줄 금지
+  level: S
+  statement: 표 행 사이에 빈 줄을 두지 않는다(파싱 실패).
+  rationale: 표 행 사이 빈 줄은 파싱 실패 — 마크다운 렌더 결함 방지
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-023
+  title: 렌더 순서 — 코드 펜스·mermaid·수식 보호
+  level: S
+  statement: md2html 에 fenced_code 확장을 넣고 mermaid 보호 → 수식 보호 → 변환 → 수식 복원 → mermaid 복원 순서로 처리한다.
+  rationale: 코드 펜스·mermaid·수식 보호 순서가 어긋나면 변환 결과가 깨진다 — 렌더 순서 기능
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-024
+  title: 수식 무결성 — 제어문자 복원·부등호
+  level: M1
+  statement: 카드 LaTeX 의 제어문자 오염을 스캔·복원하고 $$ 안 리터럴 부등호는 lt·gt 명령으로 바꾸며 mjx-merror 0 을 확인한다.
+  rationale: 수식 제어문자 오염·부등호가 수식 렌더 오류를 만든다 — 수식 무결성 기능
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  examples:
+    bad:
+    - $$ a < b $$처럼 수식 안 부등호를 그대로 쓴다.
+    good:
+    - $$ a \lt b $$처럼 부등호를 lt 명령으로 쓴다.
+  exceptions:
+    deviation: record
+    allowed_when: ''
+  check:
+  - means: gate
+    ref: V37
+    action: 막음
+  enforcement:
+    plan:
+      task: k11
+      due: 1.13.0
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: trial
+    since: 1.12.0
+    promote_when:
+      acceptance: 사용자 일괄 수락(F-1)
+  review_by:
+    release: 1.13.0
+    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+  tests:
+  - tests/test_core_rules_k5.py::test_m1_trial_records_complete
+  - tests/test_qc_gates_notation.py
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+  - date: '2026-12-01'
+    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락(F-1) 전 trial
+    origin:
+    - E28
+    decided_by: agent
+    method: 후보 — 사용자 확인 대기
+- id: Q8-025
+  title: mermaid 전 블록 parse 검증과 라벨 인용
+  level: S
+  statement: 웹북 번들 mermaid 로 모든 블록을 parse 하고, subgraph 제목·엣지 라벨의 공백·괄호·특수문자는 따옴표로 감싸며 줄바꿈은 br 태그로 쓴다.
+  rationale: mermaid 전 블록 parse와 라벨 인용이 없으면 그림이 빈 칸으로 나온다 — 렌더 검증 기능
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: gate
+    ref: REV-check_mermaid
+    action: 막음
+  - means: gate
+    ref: PLG-FG-mermaid_label_risk
+    action: 경고
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-026
+  title: 콜아웃 본문은 4칸 들여쓰기
+  level: S
+  statement: '!!! 다음 첫 줄은 4칸 들여쓰기여야 하며 1~3칸이면 본문이 상자 밖으로 떨어진다.'
+  rationale: 콜아웃 본문 들여쓰기가 틀리면 본문이 상자 밖으로 떨어진다 — 마크다운 확장 결함 방지
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: gate
+    ref: V22
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-030
+  title: 결과물 실측 결함은 문서마다 0, 캡처는 커밋하지 않음
+  level: S
+  statement: 한 글자만 다음 줄·그림 글 겹침·표 넘침 같은 결과물 실측 결함은 문서마다 0 으로 만든다. 캡처 폴더는 저장소에 넣지 않고 결함 목록 파일만 커밋한다.
+  rationale: 한 글자 다음 줄·그림 글 겹침·표 넘침 같은 실측 결함 0 — 결과물 실측 기능
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: gate
+    ref: REV-qc_capture
+    action: 기록만
+  - means: gate
+    ref: REV-qc_ledger
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-038
+  title: 쪽 폭 넘침 0 — 한 요소가 문서 전체를 축소
+  level: S
+  statement: 쪽 폭을 넘는 요소가 하나라도 있으면 Chromium 이 문서 전체를 줄여 찍으므로 「쪽 폭 초과」「축소 의심」이 0 이어야 한다. 넘침 허용값은 tok.print.check.width_tolerance.
+  rationale: 쪽 폭을 넘는 요소가 문서 전체를 축소해 글자가 작아지는 것을 막는 실측 점검
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: gate
+    ref: AT-pdf-width
+    action: 경고
+  - means: gate
+    ref: AT-pdf-bodypt
+    action: 경고
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-064
+  title: 도형 글자 하한 미달은 실패로 보고
+  level: S
+  statement: 인쇄 PDF 는 도형·차트마다 인쇄된 가장 작은 글자를 실측해 tok.print.size.small 미만 그림을 목록으로 보고하고, tok.print.size.min 미만이면 글자를 줄이지 않고 한 쪽 배치나 90° 돌림 가운데 하한을 지키는 자리로 옮긴다(둘 다 되면 바로 선 한 쪽, 그림은 쪼개지 않는다). 그래도 미만이면 그림을 그대로 둔 채 실패로 보고하고 빌드는 실패로 끝난다 — 명시적 허용 옵션을 줄 때만 경고로 낮춘다.
+  rationale: 도형 글자 하한 미달을 실측해 돌림·한 쪽 배치로 지키고 못 지키면 실패로 보고 — 실측·배치 기능(축소로 숨기지 않음)
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-075
+  title: PDF 서체는 로컬 글꼴
+  level: S
+  statement: 인쇄 시 인터넷이 필요한 CDN 글꼴 대신 로컬 글꼴(웹북 assets 또는 설치 글꼴)을 쓴다.
+  rationale: 인쇄 시 인터넷이 필요한 CDN 글꼴 대신 로컬 글꼴 — 오프라인 렌더 동작
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: template
+    tool: 생성기
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-077
+  title: PDF 검증 항목
+  level: S
+  statement: 쪽 폭 넘침 0 · 전 쪽 글자 크기 축소 없음(PyMuPDF 표본) · mermaid 렌더 실패 0 · 차례→절 내부 링크 동작 · 무작위 10쪽 육안.
+  rationale: PDF 검증 항목(쪽 폭·글자 크기·그림 렌더·차례 링크) — 검증 기능
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: gate
+    ref: AT-pdf-width
+    action: 경고
+  - means: gate
+    ref: AT-pdf-bodypt
+    action: 경고
+  - means: gate
+    ref: AT-pdf-mermaid
+    action: 경고
+  - means: gate
+    ref: AT-pdf-toc
+    action: 경고
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-084
+  title: PDF 는 웹북 HTML 을 그대로 읽는다
+  level: S
+  statement: PDF 는 웹북 HTML 을 그대로 읽고 변환기를 다시 돌리지 않아 화면판과 인쇄판이 갈리지 않게 하며, 본문 글자 크기를 실측해 값 tok.print.size.body 가 아니면 경고한다.
+  rationale: PDF는 웹북 HTML을 그대로 읽어 화면판과 인쇄판이 갈리지 않게 한다 — 파이프라인 동작
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: gate
+    ref: AT-release-moved
+    action: 막음
+  - means: gate
+    ref: AT-pdf-bodypt
+    action: 경고
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-090
+  title: 카드 완결성 검증 시점과 판정
+  level: S
+  statement: '본문 호출 한 건이 끝난 직후·세션 시작 때·카테고리 검토 직전에 verify_cards.py 로 카드 완결성을 재고, 사이즈별 본문 글자 하한(값: tok.plugin.card_min_chars)과 종결부로 판정한다. WARN 은 위양성이 많아 의심 카드 상세를 보고 정한다.'
+  rationale: 카드 완결성 검증 시점·판정은 품질 검증 절차 기능
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: function
+  check:
+  - means: gate
+    tool: 검사기
+    action: 경고
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q9-022
+  title: 의미색은 강조색과 함께 바꾸지 않음
+  level: S
+  statement: 의미색(위험 tok.color.semantic.risk · 주의 tok.color.semantic.caution · 보조 회색 tok.color.semantic.sub)은 문서 강조색과 함께 바꾸지 않는 고정값이고, 적색은 위험에만 쓴다.
+  rationale: 의미색(위험·주의·보조)은 강조색을 바꿔도 고정이어야 의미가 전달된다 — 정체성 값이 아니라 의미 전달 규칙
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q9
+  design_class: function
+  check:
+  - means: template
+    tool: 생성기
+    action: 구조
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q9-026
+  title: 구분용 색 나눔은 허용
+  level: S
+  statement: 층마다 다른 색·계단 단계색·위험색처럼 항목마다 색이 다른 구분용 색은 괜찮다.
+  rationale: 구분용 색 나눔은 허용한다는 예외 규정 — 색 사용 허용 범위
+  scope:
+    layer: core
+    areas:
+    - I
+  core:
+  - 품질
+  legacy_area: Q9
+  design_class: function
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전

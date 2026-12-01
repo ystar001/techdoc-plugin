@@ -8,7 +8,6 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-import yaml
 
 from techdoc_core.bundles.loader import core_bundle_dir, load_rule_specs
 from techdoc_core.qc.fixers import (
@@ -20,6 +19,7 @@ from techdoc_core.qc.fixers import (
     suggest_fixers,
     tool_kind,
 )
+from techdoc_core.rules.legacy_view import core_rows
 from techdoc_core.terms import Rejected, Term, TermBook, Unit
 
 TABLE = "| 가 | 나 |\n|---|---|\n| 1 | 2 |"
@@ -145,7 +145,7 @@ def test_f104_tool_rules_mapped_to_fixers():
     """F104 ④ — 공개 본체 규칙의 도구 집행 항목은 모두 종류(교정기·검사기·생성기)로 갈리고,
     교정기 종류는 본체 교정기에 이어지거나 「본체 교정기 없음」을 밝힌다. 교정기 ↔ 규칙 대응은
     코드(FIXERS)와 rules.yaml이 같다."""
-    rows = yaml.safe_load((core_bundle_dir() / "rules.yaml").read_text(encoding="utf-8"))
+    rows = core_rows()  # v1.12-k5: 본체 규칙 정본의 옛 꼴 보기
     tool = [(r["id"], e) for r in rows for e in r["enforce"] if "tool" in e]
     assert len({rid for rid, _ in tool}) >= 20
     by_rule = {r["id"]: r for r in rows}

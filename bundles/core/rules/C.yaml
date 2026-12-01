@@ -1,0 +1,470 @@
+# 본체 규칙 정본 — 영역 C 내용 (규칙 기록 꼴 techdoc-rule/2, v1.12-k5 결정 E28).
+# 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
+# 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
+# 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+schema: techdoc-rule/2
+owner: 규칙 관리자(플러그인)
+changes:
+- date: '2026-12-01'
+  change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
+  origin:
+  - E28
+rules:
+- id: Q1-002
+  title: 요약은 본문에 없는 것을 말하지 않음
+  level: M1
+  statement: 요약·결론은 본문에 없는 이름·수치를 말하지 않는다.
+  rationale: 요약·결론만 읽는 독자가 많아, 본문에 없는 이름·수치가 거기 들어가면 확인할 길 없는 주장이 그대로 퍼진다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  examples:
+    bad:
+    - '요약: 새 절차를 도입한 뒤 처리 시간이 35% 줄었다. (본문 어디에도 35%가 없다)'
+    good:
+    - '요약: 새 절차를 도입한 뒤 처리 시간이 본문 표 2-1의 측정값(35%)만큼 줄었다. (본문 표 2-1에 같은 값이 있다)'
+  exceptions:
+    deviation: record
+    allowed_when: ''
+  check:
+  - means: gate
+    ref: V14
+    action: 막음
+  - means: gate
+    ref: V57
+    action: 막음
+  enforcement:
+    plan:
+      task: k11
+      due: 1.13.0
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: trial
+    since: 1.12.0
+    promote_when:
+      acceptance: 사용자 일괄 수락(F-1)
+  review_by:
+    release: 1.13.0
+    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+  tests:
+  - tests/test_core_rules_k5.py::test_m1_trial_records_complete
+  - tests/test_qc_gates_notation.py
+  - tests/test_qc_gates_structure.py
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+  - date: '2026-12-01'
+    change: 등급 S → M1 후보(설계 D.6 ②) — 사용자 일괄 수락(F-1) 전 trial
+    origin:
+    - E28
+    decided_by: agent
+    method: 후보 — 사용자 확인 대기
+- id: Q1-007
+  title: 순서형 척도는 평균 내지 않음
+  level: S
+  statement: 순서형 척도(BBCH 등)는 등간이 아니므로 평균 내지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  check:
+  - means: review
+    ref: perspective:domain
+    reviewer: 분야 전문가
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q1-008
+  title: R²·정확도에는 조건 라벨
+  level: S
+  statement: R²·정확도 같은 성능 값은 대상·시기·모형에 따라 달라지므로 조건 라벨을 붙인다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  check:
+  - means: review
+    ref: perspective:domain
+    reviewer: 분야 전문가
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q1-009
+  title: 계통오차는 융합으로 줄지 않음
+  level: S
+  statement: 여러 자료를 융합해 줄어드는 것은 우연오차이며 계통오차(편의)는 줄지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  check:
+  - means: review
+    ref: perspective:domain
+    reviewer: 분야 전문가
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q1-010
+  title: 등급·수준은 우열이 아니라 목적별 적정
+  level: S
+  statement: 적합성 등급·도입 수준처럼 높을수록 좋다고 읽히기 쉬운 척도는 우열이 아니라 목적에 맞는 수준으로 쓴다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  check:
+  - means: review
+    ref: perspective:domain
+    reviewer: 분야 전문가
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q1-011
+  title: 절에는 사례가 하나 이상
+  level: S
+  statement: 절마다 수치·조건값·판정 결과 가운데 하나 이상의 사례를 둔다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  check:
+  - means: gate
+    ref: V32
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q1-011b
+  title: 사례가 없는 절은 「(자료 보완 필요)」
+  level: S
+  statement: 사례(수치·조건값·판정 결과)를 구하지 못한 절은 「(자료 보완 필요)」로 적는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q1-020
+  title: 성과는 같은 해 대조와의 차이
+  level: S
+  statement: 성과는 같은 해 대조와의 차이로 보고, 도입 전후 단순 비교는 해 효과가 섞인다는 표지 없이 쓰지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  check:
+  - means: review
+    ref: perspective:domain
+    reviewer: 분야 전문가
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q1-032
+  title: 가정이 판단 기준에 들면 표에도 표시
+  level: M1
+  statement: 가정이 표준표·규칙·임계값에 들어가면 그 표·규칙에도 「작업 가정」 표시를 달고, 까닭을 하나도 댈 수 없는 값은 지운다.
+  rationale: 가정값이 표·임계값에 들어간 뒤 표지가 없으면 독자가 확인된 기준으로 읽는다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  examples:
+    bad:
+    - 가정한 문턱값을 판정표에 넣고 표에는 아무 표시를 하지 않는다.
+    good:
+    - 가정한 문턱값이 든 판정표 머리에 「작업 가정」 표시와 까닭 한 줄을 단다.
+  exceptions:
+    deviation: record
+    allowed_when: ''
+  check:
+  - means: review
+    ref: perspective:domain
+    reviewer: 분야 전문가
+  enforcement:
+    plan:
+      task: k11
+      due: 1.13.0
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: trial
+    since: 1.12.0
+    promote_when:
+      acceptance: 사용자 일괄 수락(F-1)
+  review_by:
+    release: 1.13.0
+    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+  tests:
+  - tests/test_core_rules_k5.py::test_m1_trial_records_complete
+  - tests/test_review_rules.py
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+  - date: '2026-12-01'
+    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락(F-1) 전 trial
+    origin:
+    - E28
+    decided_by: agent
+    method: 후보 — 사용자 확인 대기
+- id: Q1-035
+  title: 별첨 도구 값은 본문 근거만
+  level: S
+  statement: 도구의 값과 항목은 본문에 근거가 있는 것만 쓰고 별첨에서 새 값을 만들지 않으며, 근거 값이 없는 칸은 「현장 기입」으로 비우고 「본문 보강 필요」로 넘긴다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  check:
+  - means: review
+    ref: perspective:domain
+    reviewer: 분야 전문가
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q1-040
+  title: 국내 근거가 없으면 국외 값을 밝혀 씀
+  level: S
+  statement: 국내 근거가 없는 값은 출처가 확인된 국외 값을 쓰고 그 사실을 그 자리에 밝힌다. 가정한 값은 가정이라 밝히고 근거를 달며, 지어내거나 자리표시를 두지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  check:
+  - means: review
+    ref: perspective:domain
+    reviewer: 분야 전문가
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q1-065
+  title: 수치 대조는 붙은 꼴로 통과시키지 않는다
+  level: S
+  statement: 수치 대조는 원고의 공백을 지우지 않고(천 단위 쉼표만 걷음) 숫자로 끝나는 말 바로 뒤 숫자도 찾되 붙은 꼴(「0.595」)로는 통과시키지 않는다. 「12 %」와 「12%」는 같은 값이다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  check:
+  - means: gate
+    ref: DECK-fignums
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q1-072
+  title: 그림의 비례는 원고 수치에 맞춘다
+  level: S
+  statement: 그림 면적·폭·길이가 원고 예시와 다르면 원고의 우선순위가 그림에서 뒤집히므로 원고 수치에 비례를 맞춘다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q1-077
+  title: 점검 주체의 한계를 문서에 밝힌다
+  level: S
+  statement: 점검은 모두 Claude 작업자가 하며, 실제 전문가·현장 검증은 발간 뒤 과제로 「이 문서의 한계」 항에 밝힌다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - C
+  core:
+  - 품질
+  legacy_area: Q1
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전

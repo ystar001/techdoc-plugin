@@ -141,10 +141,9 @@ def test_f91_place_prefers_upright_own_page_when_both_pass():
 
 def test_f91_public_rule_q8_064_says_failure():
     """공개 규칙 Q8-064가 코드와 같은 말을 한다 — 하한 미달은 실패, 허용 옵션만 경고, small 미만은 목록."""
-    import yaml
+    from techdoc_core.rules.legacy_view import core_rows
 
-    rules = yaml.safe_load((Path(pb.__file__).resolve().parents[2] / "bundles" / "core" / "rules.yaml")
-                           .read_text(encoding="utf-8"))
+    rules = core_rows()  # v1.12-k5: 본체 규칙 정본(bundles/core/rules/<영역>.yaml)의 옛 꼴 보기
     r = next(x for x in rules if x["id"] == "Q8-064")
     assert "실패" in r["title"] and "빌드는 막지 않" not in r["rule"]
     assert "tok.print.size.small" in r["rule"] and "tok.print.size.min" in r["rule"]

@@ -1,12 +1,13 @@
-"""본체 규칙 묶음 공개판 `bundles/core/rules.yaml` (v1.11-c, E15·E18 9).
+"""본체 규칙 묶음 공개판 (v1.11-c, E15·E18 9 — v1.12-k5부터 손 정본 `bundles/core/rules/<영역>.yaml`).
 
-공개판은 시리즈 규칙 대장에서 `scripts.bundle_split --public-map`으로 만든 생성물이다.
-여기서는 생성 결과가 지켜야 할 계약만 본다 — 스키마, 게이트 참조, 분야 낱말 없음, 비공개 필드 없음.
+v1.11-c~v1.12-k4에는 시리즈 대장에서 `scripts.bundle_split --public-map`으로 만든 생성물
+`bundles/core/rules.yaml`이었고, k5에서 그 문구를 규칙 기록 꼴 정본으로 옮겼다(결정 E28). 여기서는 옛 꼴 보기
+(`load_rule_specs`·`legacy_view.core_rows`)로 읽은 공개 본체가 지켜야 할 계약을 본다 — 스키마, 게이트 참조,
+분야 낱말 없음, 비공개 필드 없음.
 """
 import re
 
 import pytest
-import yaml
 
 from techdoc_core.bundles.loader import (
     BundleError,
@@ -14,6 +15,7 @@ from techdoc_core.bundles.loader import (
     load_gate_specs,
     load_rule_specs,
 )
+from techdoc_core.rules.legacy_view import core_rows
 
 # 공개판에 나오면 안 되는 분야(농업) 낱말 — 시험 안에 둔 작은 표본(비공개 낱말 목록은 쓰지 않음).
 # 정규식: 「저작물」·「재배치」처럼 겉모양만 같은 낱말은 뺀다
@@ -77,7 +79,7 @@ def test_series_word_pattern_skips_lookalikes():
 
 
 def test_public_core_rules_have_no_private_fields():
-    rows = yaml.safe_load((core_bundle_dir() / "rules.yaml").read_text(encoding="utf-8"))
+    rows = core_rows()
     leaked = {r["id"]: sorted(PRIVATE_FIELDS & set(r)) for r in rows}
     assert {k: v for k, v in leaked.items() if v} == {}
     # enforce는 게이트 연결·사람 검토 연결(관점, v1.12-f8 F104 ③)·도구 종류와 본체 교정기 연결
@@ -88,9 +90,9 @@ def test_public_core_rules_have_no_private_fields():
     assert {e["tool"] for r in rows for e in r["enforce"] if "tool" in e} <= {"교정기", "검사기", "생성기"}
 
 
-def test_reworded_rules_are_marked(rules):
-    marked = [r for r in rules.values() if r.model_dump().get("edition")]
-    assert marked and all(r.model_dump()["edition"] == "플러그인 판 문구" for r in marked)
+def test_reworded_marker_moved_to_private_provenance(rules):
+    """v1.12-k5: 「플러그인 판 문구」(edition) 표시는 공개판에서 걷어 비공개 provenance(의미 대조)로 옮겼다."""
+    assert not [r.id for r in rules.values() if r.model_dump().get("edition")]
 
 
 def test_rule_specs_layer_duplicate_is_error(tmp_path):

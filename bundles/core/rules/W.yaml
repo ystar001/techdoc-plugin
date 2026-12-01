@@ -1,0 +1,1633 @@
+# 본체 규칙 정본 — 영역 W 절차 (규칙 기록 꼴 techdoc-rule/2, v1.12-k5 결정 E28).
+# 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
+# 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
+# 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+schema: techdoc-rule/2
+owner: 규칙 관리자(플러그인)
+changes:
+- date: '2026-12-01'
+  change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
+  origin:
+  - E28
+rules:
+- id: P-014
+  title: 확산은 글이 아니라 코드로
+  level: S
+  statement: 규칙·값을 여러 곳에 퍼뜨릴 때는 문서 안내가 아니라 생성·동기화 스크립트로 한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: P
+  check:
+  - means: template
+    tool: 생성기
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-015
+  title: 검사는 산출물의 마지막 형태에서 한다
+  level: S
+  statement: 검사는 조립 전 중간물이 아니라 표지까지 붙인 최종 산출물에서 다시 잰다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: P
+  check:
+  - means: gate
+    tool: 검사기
+    action: 경고
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-016
+  title: 품질점검은 영역 × 방법 × 시점, 한 항목 한 자리
+  level: S
+  statement: 품질점검은 무엇을(영역 Q1~Q9) × 어떻게(방법 A·B·C) × 언제(시점) 세 축으로 짜고, 한 항목은 세 축 위에 한 자리만 갖는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  - 일관성
+  legacy_area: P
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-018
+  title: 기계로 잡을 것은 게이트, 판단은 검토, 화면 전용은 실측
+  level: S
+  statement: 기계로 잡을 수 있는 것은 게이트로, 사람의 판단이 필요한 것은 전문가 검토로, 화면·PDF 에서만 보이는 것은 결과물 실측으로 잡는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: P
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-019
+  title: 자산은 네 층 — 본체·문서 종류·분야·시리즈
+  level: S
+  statement: 규칙·도구 자산을 본체 / 문서 종류 / 분야 / 시리즈의 네 층으로 나눈다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: P
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-020
+  title: 일반과 특수를 가르고 본체가 묶음을 읽는다
+  level: S
+  statement: 모든 기술 문서에 맞는 것은 본체로, 특정 시리즈에만 맞는 값(대표 사례·편 코드·표지 값)은 프로젝트 묶음으로 두고 본체가 그 묶음을 읽어 쓴다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: P
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-021
+  title: 규칙은 데이터로, 검사는 규칙 번호를 단다
+  level: S
+  statement: 규칙은 사람이 읽는 문서이면서 기계가 읽는 목록(번호·적용 범위·게이트·근거)이어야 하고, 게이트는 규칙 번호를 단다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: P
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-022
+  title: 한 자산, 한 자리
+  level: S
+  statement: 같은 기준이 문서·스크립트·프롬프트에 따로 쓰여 있으면 하나를 정본으로 하고 나머지는 거기서 만든다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: P
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-023
+  title: 확정된 판단을 회귀 시험 자료로
+  level: S
+  statement: 원고·게이트 결과·사용자 결정을 시험 자료로 삼아, 도구를 고쳐도 이미 확정된 판단이 깨지지 않게 한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  - 일관성
+  legacy_area: P
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-002
+  title: 완료 판정 — 렌더 먼저, 그 뒤 게이트 전부 0
+  level: S
+  statement: '렌더를 먼저 돌린 뒤 게이트(값: tok.gate_range)를 돌려 전부 0 이어야 끝이다. 착수 전 규모는 옛 판을 기준선으로 잰다.'
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    tool: 검사기
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-004
+  title: 생성물은 손으로 고치지 않는다 — 원천을 고쳐 다시 만든다
+  level: S
+  statement: 카드·spec·팔레트 원본 같은 원천이 정본이다. 렌더·웹북·PDF·팔레트 파일 같은 생성물은 직접 고치지 않고 원천을 고쳐 다시 만든다(손으로 고친 것은 다음 빌드에서 사라진다).
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  - 품질
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  - means: gate
+    tool: 검사기
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-005
+  title: REF ID 를 다시 매기지 않는다
+  level: S
+  statement: REF ID 를 다시 매기지 않으며(인용이 깨진다), 줄일 때는 인용 기반으로 걷는다. 문서를 나눠도 REF 번호는 물려받는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-006
+  title: 규칙이 안 맞으면 문서가 아니라 규칙을 고친다
+  level: S
+  statement: 모든 문서에 같은 기준과 임계를 쓴다. 규칙이 어느 문서에 맞지 않으면 그 문서에서 바꾸지 말고 규칙(과 절차서·프롬프트)을 고친다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-008
+  title: 조사·어미 판단은 기계로 고치지 않음
+  level: S
+  statement: 조사와 어미를 갈라야 하는 교정은 정규식으로 하지 않는다. 문체 리포트는 밀도만 재고 고치는 것은 사람이다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 쉬운 말
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    tool: 검사기
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-018
+  title: 역할 설명 게이트(V67)는 사람 판정
+  level: S
+  statement: V67 은 꼴을 잡아 사람이 판정하며 0 이 목표가 아니다. 남긴 곳은 까닭을 문서 기록에 적고, 지운 자리 앞뒤 연결과 번호 목록을 다시 본다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    ref: V67
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-021
+  title: 표현 다듬기는 값·출처·뜻 불변, 문장 대장
+  level: S
+  statement: 표현을 다듬을 때 값·단위·출처 표시·도표 번호·뜻은 바꾸지 않고 기계로 전후 대조하며, 문장마다 전→후 대장을 남긴다. 서브에이전트에 맡길 때는 「값·근거 보존」과 「새 내용 문장 금지」를 함께 준다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  - 쉬운 말
+  legacy_area: W
+  achieve:
+  - means: fixer
+    ref: FX-ledger
+  check:
+  - means: gate
+    tool: 검사기
+    action: 막음
+  - means: gate
+    tool: 검사기
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-028
+  title: 절 번호 대응표와 문서 사이 호출
+  level: S
+  statement: 절이 합쳐지거나 나뉘면 절 번호를 다시 매기고 옛→새 대응표를 남기며, 문서 안 호출과 다른 문서가 부르는 곳을 함께 고친다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: W
+  check:
+  - means: gate
+    ref: V2
+    action: 막음
+  - means: gate
+    ref: V12
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-030
+  title: 문체를 되돌릴 때의 차례
+  level: S
+  statement: 문체를 되돌릴 때는 바꾸기 전 문장을 먼저 되살리고, 그 뒤 손질된 문장의 끝맺음만 고치며 뜻·값·문장 수는 바꾸지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 쉬운 말
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-033
+  title: 이 절만 읽고 판단할 수 있는가
+  level: S
+  statement: 절마다 그 절만 읽고 그 판단을 내릴 수 있는지 보고, 모자라면 그 자리에서 보강한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-033b
+  title: 전문가 검토는 두 관점 — 지우면 안 되는 것·설명이 끊긴 곳
+  level: S
+  statement: 줄이는 작업의 전문가 검토는 분야 전문가(지우면 안 되는 것)와 독자(설명이 끊긴 곳) 두 관점으로 한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:domain
+    reviewer: 분야 전문가
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-034
+  title: 옮길 때는 받는 자리에서 쓰는 것만
+  level: S
+  statement: 내용을 옮길 때는 받는 자리에서 독자가 쓰는 것만 옮기고, 쓰이지 않는 것은 되살림 자료에만 남긴다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-035
+  title: AI 전문가 검토는 실제 검토를 대신하지 않음
+  level: S
+  statement: Claude 작업자의 전문가 관점 검토는 실제 전문가 검토를 대신하지 않으며, 그렇다고 작업을 멈추지 않고 실제 전문가·현장 검증은 발간 뒤 과제로 문서 한계에 밝힌다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-041
+  title: 게이트가 실제로 대상을 보았는지 확인
+  level: S
+  statement: 게이트는 대상 판을 환경변수로 고르고, 실제로 대상 파일을 읽었는지 확인한다. 대상을 하나도 읽지 못한 0건은 통과가 아니다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-042
+  title: --apply 도구는 dry-run 먼저
+  level: S
+  statement: 고치는 도구는 인자 없이 돌리면 dry-run 이며, 항상 dry-run 으로 범위를 본 뒤 적용한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-043
+  title: 정규식·패치는 파일로 쓰고 자기검사
+  level: S
+  statement: 일괄 치환 정규식과 소스 패치는 셸 히어독에 쓰지 않고 스크립트 파일로 저장해 돌리며, 채택 전에 잡을 것·잡지 않을 것을 넣어 자기검사한다. 한글 뒤에 단어 경계를 두지 않고, 소스를 고친 뒤에는 구문 검사를 한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    tool: 검사기
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-044
+  title: 게이트 0 이 다 된 것이 아님
+  level: S
+  statement: 게이트는 금지어가 있는지를, 리뷰는 그 말이 맞는지를 본다. 게이트가 0 이어도 전문가 리뷰를 거친다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-045
+  title: 사람 눈으로 잡은 결함 유형은 게이트로 승격
+  level: S
+  statement: 사람 눈으로 잡은 결함 유형은 게이트 정본에 기계 검사로 승격해야 닫히고, 검사를 못 만들면 절차 규정으로 남기며 둘 다 못 하면 「미해결」로 둔다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-046
+  title: 지적은 원문·실측으로 다시 확인한 뒤 반영·보류·기각
+  level: S
+  statement: 검토 보고를 그대로 받아 적지 않는다. 지적받은 자리를 하나씩 원문·실측으로 다시 확인한 뒤 반영하고, 범위 밖은 보류, 틀렸으면 기각하며 무엇을 어떻게 확인했는지 적는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-048
+  title: 브리프·검토 기준에 판단 기준을 늘 넣음
+  level: S
+  statement: 서브에이전트 브리프와 검토 기준에는 핵심 규칙 셋(네 원칙)·세 물음·한계 명시를 늘 넣는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-052
+  title: 이미 규칙이 된 판단은 묻지 않고, 맞지 않는 경우는 묻는다
+  level: S
+  statement: 이미 규칙이 된 판단은 사용자에게 다시 묻지 않는다. 규칙이 그 문서에 맞지 않으면 문서에서 바꾸지 말고 사용자에게 물어 규칙을 고친다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-062
+  title: 뜻이 달라질 수 있는 자리는 사용자가 봄
+  level: S
+  statement: 다듬기로 뜻이 미세하게 달라질 수 있는 자리는 분야 관점으로 표시해 사용자가 본다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-067
+  title: 결함 수정이 먼저, 가독성 보강은 뒤
+  level: S
+  statement: 표·수식·도해가 깨져 있으면 결함 수정 절차를 먼저 하고, 내용은 멀쩡한데 읽기 어려우면 가독성 보강(구조 재배치)을 뒤에 한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-068
+  title: 면제는 의례문만, 면제해도 무시각런은 지킴
+  level: S
+  statement: 시각요소가 부자연스러운 의례문(발간사 등)만 시각요소 기준에서 면제하고 사유를 남기며, 면제해도 무시각런 상한은 지킨다. 본문 절·별첨은 면제하지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    tool: 검사기
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-069
+  title: 정리 착수 전 스냅샷과 기준 검증
+  level: S
+  statement: 정리 작업 착수 전에 커밋으로 스냅샷을 만들고 카드 검증 FAIL 0 을 확인하며 대상 현황을 파악한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    tool: 검사기
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-071
+  title: 정리 검증 묶음과 로컬 서버 정리
+  level: S
+  statement: 정리 뒤 카드 검증 FAIL 0·mermaid 파싱 실패 0·제어문자 0·판본 잔재 0·브라우저 실측을 통과하고, 띄운 로컬 서버는 끝나면 반드시 정리한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    tool: 검사기
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-073
+  title: 개정 검증은 네 가지, 서로 대체되지 않음
+  level: S
+  statement: 개정 검증은 ① 명세 일치 ② 규약 준수 ③ 무결성 ④ 회귀 없음을 보며, 넷은 서로 대체되지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-075
+  title: 게이트 설정 규율 — 임계는 공통, 면제는 항목별
+  level: S
+  statement: 통과시키려고 임계를 낮추지 않는다. 임계는 공통으로 두고, 사전(잔재·폐기어·누출 등)과 면제는 프로젝트 설정 파일에 항목별로 사유와 함께 적으며, 게이트를 끄는 것도 그 파일로만 한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    ref: V1
+    action: 막음
+  - means: gate
+    ref: V5
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-076
+  title: 검증 4계층 — 카드 1건 검사를 건너뛰지 않음
+  level: S
+  statement: 저장 직후·카드 1건 완료 직후·장 묶음·릴리스 전의 네 계층으로 검증하고, 가장 싼 카드 1건 검사를 건너뛰지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    tool: 검사기
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-077
+  title: 공용 수정기를 검사기로 게이트에 물림
+  level: S
+  statement: 공용 수정 스크립트는 기본 dry-run 이라 그대로 검사기로 쓰며, 표·링크·디자인 드리프트·mermaid 파싱 검사(T1~T8)를 게이트로 돌리고 「건너뜀」도 실패로 센다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  achieve:
+  - means: fixer
+    ref: FX-ledger
+  - means: fixer
+    ref: FX-terms
+  - means: fixer
+    ref: FX-abbr_origin
+  - means: fixer
+    ref: FX-figure_call
+  check:
+  - means: fixer
+    tool: 교정기
+    action: 기록만
+  - means: template
+    tool: 생성기
+    action: 막음
+  - means: gate
+    tool: 검사기
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-080
+  title: 개정 명세서는 살아 있는 계약
+  level: S
+  statement: 실제 카드 상태가 개정 명세서의 처분과 일치해야 하며, 옮길 것을 스크립트에 다시 적지 않고 명세서를 읽게 한다. 명세서가 틀렸으면 명세서를 고친다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: W
+  check:
+  - means: gate
+    ref: V9
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-081
+  title: 새 게이트는 위반 사례를 넣어 확인
+  level: S
+  statement: 새 게이트를 만들면 일부러 위반 사례를 넣어 실제로 잡히는지 확인하고, 판정이 어려운 것은 실제로 고친 표현의 확정 목록으로 만든다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    tool: 검사기
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-082
+  title: 카드 생성 호출 동시성 상한
+  level: S
+  statement: '카드 생성·재작성 호출은 동시성 상한(값: tok.card_call_concurrency_max)을 넘지 않는다.'
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-085
+  title: 검증용 임시 복사본은 저장소에 남기지 않음
+  level: S
+  statement: 검증용 임시 복사본은 확인 뒤 지우고 무시 목록으로 막는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-087
+  title: 구조를 지우는 치환은 매치 목록·불변량 확인
+  level: S
+  statement: 캡션·표·펜스처럼 문서 뼈대를 지우는 치환은 적용 전에 매치 목록을 출력하고, 전후로 불변량(캡션 수 등)을 세어 달라지면 그 파일을 건너뛴다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-088
+  title: 치환기는 mermaid 노드를 건드리지 않음
+  level: S
+  statement: 식별자를 서술 참조로 바꾸는 치환기는 mermaid 노드 ID 를 건드리지 않게 가드를 두고, 도해 라벨에는 약칭만 쓴다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    tool: 검사기
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-091
+  title: 캡션 표기는 통일부터 하고 센다
+  level: S
+  statement: 캡션 표기가 갈려 있으면 한 꼴로 통일부터 하고 게이트로 센다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: W
+  check:
+  - means: gate
+    ref: V6
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-117
+  title: 디자인 검토 세 관점을 따로
+  level: S
+  statement: 디자인 시스템·정보시각화·제작 실행성 세 관점을 각각 따로 돌린다 — 한 검토자가 겸하면 형식에 눈이 가 내용을 놓친다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-120
+  title: 같은 경고가 여러 문서에서 되풀이되면 막음 또는 규칙 수정
+  level: S
+  statement: 경고는 배포를 막지 않되 기록에 남기고, 같은 경고가 여러 문서(값 tok.warning_promote_repeat)에서 되풀이되면 막음으로 올리거나 규칙을 고친다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-128
+  title: YAML 흐름 목록 글의 쉼표·쌍점은 큰따옴표
+  level: S
+  statement: 흐름 목록 안 글에 쉼표·쌍점·물음표나 숫자 쉼표가 있으면 큰따옴표로 감싼다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: gate
+    tool: 검사기
+    action: 경고
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-134
+  title: 다른 프로젝트 고유 규칙은 공통 도구로 옮기지 않는다
+  level: S
+  statement: 공통 도구로 범용화할 때 원 프로젝트 고유 협의 규칙은 빼고 인자로 바꾼다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-135
+  title: 프로젝트 문체·기밀 규칙이 스킬보다 앞섬
+  level: S
+  statement: 프로젝트의 문체·기밀 규칙이 범용 스킬보다 앞서고, 원고가 기밀이면 외부 서비스에 올리지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-143
+  title: 검토자는 만든 사람이 아니고, 설명보다 결과물을 먼저 본다
+  level: S
+  statement: 디자인 검토자는 만든 사람이 아니며, 작성자 설명(concept)을 읽기 전에 결과물(렌더·실제 크기 펼침면)·원고·브리프만 보고 먼저 채점한 뒤 설명과 실제가 맞는지 덧붙인다. 축소 접촉 시트만으로 판정하지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-144
+  title: 디자인 검토 통과 기준
+  level: S
+  statement: '평균이 기준(값: tok.review_pass_mean) 이상이고 하한(값: tok.review_item_floor) 이하 항목이 없으면 통과, 그 밖은 수정 필요이며 고칠 것을 무엇을·어디서·어떻게 우선순위 순으로 적는다. 내용·사실 오류는 점수와 무관하게 수정 필요다.'
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-145
+  title: 디자인 검토 결과 기록 꼴
+  level: S
+  statement: 검토 결과는 회차마다 점수표·평균·판정·수정 목록·「설명과 실제」 한 단락·잘된 점 둘로 남긴다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-152
+  title: 원고 확정을 기다리지 않는다
+  level: S
+  statement: 산출 단계의 끝은 내용 확정이 아니라 파이프라인 완성이며, 언제든 그 시점 원고로 다시 만든다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-186
+  title: 점검 방법 A·B·C 의 통과 기준
+  level: S
+  statement: 자동 게이트(A)는 0 이어야 다음 단계로 가고, 전문가 검토(B)는 통과·실패를 가르지 않고 제안마다 결정하며, 결과물 실측(C)은 설정값을 믿지 않고 렌더를 캡처해 결함 0 을 본다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:domain
+    reviewer: 분야 전문가
+  - means: gate
+    tool: 검사기
+    action: 막음
+  - means: gate
+    tool: 검사기
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-189
+  title: 결함 분류·재점검·승격
+  level: S
+  statement: 결함을 등급(지금 막음·고침·제안)으로 나누고, 고친 뒤 같은 방법으로 다시 점검하며, 기계로 잡히면 게이트로 올리고 다른 문서에도 쓰일 유형이면 도구 발견 대장에 한 줄 올린다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 품질
+  legacy_area: W
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: W-192
+  title: 규칙 항목의 꼴
+  level: S
+  statement: 규칙 항목은 번호·제목·내용·범위·게이트·근거·날짜를 갖는 꼴로, 일반 규칙 묶음과 프로젝트 규칙 묶음으로 나눠 둔다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - W
+  core:
+  - 일관성
+  legacy_area: W
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전

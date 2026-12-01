@@ -114,18 +114,37 @@ def _read_rules(layer: str, directory: Path) -> list[RuleSpec]:
     return out
 
 
-def load_rule_specs(layers: list[tuple[str, Path | None]]) -> dict[str, RuleSpec]:
-    """[(층 이름, 디렉토리)] → {규칙 id: RuleSpec}. 각 층의 `rules.yaml`이 있으면 읽는다.
+def _read_new_form(directory: Path) -> list[RuleSpec]:
+    """층 폴더 `rules/*.yaml`(규칙 기록 꼴 techdoc-rule/2)을 옛 행으로 비춰 읽는다(v1.12-k5)."""
+    from techdoc_core.rules.exceptions import RuleLoadError
+    from techdoc_core.rules.legacy_view import read_records, rows_from_records
 
-    본체 층은 플러그인이 싣는 공개판(`bundles/core/rules.yaml`, v1.11-c), 아래 층은 프로젝트가
-    준다. 규칙은 덮어쓰지 않는다 — 같은 id가 두 층에 있으면 BundleError(층을 옮긴 규칙은 한 곳에만).
+    try:
+        rows = rows_from_records(read_records(directory))
+    except RuleLoadError as e:
+        raise BundleError(str(e)) from e
+    return [RuleSpec(**row) for row in rows]
+
+
+def load_rule_specs(layers: list[tuple[str, Path | None]], *,
+                    new_form: bool = True) -> dict[str, RuleSpec]:
+    """[(층 이름, 디렉토리)] → {규칙 id: RuleSpec}. 각 층의 `rules.yaml`(옛 꼴)이 있으면 읽고,
+    `new_form`이면 `rules/*.yaml`(규칙 기록 꼴)도 옛 행으로 비춰 읽는다(`rules.legacy_view`).
+
+    본체 층의 정본은 v1.12-k5부터 `bundles/core/rules/<영역>.yaml`(손 정본)이다 — 옛 공개판 생성물
+    `bundles/core/rules.yaml`은 없앴다. 아래 층은 프로젝트가 준다. 규칙은 덮어쓰지 않는다 — 같은 id가
+    두 층(또는 한 층의 두 꼴)에 있으면 BundleError(층을 옮긴 규칙은 한 곳에만). 규칙 층 로더
+    (`rules.loader`)는 옛 꼴만 따로 읽으려고 `new_form=False`로 부른다.
     """
     specs: dict[str, RuleSpec] = {}
     where: dict[str, str] = {}
     for layer, directory in layers:
         if directory is None or not Path(directory).is_dir():
             continue
-        for spec in _read_rules(layer, Path(directory)):
+        found = _read_rules(layer, Path(directory))
+        if new_form:
+            found += _read_new_form(Path(directory))
+        for spec in found:
             if spec.id in specs:
                 raise BundleError(f"{layer}/{spec.id}: {where[spec.id]} 층에 이미 있음")
             specs[spec.id] = spec

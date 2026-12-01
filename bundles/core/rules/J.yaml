@@ -1,0 +1,124 @@
+# 본체 규칙 정본 — 영역 J 접근성 (규칙 기록 꼴 techdoc-rule/2, v1.12-k5 결정 E28).
+# 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
+# 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
+# 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+schema: techdoc-rule/2
+owner: 규칙 관리자(플러그인)
+changes:
+- date: '2026-12-01'
+  change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
+  origin:
+  - E28
+rules:
+- id: Q9-032
+  title: 글자 색·면 색 2층과 대비 기준
+  level: S
+  statement: 글자 전용 색(-ink)은 실제 바탕과 tok.contrast.text_body 이상, 면·선 전용 색(-mark)은 tok.contrast.graphic_min 이상으로 하고, -mark 색은 글자에 쓰지 않으며 -ink 색으로 범주를 나누지 않는다.
+  rationale: 글자 색은 실제 바탕과 본문 글자 대비 이상
+  scope:
+    layer: core
+    areas:
+    - J
+  core:
+  - 품질
+  legacy_area: Q9
+  design_class: readability
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q9-033
+  title: 색 쌍 게이트 ΔE_ok ≥0.20·ΔL ≥0.10
+  level: S
+  statement: 같은 화면에 다른 뜻으로 함께 놓이는 두 색은 tok.color.deltaE.semantic_pair 와 tok.color.deltaL.min 을 넘어야 하며, 범주 3개 이하는 의미색 / 4~6개는 한 색 명도 계단 / 7개 이상은 색으로 나누지 않는다.
+  rationale: 함께 놓이는 두 색의 거리·명도 차 기준으로 구분이 안 되는 색 쌍을 막는다
+  scope:
+    layer: core
+    areas:
+    - J
+  core:
+  - 품질
+  legacy_area: Q9
+  design_class: readability
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q9-039
+  title: 색만으로 나누지 않음 — 흑백에서도 남게
+  level: S
+  statement: 범주·위계는 색만으로 나누지 않고 위치·형태·기호·명도를 먼저 쓴다. 흑백으로 찍어도 갈리게(명도 차 tok.color.deltaL.min) 하고 글자 대비는 작은 글 tok.contrast.text_min · 제목급 tok.contrast.large_min 이상으로 한다.
+  rationale: 색만으로 나누지 않아 흑백·색각 이상에서도 구분되고 글자 대비 하한을 지킨다
+  scope:
+    layer: core
+    areas:
+    - J
+  core:
+  - 품질
+  legacy_area: Q9
+  design_class: readability
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q9-063
+  title: 그래픽 대비 3:1 — 정보 칸·면의 모든 변
+  level: S
+  statement: 정보를 담은 칸·면과 그림 속 정보 요소(빗금·영역)는 정보 그래픽이므로 모든 변에서 바탕과 tok.contrast.graphic_min 을 넘게 한다. 판을 나누는 바탕끼리의 경계에는 걸지 않는다.
+  rationale: 정보를 담은 칸·면의 모든 변이 바탕과 그래픽 대비 이상이어야 구분이 읽힌다
+  scope:
+    layer: core
+    areas:
+    - J
+  core:
+  - 품질
+  legacy_area: Q9
+  design_class: readability
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전

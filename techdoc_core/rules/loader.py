@@ -365,7 +365,7 @@ def load_rule_set(layers: list[tuple[str, Path | None]], *, output_dir: Path | N
 
     # 옛 꼴 — 읽고 경고(이전은 k5)
     try:
-        rs.legacy_rules = load_rule_specs(present)
+        rs.legacy_rules = load_rule_specs(present, new_form=False)
     except BundleError as e:
         raise RuleLoadError(str(e)) from e
     p0_layers = []

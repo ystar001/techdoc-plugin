@@ -1,0 +1,348 @@
+# 본체 규칙 정본 — 영역 A 목적 적합 (규칙 기록 꼴 techdoc-rule/2, v1.12-k5 결정 E28).
+# 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
+# 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
+# 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+schema: techdoc-rule/2
+owner: 규칙 관리자(플러그인)
+changes:
+- date: '2026-12-01'
+  change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
+  origin:
+  - E28
+rules:
+- id: P-002
+  title: 중복성 배제 — 품질의 한 갈래
+  level: S
+  statement: 같은 내용은 정의 자리 한 곳에만 두고 나머지는 부른다. 절 안에서 같은 말을 하는 문단·상자·표·그림과 대상·문서마다 되풀이되는 틀을 걷는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - A
+  core:
+  - 품질
+  legacy_area: P
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-003
+  title: 일관성 유지 — 한 말 한 뜻, 같은 것은 같은 이름·꼴·값
+  level: S
+  statement: 한 말에는 한 뜻을, 같은 것에는 같은 이름·꼴·값을 문서 안·문서 사이·출력물 사이에서 맞춘다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - A
+  core:
+  - 일관성
+  legacy_area: P
+  achieve:
+  - means: fixer
+    ref: FX-terms
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-004
+  title: 품질 우선 — 판단에 필요한 설명은 쪽수보다 앞섬
+  level: S
+  statement: 판단에 필요한 설명과 근거는 그 자리에서 완결되게 남기고, 쪽수 목표를 넘더라도 지킨다. 줄이는 것은 되풀이뿐이며 다른 문서 안내로 설명을 대신하지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - A
+  core:
+  - 품질
+  legacy_area: P
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-005
+  title: 쉬운 말 — 흔한 말로 뜻이 분명하게
+  level: S
+  statement: 일반적으로 쓰는 말로 뜻이 분명하고 읽기 쉽게 쓴다. 번역투·외국식 표현을 쓰지 않고, 전문 용어는 분야에서 실제로 쓰는 말을 첫 자리에서 풀이한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - A
+  core:
+  - 쉬운 말
+  legacy_area: P
+  check:
+  - means: gate
+    ref: V35
+    action: 막음
+  - means: gate
+    tool: 검사기
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-006
+  title: 필요한 것만 넣는다
+  level: S
+  statement: 독자가 그 자리에서 쓰지 않는 내용(형식을 채우는 규범 설명·일반론·나열)은 부족해 보여도 넣지 않고 되살림 자료에만 남긴다. 「값·REF 손실 0」은 쓰는 값이 사라지지 않게 하라는 뜻이다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - A
+  core:
+  - 품질
+  legacy_area: P
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-010
+  title: 핵심 규칙 셋과 순위 — 부딪히면 품질
+  level: S
+  statement: 모든 문서는 품질(중복성 배제 포함)·일관성·쉬운 말 셋을 지킨다. 셋이 부딪히면 품질이 앞서고, 되풀이를 걷어 설명이 끊기거나 이름을 맞춰 뜻이 틀어지면 하지 않고 사용자에게 묻는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - A
+  core:
+  - 품질
+  - 일관성
+  - 쉬운 말
+  legacy_area: P
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: P-017b
+  title: 한계는 밝히고 나아간다
+  level: S
+  statement: 근거·검증이 모자란 자리는 감추지 않고 문서의 「한계」에 밝힌 채 나아가며, 검증은 판을 거듭하며 쌓는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - A
+  core:
+  - 품질
+  legacy_area: P
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q2-002
+  title: 뺀 자리는 구체 내용으로 채움
+  level: S
+  statement: 관계 문장을 뺀 자리는 비워 두지 말고 내용으로 채운다(「앞의 결정이 뒤를 제약한다」에서 멈추지 말고 구체 조건과 결과까지).
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - A
+  core:
+  - 품질
+  legacy_area: Q2
+  check:
+  - means: review
+    ref: perspective:prose
+    reviewer: 문장·독자 검토
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q2-009
+  title: 별첨의 필요성 판정
+  level: S
+  statement: 별첨마다 「누가, 언제, 무엇을 하려고 펼치는가」를 한 줄로 댈 수 있어야 하며, 댈 수 없으면 두지 않고 남기는 별첨은 머리 첫 문장에 그 쓰임을 적는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - A
+  core:
+  - 품질
+  legacy_area: Q2
+  check:
+  - means: review
+    ref: perspective:prose
+    reviewer: 문장·독자 검토
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q2-012
+  title: 점검 항목은 섬세하게
+  level: S
+  statement: 한 줄에 한 가지만 묻고, 충족 기준은 「○」로 적을 조건을 문장(값이 있으면 값)으로, 확인 방법은 무엇을 보고 확인하는지로, 근거는 본문 절·표와 REF 로 쓴다. 본문이 확인하지 못한 값은 확인 방법과 「이월」로 다룬다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - A
+  core:
+  - 품질
+  legacy_area: Q2
+  check:
+  - means: gate
+    ref: V65
+    action: 막음
+  - means: review
+    ref: perspective:prose
+    reviewer: 문장·독자 검토
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q2-016
+  title: 설명은 그 자리에서 완결
+  level: M1
+  statement: 설명이 필요한 자리는 그 자리에서 완결하며 다른 문서·다른 절 안내는 덧붙임이지 설명을 대신하지 않는다.
+  rationale: 독자는 그 자리에서 판단하므로, 다른 곳을 불러 설명을 대신하면 판단에 필요한 내용이 빠진다.
+  scope:
+    layer: core
+    areas:
+    - A
+  core:
+  - 품질
+  legacy_area: Q2
+  examples:
+    bad:
+    - 이 값을 쓰는 까닭은 다른 문서를 참고한다.
+    good:
+    - 이 값을 쓰는 까닭은 두 가지다. 측정 오차가 가장 작고 같은 조건의 자료가 가장 많다(자세한 측정은 부록에도 있다).
+  exceptions:
+    deviation: record
+    allowed_when: ''
+  check:
+  - means: review
+    ref: perspective:prose
+    reviewer: 문장·독자 검토
+  enforcement:
+    plan:
+      task: k11
+      due: 1.13.0
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: trial
+    since: 1.12.0
+    promote_when:
+      acceptance: 사용자 일괄 수락(F-1)
+  review_by:
+    release: 1.13.0
+    trigger: 사용자 일괄 수락(F-1) — 수락되면 active, 아니면 S로 되돌림
+  tests:
+  - tests/test_core_rules_k5.py::test_m1_trial_records_complete
+  - tests/test_review_rules.py
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+  - date: '2026-12-01'
+    change: 등급 S → M1 후보(설계 D.6 ①) — 사용자 일괄 수락(F-1) 전 trial
+    origin:
+    - E28
+    decided_by: agent
+    method: 후보 — 사용자 확인 대기

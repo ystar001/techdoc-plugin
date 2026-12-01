@@ -1,0 +1,952 @@
+# 본체 규칙 정본 — 영역 F 시각 자료 (규칙 기록 꼴 techdoc-rule/2, v1.12-k5 결정 E28).
+# 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
+# 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
+# 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+schema: techdoc-rule/2
+owner: 규칙 관리자(플러그인)
+changes:
+- date: '2026-12-01'
+  change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
+  origin:
+  - E28
+rules:
+- id: Q5-079b
+  title: 그림 안 글 길이 상한
+  level: S
+  statement: mermaid 마디·연결선 글은 값 tok.fig_node_text_max, 그래프 축 이름·눈금 글은 값 tok.chart_axis_text_max 를 넘지 않게 쓰고 임계는 설정 파일에 둔다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 쉬운 말
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V80
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-001
+  title: 캡션은 제목만 — 짧은 명사구 하나
+  level: S
+  statement: '표·그림 캡션은 간결한 명사구 하나로 값: tok.caption_max_chars 이하로 쓴다. 서술형·연결어미 종결·물음·설명·줄표 덧붙임·셋 이상 나열·개수·출처 표기를 쓰지 않는다.'
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V17
+    action: 막음
+  - means: gate
+    ref: V52
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-005
+  title: 저작 문법을 독자에게 설명하지 않음
+  level: S
+  statement: 「선언이 flowchart TD라」·「P1→P2」처럼 독자에게 보이지 않는 소스를 설명하지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-006
+  title: 본문이 도표를 번호로 부름
+  level: S
+  statement: 모든 도표는 본문이 번호로 부른다. 없는 문장을 짓기보다 있는 문장이 부르게 한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  achieve:
+  - means: fixer
+    ref: FX-figure_call
+  check:
+  - means: gate
+    ref: V6
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-008
+  title: 표의 줄을 이름으로 부름·행 나열 서두 허용
+  level: S
+  statement: 표의 줄을 번호로 세지 말고 그 줄의 이름을 불러라(「「언제 드러나나」 줄이 ~이다」). 판독이 따라붙는 행 나열 서두는 위반이 아니다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-009
+  title: 핵심은 표·그림, 곁가지는 산문
+  level: S
+  statement: 판정 기준·값·산출물·비교·분기는 표·그림에, 근거·배경·주의는 산문·목록에 두어 표만 훑어도 절의 결론이 나오게 한다. 강등해 생긴 결번은 다시 매긴다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V12
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-010
+  title: 캡션 번호 뒤 마침표
+  level: S
+  statement: 캡션 정의줄은 「표 N.N-n.」처럼 번호 뒤에 마침표를 찍는다. 이 마침표는 검사기가 도표를 찾는 표지이므로 떼지 않고, 고칠 것은 캡션 글이다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 일관성
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V17
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-014
+  title: 그림 화살표는 작용하는 쪽에서 받는 쪽으로
+  level: S
+  statement: 그림의 화살표는 작용하는 쪽에서 작용을 받는 쪽으로 긋는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-015
+  title: 도형은 줄어들지 않게 그림
+  level: S
+  statement: '도형의 원래 폭은 값: tok.diagram_max_width_px, 높이는 값: tok.diagram_max_height_px 안에 들게 그린다. 넣을 수 없는 지도·판정 나무만 줄어들 수 있고, 웹북 본문 폭에서 가로 스크롤을 두지 않는다.'
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: AT-pdf-mermaid
+    action: 경고
+  - means: gate
+    tool: 검사기
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-016
+  title: 넘치는 도형을 다시 그리는 법
+  level: S
+  statement: 넘치는 flowchart LR 은 TB 로 바꾸거나 subgraph 로 접고, 상자 글은 짧게(긴 설명은 아래 문단), 담을 것이 많으면 둘로 나눈다. 뜻·차례·화살표는 바꾸지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-018
+  title: 그림이 어떻게 그려졌는지 설명하지 않음
+  level: S
+  statement: 도표 아래 설명 문단은 필수가 아니다. 배치·상자·선을 옮겨 적는 문장은 지우고, 그림에 없는 것(뜻, 판단이 갈리는 곳, 두드러지는 값과 까닭)만 남기며 없으면 문단째 지운다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V53
+    action: 막음
+  - means: gate
+    ref: V36
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-019
+  title: 제목을 되풀이하는 호출 금지
+  level: S
+  statement: 「X는 표 N과 같다」처럼 도표 제목을 되풀이하기만 하는 문장으로 부르지 않고, 내용을 말하는 문장이 괄호로 부른다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V54
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-020
+  title: 표에 다른 절을 가리키는 열을 두지 않음
+  level: S
+  statement: 「관련 절」·「규정 위치」·「다루는 장」처럼 행마다 절·장 번호만 적는 열은 지우고 호출은 본문 문장이 한다. 번호와 내용이 섞인 열은 번호만 뗀다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V62
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-021
+  title: 비교 표는 비교 대상을 열로 나란히
+  level: S
+  statement: 현재·목표, 관행·과학적 방법, 전·후처럼 견주는 표는 「영역 | 현재 | 목표 | 격차와 원인」 꼴로 각 상태를 따로 열에 세운다. 양쪽 상태는 본문 내용으로만 채우고 없으면 표를 두고 보고한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-022
+  title: 표 열 이름은 명사, 한 열 한 속성
+  level: S
+  statement: 열 이름은 명사(내용·주 사용자·사용 시점·판정 기준)로 짓고 물음꼴·서술 꼴·비유를 쓰지 않는다. 한 열에는 한 속성, 같은 열의 칸은 같은 꼴로 맞추며 값·수치·출처는 바꾸지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 일관성
+  - 쉬운 말
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V63
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-023
+  title: 점검표의 열
+  level: S
+  statement: 점검표 열은 번호 · 영역 · (등급) · 점검 항목 · 충족 기준 · 확인 방법·증빙 · 근거 · 필수 | 판정 · 근거 한 줄 · 조치·담당·기한이다. 왼쪽은 서식에 채워져 있고 오른쪽 셋은 쓰는 사람이 채운다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 일관성
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V65
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-024
+  title: 도표는 번호로 — 자리말 금지
+  level: S
+  statement: 인쇄하면 그림이 떠서 놓이므로 「아래 그림처럼」·「위 표」·「다음 표는」·「앞의 표 6.1-5」나 「N.N의 표」·「N장의 그림」처럼 자리로 부르지 않고 「그림 3.1-1처럼」 번호로 부른다. 상자 안·표 주석 안도 같다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 일관성
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V66
+    action: 막음
+  - means: gate
+    ref: V83
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-025
+  title: 그림 바로 앞 「다음과 같다」 금지
+  level: S
+  statement: 그림 바로 앞 문장을 「~은 다음과 같다.」로 끝내지 않고 「~은 그림 N과 같다」로 쓴다. 이때 주어는 그림 제목을 되풀이하지 않는 내용이다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 일관성
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V66
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-027
+  title: 표 읽는 법 상자를 지움
+  level: S
+  statement: '「표 N은 순위표가 아니다」·「정성적 개관이지 정량 등급이 아니다」 같은 읽는 법 상자는 지우고, 안에 내용 문장이 있으면 그 한 문장만 표 아래 판독 문장으로 옮긴다. 표 칸이 순서형 표기면 「주: 순서 표기」 한 줄로 한다.'
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V67
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-028
+  title: 쪽을 넘는 묶음 표는 첫 칸을 행마다 채움
+  level: S
+  statement: 약어표 「군」처럼 첫 행에만 묶음 이름을 쓰고 아래 행을 비우지 않는다 — 인쇄할 때 표가 쪽을 넘으면 묶음이 보이지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-029
+  title: 본문은 표를 읽어 주지 않음
+  level: S
+  statement: 표의 열·행·칸 이름과 칸 값을 낫표·따옴표로 옮기거나, 줄을 세거나(「셋째 줄이」), 읽는 방향을 안내하는(「가로로 읽으면」·「왼쪽 열에는」) 문장을 쓰지 않는다. 표가 말하는 사실과 그 뜻을 평서문으로 쓰고 표는 괄호로 부르며, 표에 없는 해석을 덧붙이지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V25
+    action: 막음
+  - means: gate
+    ref: V36
+    action: 막음
+  - means: gate
+    ref: V69
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-030b
+  title: 도표 하나의 설명 차례
+  level: S
+  statement: 도표 하나를 두면 설명은 「무엇을 보이나 → 읽는 법 → 결론」 차례로 한 번만 한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-031
+  title: 그래프 축 이름과 단위
+  level: S
+  statement: 축이 있는 그래프는 명세에 xlabel(항목 축)·ylabel(값 축, 단위는 괄호)을 두고 렌더러는 둘 다 그린다. 막대를 가로로 눕혀도 이 뜻은 바뀌지 않으며 unit 만 있는 옛 꼴도 고친다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V75
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-032
+  title: 축 이름은 쉬운 말로
+  level: S
+  statement: 축 이름은 그림 제목·캡션·항목·단위에서 가져온 쉬운 말로 쓰고 새 사실을 만들지 않는다. 한 축에 단위가 다른 값을 세운 그래프는 「값(항목마다 단위 다름)」으로 두고 그래프 꼴을 다시 본다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 쉬운 말
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V80
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-034
+  title: 산문 속 형태별 재배치
+  level: S
+  statement: 공식은 수식 상자, 속성을 견주는 병렬 항목은 표, 열거는 목록, 정량 비교는 차트, 개념 관계·흐름은 mermaid, 용어 규정은 정의 상자, 함정은 주의 상자, 워크드 예제는 예시 상자로 옮긴다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-036
+  title: 정량 가독성 지표
+  level: S
+  statement: '최장 무시각 글 런은 값: tok.max_textrun_chars 이하, 시각 밀도는 값: tok.visual_density_min 이상, 표 결함 0 을 잰다.'
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: gate
+    tool: 검사기
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-037
+  title: 내용 성격별 그림 꼴
+  level: S
+  statement: 내용 성격별 그림 꼴(유형 비교 레이더, 성장 곡선 선 그래프, 단계 타임라인, 적합성 매트릭스 히트맵, 개선 전후 짝 막대, 순환·흐름 mermaid, 제품 비교 표)을 미리 정하고 중심 명제에 시각화를 몰아 둔다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-038
+  title: 코드블록 속 구조 데이터는 표·목록으로
+  level: S
+  statement: text 코드블록에 든 규약·매핑·비교는 표로, 글자로 그린 나무·분류는 목록으로 옮기고 진짜 의사코드·함수 시그니처·JSON 만 코드블록으로 둔다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-039
+  title: 모든 도표에 번호 캡션
+  level: S
+  statement: 모든 도표에 번호 캡션을 단다. 본문의 표에 굵은 이름표만 달지 않고, 부르지 않는 짧은 표는 목록·문장으로 바꾼다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q7
+  check:
+  - means: gate
+    ref: V6
+    action: 막음
+  - means: gate
+    ref: V83
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-041
+  title: 캡션 자리 — 표는 위, 그림은 아래
+  level: S
+  statement: 표 캡션은 표 위에, 그림·차트 캡션은 그림 아래에 단다. 표는 캡션 → 표 → 설명 차례를 지키고 캡션과 표 사이에 문단을 끼우지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 일관성
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-043
+  title: 데이터–형식 정합
+  level: S
+  statement: 형식을 고르기 전에 그 형식이 요구하는 데이터가 원고에 있는지 묻는다. 낱말을 눈금에 올리지 않고, 숫자 없는 표로 좌표계를 만들지 않으며, 점 두 개를 곡선으로 잇지 않고, 조건이 다른 사례에 공유 축을 세우지 않으며, 단위·분모를 섞지 않고, 합계를 부분과 같은 계열에 두지 않으며, 결측을 0으로 그리지 않고, 논리 순서를 값 크기순으로 바꾸지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-044
+  title: 판독 진술은 두 요소 비교로 확인
+  level: S
+  statement: 그림에 대한 판독 진술은 그림 안 두 요소를 견줘 확인할 수 있어야 하고(「빈칸이 없다」·「중요하다」류는 안 됨), 형식이 판독을 배신하지 않게 한다(우열이 아니면 사다리 꼴 금지).
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  check:
+  - means: review
+    ref: perspective:domain
+    reviewer: 분야 전문가
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q7-050
+  title: 부호를 색으로 굳히지 않음
+  level: S
+  statement: 개선이 음수로 나오는 일이 흔하므로 양수=좋음 색칠을 하지 않고, 축은 「관행 대비 개선폭」, 원값은 막대 끝 라벨, 부호는 위치(0선 좌우)·기호로 먼저 나타낸다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - F
+  core:
+  - 품질
+  legacy_area: Q7
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전

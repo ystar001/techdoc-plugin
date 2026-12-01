@@ -61,19 +61,32 @@ def _load(tmp_path: Path, layers: dict[str, list[dict]], **kw):
 
 # ── 옛 꼴 읽기 ──
 
-def test_legacy_rules_yaml_loads_with_warning():
-    rs = load_rule_set([("core", core_bundle_dir())], version="1.12.0")
-    rows = yaml.safe_load((core_bundle_dir() / "rules.yaml").read_text(encoding="utf-8"))
+def _legacy_rows() -> list[dict]:
+    """옛 꼴 `rules.yaml` 행 — v1.12-k5부터 본체는 새 꼴이라 옛 꼴 보기로 만든다."""
+    from techdoc_core.rules.legacy_view import core_rows
+
+    return core_rows()
+
+
+def test_legacy_rules_yaml_loads_with_warning(tmp_path):
+    """옛 꼴 `rules.yaml`(아래 층·옛 프로젝트)은 그대로 읽고 「옛 꼴」 경고를 단다. 본체는 k5부터 새 꼴."""
+    rows = _legacy_rows()
+    old_core = tmp_path / "old"
+    old_core.mkdir()
+    (old_core / "rules.yaml").write_text(yaml.safe_dump(rows, allow_unicode=True), encoding="utf-8")
+    rs = load_rule_set([("core", old_core)], version="1.12.0")
     assert len(rs.legacy_rules) == len(rows) and rs.records == {}
-    assert rs.legacy_principles is not None and rs.legacy_principles.items
-    old = [w for w in rs.warnings if "옛 꼴" in w]
-    assert any("rules.yaml" in w for w in old) and any("principles.yaml" in w for w in old)
+    assert any("옛 꼴" in w and "rules.yaml" in w for w in rs.warnings)
+    real = load_rule_set([("core", core_bundle_dir())], version="1.12.0")
+    assert real.legacy_rules == {} and len(real.records) == len(rows)
+    assert real.legacy_principles is not None and real.legacy_principles.items
+    old = [w for w in real.warnings if "옛 꼴" in w]
+    assert any("principles.yaml" in w for w in old) and not any("rules.yaml" in w for w in old)
 
 
 def test_legacy_and_new_same_id_rejected(tmp_path):
     core = _write_rules(tmp_path / "core", [rule_dict(id="P-002")])
-    (core / "rules.yaml").write_text(
-        (core_bundle_dir() / "rules.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    (core / "rules.yaml").write_text(yaml.safe_dump(_legacy_rows(), allow_unicode=True), encoding="utf-8")
     with pytest.raises(RuleLoadError, match="P-002"):
         load_rule_set([("core", core)], version="1.12.0")
 
@@ -408,5 +421,6 @@ def test_qc_finding_set_unchanged_with_rule_side_files(tmp_path):
     rs = load_rules(load_config(root), version="1.12.0")
     assert "X-001" in rs.records and rs.layer_of["X-001"] == "project"
     assert [d.id for d in rs.side.active_exceptions("X-001")] == ["DV-20261201-001"]
-    assert len(rs.side.dismissals) == 1 and len(rs.legacy_rules) > 0
+    # v1.12-k5: 본체 규칙은 옛 꼴이 아니라 새 꼴 기록으로 읽힌다(옛 꼴 0)
+    assert len(rs.side.dismissals) == 1 and rs.legacy_rules == {} and rs.layer_of["P-002"] == "core"
     assert _qc_finding_set(root) == _golden()

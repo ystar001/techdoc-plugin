@@ -6,13 +6,19 @@
 - `status: 대체됨` 규칙은 묶음에서 빼고 목록으로만 남긴다.
 - 본체 규칙 본문에 분야 낱말이 남았는지 찾는다(본체는 분야를 가정하지 않는다 — E12).
 - 본체 규칙 가운데 수치·관례가 든 것(숫자+단위·개수 범위·특정 표식)을 목록으로 낸다(E18 9).
-- 판정 매핑(`--public-map`)을 주면 본체 규칙을 판정대로 옮기거나 문구를 바꿔 공개판을 만든다(E15).
+- 판정 매핑(`--public-map`)을 주면 본체 규칙을 판정대로 아래 층으로 옮기고(비공개 묶음), 공개판 판정
+  보고를 낸다(E15).
 
-산출 위치는 호출자가 정한다. 묶음(`--out`)은 private 쪽, 공개판(`--public-out`)만 플러그인으로.
+산출 위치는 호출자가 정한다. 묶음(`--out`)은 private 쪽이다.
+
+**본체 공개판 생성(`--public-out`)은 거부한다**(v1.12-k5, 설계 A.3·A.4, 결정 E28). 본체 규칙의 정본은
+플러그인 `bundles/core/rules/<영역>.yaml`(손 정본, 규칙 기록 꼴 techdoc-rule/2)이고, 시리즈 대장에서 다시
+만들면 손으로 고친 정본이 되돌아간다(`ea7ef16`, 원장 VL-0001). 시리즈 결정이 본체 규칙을 바꿔야 하면
+규칙 변경 제안(RC, 설계 H.6)을 연다.
 
 사용법:
     python -m scripts.bundle_split <rules.yaml> --gates <gates.yaml> --out <dir> \
-        [--domain-words <txt> ...] [--public-map <map.yaml> --public-out <rules.yaml>]
+        [--domain-words <txt> ...] [--public-map <map.yaml> --design-map <map.yaml>]
     python -m scripts.bundle_split <rules.yaml> --out <dir> --public-map <map.yaml> --fill-hashes
 """
 from __future__ import annotations
@@ -155,11 +161,18 @@ def convention_hits(rules: list[dict]) -> list[dict]:
 
 # ── 본체 규칙 공개판 (v1.11-c, E15·E18 9) ────────────────────────────────────────
 # 판정 매핑(비공개, `<판정 매핑>.yaml` — `--public-map`)을 대장 본체 규칙에 적용해
-# 플러그인 `bundles/core/rules.yaml`(public)을 만든다. 대장 원문은 바꾸지 않는다.
+# 공개판 판정을 점검하고 아래 층으로 옮길 행을 가른다. 대장 원문은 바꾸지 않는다. 공개판 파일을 쓰던 길
+# (`--public-out` → 옛 `bundles/core/rules.yaml`)은 v1.12-k5에서 닫았다 — `core_public_map.yaml`은 이전 때
+# 한 번 읽혀 정본 문구가 되었고 그 뒤로는 읽기 전용 기록이다(설계 A.3).
 #   keep    — 그대로 공개(수치가 예시·토큰 참조·외부 표준 이름일 뿐인 경우)
 #   reword  — 플러그인 판 문구로 공개(`rule`, 필요하면 `title`·`enforce`) — 분야 낱말·시리즈 흔적만 걷음
 #   kind / domain / series — 아래 층으로 옮김(공개하지 않음, private 묶음에 붙음)
 MAP_SCHEMA = "techdoc-core-public-map/1"
+# 본체 공개판 생성 거부(v1.12-k5, 설계 A.3·A.4) — 정본 방향 전환(원장 VL-0001 시정 조치)
+PUBLIC_OUT_REFUSED = (
+    "--public-out 거부: 본체 규칙의 정본은 플러그인 bundles/core/rules/<영역>.yaml(손 정본, "
+    "techdoc-rule/2)이다. 시리즈 대장에서 다시 만들면 손으로 고친 정본이 되돌아간다(VL-0001). "
+    "본체 규칙을 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 연다.")
 MOVE_LAYER = {"kind": "문서종류", "domain": "분야", "series": "시리즈"}
 ACTIONS = {"keep", "reword", *MOVE_LAYER}
 # 공개판에 싣는 필드 — 별칭·출처·결정자·메모·예외·관계(옛 번호)는 시리즈 대장 내부 기록이라 뺀다
@@ -382,7 +395,8 @@ def main() -> int:
     ap.add_argument("--domain-words", action="append", default=[],
                     help="분야 낱말 목록(여러 번 줄 수 있음, `re:` 접두는 정규식)")
     ap.add_argument("--public-map", help="본체 공개 판정 매핑 yaml(private)")
-    ap.add_argument("--public-out", help="공개 본체 규칙 yaml 경로(플러그인 bundles/core/rules.yaml)")
+    ap.add_argument("--public-out", help="(거부 — v1.12-k5) 본체 공개판 생성은 하지 않는다. 정본은 "
+                    "플러그인 bundles/core/rules/<영역>.yaml, 바꾸려면 규칙 변경 제안(RC)")
     ap.add_argument("--core-gates", help="플러그인 본체 gates.yaml — rules: id가 공개판에 있는지 대조")
     ap.add_argument("--design-report", action="store_true",
                     help="Q8·Q9 출력·디자인 규칙 층 점검 → <out>/design_rules_report.json")
@@ -391,6 +405,9 @@ def main() -> int:
     ap.add_argument("--fill-hashes", action="store_true",
                     help="매핑에서 hash가 빈 항목을 지금 원문 지문으로 채워 저장하고 끝냄")
     args = ap.parse_args()
+    if args.public_out:
+        print(PUBLIC_OUT_REFUSED, file=sys.stderr)
+        return 2
 
     rules = yaml.safe_load(Path(args.rules).read_text(encoding="utf-8")) or []
     gates: list[dict] = []
@@ -454,26 +471,15 @@ def main() -> int:
             "review_unclassified": sorted(
                 f"{r['id']}: {e['review']}" for r in parts["core"]
                 for e in review_entries(r) if not e["perspective"])}
-        if args.public_out and not args.design_map:
-            print("--public-out에는 --design-map(공개 Q8·Q9 규칙 판정)이 필요", file=sys.stderr)
-            return 1
-        if args.public_out:
+        if args.design_map:
+            # 판정 점검만 — 공개판은 만들지 않는다(v1.12-k5, PUBLIC_OUT_REFUSED)
             judgments = (yaml.safe_load(Path(args.design_map).read_text(encoding="utf-8"))
                          or {}).get("rules") or {}
             try:
-                pub["public"] = annotate_design(pub["public"], judgments)
+                annotate_design(pub["public"], judgments)
             except PublicMapError as e:
                 print(e, file=sys.stderr)
                 return 1
-        if args.public_out:
-            po = Path(args.public_out)
-            po.parent.mkdir(parents=True, exist_ok=True)
-            po.write_text(
-                "# 본체 규칙 묶음(공개판) — 생성물, 손으로 고치지 않는다 (v1.11-c, E15).\n"
-                "# 시리즈 규칙 대장의 본체 규칙에서 문서 종류·분야·시리즈 관례를 아래 층으로 옮기고\n"
-                "# 분야 낱말을 걷은 플러그인 판 문구(edition)로 냈다. 생성: scripts.bundle_split --public-map\n"
-                + yaml.safe_dump(pub["public"], allow_unicode=True, sort_keys=False, width=1000),
-                encoding="utf-8")
     for key in LAYER_KEY.values():
         (out / key).mkdir(parents=True, exist_ok=True)
         (out / key / "rules.yaml").write_text(

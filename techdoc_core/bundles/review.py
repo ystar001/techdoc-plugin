@@ -4,8 +4,9 @@
 설계 D9의 관점 여섯(분야·현장·정책·문장·디자인·일관성)으로 묶어, 그 관점의 reviewer를 부를 때
 규칙 id와 한 줄 제목을 지시문 자리 `<!-- techdoc:review-rules -->`에 넣는다(`scripts.review_rules`).
 
-- 공개 본체 규칙(`bundles/core/rules.yaml`)은 review 항목에 `perspective`를 싣는다(`bundle_split`이
-  이 모듈의 `review_perspective`로 단다).
+- 공개 본체 규칙은 review 항목에 `perspective`를 싣는다(v1.11-c~k4 생성물 `bundles/core/rules.yaml`에는
+  `bundle_split`이 이 모듈의 `review_perspective`로 달았고, v1.12-k5부터 정본 `bundles/core/rules/<영역>.yaml`의
+  `check: {means: review, ref: perspective:<관점>}`이 옛 꼴 보기로 같은 항목이 된다).
 - 아래 층(문서 종류·분야·시리즈·프로젝트) 규칙에 `perspective`가 없으면 검토자 이름으로 가른다.
 - 관점마다 지시문이 있다 — 분야는 tech·market, 정책은 policy, 일관성은 consistency, 디자인은
   `design_review.md`(요구 R4). 문장·현장은 아직 reviewer가 없어 「검토 관점 없음」으로 보고한다

@@ -21,8 +21,9 @@
 입력은 self-model 카드 파일(`cards/*_card.json`)이다. 카드 파일은 직렬화 왕복(같은 들여쓰기·같은
 끝 줄바꿈)이 되는 것만 쓴다 — 손으로 맞춘 꼴의 카드는 보류로 남겨 원고 꼴을 지킨다.
 
-공개 규칙 묶음(`bundles/core/rules.yaml`)의 도구 집행 항목은 `public_tool_entries`로 종류(교정기·검사기·
-생성기)와 교정기 연결(`{fixer: id}`)을 싣는다(`scripts.bundle_split`). LLM 호출 0회.
+공개 본체 규칙의 도구 집행 항목은 `public_tool_entries`로 종류(교정기·검사기·생성기)와 교정기 연결
+(`{fixer: id}`)을 싣는다(`scripts.bundle_split` — v1.12-k5부터 정본 `bundles/core/rules/<영역>.yaml`의
+check·achieve에 이전됨). LLM 호출 0회.
 """
 from __future__ import annotations
 

@@ -1,0 +1,1160 @@
+# 본체 규칙 정본 — 영역 B 구성 (규칙 기록 꼴 techdoc-rule/2, v1.12-k5 결정 E28).
+# 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
+# 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
+# 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+schema: techdoc-rule/2
+owner: 규칙 관리자(플러그인)
+changes:
+- date: '2026-12-01'
+  change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
+  origin:
+  - E28
+rules:
+- id: Q1-039b
+  title: 재구성 때 설명 문단은 지우지 않고 옮김
+  level: S
+  statement: 절을 다시 짤 때 설명 문단은 지우지 않고 옮기며, 지울 수 있는 것은 같은 내용의 되풀이뿐이다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: gate
+    ref: REV-preserve_baseline
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-002
+  title: 같은 데이터를 두 번 그리지 않음
+  level: S
+  statement: 같은 데이터를 두 번 그리지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  - means: fixer
+    tool: 교정기
+    action: 기록만
+    pending: 본체 교정기 없음 — 아래 층 교정기 판정(사람) 대기
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-004
+  title: 지워도 판단이 안 바뀌는 문단은 없앰
+  level: S
+  statement: 같은 말의 반복과 군더더기는 덜어낸다. 한 문단을 지웠을 때 독자의 판단이 달라지지 않으면 그 문단은 없어야 한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: review
+    ref: perspective:prose
+    reviewer: 문장·독자 검토
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-005
+  title: 같은 말을 두 번 하지 않음
+  level: S
+  statement: 한 주장은 한 자리에서만 편다. 인용구·도입 문단·표·표 해설이 같은 말을 되풀이하지 않게 하고, 정의는 한 곳에 두고 나머지는 번호로 부른다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-008
+  title: 본문·별첨에 같은 표를 두 번 싣지 않음
+  level: S
+  statement: 현장 도구(서식·점검표·계산표)는 별첨이 정본이고 본문은 그 도구로 무엇을 판단하는지와 근거를 설명한 뒤 안내한다. 계산 예제 풀이는 본문에 한 벌, 빈 서식은 별첨에 둔다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: gate
+    ref: REV-dup_tables
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-009
+  title: 다루지 않는 내용은 한 문단
+  level: S
+  statement: 범위는 무엇을 다루는가 + 다루지 않는 것의 한 문단이면 되고, 제외 근거를 항목마다 대거나 넘기는 일을 표로 만들거나 다른 문서 내용을 소개하지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-010
+  title: 장 사이 중복은 검토한 뒤 지움
+  level: S
+  statement: 중복 대장(같은 내용 자리·남길 자리·지울 것)을 먼저 만들고 정의는 정의 자리 한 곳에 두고 나머지는 그 절을 부르는 한 구절로 줄인다. 되풀이한 문장만 지우고 그 자리만의 설명·예·값은 남기거나 옮기며, 지운 값·REF 가 남는지 대조한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-012
+  title: 같은 계산은 한 곳에 상자
+  level: S
+  statement: 같은 계산을 여러 절이 쓰면 한 곳에 상자를 두고 나머지는 그 절을 가리킨다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-016
+  title: 한 도구는 한 묶음의 한 일
+  level: S
+  statement: 한 도구는 한 독자 묶음의 한 일에 쓰며 다른 문서의 도구와 하는 일이 겹치면 단계를 나눠 넘긴다(예 1차 선별 도구 → 정밀 진단 도구).
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q4
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-020
+  title: 구성 문장은 한 곳에만
+  level: S
+  statement: 「이 문서는 N부와 결론으로 이루어진다」 같은 구성 문장은 개요 「문서의 구성」 한 곳에만 두고 일러두기에서 되풀이하지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-022
+  title: 상자는 본문을 되풀이하지 않음
+  level: S
+  statement: 상자에는 정의·주의·수식처럼 상자에만 있는 것을 담고 본문을 되풀이하지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-023
+  title: 「종합」·「정리」 소항을 두지 않음
+  level: S
+  statement: 종합은 절 결론의 몫이므로 「종합」·「정리」 소항을 두지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: gate
+    ref: V78
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q4-026
+  title: 달라지지 않으면 한 줄, 억지로 채우지 않음
+  level: S
+  statement: 대상에 따라 달라지지 않는 장·단계는 「대상에 따라 달라지지 않음」 한 줄로 두고 억지로 채우지 않으며, 국내 값이 없으면 없다고 밝힌다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q4
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-001
+  title: 표제는 대상의 이름인 명사구
+  level: S
+  statement: 장·절·항 표제는 대상의 이름인 명사구로 쓴다. 물음꼴·「~때」 꼴·연결어미 꼴·주장 서술형·메타 표제(「들어가며」·「이 장이 답하는 것」)를 쓰지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V4
+    action: 막음
+  - means: gate
+    ref: V31
+    action: 막음
+  - means: gate
+    ref: V39
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-001b
+  title: 표제에 장식을 붙이지 않음
+  level: S
+  statement: 표제에 숫자 접두·개수(「세 가지 축」·「여덟 항목」)·은유(사다리·골격 등)·수식·임의 [ ] 라벨·추상 대구를 쓰지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 쉬운 말
+  - 품질
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V4
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-006
+  title: 절은 정의 → 설명 → 사례
+  level: S
+  statement: 절의 본문(「이 절의 목표」 상자 뒤)은 정의·선언 → 설명(근거와 조건) → 사례(수치·조건값·판정 결과)로 쓴다. 정의는 예고가 아니라 대상이 무엇이고 무엇으로 판정하는지이며, 「왜 필요한가」를 먼저 설득하지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V32
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-007
+  title: 표제 길이와 부제
+  level: S
+  statement: '표제는 짧을수록 좋다. 줄표 부제 없이 공백 제외 값: tok.heading_max_chars 이하로 쓴다.'
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V31
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-008
+  title: 설명에 별도 절을 주지 않음
+  level: S
+  statement: 「왜 필요한가」·「이 장의 지위」는 절이 아니라 문장이다. 개요 절에 부 사이 분업·읽는 순서를 절로 두지 않되, 제 대상을 가진 하위 절은 둔다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V26
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-009
+  title: 항과 표 앞은 결론 문장부터
+  level: S
+  statement: 항의 첫 문장은 그 항의 결론이고, 표를 놓을 때도 표 앞에 한 문장을 세운다. 배경·필요성·연혁으로 열지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-010
+  title: 길 안내만 하던 항은 앞 항에 합침
+  level: S
+  statement: 「다음 절로」·「정리」처럼 길 안내만 하던 항은 내용이 빠지면 앞 항에 합친다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-011
+  title: 장은 독자가 묻는 차례로
+  level: S
+  statement: 장 이름과 순서는 독자의 질문을 따르고 설계 차례(정의 → 형식 → 연결 → 명세)를 따르지 않는다. 설명은 현장에서 벌어지는 일에서 시작해 관행과 견주고 규칙은 그 뒤에 둔다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-015
+  title: 절과 항이 같은 표제를 갖지 않음
+  level: S
+  statement: 절과 그 바로 아래 항이 같은 표제를 갖지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V39
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-016
+  title: 장 이름이 그 안의 절을 모두 덮음
+  level: S
+  statement: 장 이름은 그 안의 절을 모두 덮어야 하며, 덮지 못하는 절은 맞는 장으로 옮기고 장마다 절 수를 고르게 한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-017
+  title: 표제는 흔히 쓰는 말로
+  level: S
+  statement: 표제에 문서 안에서만 통하는 말(「이웃 장」)이나 낯선 조어를 쓰지 않고 흔히 쓰는 말로 짓는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 쉬운 말
+  legacy_area: Q6
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-019
+  title: 앞부분은 번호 없이
+  level: S
+  statement: 앞부분(개요)에 「0.1」·「표 0.2-1」 같은 번호를 쓰지 않고 본문이 앞부분을 번호로 부르지 않는다. 앞부분 표는 번호 없는 제목을 달고, 앞부분을 가리켜야 하면 그 자리에서 내용을 한 문장으로 말한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 일관성
+  - 품질
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V55
+    action: 막음
+  - means: gate
+    ref: V83
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-021
+  title: 앞부분에 쓰지 않는 것
+  level: S
+  statement: 산출 형태와 찾기 도구, 시각자료 규약, 판본·문서 성격 설명, 항목 식별자 체계 해설, 다른 자리를 가리키기만 하는 안내 문장을 앞부분에 쓰지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V54
+    action: 막음
+  - means: gate
+    ref: V60
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-022
+  title: 저작권은 앞부분 한 곳
+  level: S
+  statement: 저작권은 앞부분 한 곳(발간사의 이용 안내)에만 쓴다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 일관성
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V60
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-023
+  title: 별첨 문자는 건너뛰지 않음
+  level: S
+  statement: 별첨 문자는 A 부터 건너뛰지 않고 이어 매기며, 바꿀 때 호출·표 번호·폴더를 함께 고치고 건너뛴 까닭을 설명하지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 일관성
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V59
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-026
+  title: 결론은 내용 작업이 끝난 뒤 마지막에 씀
+  level: S
+  statement: 절 결론은 그 절의 내용을 고치는 작업이 끝난 뒤 마지막에 쓴다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-028
+  title: 약어표에 두 번 이상 나오는 약어를 모두
+  level: S
+  statement: 뒷붙이 「용어와 약어」 표에는 본문에 두 번 이상 나오는 약어를 모두 싣는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 일관성
+  - 품질
+  legacy_area: Q6
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-029
+  title: 별첨은 본문 흐름을 끊는 현장 도구만
+  level: S
+  statement: 별첨에는 현장에서 손에 쥐고 쓰지만 본문에 넣으면 흐름을 끊는 실용 도구(점검표·기록 서식·빈 계산표·판정표·찾아보기 목록)만 둔다. 도구의 정본은 별첨이고 본문은 판단과 근거를 설명한 뒤 안내한다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-030
+  title: 별첨 수에 목표를 두지 않음
+  level: S
+  statement: 별첨은 도구가 있는 문서만 두고, 별첨 수에 목표를 두거나 문서마다 같은 별첨을 갖추지 않는다. 일관성은 같은 별첨을 두는 것이 아니라 같은 기준으로 고르는 것이다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q6
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-033
+  title: 별첨 카드의 짜임
+  level: S
+  statement: 별첨 카드는 쓰임과 대상(누가·언제·무엇을, 내려받기, 앞뒤 도구, 머리 기입란, 준비물) → 서식 구성과 판정 기호 → 점검 항목(영역마다 안내 문장이 표를 부름) → 결과 읽기와 다음 단계(작성 예 한 벌) 차례로 짠다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V65
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-037
+  title: 번호 체계
+  level: S
+  statement: 「제N장」은 책 전체에서 이어지고, 절은 「장.절」(덧번호 없음), 항은 절 안 「1.」, 표·그림은 「표 장.절-n」(절 번호를 물려받음), 별첨은 「표 A-n」이며 카드 분할 ID 를 쓰지 않는다. 앞부분은 번호가 없고 본문 소제목은 절보다 아래 층위다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 일관성
+  - 품질
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V12
+    action: 막음
+  - means: gate
+    ref: V72
+    action: 막음
+  - means: gate
+    ref: V79
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-040
+  title: 항 「1.」, 소항 「1)」
+  level: S
+  statement: 절 안 항 번호는 「1.」, 그 아래 소항은 「1)」로 매긴다. 「2.1」 꼴은 절 번호로 읽히므로 쓰지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 일관성
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V78
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-042
+  title: 절 제목의 핵심어를 그 말로 정의
+  level: S
+  statement: 제목이 「A와 B」를 약속하면 본문은 첫 항에서 「A는 …이다」, 이어 「B는 …이다」를 그 말 그대로 쓰고, A·B 가 왜 짝인지 잇는 문장을 둔다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q6
+  check:
+  - means: review
+    ref: perspective:prose
+    reviewer: 문장·독자 검토
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-056
+  title: 항 안 소항은 같은 층위·같은 갈래
+  level: S
+  statement: 한 항 아래 소항 1)·2)…는 같은 갈래(경로들, 실증들)여야 하고, 원리·실증·규제·국내 동향처럼 갈래가 다르면 항을 나누거나 갈래별로 묶는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V78
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-057
+  title: 소항이 많으면 묶을 갈래를 찾음
+  level: S
+  statement: '한 항의 소항이 값: tok.subitems_soft_max 를 넘으면 묶을 갈래가 있는지 본다.'
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  check:
+  - means: gate
+    ref: V78
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-068
+  title: 별첨 하나가 절 하나면 표제를 겹치지 않음
+  level: S
+  statement: 별첨 하나가 절 하나뿐이면 별첨 표제와 절 표제를 겹쳐 달지 않는다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q6-074
+  title: 가독성 보강은 재배치이지 증량이 아님
+  level: S
+  statement: 가독성 보강은 산문에 묻힌 구조를 꺼내 알맞은 형식으로 옮기는 것이며 새 내용을 짓지 않는다. 분량 증가는 목표가 아니다.
+  rationale: v1.12-k5 이전 전 공개판에는 까닭 칸이 없었다. 까닭은 이 규칙을 고치는 규칙 변경 제안(RC)에서 채운다.
+  scope:
+    layer: core
+    areas:
+    - B
+  core:
+  - 품질
+  legacy_area: Q6
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전

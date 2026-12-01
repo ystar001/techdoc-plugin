@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (v1.12-k5 — 본체 규칙 정본 이전 1단계, 결정 E28)
+
+- **본체 규칙 정본 자리 이동** — 생성물 `bundles/core/rules.yaml`(시리즈 대장 → `bundle_split --public-out`)을 없애고 손 정본 `bundles/core/rules/<영역>.yaml`(규칙 기록 꼴 `techdoc-rule/2`, 영역 A·B·C·D·E·F·G·I·J·W)로 옮김. id 297 그대로·문구 그대로(`ea7ef16` 손 수정 반영본이 출발점), 옛 Q 영역은 `legacy_area`로 남음. 공개 `status`(편별 적용 상태)·`edition`(문구 바꿈 표시)은 걷음. 등급은 기본 S, M1 후보 17건은 `level: M1` + `lifecycle: trial`(사용자 일괄 수락 전 — `history.decided_by: agent`). 출력·디자인 판정은 새 칸 `design_class`(근거 한 줄은 `rationale`). 게이트 동작 불변(qc 지적 집합 고정 시험 그대로).
+- **새 `techdoc_core/rules/legacy_view.py`** — 규칙 기록 ↔ 옛 규칙 명세 행(enforce ↔ check·achieve, 왕복 손실 0·차례 보존). `load_rule_specs`가 층 폴더 `rules/*.yaml`도 옛 행으로 비춰 읽어 `review_rules`·교정기 대응이 그대로 돈다(`new_form=False`는 규칙 층 로더 몫). `RuleSpec.status` 기본값 빈 값.
+- **`bundle_split --public-out` 거부**(종료 2) — 본체 공개판을 다시 만들면 손 정본이 되돌아간다(원장 VL-0001 시정). 비공개 묶음·층 분할 보고는 그대로.
+- 테스트 `tests/test_core_rules_k5.py`(`test_core_rules_not_generated`·`test_generated_files_match_source`·`test_all_297_ids_preserved`·`test_no_private_fields_public`·`test_m1_trial_records_complete`·옛 꼴 보기 왕복 2종) + id 목록 `tests/data/core_rule_ids_k5.txt`. 옛 `rules.yaml`을 읽던 시험 5개는 옛 꼴 보기로.
+
 ### Added (v1.12-k4 — 규칙 기록 꼴·층 로더, 결정 E28)
 
 - **새 `techdoc_core/rules/`**(`schema`·`loader`·`status`·`exceptions`) — 규칙 기록 꼴 `techdoc-rule/2`(등급 M0·M1·S·MAY·I, `effective{since,grace_until}`·`lifecycle.promote_when`(trial만)·`enforcement.plan{task,due}`·`decided`(사용자만)·`allowed_when`·`examples{bad,good}`, 극성은 statement 종결에서 계산) · id 접두 레지스트리(기존 P-·Q1~Q9-·W-·DP-·P0- 유지 + K-·PR-·G-·QA~QJ-·층 머리글자 T-·D-·S-·X-, 옛 `RuleSpec`은 레지스트리의 옛 꼴 갈래를 씀) · 층 로더(본체 → 문서 종류 → 분야 → 시리즈 → 프로젝트 `rules/*.yaml`, I는 `guidance.yaml`에만, 옛 `rules.yaml`·`principles.yaml`은 「옛 꼴」 경고와 함께 그대로 읽음) · 덮기 표(M0은 엄격하게 하는 것 말고 거부, M1 등급 내리기 불가·문턱·범위·동작 낮추기는 적용 중인 예외 기록 필요, S는 `why` + 「낮춘 것」 기록) · 집행 상태 계산(선언 `enforcement.status`를 믿지 않음 — 게이트 수준은 레지스트리, 매달린 ref는 없는 것, L18 미측정이면 집행 아님)·등급별 허용 상태·경과(`grace_until`, 한 판 넘지 않음) · 예외 기록 `exceptions.yaml`(사용자 승인·토큰·만료 — 없으면 무효, M0 대상이면 로더 오류)·오탐 판정 `qc_dismissals.jsonl`(M0도 됨, 사용자 승인)·정정 대장 `corrections.jsonl` **읽기**(쓰기·승인 명령은 k12) · 토큰 `class`·`direction`·`rule` 읽기. `qc.config.load_rules(cfg)`로 연결 — 게이트 동작 불변(합성 문서 qc 지적 집합을 시험으로 고정). 테스트 `tests/test_rules_schema.py`·`tests/test_rules_loader.py`.

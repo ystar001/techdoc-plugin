@@ -264,6 +264,9 @@ class RuleRecord(BaseModel):
     on_violation: str | None = None
     evidence: str | None = None
     legacy_area: str | None = None            # 시리즈 Q1~Q9 대응(D.1)
+    # 출력·디자인 규칙 판정(v1.12-a1, E18 7·8) — 가독성 값·품질(readability) 또는 렌더·검증 기능(function).
+    # 판정 근거 한 줄은 rationale에 둔다(옛 공개판 `basis`, k5 이전)
+    design_class: Literal["readability", "function"] | None = None
     applies: str | None = None                # `none` — 범위 밖 행(D.1 컬렉션)
     # 아래 층 덮기(D.4) — 층 로더만 쓴다
     override: bool = False

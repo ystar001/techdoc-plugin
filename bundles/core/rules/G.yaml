@@ -1,0 +1,457 @@
+# 본체 규칙 정본 — 영역 G 디자인·조판 (규칙 기록 꼴 techdoc-rule/2, v1.12-k5 결정 E28).
+# 손 정본이다(생성물 아님 — 옛 bundles/core/rules.yaml 생성은 v1.12-k5에서 닫았다).
+# 문구·등급·범위·검사를 바꾸려면 규칙 변경 제안(RC, 설계 H.6)을 거친다. 뜻이 같은 편집은 history 한 줄.
+# 집행 상태는 적지 않는다 — techdoc_core.rules.status가 계산한다.
+schema: techdoc-rule/2
+owner: 규칙 관리자(플러그인)
+changes:
+- date: '2026-12-01'
+  change: k5 정본 이전 — 옛 공개판 bundles/core/rules.yaml에서 옮김
+  origin:
+  - E28
+rules:
+- id: Q8-003
+  title: 그림 글자도 본문 글꼴로 지정
+  level: S
+  statement: mermaid 초기화와 차트 SVG 글자(ch-*)에 본문 글꼴(값 tok.font.body)을 직접 준다. 지정이 없으면 mermaid 는 trebuchet·verdana 로 그려지고, 떼어 낸 SVG·PDF 에서 글꼴이 갈린다.
+  rationale: 그림 글꼴이 본문과 갈리면 한 쪽 안에서 글자 모양이 어긋나 읽기 불편하다
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q8
+  design_class: readability
+  check:
+  - means: gate
+    ref: REV-qc_capture
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-005
+  title: 인라인 코드는 영문 식별자에만
+  level: S
+  statement: 인라인 코드는 필드 이름·코드값·파일 이름·명령 같은 영문 식별자에만 쓰고 한글이 든 인라인 코드는 쓰지 않는다. 짧은 한글 값 이름은 「」, 꼬리표·상태 표시는 보통 글자로 쓴다.
+  rationale: 한글이 든 인라인 코드는 고정폭 글꼴과 섞여 글줄이 고르지 않아 읽기 불리하다
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: readability
+  check:
+  - means: gate
+    ref: V46
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-006
+  title: 한글은 기울이지 않음
+  level: S
+  statement: 한글 글꼴에는 기울임꼴이 없어 브라우저가 가짜 기울임을 만들므로 원고·웹북·PDF 어디서도 한글을 기울이지 않는다. 기울임은 학명·외국어 제목에만 쓴다.
+  rationale: 한글에는 기울임꼴이 없어 합성 기울임이 글자 모양을 일그러뜨려 읽기 어렵다
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: readability
+  check:
+  - means: gate
+    ref: V47
+    action: 막음
+  - means: gate
+    ref: DECK-style-org
+    action: 막음
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    - VL-0001
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-009
+  title: 도형·차트 글자는 한 크기, 본문보다 작게
+  level: S
+  statement: '도형·차트 글자는 표 글자와 같은 층위로 본문보다 작게 한 크기(웹북 값: tok.web.size.small · PDF 값: tok.print.size.small)로 쓰고 제목·눈금·각주를 크기로 가르지 않는다(굵기·색으로 가름). 불가피할 때만 줄이되 하한은 웹북 tok.web.size.diagram_min · PDF tok.print.size.min 이다.'
+  rationale: 도형·차트 글자를 본문보다 작되 한 크기로 두면 위계가 분명하고 하한 아래로 줄지 않는다
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: readability
+  check:
+  - means: gate
+    ref: REV-check_diagram_text
+    action: 막음
+  - means: gate
+    ref: REV-measure_mermaid
+    action: 막음
+  - means: gate
+    ref: AT-pdf-mermaid
+    action: 경고
+  - means: gate
+    ref: AT-check_charts
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-010
+  title: 웹북 글자 단계 — 본문 > 표 = 그림 글 = 캡션
+  level: S
+  statement: '웹북은 모든 화면 폭에서 본문(값: tok.web.size.body) > 표 = 그림 안 글 = 캡션(값: tok.web.size.small)의 단계를 한 값으로 지킨다. 좁은 화면에서 그림은 줄이지 않고 그림 상자 안 가로 이동으로 보이며, 표는 최소 폭(값: tok.web.table.min_width)을 두어 쪽이 넓어지지 않게 한다.'
+  rationale: 본문 > 표 = 그림 글 = 캡션 단계가 모든 화면 폭에서 지켜져야 좁은 화면에서도 위계가 읽힌다
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q8
+  design_class: readability
+  check:
+  - means: gate
+    ref: REV-qc_capture
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-029
+  title: 표 칸 굵게는 원고에 쓰지 않음
+  level: S
+  statement: 표 칸 굵게는 첫 열을 포함해 원고에 쓰지 않는다. 행 머리를 돋보이게 해야 하면 웹북·PDF 표 꼴(CSS) 한 규칙으로 문서 전체를 같게 한다.
+  rationale: 표 칸 굵게가 문서마다 달라지면 위계가 흐려진다 — 표 꼴 한 규칙으로 통일
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q8
+  design_class: readability
+  check:
+  - means: gate
+    ref: V81
+    action: 기록만
+  - means: fixer
+    tool: 교정기
+    action: 기록만
+    pending: 본체 교정기 없음 — 아래 층 교정기 판정(사람) 대기
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-037
+  title: 인쇄 글자 크기 — 본문과 작은 글 한 단
+  level: S
+  statement: 인쇄 본문은 tok.print.size.body, 표·도형·차트·캡션·상자는 한 단 아래 tok.print.size.small 로 찍고 상자 글자는 본문보다 크지 않게 한다.
+  rationale: 인쇄 본문과 표·도형 글자를 한 단 차이로 두면 위계가 분명하고 상자 글자가 본문을 넘지 않는다
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q8
+  design_class: readability
+  check:
+  - means: gate
+    ref: AT-pdf-bodypt
+    action: 경고
+  - means: gate
+    ref: AT-pdf-mermaid
+    action: 경고
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-058
+  title: 인쇄 본문 — 양끝 맞춤 + 글자 단위 줄바꿈
+  level: S
+  statement: 인쇄 본문은 tok.print.size.body·행간 tok.print.leading.body·먹(tok.color.ink.print)으로, 양끝 맞춤에 글자(음절) 단위 줄바꿈 + 금칙 strict 로 짠다. 표 칸·캡션·제목·이름표 같은 짧은 글은 어절 단위로 꺾는다. 단락은 들여쓰기 대신 아래 간격을 둔다.
+  rationale: 양끝 맞춤·글자 단위 줄바꿈·금칙으로 한글 본문의 줄 끝이 고르고 어절이 보존된다
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: readability
+  check:
+  - means: gate
+    ref: AT-pdf-bodypt
+    action: 경고
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-060
+  title: 표 쪽 나눔 — 짧은 표는 통째, 나뉘면 앞뒤 최소 행
+  level: S
+  statement: tok.print.break.table_whole_rows 이하 표는 통째로 넘기고, 나뉘면 앞 쪽·뒤 쪽에 각각 tok.print.break.table_split_min 행 이상 남기며 머리행을 반복한다. 「머리행 + 1행」만 쪽 끝에 남기지 않는다.
+  rationale: 짧은 표는 통째로
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: readability
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-063
+  title: 인용 번호·용어 풀이는 배경으로
+  level: S
+  statement: 인용 번호와 절 끝 용어 풀이는 tok.print.size.note 회색으로 낮추고, 본문 용어의 웹 점선 밑줄은 없애며, 용어 풀이 위에 짧은 각주선을 둔다. 인용 번호는 줄 끝에서 쪼개지지 않게 한 덩어리로 둔다.
+  rationale: 인용 번호·용어 풀이를 본문 배경으로 낮추고 번호 덩어리가 줄 끝에서 쪼개지지 않게 한다
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: readability
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q8-068
+  title: 참고문헌 — 번호를 왼쪽에 매달고 원고 순서 유지
+  level: S
+  statement: 인쇄 참고문헌은 [029] 번호를 왼쪽 매단 칸으로 옮기고 목록 순번은 지우며, 글은 tok.print.size.small 왼끝 맞춤, 순서는 원고(APA 7) 그대로 둔다.
+  rationale: 참고문헌 번호를 왼쪽에 매달아 목록 읽기를 돕고 원고 순서를 지킨다
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  legacy_area: Q8
+  design_class: readability
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q9-001
+  title: 글꼴은 산출물 사이 한 벌
+  level: S
+  statement: 웹북·PDF 같은 산출물은 같은 글꼴 한 벌을 쓴다 — 본문·한글 tok.font.body, 라틴 장식 tok.font.latin_display, 고정폭은 코드에만. 정본은 디자인 원본이고 문서에서 덮어쓰지 않으며 크기 체계도 원본을 따른다.
+  rationale: 산출물 사이 글꼴 한 벌로 글자 모양이 갈리지 않는다 — 정본은 토큰
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  - 일관성
+  legacy_area: Q9
+  design_class: readability
+  check:
+  - means: gate
+    tool: 검사기
+    action: 기록만
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q9-038
+  title: 하지 않는 것 목록
+  level: S
+  statement: 클립아트·사진 배경 위 글자·3D 차트·원형 차트·이탤릭·말풍선·손글씨체·그림자·이모지·장마다 다른 배경색·애니메이션 전제 레이아웃·도형으로 그린 가짜 막대를 쓰지 않는다.
+  rationale: 클립아트·사진 위 글자·3D 차트 등 읽기를 해치는 요소를 쓰지 않는다
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  legacy_area: Q9
+  design_class: readability
+  check:
+  - means: review
+    ref: perspective:consistency
+    reviewer: 조정자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전
+- id: Q9-061
+  title: 반복 요소는 바코드·막대그래프로 읽힌다
+  level: S
+  statement: 같은 요소를 여럿 늘어놓을 때 요소마다 흰 테를 두르거나 높이를 뜻 없이 다르게 하지 않는다 — 덩어리 바깥 테 하나로.
+  rationale: 반복 요소에 흰 테·뜻 없는 높이 차를 주면 바코드·막대그래프로 읽혀 혼동된다
+  scope:
+    layer: core
+    areas:
+    - G
+  core:
+  - 품질
+  legacy_area: Q9
+  design_class: readability
+  check:
+  - means: review
+    ref: perspective:design
+    reviewer: 디자인 검토자
+  effective:
+    since: 1.12.0
+    grace_until: null
+  lifecycle:
+    status: active
+    since: 1.12.0
+  history:
+  - date: '2026-12-01'
+    change: k5 정본 이전 — 옛 공개판(생성물) 행을 규칙 기록 꼴로 옮김(문구 그대로, 공개 status 걷음)
+    origin:
+    - E28
+    decided_by: 사용자
+    method: 일괄 이전

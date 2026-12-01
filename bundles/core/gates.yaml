@@ -1,5 +1,5 @@
 # 본체 층 게이트 명세 (v1.11-a). 규칙 id·핵심 규칙은 규칙 대장의 enforce.gate에서 거꾸로 찾은 값.
-# rules: 는 공개 본체 규칙(rules.yaml)에 있는 id만, 아래 층(문서 종류·분야·시리즈) 규칙은 lower_rules: (v1.11-c)
+# rules: 는 공개 본체 규칙(v1.12-k5부터 rules/<영역>.yaml 정본)에 있는 id만, 아래 층(문서 종류·분야·시리즈) 규칙은 lower_rules: (v1.11-c)
 - id: V8
   title: 인용 REF가 참고문헌 목록에 있나·고아 REF
   rules: [Q1-003]
