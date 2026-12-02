@@ -4,31 +4,42 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
-from scripts.wiki.markers import (
-    AUTO_START, AUTO_END,
-    extract_ai_region, replace_ai_region, has_markers,
-)
-from scripts.wiki.frontmatter import (
-    serialize_frontmatter, parse_frontmatter, split_page,
-)
-from scripts.wiki.filename import sanitize_name
-from scripts.wiki.conflict import (
-    extract_facts, detect_conflicts, format_conflict_callout,
-)
+from scripts.export_wiki import main
 from scripts.wiki.assets import copy_figures
-from scripts.wiki.builders.source import build_source_page, source_filename
-from scripts.wiki.builders.entity import (
-    build_tech_page, build_project_page, build_product_page, entity_filename,
-)
 from scripts.wiki.builders.appendix import (
-    build_tech_appendix_page, build_project_appendix_page, appendix_filename,
+    appendix_filename,
+    build_project_appendix_page,
+    build_tech_appendix_page,
 )
 from scripts.wiki.builders.concept import build_concept_page
-from scripts.wiki.builders.report import build_report_moc
+from scripts.wiki.builders.entity import (
+    build_product_page,
+    build_project_page,
+    build_tech_page,
+    entity_filename,
+)
 from scripts.wiki.builders.index import build_index
 from scripts.wiki.builders.log import append_log
+from scripts.wiki.builders.report import build_report_moc
+from scripts.wiki.builders.source import build_source_page, source_filename
+from scripts.wiki.conflict import (
+    detect_conflicts,
+    extract_facts,
+    format_conflict_callout,
+)
+from scripts.wiki.filename import sanitize_name
+from scripts.wiki.frontmatter import (
+    parse_frontmatter,
+    serialize_frontmatter,
+    split_page,
+)
+from scripts.wiki.markers import (
+    AUTO_END,
+    AUTO_START,
+    extract_ai_region,
+    has_markers,
+    replace_ai_region,
+)
 
 
 def test_pytest_infra(fake_vault_dir: Path, fake_document_final: dict):
@@ -401,8 +412,6 @@ def test_append_log_idempotent_same_day_same_report():
 # ---------------------------------------------------------------------------
 # Task 11 — main 통합 테스트
 # ---------------------------------------------------------------------------
-
-from scripts.export_wiki import main
 
 
 def _make_output_dir(tmp_path: Path, fake_document_final: dict, fake_reference_list: dict, fake_keyref_dir: Path) -> Path:

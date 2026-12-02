@@ -38,9 +38,8 @@ def detect_mode(output_dir: Path) -> Mode:
     if (output_dir / "writer_state.json").exists():
         return "standard"
     cards_dir = output_dir / "cards"
-    if cards_dir.exists() and cards_dir.is_dir():
-        if any(cards_dir.glob("*_card.json")):
-            return "self_model"
+    if cards_dir.is_dir() and any(cards_dir.glob("*_card.json")):
+        return "self_model"
     return "unknown"
 
 

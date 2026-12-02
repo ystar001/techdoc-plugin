@@ -3,7 +3,7 @@
 F45 — front-matter(0.x) 카드는 간결하므로 하향 임계(P0).
 F47 — 별첨 letter 접두(I·J 포함)를 명시적으로 인식.
 """
-from scripts.check_quality import _parse_call_id, SIZE_THRESHOLDS
+from scripts.check_quality import SIZE_THRESHOLDS, _parse_call_id
 
 
 def test_frontmatter_gets_p0_grade():

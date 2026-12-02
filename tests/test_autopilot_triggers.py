@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 
 def test_quality_fail_trigger_returns_reason(tmp_path):
@@ -52,8 +51,9 @@ def test_card_failures_within_threshold():
 
 
 def test_wall_clock_exceeded():
+    from datetime import datetime, timedelta, timezone
+
     from scripts.autopilot.triggers import check_wall_clock
-    from datetime import datetime, timezone, timedelta
 
     long_ago = (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat()
     state = {"started_at": long_ago, "config": {"max_wall_clock_seconds": 14400}}  # 4h
@@ -62,8 +62,9 @@ def test_wall_clock_exceeded():
 
 
 def test_wall_clock_within_budget():
+    from datetime import datetime, timedelta, timezone
+
     from scripts.autopilot.triggers import check_wall_clock
-    from datetime import datetime, timezone, timedelta
 
     recent = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
     state = {"started_at": recent, "config": {"max_wall_clock_seconds": 14400}}
@@ -141,8 +142,9 @@ def test_evaluate_all_returns_first_trigger_found(tmp_path):
 
 def test_evaluate_all_returns_none_when_clean(tmp_path, approved_plan):
     """모든 트리거 통과."""
-    from scripts.autopilot.triggers import evaluate_all
     from datetime import datetime, timezone
+
+    from scripts.autopilot.triggers import evaluate_all
 
     approved_plan(tmp_path)  # v1.12-p6: 7번째 트리거 plan_stale — 승인된 최신 기획서여야 통과(결정 E24)
 

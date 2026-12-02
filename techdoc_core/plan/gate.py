@@ -116,8 +116,8 @@ _SHA = re.compile(r"[0-9a-f]{64}")
 __all__ = [
     "APPROVAL_SCHEMA",
     "CONVERSION_STAGES",
-    "DERIVED_SCHEMA",
     "DEFAULT_RENDER_FORMATS",
+    "DERIVED_SCHEMA",
     "DERIVED_TARGETS",
     "DIRECT_MODE",
     "FORMAT_MEDIA",

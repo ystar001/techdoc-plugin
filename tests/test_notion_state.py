@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 
 def test_load_state_returns_empty_when_missing(tmp_path):

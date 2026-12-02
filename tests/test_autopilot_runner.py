@@ -92,7 +92,7 @@ def test_default_dispatcher_returns_command_hint(tmp_path):
 
 def test_run_iteration_with_default_dispatcher_records_attempt(tmp_path):
     """default_dispatcher 사용 시에도 state 갱신 동작."""
-    from scripts.autopilot.runner import run_iteration, default_dispatcher
+    from scripts.autopilot.runner import default_dispatcher, run_iteration
     from scripts.autopilot.state import init_state, save_state
 
     state = init_state(tmp_path, title="T", config={}, num_section_groups=2)
@@ -123,8 +123,9 @@ def test_deepdive_command_hint_present():
 
 def test_main_init_creates_state_file(tmp_path, monkeypatch):
     """autopilot main이 state 파일을 생성."""
-    from scripts import autopilot
     import sys
+
+    from scripts import autopilot
 
     monkeypatch.chdir(tmp_path)
     argv_bak = list(sys.argv)
@@ -147,8 +148,9 @@ def test_main_init_creates_state_file(tmp_path, monkeypatch):
 
 def test_main_aborts_if_lock_exists(tmp_path, monkeypatch):
     """autopilot.lock 존재 시 abort."""
-    from scripts import autopilot
     import sys
+
+    from scripts import autopilot
 
     (tmp_path / "autopilot.lock").write_text("", encoding="utf-8")
 
@@ -170,9 +172,10 @@ def test_main_aborts_if_lock_exists(tmp_path, monkeypatch):
 
 def test_autopilot_step_prints_json(tmp_path, monkeypatch, capsys, approved_plan):
     """autopilot_step.main()이 결과를 JSON으로 stdout에 출력."""
+    import sys
+
     from scripts import autopilot_step
     from scripts.autopilot.state import init_state, save_state
-    import sys
 
     state = init_state(tmp_path, title="T", config={}, num_section_groups=2)
     save_state(tmp_path, state)
@@ -187,13 +190,15 @@ def test_autopilot_step_prints_json(tmp_path, monkeypatch, capsys, approved_plan
     out = capsys.readouterr().out.strip()
     parsed = json.loads(out)
     assert parsed["status"] in ("done", "halt", "continue")
+    assert isinstance(rc, int)
 
 
 def test_autopilot_step_halt_outputs_reason(tmp_path, monkeypatch, capsys, approved_plan):
     """halt 시 reason 포함."""
+    import sys
+
     from scripts import autopilot_step
     from scripts.autopilot.state import init_state, save_state
-    import sys
 
     state = init_state(tmp_path, title="T", config={}, num_section_groups=2)
     save_state(tmp_path, state)
@@ -293,8 +298,9 @@ def test_run_iteration_resets_card_failures_on_success(tmp_path):
 
 def test_main_aborts_when_push_notion_without_token(tmp_path, monkeypatch):
     """--push-notion 인자에 NOTION_TOKEN 미설정 시 abort."""
-    from scripts.autopilot import main
     import sys
+
+    from scripts.autopilot import main
 
     monkeypatch.delenv("NOTION_TOKEN", raising=False)
     argv_bak = list(sys.argv)
@@ -313,8 +319,9 @@ def test_main_aborts_when_push_notion_without_token(tmp_path, monkeypatch):
 
 def test_main_proceeds_when_push_notion_with_token(tmp_path, monkeypatch):
     """--push-notion + NOTION_TOKEN 설정 시 정상 진행."""
-    from scripts.autopilot import main
     import sys
+
+    from scripts.autopilot import main
 
     monkeypatch.setenv("NOTION_TOKEN", "test_token")
     argv_bak = list(sys.argv)

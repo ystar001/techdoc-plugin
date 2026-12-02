@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 
@@ -93,7 +92,7 @@ def test_update_stage_ignores_unknown_chunk():
 
 
 def test_append_wake_up_records_entry():
-    from scripts.autopilot.state import init_state, append_wake_up
+    from scripts.autopilot.state import append_wake_up, init_state
 
     s = init_state(Path("/tmp"), title="T", config={}, num_section_groups=3)
     append_wake_up(s, {"ts": "x", "chunk": "outline", "duration_s": 80, "result": "success"})

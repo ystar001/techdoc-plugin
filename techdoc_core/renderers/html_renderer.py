@@ -221,7 +221,6 @@ class HTMLRenderer:
         table_list = []
         figure_list = []
         table_counter = 0
-        figure_counter = 0
 
         # 표 번호 부여: <table 앞에 캡션이 없으면 자동 생성
         def replace_table(match):
@@ -246,8 +245,8 @@ class HTMLRenderer:
             table_list.append({"id": f"table-{num}", "number": int(num), "caption": f"[표 {num}] {caption_text}"})
 
         # figure/figcaption에서 [그림 X] 패턴 수집
-        for match in re.finditer(r'<figcaption[^>]*>.*?\[그림[^\]]*\]\s*([^<]*)', html):
-            figure_counter += 1
+        for figure_counter, match in enumerate(
+                re.finditer(r'<figcaption[^>]*>.*?\[그림[^\]]*\]\s*([^<]*)', html), start=1):
             caption_text = match.group(1).strip()
             figure_list.append({"id": f"figure-{figure_counter}", "number": figure_counter, "caption": f"[그림 {figure_counter}] {caption_text}"})
 

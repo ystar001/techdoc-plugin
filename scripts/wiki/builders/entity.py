@@ -10,7 +10,6 @@ from scripts.wiki.filename import sanitize_name
 from scripts.wiki.frontmatter import parse_frontmatter, split_page
 from scripts.wiki.markers import replace_ai_region
 
-
 # vault 디렉토리 매핑: spec §3.1 카테고리 (Tech 단수, 나머지 복수)
 _VAULT_DIR = {"tech": "Tech", "project": "Projects", "product": "Products"}
 
@@ -55,7 +54,7 @@ def _appendix_callout(card: dict, type_: str) -> str:
     safe = sanitize_name(card.get("name", "unnamed"))
     name = card.get("name", "")
     return (
-        f"> ℹ️ **심층분석 별첨**: "
+        f"> ℹ️ **심층분석 별첨**: "  # noqa: RUF001 — 정보 이모지 그대로, 바꾸면 기존 vault 쪽 글자가 달라진다
         f"[{name} — 심층분석]({safe}_appendix.md)\n"
     )
 

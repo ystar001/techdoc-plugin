@@ -5,8 +5,6 @@ from __future__ import annotations
 import re
 
 from scripts.wiki.markers import (
-    AUTO_END,
-    AUTO_START,
     extract_ai_region,
     has_markers,
     replace_ai_region,

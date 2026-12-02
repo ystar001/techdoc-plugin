@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time as _time_mod
+
 import httpx
 import pytest
 
@@ -52,7 +54,7 @@ def test_notion_client_create_page_posts_to_pages_endpoint():
 
 
 def test_notion_client_raises_on_4xx():
-    from scripts.notion.client import NotionClient, NotionAPIError
+    from scripts.notion.client import NotionAPIError, NotionClient
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(401, json={"object": "error", "code": "unauthorized"})
@@ -61,9 +63,6 @@ def test_notion_client_raises_on_4xx():
     with pytest.raises(NotionAPIError) as exc:
         client.get_page("x")
     assert exc.value.status_code == 401
-
-
-import time as _time_mod
 
 
 def test_notion_client_respects_rate_limit(monkeypatch):
@@ -152,7 +151,7 @@ def test_notion_client_retries_on_500_with_backoff(monkeypatch):
 
 def test_notion_client_gives_up_after_max_retries(monkeypatch):
     """5xx가 계속되면 최대 3회 재시도 후 NotionAPIError."""
-    from scripts.notion.client import NotionClient, NotionAPIError
+    from scripts.notion.client import NotionAPIError, NotionClient
 
     sleeps: list[float] = []
     monkeypatch.setattr(_time_mod, "sleep", lambda s: sleeps.append(s))
@@ -168,7 +167,7 @@ def test_notion_client_gives_up_after_max_retries(monkeypatch):
 
 def test_notion_client_429_exhaustion_raises_status_429(monkeypatch):
     """429가 계속되면 마지막 NotionAPIError의 status_code가 429."""
-    from scripts.notion.client import NotionClient, NotionAPIError
+    from scripts.notion.client import NotionAPIError, NotionClient
 
     sleeps: list[float] = []
     monkeypatch.setattr(_time_mod, "sleep", lambda s: sleeps.append(s))

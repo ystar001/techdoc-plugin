@@ -13,7 +13,7 @@ from scripts.merge_research import main as _merge_main
 def test_dedupe_handles_str_id_list():
     """F34/F44 — str REF id 리스트에서 크래시하지 않고 정규화 처리."""
     kept, removed = dedupe_refs(["REF-001", "REF-002"])
-    assert len(kept) == 2
+    assert len(kept) == 2 and removed == 0
     assert {r.get("id") for r in kept} == {"REF-001", "REF-002"}
 
 
@@ -27,7 +27,7 @@ def test_dedupe_str_ids_deduplicated_by_id():
 def test_dedupe_mixed_str_and_dict():
     """F34/F44 — str·dict 혼재 입력도 안전 처리."""
     kept, removed = dedupe_refs(["REF-001", {"id": "REF-002", "url": "http://x", "title": "t"}])
-    assert len(kept) == 2
+    assert len(kept) == 2 and removed == 0
 
 
 def test_dedupe_dict_url_still_works():

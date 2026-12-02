@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import httpx
+
 
 def test_keyref_to_row_basic_fields():
     from scripts.notion.keyref_db import keyref_to_row_properties
@@ -60,10 +62,6 @@ def test_keyref_to_row_key_numbers_truncated_at_2000():
     props = keyref_to_row_properties(keyref)
     text = props["Key Numbers"]["rich_text"][0]["text"]["content"]
     assert len(text) <= 2000
-
-
-import httpx
-import pytest
 
 
 def test_create_keyref_database_uses_schema():

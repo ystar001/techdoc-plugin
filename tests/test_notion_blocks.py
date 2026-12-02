@@ -3,8 +3,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 
 def test_paragraph_block():
     from scripts.notion.blocks import markdown_to_blocks

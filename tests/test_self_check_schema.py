@@ -11,14 +11,18 @@ import re
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
+
+from techdoc_core.models import ProductCard, ProjectCard, TechCard
+from techdoc_core.schemas import SelfCheckResult
 
 FIXTURES = Path(__file__).parent / "fixtures" / "cards"
 
 # F4가 본문에 남기던 메모의 시그너처. 본문에 이 패턴이 있으면 F4 잔존.
-# 콜론은 ASCII(`:`)·전각(`：`) 모두 매치.
+# 콜론은 ASCII(`:`)·전각(`：`) 모두 매치.  # noqa: RUF003 — 전각 콜론을 일부러 적음
 INLINE_SELF_DIAGNOSIS_PATTERNS = [
     r"AI 추정 표현 \d+%",
-    r"자가진단[:：]",
+    r"자가진단[:：]",  # noqa: RUF001 — 원고의 전각 콜론도 잡으려는 패턴
     r"\[REF-xxx\] \d+건 이상 확인",
     r"7블록 모두 작성",
     r"KeyRef 직접 인용\.",
@@ -56,9 +60,6 @@ def test_f4_fixture_has_inline_self_diagnosis():
     assert matches, "F4 fixture가 인라인 자체 검증 패턴을 포함해야 함"
 
 
-from techdoc_core.schemas import SelfCheckResult
-
-
 def test_self_check_result_defaults_to_optional():
     """SelfCheckResult는 모든 카드 사이즈에 동일하게 적용 — 모든 필드 optional."""
     result = SelfCheckResult()
@@ -86,11 +87,8 @@ def test_self_check_result_full_population():
 
 def test_self_check_result_rejects_unknown_field():
     """schema 외 필드는 거부 (pydantic strict)."""
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         SelfCheckResult(unexpected_key="value")
-
-
-from techdoc_core.models import TechCard, ProjectCard, ProductCard
 
 
 def test_tech_card_round_trip_with_self_check():

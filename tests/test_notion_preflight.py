@@ -14,7 +14,7 @@ def test_check_notion_access_passes_on_200():
         return httpx.Response(200, json={"object": "page", "id": "abc"})
 
     client = NotionClient(token="t", transport=httpx.MockTransport(handler))
-    ok, reason = check_notion_access(client, "abc")
+    ok, _reason = check_notion_access(client, "abc")
     assert ok is True
 
 
