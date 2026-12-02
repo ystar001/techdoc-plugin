@@ -287,6 +287,22 @@ def _remove_stale(plugin_root: Path, new_names: set[str]) -> None:
             parent = parent.parent
 
 
+# 이전 판이 실었다가 없앤 플러그인 소유 파일 — 설치 기록(`.techdoc-installed-files.json`)이 없는 옛 설치본에서도
+# 제자리 갱신 때 치운다(v1.12 최종 리뷰 M3: k5에서 본체 규칙 정본이 rules/로 옮겨 옛 rules.yaml과 id가 겹친다)
+RETIRED_FILES = ("bundles/core/rules.yaml",)
+
+
+def _remove_retired(plugin_root: Path, new_names: set[str]) -> list[str]:
+    """새 판에 없는 RETIRED_FILES를 지운다 → 지운 상대 경로 목록."""
+    removed = []
+    for rel in RETIRED_FILES:
+        target = plugin_root / rel
+        if rel not in new_names and target.is_file():
+            target.unlink()
+            removed.append(rel)
+    return removed
+
+
 def apply_zip(zip_path: Path, plugin_root: Path) -> None:
     """zip 파일을 plugin_root에 제자리 압축 해제 — 새 판 폴더를 못 만드는 경우(설치 항목 없음)의 길.
 
@@ -302,6 +318,7 @@ def apply_zip(zip_path: Path, plugin_root: Path) -> None:
         zf.extractall(plugin_root)
     files = sorted(n for n in names if not n.endswith("/"))
     _remove_stale(plugin_root, set(files))
+    _remove_retired(plugin_root, set(files))
     (plugin_root / INSTALLED_FILES).write_text(
         json.dumps({"files": files}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -395,8 +412,10 @@ def print_force_reinstall(current: str) -> None:
 
 
 def print_reload_hint() -> None:
-    """재로드 힌트 출력."""
+    """재로드 힌트 + 의존성 안내 출력 (v1.12 최종 리뷰 M4 — 새 판의 기본 렌더는 `markdown`이 필요하다)."""
     print("완료. /reload-plugins 실행을 권장합니다.")
+    print("새 판의 의존성을 확인하세요 — 새 판 폴더에서 `pip install -e \".[pdf,docx,deck]\"` 또는 "
+          "`/techdoc-doctor`(v1.12부터 기본 렌더에 `markdown`, 책 PDF에 `pypdf`가 필요).")
 
 
 # ── 설치 경로 (installed_plugins.json, F108) ─────────────────────────────────

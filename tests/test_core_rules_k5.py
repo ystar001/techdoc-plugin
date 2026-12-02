@@ -41,6 +41,33 @@ def records() -> list[RuleRecord]:
     return read_records(core_bundle_dir())
 
 
+def test_stale_core_rules_yaml_ignored_with_warning_m3(tmp_path, monkeypatch):
+    """v1.12 최종 리뷰 M3 — 제자리 갱신이 본체 폴더에 옛 `rules.yaml`을 남겨도 로더가 같은 id로 멈추지 않는다.
+    정본 `rules/`가 있으면 옛 파일을 경고와 함께 읽지 않는다. 아래 층(본체 폴더가 아님)의 두 꼴 겹침은 그대로 오류."""
+    import shutil
+    import warnings as _w
+
+    from techdoc_core.bundles import loader as bl
+
+    core = tmp_path / "plugin" / "bundles" / "core"
+    shutil.copytree(RULES_DIR, core / "rules")
+    (core / "rules.yaml").write_text(yaml.safe_dump(core_rows(), allow_unicode=True), encoding="utf-8")
+    monkeypatch.setattr(bl, "core_bundle_dir", lambda: core)
+    with _w.catch_warnings(record=True) as caught:
+        _w.simplefilter("always")
+        specs = load_rule_specs([("core", core)])
+    assert specs and any("옛" in str(w.message) and "rules.yaml" in str(w.message) for w in caught)
+    with _w.catch_warnings():
+        _w.simplefilter("ignore")
+        rs = load_rule_set([("core", core)], version="1.12.0")
+    assert rs.legacy_rules == {} and len(rs.records) >= 297
+    assert any("읽지 않음" in w for w in rs.warnings)
+    # 본체 폴더가 아닌 층은 예전처럼 겹침 오류(조용히 무시하지 않음)
+    monkeypatch.setattr(bl, "core_bundle_dir", lambda: tmp_path / "elsewhere")
+    with pytest.raises(bl.BundleError):
+        load_rule_specs([("core", core)])
+
+
 def _area_files() -> list[Path]:
     return sorted(p for p in RULES_DIR.glob("*.yaml") if p.stem in AREA_FILES)
 

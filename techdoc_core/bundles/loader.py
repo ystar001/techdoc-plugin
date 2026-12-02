@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import yaml
@@ -93,11 +94,32 @@ def read_kind_bundle(directory: Path) -> dict | None:
 
 
 RULES_FILE = "rules.yaml"
+RULES_DIR = "rules"
+
+
+def is_stale_core_rules(directory: Path) -> bool:
+    """플러그인 본체 폴더에 정본 `rules/`와 옛 생성물 `rules.yaml`이 함께 있나 — 제자리 갱신
+    (`update_plugin.apply_zip`)이 v1.11 이전 판의 `rules.yaml`을 남긴 경우(v1.12 최종 리뷰 M3).
+    k5부터 본체 정본은 `rules/`뿐이라 이 옛 파일은 읽지 않는다(같은 id가 겹쳐 로더가 멈추지 않게)."""
+    d = Path(directory)
+    try:
+        same = d.resolve() == core_bundle_dir().resolve()
+    except OSError:
+        return False
+    return same and (d / RULES_DIR).is_dir() and (d / RULES_FILE).is_file()
+
+
+def stale_core_rules_message(directory: Path) -> str:
+    return (f"본체 폴더의 옛 {Path(directory) / RULES_FILE}을 읽지 않음 — 정본은 {RULES_DIR}/이고, "
+            "이 파일은 이전 판 설치가 남긴 것이다(지워도 된다)")
 
 
 def _read_rules(layer: str, directory: Path) -> list[RuleSpec]:
     path = directory / RULES_FILE
     if not path.is_file():
+        return []
+    if is_stale_core_rules(directory):
+        warnings.warn(stale_core_rules_message(directory), stacklevel=3)
         return []
     try:
         rows = yaml.safe_load(path.read_text(encoding="utf-8")) or []

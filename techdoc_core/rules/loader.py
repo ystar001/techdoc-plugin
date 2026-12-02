@@ -29,7 +29,12 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
-from techdoc_core.bundles.loader import BundleError, load_rule_specs
+from techdoc_core.bundles.loader import (
+    BundleError,
+    is_stale_core_rules,
+    load_rule_specs,
+    stale_core_rules_message,
+)
 from techdoc_core.bundles.schema import RuleSpec
 from techdoc_core.principles import PRINCIPLES_FILE, Principles, PrinciplesError, merge_layers
 from techdoc_core.rules.charter import p0_levels
@@ -372,7 +377,9 @@ def load_rule_set(layers: list[tuple[str, Path | None]], *, output_dir: Path | N
         raise RuleLoadError(str(e)) from e
     p0_layers = []
     for layer, d in present:
-        if (d / LEGACY_RULES_FILE).is_file():
+        if is_stale_core_rules(d):  # 제자리 갱신이 남긴 본체 옛 파일 — 읽지 않았다(M3)
+            rs.warnings.append(stale_core_rules_message(d))
+        elif (d / LEGACY_RULES_FILE).is_file():
             rs.warnings.append(f"옛 꼴 {d / LEGACY_RULES_FILE} — 규칙 기록 꼴 {RULE_SCHEMA}로 옮길 것(k5)")
             rs.sources.append(d / LEGACY_RULES_FILE)
         if (d / PRINCIPLES_FILE).is_file():

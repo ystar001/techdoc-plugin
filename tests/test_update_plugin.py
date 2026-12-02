@@ -185,6 +185,27 @@ def test_apply_zip_invalid_structure(fake_plugin_dir: Path, tmp_path: Path):
         apply_zip(bad_zip, fake_plugin_dir)
 
 
+def test_apply_zip_removes_retired_core_rules_m3(fake_plugin_dir: Path, fake_release_zip: Path):
+    """v1.12 최종 리뷰 M3 — 설치 기록이 없는 옛 설치본에서도 옛 `bundles/core/rules.yaml`을 치운다.
+    사용자 파일(기록·목록 밖)은 그대로 둔다."""
+    old = fake_plugin_dir / "bundles" / "core" / "rules.yaml"
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_text("- {id: P-001}\n", encoding="utf-8")
+    mine = fake_plugin_dir / "bundles" / "core" / "my_notes.yaml"
+    mine.write_text("x: 1\n", encoding="utf-8")
+    assert not (fake_plugin_dir / ".techdoc-installed-files.json").exists()
+    apply_zip(fake_release_zip, fake_plugin_dir)
+    assert not old.exists()
+    assert mine.exists()
+
+
+def test_reload_hint_mentions_dependencies_m4(capsys: pytest.CaptureFixture):
+    """M4 — 갱신 완료 안내에 의존성 설치·doctor 안내(기본 렌더의 markdown)."""
+    print_reload_hint()
+    out = capsys.readouterr().out
+    assert "markdown" in out and "/techdoc-doctor" in out and "pip install" in out
+
+
 # ── 사용자 출력·프롬프트 테스트 ────────────────────────────────────────────────
 
 

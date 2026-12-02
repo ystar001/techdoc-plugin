@@ -71,7 +71,10 @@ CHANGELOG (v1.1.0):
 installed_plugins.json 갱신 (백업: ~/.claude/plugins/installed_plugins.json.bak-20261124-011500)
 설치 판(installPath 기준): v1.1.0 — <installPath>
 완료. /reload-plugins 실행을 권장합니다.
+새 판의 의존성을 확인하세요 — 새 판 폴더에서 `pip install -e ".[pdf,docx,deck]"` 또는 `/techdoc-doctor`(...)
 ```
+
+갱신이 끝나면 사용자에게 의존성 확인을 권한다. v1.12부터 기본 렌더(IR·HTML·DOCX·MD)는 `markdown` 패키지를 반드시 쓴다. 없으면 `/techdoc-render`가 ImportError로 멈추므로 `/techdoc-doctor`로 먼저 확인한다.
 
 ## 안전 장치 (v1.1.1+)
 
@@ -90,6 +93,8 @@ installed_plugins.json 갱신 (백업: ~/.claude/plugins/installed_plugins.json.
 - **`plugin.json을 찾을 수 없습니다`**: plugin 설치 디렉토리에서 실행하지 않은 경우. 해당 디렉토리로 cd 후 재실행.
 - **`installPath 폴더에 플러그인이 없습니다`**: json이 가리키는 폴더가 지워졌거나 비어 있음. `/plugin`으로 다시 설치하거나 json의 installPath를 확인.
 - **갱신했는데 옛 판이 돈다**: v1.11 이전 `update_plugin`은 실행한 폴더만 바꿨다(F108). 지금 판으로 한 번 더 실행하면 installPath 폴더가 갱신된다.
+- **갱신 뒤 렌더가 `No module named 'markdown'`으로 멈춤**: 새 판 폴더에서 `pip install -e ".[pdf,docx,deck]"`(또는 `pip install markdown`) 뒤 `/techdoc-doctor`.
+- **제자리 갱신 뒤 규칙 로더 경고 「본체 폴더의 옛 rules.yaml을 읽지 않음」**: 이전 판이 남긴 `bundles/core/rules.yaml`이다. 정본은 `bundles/core/rules/`이고 이 파일은 지워도 된다(v1.12부터 제자리 갱신이 치운다).
 - **`GitHub API 응답 오류 status=404`**: 아직 GitHub Releases에 게시된 release가 없는 상태입니다 (정상). v1.1.0 이상이 게시된 후 사용 가능.
 - **`GitHub API 응답 오류` (그 외)**: 네트워크 또는 GitHub 일시적 장애. 잠시 후 재시도.
 - **`릴리스에 zip 자산이 없습니다`**: GitHub Releases에 zip이 첨부되지 않은 release. 개발자에게 보고.

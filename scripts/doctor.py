@@ -344,7 +344,8 @@ def main() -> int:
     check_import(r, "jinja2", required=True)
     check_import(r, "rich", required=True)
     check_import(r, "httpx", required=True)
-    check_import(r, "markdown", required=True, fix_hint="pip install markdown — 웹북 본문 변환용")
+    check_import(r, "markdown", required=True, fix_hint="pip install markdown — 기본 렌더(IR·HTML·DOCX·MD)와 웹북 "
+                                                         "본문 변환에 필요(v1.12부터)")
     check_import(r, "fitz", required=False,
                  fix_hint="pip install pymupdf — 사용자 제공 PDF 참고 자료 처리용")
     check_techdoc_core(r)
