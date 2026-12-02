@@ -220,7 +220,7 @@ def main(argv: list[str] | None = None, *, shell: bool = False) -> int:
               "/techdoc-deck으로 — 아무것도 쓰지 않음", file=sys.stderr)
         return 4
     if shell and not is_techdoc_deck_dir(cfg.parent):
-        refused = None  # 외부 deck.yaml 변환 — 기획·콘티 게이트 밖(결정 대기 D-4), 예전 생성기와 같다
+        refused = None  # 외부 deck.yaml 변환 — 기획·콘티 게이트 밖(외부 원고 변환), 예전 생성기와 같다
     else:
         refused = _gates(args.doc, cfg.parent, formats)
     if refused is not None:

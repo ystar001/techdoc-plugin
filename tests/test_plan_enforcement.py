@@ -390,6 +390,78 @@ def test_r_plan_render_format_not_in_plan_refused(tmp_path, monkeypatch, capsys,
     assert _snapshot(tmp_path) == before
 
 
+def _render_ns(**kw) -> argparse.Namespace:
+    base = {"formats": None, "ir": False, "webbook": False, "pdf": False, "tree": False,
+            "input": None, "cards_dir": None, "from_md": None, "project": None}
+    base.update(kw)
+    return argparse.Namespace(**base)
+
+
+def _plan_without(rows: tuple[str, ...]) -> str:
+    text = (PLUGIN / "tests" / "fixtures" / "plan" / "plan_full.md").read_bytes().decode("utf-8")
+    for row in rows:
+        assert row in text
+        text = text.replace(row, "")
+    return text
+
+
+def test_r_plan_render_default_formats_from_plan_i2(tmp_path, capsys, approved_plan):
+    """v1.12 최종 리뷰 I2 — --formats를 주지 않으면 3절 매체에 맞는 형식만(pdf 없는 기획서에서 막히지 않음)."""
+    from scripts import render
+
+    out = _techdoc_out(tmp_path)
+    approved_plan(out, outline=True, text=_plan_without(("| pdf | expert | 원본, 배포본 |\n",)))
+    ns = _render_ns(input=str(out / "document_final.json"))
+    assert render._plan_gate(argparse.ArgumentParser(), ns) is None
+    assert ns.formats == "html,docx,md"
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[0].startswith("plan: approved")  # 보고 첫 줄은 그대로 기획 상태
+    assert "렌더 형식(기획서 3절에서): html,docx,md" in printed
+    # 기획서 CLI도 같은 형식으로 판정한다(명령 문서 0단계 — 형식을 비워 둔 경우)
+    assert cli.main(["check", "--doc", str(out), "--stage", "render"]) == 0
+    assert "렌더 형식(기획서 3절에서): html,docx,md" in capsys.readouterr().out
+
+
+def test_r_plan_render_explicit_format_outside_plan_still_refused_i2(tmp_path, capsys,
+                                                                     approved_plan):
+    """I2 — 직접 준 형식이 3절에 없으면 게이트는 그대로 막는다."""
+    from scripts import render
+
+    out = _techdoc_out(tmp_path)
+    approved_plan(out, outline=True, text=_plan_without(("| pdf | expert | 원본, 배포본 |\n",)))
+    ns = _render_ns(input=str(out / "document_final.json"), formats="html,pdf")
+    assert render._plan_gate(argparse.ArgumentParser(), ns) == PLAN_REFUSED_EXIT
+    err = capsys.readouterr().err
+    assert "stage_requirement" in err and "pdf" in err
+    assert cli.main(["check", "--doc", str(out), "--stage", "render", "--formats", "html,pdf"]) == 1
+
+
+def test_r_plan_render_no_book_media_refused_i2(tmp_path, capsys, approved_plan):
+    """I2 — 3절에 책 매체가 없으면(덱만) 정할 형식이 없어 막고, 무엇이 비었는지 알린다."""
+    from scripts import render
+
+    out = _techdoc_out(tmp_path)
+    text = _plan_without(("| pdf | expert | 원본, 배포본 |\n", "| webbook | expert, general | 원본 |\n"))
+    text = text.replace("| pptx | general | 배포본 |", "| pptx | expert, general | 배포본 |")
+    approved_plan(out, outline=True, text=text)
+    ns = _render_ns(input=str(out / "document_final.json"))
+    assert render._plan_gate(argparse.ArgumentParser(), ns) == PLAN_REFUSED_EXIT
+    err = capsys.readouterr().err
+    assert "렌더 형식(기획서 3절에서): 없음" in err and "렌더 형식이 주어지지 않음" in err
+
+
+def test_r_plan_render_legacy_keeps_old_default_i2(tmp_path, capsys):
+    """I2 — 기획서 없는 기존 원고는 예전 기본값 html,pdf,docx,md 그대로."""
+    from scripts import render
+
+    out = _legacy_out(tmp_path, "document_final.json")
+    ns = _render_ns(input=str(out / "document_final.json"))
+    assert render._plan_gate(argparse.ArgumentParser(), ns) is None
+    assert ns.formats == "html,pdf,docx,md"
+    printed = capsys.readouterr().out
+    assert "plan: legacy" in printed and "기획서 3절" not in printed
+
+
 # ── 목차 파생 ──
 
 def test_r_plan_outline_derived_from_plan(tmp_path, monkeypatch, approved_plan):

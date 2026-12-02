@@ -17,7 +17,7 @@
 그대로 둔다. 테마 파일은 스킬에 남는다(사용자 것 — 플러그인으로 옮기지 않음).
 
 `build_deck`은 `deck_build.main(…, shell=True)` — 외부 deck.yaml → PPTX 변환만(`--doc`·`--draft`·web은 종료 4)이고
-기획·콘티 게이트 밖(결정 대기 D-4: 스킬로 만든 덱 폴더의 옛 `storyboard_*.md`는 승인 도장 없는 메모). TechDoc 덱
+기획·콘티 게이트 밖(외부 원고 변환: 스킬로 만든 덱 폴더의 옛 `storyboard_*.md`는 승인 도장 없는 메모). TechDoc 덱
 폴더(`deck_build.is_techdoc_deck_dir`)면 껍데기로 불러도 관문을 거친다.
 
 종료 코드는 각 도구의 것, 모르는 도구는 2. LLM 0회.

@@ -137,8 +137,10 @@ FAIL 있으면 사용자에게 보고 + `/techdoc-rewrite` 권장.
 ### Phase 8: 렌더링
 ```
 document_draft.json → document_final.json 승격 (rename/copy)
-/techdoc-render --input document_final.json --refs ... --formats html,pdf,docx,md
+/techdoc-render --input document_final.json --refs ...
 ```
+
+`--formats`를 넘기지 않는다 — 렌더 게이트와 `render.py`가 승인된 기획서 3절 매체에 맞는 형식만 만든다(웹북만 기획했으면 html·docx·md). 사용자가 `/techdoc` 인자로 형식을 따로 주었을 때만 넘기며, 3절에 없는 형식이면 렌더 게이트가 막는다.
 
 ### Phase 9: Wiki export (선택, `--export-wiki <vault>` 제공 시)
 

@@ -10,17 +10,17 @@ argument-hint: "--input FILE | --cards-dir DIR | --from-md DIR [--refs FILE] [--
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 
-TechDoc 출력 폴더의 원고를 렌더하려면 승인된 최신 기획서가 있고, 만들 형식이 기획서 3절(산출 형식)에 있어야 한다. `$SRC_DIR` = `--cards-dir`·`--from-md` 폴더 또는 `--input` 파일이 있는 폴더, `$FORMATS` = 만들 형식(`--webbook` → `webbook`, `--pdf` → `webbook,pdf`, `--tree`·`--ir` → `md`, 그 밖에는 `--formats` 값).
+TechDoc 출력 폴더의 원고를 렌더하려면 승인된 최신 기획서가 있고, 만들 형식이 기획서 3절(산출 형식)에 있어야 한다. `$SRC_DIR` = `--cards-dir`·`--from-md` 폴더 또는 `--input` 파일이 있는 폴더, `$FORMATS` = 만들 형식(`--webbook` → `webbook`, `--pdf` → `webbook,pdf`, `--tree`·`--ir` → `md`, 그 밖에는 사용자가 준 `--formats` 값). 단일파일 렌더에서 사용자가 `--formats`를 주지 않았으면 `$FORMATS`를 비워 둔다. 그러면 게이트가 기획서 3절 매체에 맞는 형식(`html,pdf,docx,md` 가운데)을 정해 `렌더 형식(기획서 3절에서): …` 줄로 알린다. 렌더에도 `--formats`를 넘기지 않으면 `render.py`가 같은 형식을 만든다.
 
 ```bash
-python -m scripts.plan_gate check --doc "$SRC_DIR" --stage render --formats "$FORMATS"
+python -m scripts.plan_gate check --doc "$SRC_DIR" --stage render ${FORMATS:+--formats "$FORMATS"}
 ```
 
 - **실패면 이 명령의 다른 단계를 실행하지 않고 이유와 next_command만 보고**한다 — 출력의 `plan_gate <단계>: <이유>` 줄과 `다음:` 줄을 그대로 사용자에게 전하고 멈춘다(종료 1 막음 · 2 기획서 없음 · 4 설정 오류). 막힌 채로 아래 단계를 「일단」 진행하지 않는다.
 - 게이트를 끄는 플래그·환경 변수는 없다. 승인 도장은 사용자가 `/techdoc-plan-approve`를 직접 입력할 때만 찍힌다 — 이 명령과 서브에이전트는 승인을 실행하지 않고, 승인 토큰을 셈하거나 옮겨 적지 않는다(P0-14).
 - 승인 뒤 목차(`draft_outline.json`)는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가 기획서 6절에서 만든다. 손으로 고친 목차는 낡음(`stale`)으로 거부되니 목차를 바꾸려면 기획서를 개정한다.
 - **기존 원고(legacy)**: 기획 흔적이 있는 `plan/`이 없고 원고(`writer_state.json`·`draft_outline.json`·`document_final.json`·`cards/*_card.json`)만 있는 폴더는 내용을 바꾸지 않는 이 변환이 통과한다 — 종료 0, `plan_gate …: legacy`, 보고 첫 줄 `plan: legacy — 기존 원고, 새 작업 전 migrate 권장 — <이전 안내>`. 기획 흔적(`plan/` 아래 기획서·검토·예비 조사 등)이 생기면 전체 게이트가 적용된다.
-- 외부 원고(입력 폴더에서 위로 프로젝트 경계까지 `writer_state.json`·`draft_outline.json`·기획 흔적이 있는 `plan/`이 없음)의 형식 변환은 게이트 밖이다 — 종료 0, `plan_gate render: external`(결정 대기 D-4). `render.py`도 같은 판정을 스스로 하고 보고 첫 줄에 `plan: external` 또는 `plan: approved rev<N>`을 남기며, 막히면 아무것도 만들지 않고 종료 5.
+- 외부 원고(입력 폴더에서 위로 프로젝트 경계까지 `writer_state.json`·`draft_outline.json`·기획 흔적이 있는 `plan/`이 없음)의 형식 변환은 게이트 밖이다 — 종료 0, `plan_gate render: external`. `render.py`도 같은 판정을 스스로 하고 보고 첫 줄에 `plan: external` 또는 `plan: approved rev<N>`을 남기며, 막히면 아무것도 만들지 않고 종료 5.
 
 `scripts/render.py` 오케스트레이터가 수행. **v1.12-d4부터 입력을 먼저 중간 표현 IR(`<출력>/render/ir/`)로 만들고 HTML·PDF·DOCX·MD가 모두 IR을 읽는다**(설계 Q6). 카드·별첨 자동 포함.
 
@@ -37,7 +37,7 @@ python -m scripts.plan_gate check --doc "$SRC_DIR" --stage render --formats "$FO
 - `--legacy` (옵션) — 옛 단일파일 경로(`--input`만). v1.12에서 남기고 v2.0에서 없앤다
 - `--type DESIGN` — 디자인 템플릿 이름. `--legacy`에서만 쓰인다(기본 경로에서는 경고 한 줄)
 - `--refs FILE` (옵션, 참고문헌·각주 생성용)
-- `--formats LIST` (기본: `html,pdf,docx,md`)
+- `--formats LIST` — 생략하면 승인된 기획서 3절 매체에 맞는 형식만 만든다(후보 `html,pdf,docx,md`: webbook → html·docx·md, pdf → pdf·docx·md). 기획서가 없는 원고(legacy·외부)는 `html,pdf,docx,md` 그대로. 직접 준 형식이 3절에 없으면 게이트가 막는다(종료 5)
 - `-o DIR` (기본: `./output`)
 - `--gate on|off` (기본 on, v1.12-c2 F89·F80①) — 웹북·HTML·PDF·DOCX를 만들기 전에 **서지 게이트 V68·V8·V13·V45·V92**를 돈다. **v1.12부터 기본으로 켜져 있다 — 막히면 원고를 고치거나 `--gate off`**(이전 판에서 렌더되던 원고도 수식 속 인용 번호·범위/발췌 속 목록 밖 번호·`[REF-n](…)`가 있으면 막힐 수 있다). 막음 수준 지적이 있으면 렌더하지 않고 종료 1 + 지적 표, 경고는 표만 내고 진행한다. 수준은 `/techdoc-qc`와 같은 설정(`--project`의 `techdoc.project.yaml` — 문서 종류·시리즈가 V68을 막음으로 올릴 수 있다)을 따른다. 목록에만 있고 안 쓰인 문헌(V8 고아 REF)은 참고문헌 쪽이 쓰인 문헌만 싣기에 렌더에 영향이 없어 뺀다. V92는 `[REF-n](…)` 뒤 괄호·수식 속 번호·범위/발췌 속 목록 밖 번호를 잡는다. 참고문헌 목록이 없으면 건너뛰고, `md`만 낼 때와 `--tree`·`--ir`에는 돌지 않는다. `off`는 이 점검만 끈다
 - `--measure` (`--webbook` 전용, v1.12-c4 F91) — 웹북을 만든 뒤 실제 브라우저(Playwright)로 도표(mermaid)·차트 SVG의 가장 작은 글자 크기를 화면 400·1280px에서 재어 `<출력>/figure_report.json`에 쓴다(게이트 `PLG-FIG-web_min_text`). `web.size.diagram_min`(11px) 미달은 글자를 줄이거나 숨기지 않고 실패(종료 1)로 보고하며, 브라우저가 없으면 종료 2. 좁은 화면의 그림은 줄이지 않고 좌우로 밀어 본다.
@@ -106,7 +106,7 @@ python -m scripts.render --webbook --cards-dir "$CARDS_DIR" -o "$OUTPUT_DIR/webb
 python -m scripts.render \
   --input "$INPUT" \
   ${REFS:+--refs "$REFS"} \
-  --formats "$FORMATS" \
+  ${FORMATS:+--formats "$FORMATS"} \
   ${PROJECT:+--project "$PROJECT"} \
   -o "$OUTPUT_DIR"
 

@@ -17,7 +17,7 @@
   같은 사슬로 찾는다(`out/cards`는 `out/plan`을 찾는다).
 - `revise` — 승인판(`history/rev<N>/`의 사본)과 지금 기획서를 견주어 영향 보고(정렬·결정적)를 내고, 승인 도장을
   `history/rev<N>/`로 옮기고, 개정 이력에 판 N+1 행을 더한다. writer_state는 건드리지 않는다.
-- 외부 원고 변환(결정 대기 D-4): 렌더·덱 단계가 사슬 어디에도 프로젝트 흔적이 없는 폴더를 받으면 게이트 밖이되,
+- 외부 원고 변환: 렌더·덱 단계가 사슬 어디에도 프로젝트 흔적이 없는 폴더를 받으면 게이트 밖이되,
   「기획 없음」이 아니라 `plan: external` 상태로 명시한다. 작업 단계(조사·작성 등)는 이 판정을 쓰지 않는다.
   `plan/`은 기획 흔적(`PLAN_DIR_SIGNS`)이 있을 때만 프로젝트 흔적이다(이름만 plan인 폴더는 아님, p4).
 - `require_plan` — 단계를 실제로 하는 스크립트(autopilot_step·merge_research·render …)의 공용 진입 검사
@@ -74,7 +74,7 @@ ORIGINAL_LEVEL = "expert"  # 전문가용 = 원본 — 판 단계가 만드는 �
 # 하위 단계(노트 6.1 막는 명령) — 이 밖의 이름은 설정 오류
 STAGES = ("outline", "research", "write", "review", "deepdive", "rewrite", "enrich", "resume",
           "render", "deck", "edition", "autopilot", "export_wiki", "export_notion")
-# 형식 변환만 하는 단계 — 외부 원고(TechDoc 프로젝트 흔적 없음)면 `plan: external`(D-4)
+# 형식 변환만 하는 단계 — 외부 원고(TechDoc 프로젝트 흔적 없음)면 `plan: external`
 CONVERSION_STAGES = ("render", "deck")
 # 내용을 바꾸지 않는 단계 — 기획 흔적 없는 기존 원고(legacy)면 `plan: legacy`로 통과(이전 경로 안내를 붙임).
 # 내용 단계(조사·작성·검토·별첨·다시 쓰기·서식·재개·autopilot)는 legacy도 막는다(p4 리뷰 1차 I1·I2, 권장안 —
@@ -117,6 +117,7 @@ __all__ = [
     "APPROVAL_SCHEMA",
     "CONVERSION_STAGES",
     "DERIVED_SCHEMA",
+    "DEFAULT_RENDER_FORMATS",
     "DERIVED_TARGETS",
     "DIRECT_MODE",
     "FORMAT_MEDIA",
@@ -142,6 +143,7 @@ __all__ = [
     "is_techdoc_project",
     "parse_to_json",
     "plan_media_for",
+    "plan_render_formats",
     "plan_report_line",
     "record_derived",
     "require_plan",
@@ -354,7 +356,7 @@ def is_external_source(path, project=None) -> bool:
 
 def is_techdoc_project(path, project=None) -> bool:
     """TechDoc 출력 폴더인가 — 받은 폴더(또는 위로 프로젝트 경계·명시 `project`까지)에 `writer_state.json`·
-    `draft_outline.json`·기획 흔적이 있는 `plan/` 중 하나가 있다. 아니면 외부 원고(노트 6.5, D-4)."""
+    `draft_outline.json`·기획 흔적이 있는 `plan/` 중 하나가 있다. 아니면 외부 원고(노트 6.5)."""
     return not is_external_source(path, project)
 
 
@@ -574,6 +576,28 @@ def plan_media_for(fmt: str) -> tuple[str, ...] | None:
     return FORMAT_MEDIA.get((fmt or "").strip().lower())
 
 
+# 형식을 주지 않은 렌더의 후보 — 기획서 없는(legacy·외부) 원고는 이 넷을 그대로 쓴다(v1.11 기본값)
+DEFAULT_RENDER_FORMATS = ("html", "pdf", "docx", "md")
+
+
+def plan_render_formats(out_dir, project=None,
+                        candidates: tuple[str, ...] = DEFAULT_RENDER_FORMATS
+                        ) -> tuple[str, ...] | None:
+    """형식을 주지 않은 렌더가 만들 형식 — 사슬에서 찾은 기획서 3절 매체에 맞는 후보만(후보 순서 유지).
+
+    기획서가 없거나 읽지 못하면 None(호출하는 쪽이 v1.11 기본값을 쓴다 — 막을지는 게이트가 따로 본다).
+    승인 여부는 보지 않는다(승인·낡음은 `require_plan`이 그대로 막는다). 3절에 책 매체가 없으면 빈 튜플
+    (v1.12 최종 리뷰 I2 — 고정 기본값 `html,pdf,docx,md`가 pdf 없는 기획서에서 렌더를 막던 이음매)."""
+    found = find_doc_dir(Path(out_dir), project)
+    if found is None:
+        return None
+    plan, _err = _load(found)
+    if plan is None:
+        return None
+    have = {f.media for f in plan.formats}
+    return tuple(x for x in candidates if have.intersection(FORMAT_MEDIA.get(x, ())))
+
+
 def _derived_problems(p: dict[str, Path], out_dir: Path, sha: str) -> list[str]:
     present = [t for t in DERIVED_TARGETS if (out_dir / t).is_file()]
     if not p["derived"].is_file():
@@ -681,7 +705,7 @@ def require_plan(out_dir, stage: str, *, formats=(), level: str | None = None,
 def plan_report_line(r: GateResult) -> str:
     """통과한 진입점이 보고 첫 줄에 남기는 기획 상태 — approved·legacy·external(승인 토큰은 싣지 않음)."""
     if r.plan == "external":
-        return "plan: external — 외부 원고 형식 변환(기획 게이트 밖, 결정 대기 D-4)"
+        return "plan: external — 외부 원고 형식 변환(기획 게이트 밖)"
     if r.plan == "legacy":
         return f"plan: legacy — {r.detail}"
     return f"plan: approved rev{r.revision} ({r.doc})"
@@ -705,7 +729,7 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
     if found is None:
         marker = _marker_dir(given, project)
         if stage in CONVERSION_STAGES and marker is None:
-            return res(True, "external", "외부 원고 형식 변환 — 기획 게이트 밖(결정 대기 D-4)",
+            return res(True, "external", "외부 원고 형식 변환 — 기획 게이트 밖",
                        plan="external")
         planned = _plan_mark_dir(given, project)  # 기획 중(기획 흔적 있음) — 전체 게이트
         manuscript = next((d for d in _chain(given, project) if _has_manuscript(d)), None)

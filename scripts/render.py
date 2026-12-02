@@ -612,16 +612,25 @@ def _plan_gate(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int | N
 
     입력(--cards-dir·--from-md 폴더, -i 파일의 폴더)에서 위로 프로젝트 경계까지 `writer_state.json`·
     `draft_outline.json`·기획 흔적이 있는 `plan/`이 없으면 외부 원고의 형식 변환이라 게이트 밖이고 보고에
-    `plan: external`을 남긴다(노트 6.5, 결정 대기 D-4). 막히면 아무것도 만들지 않고 종료 5. 끄는 인자는 없다.
+    `plan: external`을 남긴다(노트 6.5). 막히면 아무것도 만들지 않고 종료 5. 끄는 인자는 없다.
+
+    단일파일 경로에서 `--formats`를 주지 않으면 기획서 3절 매체에 맞는 형식만 만든다(기본 후보
+    `html,pdf,docx,md` 가운데). 기획서가 없는 원고(legacy·외부)는 후보 넷 그대로(v1.12 최종 리뷰 I2).
+    형식을 직접 주었는데 3절에 없으면 그대로 막는다.
     """
     from techdoc_core.plan.gate import (
+        DEFAULT_RENDER_FORMATS,
         PLAN_REFUSED_EXIT,
         PlanGateError,
+        plan_render_formats,
         plan_report_line,
         require_plan,
     )
     from techdoc_core.qc.config import ConfigError
 
+    explicit = args.formats is not None
+    if not explicit:
+        args.formats = ",".join(DEFAULT_RENDER_FORMATS)
     folder_mode = args.ir or args.webbook or args.pdf or args.tree
     if not folder_mode and args.input:
         src = Path(args.input).resolve().parent  # document_final.json이 있는 출력 폴더
@@ -629,25 +638,35 @@ def _plan_gate(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int | N
         src = Path(args.cards_dir or args.from_md).resolve()
     else:
         return None  # 인자 오류는 아래 각 경로의 ap.error가 알린다
-    if args.ir or args.tree:
-        formats: tuple[str, ...] = ("md",)  # IR·마크다운 트리 = 책 원고 — 책 매체(webbook·pdf) 하나면 됨
-    elif args.webbook or args.pdf:
-        formats = ("webbook", "pdf") if args.pdf else ("webbook",)
-    else:
-        formats = tuple(f.strip() for f in args.formats.split(",") if f.strip())
     project = None
     if args.project:
         root = Path(args.project).resolve()
         if src == root or root in src.parents:
             project = root
+    note = ""
+    if args.ir or args.tree:
+        formats: tuple[str, ...] = ("md",)  # IR·마크다운 트리 = 책 원고 — 책 매체(webbook·pdf) 하나면 됨
+    elif args.webbook or args.pdf:
+        formats = ("webbook", "pdf") if args.pdf else ("webbook",)
+    else:
+        if not explicit:
+            derived = plan_render_formats(src, project=project)
+            if derived is not None:
+                args.formats = ",".join(derived)
+                note = f"렌더 형식(기획서 3절에서): {args.formats or '없음'}"
+        formats = tuple(f.strip() for f in args.formats.split(",") if f.strip())
     try:
         r = require_plan(src, "render", formats=formats, project=project)
     except PlanGateError as e:
+        if note:
+            print(note, file=sys.stderr)
         print(f"오류: {e}", file=sys.stderr)
         return PLAN_REFUSED_EXIT
     except ConfigError as e:
         ap.error(f"설정을 읽지 못함 — {' '.join(str(e).split())}")
     print(plan_report_line(r))
+    if note:
+        print(note)
     return None
 
 
@@ -658,7 +677,9 @@ def main() -> int:
     ap.add_argument("--refs", help="reference_list.json")
     ap.add_argument("--type", dest="design_type", help="디자인 타입 (auto-detect)")
     ap.add_argument("-o", "--output", default="./output", help="출력 디렉토리")
-    ap.add_argument("--formats", default="html,pdf,docx,md", help="생성 형식 (콤마 구분)")
+    ap.add_argument("--formats", default=None,
+                    help="생성 형식(콤마 구분). 생략하면 승인된 기획서 3절 매체에 맞는 형식, "
+                         "기획서 없는 원고는 html,pdf,docx,md")
     # ── F15: config 기반 트리 디렉토리 출력 (opt-in) ──
     ap.add_argument("--tree", action="store_true",
                     help="카드 디렉토리를 Part/시리즈 트리 + 계층 INDEX로 출력 (F15)")

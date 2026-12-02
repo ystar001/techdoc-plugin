@@ -42,6 +42,7 @@ from techdoc_core.plan.gate import (
     find_doc_dir,
     gate_exit_code,
     parse_to_json,
+    plan_render_formats,
     record_derived,
     revise,
 )
@@ -144,7 +145,7 @@ def _build() -> argparse.ArgumentParser:
             sp.add_argument("--project", default=None, help="위로 찾기를 멈출 프로젝트 루트(명시)")
         if name == "check":
             sp.add_argument("--stage", required=True, help=" · ".join(STAGES))
-            sp.add_argument("--formats", default="", help="렌더·덱 형식(쉼표 구분, render는 필수)")
+            sp.add_argument("--formats", default="", help="렌더·덱 형식(쉼표 구분). render에서 비우면 기획서 3절 매체에서 정한다")
             sp.add_argument("--level", default=None, help="판 수준(edition 단계)")
             sp.add_argument("--outline", default=None, help="그 단계가 읽을 목차 파일(승인된 프로젝트는 파생 목차만)")
         elif name == "approve":
@@ -269,9 +270,18 @@ def _run(args) -> int:
     if args.cmd in ("check", "status"):
         if args.cmd == "check":
             formats = tuple(x.strip() for x in args.formats.split(",") if x.strip())
+            derived = None
+            if args.stage == "render" and not formats:
+                # 형식을 주지 않으면 render.py와 같이 기획서 3절에서 정한다(v1.12 최종 리뷰 I2)
+                derived = plan_render_formats(out, project=args.project)
+                formats = derived or ()
             r = check_gate(out, args.stage, formats=formats, level=args.level, project=args.project,
                            outline=args.outline)
-            _emit(args, r.to_dict(), _check_lines(r))
+            data, lines = r.to_dict(), _check_lines(r)
+            if derived is not None:
+                data["render_formats"] = list(derived)
+                lines.append(f"렌더 형식(기획서 3절에서): {','.join(derived) or '없음'}")
+            _emit(args, data, lines)
         else:
             r = check_gate(out, "research", project=args.project)
             lines = [f"기획서: {'없음' if r.reason == 'no_plan' else f'rev{r.revision} ({r.doc})'}",
