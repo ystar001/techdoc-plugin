@@ -10,6 +10,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 이 판의 줄기: **기획 우선 게이트**(`/techdoc-plan` → 사용자 `/techdoc-plan-approve` 뒤에만 조사·작성·렌더) · **발표자료**(`/techdoc-deck`·콘티 승인 `/techdoc-deck-approve`, 웹 덱·PPTX) · **중간 표현 IR 렌더**(웹북·단일파일 HTML·책 조판 PDF·DOCX·MD가 같은 IR에서, 저자-연도 인용) · **디자인 토큰**(값은 토큰 파일에만) · **원칙 주입·P0 최우선 규칙** · **규칙 기록 꼴과 헌장** · 게이트 90 → 107종. 슬래시 명령 20 → 24종(`/techdoc-plan`·`/techdoc-plan-approve`·`/techdoc-deck`·`/techdoc-deck-approve`). 수준별 판(일반용·요약본)은 **다음 판에서 제공 예정** — 이 판은 원본(전문가용)만 만든다.
 
+### Fixed (발행 전 전문가 검증 F1 — 내용 누락·개인 경로·메타·라우팅)
+
+- **결론·한 줄 정리·요점 칸 누락(검증 V-04·V-08)** — 카드 `conclusion`(목록 → 항목, 문자열 → 문단)을 카드 끝 「결론」 절로, `quick_summary.one_sentence`를 핵심요약 상자 첫 줄로, `key_points`를 상자 「요점」 목록으로 싣는다(분할 카드는 조각마다). 장 md 한 함수(`markdown_tree`)를 고쳐 트리·IR·웹북·단일 HTML·책 PDF·DOCX·MD가 함께 고쳐짐. `RENDERED_CARD_FIELDS`에 칸을 더해 qc V21·V87 판정이 따라온다(실리는 폐지 칸 지적은 이제 판정). 렌더하지 않는 칸은 명시 목록 `CARD_META_FIELDS`(식별·점검)·`CARD_NOTE_FIELDS`(작성 메모 — `scope_note`·`split_summary` 등)로 정하고, 카드 경로 렌더마다 「렌더에서 뺀 작성 메모 칸 N장」 알림과 목록 밖 칸의 「실리지 않은 칸」 경고를 낸다(`card_field_report`). 시험 `tests/test_verify_f1_content_privacy.py` `test_v04_*`·`test_v08_*`.
+- **PDF에 로컬 절대 경로 링크(검증 V-05)** — 책 PDF 조립이 독자 링크 `<a href>`가 가리키는 로컬 파일(첨부 내려받기 등)을 `file:///<사용자 폴더>/…`로 바꿔 PDF 링크로 굳히던 것을 막는다: 링크를 떼고 글은 남기며 `pdf_report`에 「PDF에서 뗀 로컬 파일 링크 N」(웹북 기준 상대 경로). 완성 PDF에 `file:`·Launch·GoToR 링크가 남으면 점검 실패(`local_links`, 원본·배포본을 만들지 않음). 출력 폴더가 달라도 PDF 바이트가 같다. 시험 `test_v05_*`.
+- **가짜 메타 날짜·빈 지은이(검증 V-13)** — 원천 해시로 2000~2025년 임의 시각을 만들던 `pdf_book.fixed_timestamp`·`fixed_pdf_date`·`docx_ir.fixed_datetime`을 없앰. 새 `techdoc_core/render/docmeta.py`: 날짜 = `SOURCE_DATE_EPOCH` → 표지 설계(`--cover`) `date` → 기획서 승인 시각 → 없으면 날짜 칸 없음(DOCX는 시각 칸을 지우고 zip 시각 1980-01-01), 지은이 = 표지 `authors` → `institutions`(`--institutions`가 앞섬). render가 「문서 정보: 날짜 … · 지은이 …」 줄을 낸다. 결정성 유지. 시험 `test_v13_*`, `test_pdf_metadata_deterministic` 갱신.
+- **로마 숫자 본문 장이 별첨으로(검증 V-07)** — 기본 라우팅 본문 규칙에 로마 숫자 장(`I.1`~`IV.19` — I·V·X만, 점과 숫자가 이어질 때)과 숫자로 시작해 글자가 낀 id(`2.1a`·`3.A.1`)를 더하고, 정렬 키가 로마 숫자 머리를 값으로 읽는다(I < II < IV), `series_key_of("II.10")` = `II`. 별첨 꼴(`A-1`·`C-1`·`D1.L2`·`C1-2`·`C.1`·`I-1`)과 기존 id 꼴의 분류·정렬은 그대로. 시험 `test_v07_*`.
+
 ### Fixed (최종 통합 리뷰)
 
 - **배포 ZIP에 데모 자료** — `build_release`가 `tests/fixtures/demo/`(승인된 기획서 fixture)만 싣는다(`tests/` 전체는 아님). ZIP 설치본에서 `/techdoc-demo`가 바로 멈추던 틈을 막고, 데모의 복구 안내(「`--force`로 다시 받기」)를 판 확인·재설치로 바로잡음. 시험 `test_collect_files_ships_demo_fixtures_only_i1`·`test_built_zip_contains_demo_fixtures_i1`.
