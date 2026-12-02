@@ -60,7 +60,7 @@ ASSEMBLY_COMMANDS = {
 
 
 # 기획 게이트(v1.12-p4, 결정 E24) — 막는 명령 → 첫 실행 블록의 `plan_gate check --stage` 단계(노트 6.1).
-# `/techdoc-deck`은 h5에서 더했고, `/techdoc-edition`은 i3에서 같은 머리 단계를 더한다.
+# `/techdoc-deck`은 h5에서 더했다. 수준별 판 명령은 다음 판에서 더해지면 같은 머리 단계를 단다.
 GATED_COMMANDS = {
     "techdoc-deck": "deck",
     "techdoc": "research",

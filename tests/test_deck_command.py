@@ -118,7 +118,8 @@ def test_deck_command_frontmatter_and_steps():
     for key in ("description:", "allowed-tools:", "argument-hint:"):
         assert key in front, key
     assert "disable-model-invocation" not in front  # 덱 만들기는 모델이 부를 수 있다(승인만 사용자 전용)
-    for flag in ("--doc", "--edition", "--step", "--formats", "--theme", "--theme-file", "--config"):
+    # --edition은 v1.12 명령 표면에서 뺐다(수준별 판은 다음 판, 최종 리뷰 I3 — 아래 시험)
+    for flag in ("--doc", "--step", "--formats", "--theme", "--theme-file", "--config"):
         assert flag in front, flag
     # 단계 ⓪~⑦ 차례대로
     prime = chr(0x2032)  # 콘티 승인 관문 머리 「② + 프라임」
@@ -185,12 +186,22 @@ def test_e25_deck_approve_command_user_only():
         assert cp.check_approve_scope(root) == []
 
 
-def test_r2_deck_from_edition_flag_documented():
+def test_i3_deck_edition_not_offered_in_v112():
+    """v1.12 최종 리뷰 I3 — 수준별 판 명령이 없는 판에서 덱 명령이 판 경로(없는 명령)로 보내지 않는다.
+
+    (이전 시험 test_r2_deck_from_edition_flag_documented는 i 단계가 v1.13으로 옮겨져(결정 E30) 바꿈.)"""
     t = _read(CMD)
-    assert "--edition expert|general|summary" in t
+    front = t.split("\n---\n", 1)[0]
+    assert "--edition" not in front
+    assert "/techdoc-edition" not in t
     sec = t.split("## ① ", 1)[1].split("\n## ", 1)[0]
-    assert "--edition" in sec and "scripts.deck_outline" in sec
+    assert "scripts.deck_outline" in sec and "--edition" not in sec
+    assert "다음 판에서 제공 예정" in t
     assert "요구 R2" in t
+    # 실린 명령·지시문·에이전트 어디에도 없는 명령을 가리키지 않는다
+    for g in ("commands/*.md", "agents/*.md", "prompts/**/*.md", "bundles/**/*.md"):
+        for p in PLUGIN.glob(g):
+            assert "/techdoc-edition" not in _read(p), p.name
 
 
 # ── 지시문 ──

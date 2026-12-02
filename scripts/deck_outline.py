@@ -46,7 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     ensure_utf8_streams()
     ap = argparse.ArgumentParser(description="책 IR → 덱 뼈대 deck_outline.json (결정적, LLM 0회)")
     ap.add_argument("--doc", required=True, help="TechDoc 출력 폴더(<out>, render/ir/가 있는 곳)")
-    ap.add_argument("--edition", help="판 수준(editions/<수준>/md의 장 md를 읽는다)")
+    ap.add_argument("--edition", help="판 수준(editions/<수준>/md의 장 md를 읽는다) — 수준별 판을 만드는 "
+                                      "명령은 다음 판에서 제공 예정, v1.12는 생략(원본)")
     ap.add_argument("--out", help="출력 경로(기본 <out>/render/deck/deck_outline.json)")
     args = ap.parse_args(argv)
 
@@ -73,6 +74,9 @@ def main(argv: list[str] | None = None) -> int:
                                 plan=_plan_status(r))
     except FileNotFoundError as e:
         print(f"오류: {e}", file=sys.stderr)
+        if args.edition:
+            print("  수준별 판(일반용·요약본)은 다음 판에서 제공 예정이다 — 지금은 --edition 없이 원본에서 "
+                  "덱을 만든다", file=sys.stderr)
         return 2
     path = write_outline(doc, outline, args.out)
     print(f"덱 뼈대: {path} (간지 후보 {len(outline['divs'])} · 본문 후보 "

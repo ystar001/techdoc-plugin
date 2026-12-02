@@ -1,7 +1,7 @@
 ---
 description: 발표자료(덱) - 승인된 기획서 덱 절 → 진단 → 콘티(사용자 승인 관문) → 시안 확인 → 설계 YAML → 웹·PPTX 빌드 → qc → 디자인·내용 검토 (결정 E23·E25, 요구 R2)
 allowed-tools: Bash, Read, Write, Edit, Glob, Agent
-argument-hint: "--doc OUTPUT [--edition expert|general|summary] [--step outline|storyboard|spec|build|check|review] [--formats web,pptx] [--theme light|green|premium|slate | --theme-file P] [--config deck.yaml]"
+argument-hint: "--doc OUTPUT [--step outline|storyboard|spec|build|check|review] [--formats web,pptx] [--theme light|green|premium|slate | --theme-file P] [--config deck.yaml]"
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
@@ -16,7 +16,7 @@ argument-hint: "--doc OUTPUT [--edition expert|general|summary] [--step outline|
 
 `$ARGUMENTS`에서:
 - `--doc DIR` (필수) → `$OUTPUT_DIR` — TechDoc 출력 폴더. 덱 폴더 `$DECK_DIR` = `$OUTPUT_DIR/render/deck`(뼈대·콘티·도장·설계·덱 IR·출력이 모두 여기)
-- `--edition expert|general|summary` (선택, 요구 R2) → `$EDITION` — 판에서 덱 만들기. ① 진단이 그 판의 md(`editions/<수준>/md/`)를 읽는다. 없으면 원본(전문가용) 책 IR
+- 덱은 원본(전문가용) 책 IR에서 만든다. 수준별 판(일반용·요약본)과 그 판에서 덱 만들기는 **다음 판에서 제공 예정**이다. 사용자가 일반용·요약본 덱을 청하면 그렇게 알리고, 원본에서 덱을 만들지 물어본다
 - `--step outline|storyboard|spec|build|check|review` (선택) — 그 단계만. 없으면 ①부터 차례로, 관문(②′·③)에서 멈춘다. 다시 부르면 끝난 단계를 건너뛴다(뼈대 있음 → ① 건너뜀, `deck_storyboard check` 통과 → ②·②′ 건너뜀, 설계 파일 있음 → ④ 건너뜀)
 - `--formats web,pptx` (기본 `web,pptx`) → `$FORMATS` — 기획서 3절 매체(`web_deck`·`pptx`)에 있어야 한다
 - `--theme light|green|premium|slate` 또는 `--theme-file P`(원본 꼴 테마 파일) → `$THEME_ARGS` (기본: 설정 `deck.yaml`의 `theme`, 없으면 `light`)
@@ -38,11 +38,10 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage deck --formats "$F
 ## ① 진단 — 덱 뼈대 (`--step outline`, 결정적)
 
 ```bash
-python -m scripts.deck_outline --doc "$OUTPUT_DIR" [--edition "$EDITION"]   # → $DECK_DIR/deck_outline.json
+python -m scripts.deck_outline --doc "$OUTPUT_DIR"   # → $DECK_DIR/deck_outline.json
 ```
 
 - 책 IR(`render/ir/`, 없으면 먼저 `/techdoc-render --ir`)에서 간지 후보·본문 후보·표·그림 목록·원고 위치와 기획서 덱 흐름(`plan_flow`)을 싣는다. 판단은 하지 않는다.
-- `--edition`을 주면 그 판의 장 md를 읽는다 — 일반용·요약본 판에서 덱을 만들 때(요구 R2). 판 폴더가 없으면 종료 2 → `/techdoc-edition`을 먼저 안내.
 - 보고: 간지·본문 후보·표·그림 수, 흐름 항목 수, 기획 상태 첫 줄(`plan: approved rev<N>`).
 
 ## ② 콘티 (`--step storyboard`, LLM)
@@ -138,4 +137,4 @@ python -m scripts.deck_render_check --web "$DECK_DIR/web/index.html" --report-di
 - 검토: 디자인 다섯 물음 통과 · 내용 전문가 통과 · 원고_확인사항 N건
 ```
 
-다음 단계(판 덱·배포 등)는 안내만 하고 실행하지 않는다. 데이터는 로컬에서만 다룬다 — 원고·덱을 외부 서비스·공개 URL로 보내지 않는다(P0-08).
+다음 단계(배포 등)는 안내만 하고 실행하지 않는다. 데이터는 로컬에서만 다룬다 — 원고·덱을 외부 서비스·공개 URL로 보내지 않는다(P0-08).
