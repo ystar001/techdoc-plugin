@@ -305,9 +305,9 @@ def test_v13_resolve_doc_meta_order(tmp_path, monkeypatch):
 
 def test_v13_docx_no_fake_date(tmp_path, monkeypatch):
     from docx import Document as Docx
-    from techdoc_core.render.docmeta import DocMeta
 
     from techdoc_core.render import build_ir_from_cards
+    from techdoc_core.render.docmeta import DocMeta
     from techdoc_core.renderers.docx_export import DocxExporter
     from tests.test_docx_from_ir import FakeRaster
 
