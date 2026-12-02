@@ -29,6 +29,7 @@ from techdoc_core.routing_config import (
     _sort_key,
     chapter_label,
     parse_card_id,
+    roman_chapter,
 )
 from techdoc_core.text.fence import fence_for, fence_open, is_fence_close
 
@@ -604,9 +605,14 @@ def series_key_of(card_id: str, depth: int = 1) -> str:
 
     숫자 컴포넌트 앞 `depth`개 + (있으면) 영문 prefix로 시리즈를 구성한다.
     예: depth=1 → '1.1'·'1.2' → '1', depth=2 → 'A-1.4.L1' → 'A-1.4'.
-    숫자가 없으면(예: 'A-1') prefix 전체를 키로 사용한다.
+    숫자가 없으면(예: 'A-1') prefix 전체를 키로 사용한다. 로마 숫자 장은 머리가 첫 마디다(검증 V-07):
+    depth=1 → 'II.10' → 'II', depth=2 → 'II.10.L2' → 'II.10'.
     """
     cid = parent_of(card_id.strip())
+    head = roman_chapter(cid)
+    if head:
+        parts = [head, *re.findall(r"\d+", cid[len(head):])]
+        return ".".join(parts[:max(depth, 1)])
     m = re.match(r"^([A-Za-z]+-?)?(.*)$", cid)
     prefix = m.group(1) or ""
     rest = m.group(2) or ""
