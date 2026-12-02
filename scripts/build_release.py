@@ -80,6 +80,8 @@ INCLUDE_ROOTS = (
     "scripts",
     "shell",  # v1.12-h6: 발표 스킬 껍데기 원본 — install_deck_shell이 설치본에서 읽는다
     "techdoc_core",
+    # v1.12 최종 리뷰 I1: /techdoc-demo가 복사하는 승인된 기획서 fixture — tests/ 전체가 아니라 이것만
+    "tests/fixtures/demo",
     "pyproject.toml",
     "README.md",
     "CHANGELOG.md",

@@ -275,6 +275,42 @@ def test_commit_option_builds_from_worktree_f108(plugin, words, tmp_path, capsys
     assert "subtree split" in printed and "--target" in printed
 
 
+def test_collect_files_ships_demo_fixtures_only_i1():
+    """v1.12 최종 리뷰 I1 — 실제 플러그인 묶음에 /techdoc-demo fixture가 실리고, tests/의 다른 것은 안 실린다."""
+    root = Path(build_release.__file__).resolve().parents[1]
+    rels = {f.relative_to(root).as_posix() for f in build_release.collect_files(root)}
+    # techdoc-demo.md가 복사·게이트에 쓰는 파일
+    for need in ("tests/fixtures/demo/plan/approval.json",
+                 "tests/fixtures/demo/plan/plan.json",
+                 "tests/fixtures/demo/plan/derived.json",
+                 "tests/fixtures/demo/document_final.json",
+                 "tests/fixtures/demo/reference_list.json",
+                 "tests/fixtures/demo/draft_outline.json"):
+        assert need in rels, need
+    tests_files = {r for r in rels if r.startswith("tests/")}
+    assert tests_files and all(r.startswith("tests/fixtures/demo/") for r in tests_files)
+    # 데모 fixture 폴더의 파일이 하나도 빠지지 않음
+    on_disk = {p.relative_to(root).as_posix()
+               for p in (root / "tests" / "fixtures" / "demo").rglob("*")
+               if p.is_file() and not build_release.should_exclude(p)}
+    assert on_disk <= rels
+
+
+def test_built_zip_contains_demo_fixtures_i1(plugin, tmp_path):
+    """I1 — 만든 ZIP 안에 데모 fixture가 들어간다(가짜 플러그인으로 빌드)."""
+    import zipfile
+
+    demo = plugin / "tests" / "fixtures" / "demo" / "plan"
+    demo.mkdir(parents=True)
+    (demo / "approval.json").write_text("{}", encoding="utf-8")
+    (plugin / "tests" / "test_x.py").write_text("# 시험\n", encoding="utf-8")
+    archive, _ = build_release.build(plugin, tmp_path / "dist")
+    with zipfile.ZipFile(archive) as zf:
+        names = set(zf.namelist())
+    assert "tests/fixtures/demo/plan/approval.json" in names
+    assert "tests/test_x.py" not in names
+
+
 def test_read_versions_locations(plugin):
     vs = build_release.read_versions(plugin)
     assert set(vs) == {"plugin.json", "marketplace.json", "__version__", "pyproject.toml"}

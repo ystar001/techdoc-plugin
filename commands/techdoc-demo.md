@@ -48,7 +48,7 @@ cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage render --formats html,md
 ```
 
-`plan_gate render: ok — 승인된 기획서 rev1`이 나와야 한다. 막히면(종료 1·2·4) 아래 단계를 실행하지 않고 출력 그대로 보고하고 멈춘다 — fixture가 손상된 것이니 `/techdoc-update`로 플러그인을 다시 받거나 `/techdoc-doctor`를 권한다. 게이트를 비켜 가려고 fixture를 고치지 않는다.
+`plan_gate render: ok — 승인된 기획서 rev1`이 나와야 한다. 막히면(종료 1·2·4) 아래 단계를 실행하지 않고 출력 그대로 보고하고 멈춘다 — fixture가 손상된 것이니 아래 「Fixtures 미존재 시」대로 설치본을 다시 받거나 `/techdoc-doctor`를 권한다. 게이트를 비켜 가려고 fixture를 고치지 않는다.
 
 ### 3. 품질 검증 (결정론적)
 
@@ -90,7 +90,11 @@ python -m scripts.render \
 
 ## Fixtures 미존재 시
 
-`${CLAUDE_PLUGIN_ROOT}/tests/fixtures/demo/plan/approval.json`이 없으면 경고를 출력하고 멈춘다 — 설치본이 불완전하다. `/techdoc-update --force`로 다시 받는다.
+`${CLAUDE_PLUGIN_ROOT}/tests/fixtures/demo/plan/approval.json`이 없으면 경고를 출력하고 멈춘다. 배포 ZIP에는 v1.12.0부터 데모 자료(`tests/fixtures/demo/`만)가 실린다. 그 전 판 설치본에는 이 폴더가 없다.
+
+- 설치된 판이 1.12.0보다 낮으면 `/techdoc-update`로 최신 판을 받는다(새 판 폴더에 설치된다).
+- 1.12.0 이상인데도 없으면 설치본이 손상된 것이다. 릴리스 ZIP을 다시 받아 설치한다(INSTALL.md).
+- 소스 저장소에서 직접 쓰는 경우는 `techdoc-plugin/tests/fixtures/demo/`가 있는지 확인한다.
 
 ## 실패 처리
 
