@@ -292,6 +292,26 @@ def _main_ir(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     return 0
 
 
+def _doc_meta(args: argparse.Namespace, doc_dir: Path | None):
+    """책 PDF·DOCX 문서 정보(지은이·날짜) — 입력에서 온 값만(검증 V-13). 표지 설계(`--cover`)·명령줄
+    `--institutions`·문서 폴더의 기획서 승인 도장·`SOURCE_DATE_EPOCH` 순서는 `render.docmeta`."""
+    from techdoc_core.render.docmeta import resolve_doc_meta
+
+    cover: dict = {}
+    if getattr(args, "cover", ""):
+        from techdoc_core.renderers.webbook_cover import CoverSpecError, load_cover_spec
+        try:
+            cover = load_cover_spec(args.cover)
+        except (OSError, ValueError, CoverSpecError) as e:
+            print(f"경고: 문서 정보 — 표지 설계를 읽지 못해 지은이·날짜를 비움 ({e})", file=sys.stderr)
+    inst = [s.strip() for s in (getattr(args, "institutions", "") or "").split(",") if s.strip()]
+    if inst:
+        cover["institutions"] = inst  # 명령줄 값이 설계 파일보다 앞선다(웹북 표지와 같은 규칙)
+    meta = resolve_doc_meta(cover=cover, doc_dir=doc_dir)
+    print(meta.line())
+    return meta
+
+
 def print_field_report(cards_dir: Path | str) -> dict:
     """카드 폴더의 「렌더하지 않는 칸」 보고(검증 V-04 — 조용한 누락 금지). 작성 메모는 알림(stdout),
     실리는 칸·메타·메모 목록 밖의 칸은 경고(stderr). 종료 코드는 바꾸지 않는다."""
@@ -354,11 +374,12 @@ def print_webbook_scan(out_dir: Path, top: int = 10) -> int:
 
 
 def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
-              out_dir: Path, out: Path | None = None) -> int:
+              out_dir: Path, out: Path | None = None, meta=None) -> int:
     """웹북 → 책 조판 PDF(v1.12-d1, F90). 통과 0 · 점검 지적(잘린 글자·Type3·장 시작 면 등) 1 · 인쇄 불가 2.
 
     색은 중립 light 토큰(웹북 테마와 무관, Review Focus 6), 설정 층(--project)은 그대로 겹친다.
     out: PDF 경로(단일파일 기본 경로 v1.12-d4). 없으면 `<웹북>/pdf/<제목>.pdf`.
+    meta: 문서 정보 지은이·날짜(`_doc_meta`, 검증 V-13).
     """
     from techdoc_core.design.tokens import TokenLayerError, load_tokens
     from techdoc_core.renderers.markdown_tree import safe_dirname
@@ -395,7 +416,8 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
                                                       channel=args.pdf_channel,
                                                       page_urls=exporter.last_page_urls,
                                                       subtitle=args.subtitle,
-                                                      allow_small_figures=allow_small)
+                                                      allow_small_figures=allow_small,
+                                                      meta=meta)
     except PdfBookError as e:
         print(f"오류: 책 조판 PDF — {e}", file=sys.stderr)
         return 2
@@ -550,6 +572,9 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     base = f"{re.sub(r'[^0-9A-Za-z가-힣_]', '', book.title)[:40] or 'document'}_{timestamp}"
     attr_list = _project_attr_list(ap, args)
     code = 0
+    meta = None
+    if {"pdf", "docx"} & set(formats):  # 문서 정보 칸이 있는 형식 — 입력에서 온 지은이·날짜(V-13)
+        meta = _doc_meta(args, src_dir if args.input else src.parent)
     if "html" in formats:
         from techdoc_core.renderers.single_html import SingleHtmlExporter
         path = out_dir / f"{base}.html"
@@ -563,7 +588,8 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         for m in stats.get("missing_images", []):
             print(f"경고: 단일 HTML 그림 파일 없음 — {m}", file=sys.stderr)
     if "pdf" in formats:
-        code = max(code, _single_pdf(ap, args, book, cite, attr_list, out_dir / f"{base}.pdf"))
+        code = max(code, _single_pdf(ap, args, book, cite, attr_list, out_dir / f"{base}.pdf",
+                                     meta=meta))
     if "docx" in formats:
         try:
             import docx  # noqa: F401
@@ -574,7 +600,7 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             from techdoc_core.renderers.docx_export import DocxExporter
             path = out_dir / f"{base}.docx"
             rep = DocxExporter().from_ir(ir_dir, path, tokens, cite=cite, asset_dirs=assets,
-                                         attr_list=attr_list, title=args.title)
+                                         attr_list=attr_list, title=args.title, meta=meta)
             print(f"OK: {path} (그림 {rep.figures}개)")
             for f in rep.fallbacks:  # 그림을 버리지 않았다 — 표지·원문·캡션이 자리에 남는다
                 print(f"경고: DOCX 그림을 넣지 못함 — {f} (자리에 표지·원문·캡션을 남김)",
@@ -597,7 +623,7 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
 
 
 def _single_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, book, cite, attr_list: bool,
-                out: Path) -> int:
+                out: Path, meta=None) -> int:
     """단일파일 기본 경로 PDF — IR 웹북(`<출력>/render/webbook/`)을 책 조판 PDF로 인쇄(d1).
 
     PDF를 요청했는데 못 만들면(playwright 없음·Chromium 131 미만·인쇄 실패) 다른 형식은 그대로 두고
@@ -619,7 +645,7 @@ def _single_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, book, cit
     exporter = WebbookExporter(routing)
     exporter.export_ir(book, wb_dir, title=book.title or args.title, attr_list=attr_list,
                        refs=cite)
-    code = _book_pdf(ap, args, exporter, wb_dir, out=out)
+    code = _book_pdf(ap, args, exporter, wb_dir, out=out, meta=meta)
     if code == 2:
         print(f"오류: PDF를 만들지 못함(위 오류) — 다른 형식은 그대로 만든다. {hint}",
               file=sys.stderr)
@@ -884,7 +910,8 @@ def main() -> int:
         print_webbook_scan(out_dir)
         code = 0
         if args.pdf:
-            code = _book_pdf(ap, args, exporter, out_dir)
+            meta = _doc_meta(args, Path(args.from_md or args.cards_dir).resolve().parent)
+            code = _book_pdf(ap, args, exporter, out_dir, meta=meta)
             if code == 2:
                 return code
         if args.measure:

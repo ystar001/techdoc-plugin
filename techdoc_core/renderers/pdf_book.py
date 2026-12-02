@@ -12,7 +12,7 @@
    필요한 단위 앞에 빈 쪽을 넣고 차례 쪽번호를 채워 2회차를 찍는다. 분권 지점도 1회차 쪽 수로 정한다
    (부 경계 → 작은 쪽이 30% 미만이면 장 경계). 상한으로 글을 자르지 않고 나눌 자리만 정한다.
 4. 후처리(pypdf): 책갈피 3단(부·장·절) · PageLabels(앞붙이 로마 숫자) · `/PageLayout /TwoPageRight` ·
-   제목 메타데이터 · 고정 시각(SOURCE_DATE_EPOCH 또는 IR 원천 해시). 차례 링크는 Chromium이 낸다.
+   제목·지은이·날짜 메타(입력에서 온 값만 — 없으면 칸을 두지 않음, V-13). 차례 링크는 Chromium이 낸다.
 5. 조립 뒤 실측(`PdfReport`): 본문 글자 크기 최빈값·비율, Type3 글꼴, 제목 메타, 책갈피·링크 수,
    장 시작 면 위반, 빈 쪽, 합성 기울임(P21), 잘린 글자(P01 — 인쇄 전 넘침 상자 실측), 판면 채움 미만 쪽.
 6. 그림 실측 배치(v1.12-d3, F91): 1회차에서 그림(mermaid·차트)마다 인쇄된 최소 글자 pt를 재서
@@ -28,7 +28,6 @@ import hashlib
 import html as _html
 import json
 import math
-import os
 import posixpath
 import re
 import shutil
@@ -42,6 +41,7 @@ from urllib.parse import unquote
 import yaml
 
 from techdoc_core.design.tokens import Tokens
+from techdoc_core.render.docmeta import DocMeta, source_date_epoch
 from techdoc_core.render.ir import IRBook
 from techdoc_core.render.measure import FIG_PAGE_FILL, below_min, below_small, place_figures
 from techdoc_core.renderers.markdown_tree import safe_dirname, series_key_of
@@ -174,6 +174,8 @@ class PageBody:
     body: str
     title: str
     sections: list[tuple[str, str]] = field(default_factory=list)
+    # PDF에서 뗀 로컬 파일 링크(웹북 기준 상대 경로) — 글은 남긴다(검증 V-05)
+    dropped_links: list[str] = field(default_factory=list)
 
 
 _MAIN_RE = re.compile(r'<main class="article" id="main">\n?(.*?)\n?</main>', re.S)
@@ -216,15 +218,27 @@ def collect_pages(webbook_dir: Path | str, urls: list[str]) -> list[PageBody]:
         if not m:
             raise PdfBookError(f"본문 경계(<main class=\"article\">)를 찾지 못함: {url}")
         body = _PAGER_RE.sub("", m.group(1))
-        body = _rewrite(body, i, url, index, root)
+        dropped: list[str] = []
+        body = _rewrite(body, i, url, index, root, dropped)
         h1 = _H1_RE.search(body)
         title = _plain(h1.group(1)) if h1 else Path(url).stem
         sections = [(hid, _plain(inner)) for hid, inner in _H2_RE.findall(body)]
-        out.append(PageBody(url, i, body, title, sections))
+        out.append(PageBody(url, i, body, title, sections, dropped))
     return out
 
 
-def _rewrite(body: str, idx: int, url: str, index: dict[str, int], root: Path) -> str:
+def _tag_of(text: str, pos: int) -> str:
+    """`pos`(속성 자리)를 품은 태그 이름(소문자). 못 찾으면 빈 글."""
+    lt = text.rfind("<", 0, pos)
+    m = re.match(r"<([A-Za-z][\w:-]*)", text[lt:lt + 40]) if lt >= 0 else None
+    return m.group(1).lower() if m else ""
+
+
+def _rewrite(body: str, idx: int, url: str, index: dict[str, int], root: Path,
+             dropped: list[str] | None = None) -> str:
+    """쪽 본문 → 인쇄용. 자원(`src`·`<image>`)은 절대 URI로 불러오게 하고, 독자가 누르는 링크(`<a>`)가
+    로컬 파일(HTML 쪽 밖)을 가리키면 링크를 떼고 글만 남긴다 — PDF 링크로 굳으면 만든 사람의 폴더
+    경로(`file:///C:/Users/<계정>/…`)가 배포물에 박힌다(검증 V-05). 뗀 것은 `dropped`(웹북 기준 상대 경로)."""
     ids = {m[1] for m in _ID_RE.findall(body)}
     pre = f"p{idx}-"
     body = _ID_RE.sub(lambda m: f"{m.group(1)}{pre}{m.group(2)}{m.group(3)}", body)
@@ -237,6 +251,11 @@ def _rewrite(body: str, idx: int, url: str, index: dict[str, int], root: Path) -
 
     def fix(m: re.Match) -> str:
         attr, target = m.group(1), m.group(2)
+        is_anchor = _tag_of(m.string, m.start()) == "a"
+        if is_anchor and target.lower().startswith("file:"):  # 원고에 박힌 절대 파일 주소 — 경로는 적지 않는다
+            if dropped is not None:
+                dropped.append("file:" + posixpath.basename(unquote(target).rstrip("/")))
+            return ""
         if not target or target.lower().startswith(_EXTERNAL):
             return m.group(0)
         if target.startswith("#"):
@@ -249,6 +268,10 @@ def _rewrite(body: str, idx: int, url: str, index: dict[str, int], root: Path) -
                 return ""  # 책 밖 쪽(표지·목차) — 링크를 떼고 글은 둔다
             j = index[rel]
             return f'{attr}#p{j}-{frag}"' if frag else f'{attr}#pg-{j}"'
+        if is_anchor:  # 로컬 파일 링크(첨부 내려받기 등) — 있든 없든 PDF에는 싣지 않는다(V-05)
+            if dropped is not None:
+                dropped.append(rel)
+            return ""
         return f'{attr}{(root / rel).resolve().as_uri()}"'
 
     return _URL_RE.sub(fix, body)
@@ -755,32 +778,23 @@ class OutlineItem:
     top: float | None = None
 
 
-def fixed_timestamp(source_hash: str) -> int:
-    """메타 시각(유닉스 초) — SOURCE_DATE_EPOCH가 있으면 그것, 없으면 IR 원천 해시에서 정한 고정값
-    (벽시계 금지, G13). 책 PDF·DOCX(v1.12-d4)가 같은 규칙을 쓴다."""
-    sde = os.environ.get("SOURCE_DATE_EPOCH", "").strip()
-    if sde.isdigit():
-        return int(sde)
-    digest = hashlib.sha256(source_hash.encode("utf-8")).hexdigest()
-    base = 946_684_800  # 2000-01-01 UTC — 해시를 25년 범위의 시각으로 옮기는 기준
-    return base + int(digest[:12], 16) % (25 * 365 * 86_400)
-
-
-def fixed_pdf_date(source_hash: str) -> str:
-    """메타 시각 — `fixed_timestamp`를 PDF 날짜 꼴로."""
-    ts = fixed_timestamp(source_hash)
-    return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("D:%Y%m%d%H%M%S+00'00'")
+def pdf_date(when: datetime) -> str:
+    """시각 → PDF 날짜 꼴(UTC)."""
+    return when.astimezone(timezone.utc).strftime("D:%Y%m%d%H%M%S+00'00'")
 
 
 def finalize_pdf(src: Path | str, dst: Path | str, *, title: str, outline: list[OutlineItem],
                  front_pages: int, source_hash: str, lang: str = "ko",
                  no_head_pages: set[int] | None = None, head_min_y: float | None = None,
-                 even_total_pages: bool = False) -> bool:
-    """Chromium PDF → 책갈피 3단·PageLabels·TwoPageRight·제목 메타·고정 시각·고정 파일 식별자.
+                 even_total_pages: bool = False, author: str = "",
+                 date: datetime | None = None) -> bool:
+    """Chromium PDF → 책갈피 3단·PageLabels·TwoPageRight·제목 메타·고정 파일 식별자.
 
     no_head_pages·head_min_y: 그 쪽들(0부터)에서 위 여백 띠(PDF 좌표 y > head_min_y)의 글을 걷는다 — 장 첫 쪽
     머리글. Chromium은 이름 붙은 쪽의 `:first`(쪽 묶음 첫 쪽)를 지원하지 않아 CSS로는 못 뺀다.
     even_total_pages: 총 쪽 수가 홀수면 끝에 빈 쪽 한 장을 붙인다(인쇄 접지). 붙였으면 True.
+    author·date: 문서 정보 지은이·날짜(`render.docmeta.resolve_doc_meta` — 입력에서 온 값만, 검증 V-13).
+    date가 없으면 `SOURCE_DATE_EPOCH`, 그것도 없으면 날짜 칸을 두지 않는다(가짜 고정값 금지, 결정성 G13).
     """
     from pypdf import PdfReader, PdfWriter
     from pypdf.generic import (
@@ -834,9 +848,13 @@ def finalize_pdf(src: Path | str, dst: Path | str, *, title: str, outline: list[
     root[NameObject("/ViewerPreferences")] = DictionaryObject(
         {NameObject("/DisplayDocTitle"): BooleanObject(True)})
     root[NameObject("/Lang")] = TextStringObject(lang)
-    when = fixed_pdf_date(source_hash)
-    writer.metadata = {"/Title": title, "/Creator": "TechDoc", "/Producer": "TechDoc pdf_book",
-                       "/CreationDate": when, "/ModDate": when}
+    meta = {"/Title": title, "/Creator": "TechDoc", "/Producer": "TechDoc pdf_book"}
+    if author.strip():
+        meta["/Author"] = author.strip()
+    when = date if date is not None else source_date_epoch()
+    if when is not None:
+        meta["/CreationDate"] = meta["/ModDate"] = pdf_date(when)
+    writer.metadata = meta
     ident = hashlib.sha256(f"{source_hash}\n{title}\n{n}".encode()).digest()[:16]
     writer._ID = ArrayObject([ByteStringObject(ident), ByteStringObject(ident)])
     with open(dst, "wb") as f:
@@ -937,6 +955,15 @@ def _fonts(resources, seen: set) -> list:
     return out
 
 
+def _local_action(action) -> bool:
+    """링크 동작이 로컬 파일을 여는가 — Launch·GoToR, 또는 `file:` URI."""
+    act = action.get_object() if hasattr(action, "get_object") else action
+    s = act.get("/S")
+    if s in ("/Launch", "/GoToR"):
+        return True
+    return s == "/URI" and str(act.get("/URI") or "").strip().lower().startswith("file:")
+
+
 def inspect_pdf(path: Path | str, *, expected_title: str | None = None,
                 text_box: tuple[float, float] | None = None, fill_min: float | None = None,
                 skip_fill: set[int] | None = None) -> dict:
@@ -954,6 +981,7 @@ def inspect_pdf(path: Path | str, *, expected_title: str | None = None,
     type3 = 0
     blank = 0
     links = 0
+    local = 0  # 로컬 파일 링크(file: URI·Launch·GoToR) — 만든 사람의 폴더 경로가 배포물에 남는다(V-05)
     under: list[int] = []
     seen: set = set()
     for i, page in enumerate(r.pages):
@@ -990,6 +1018,8 @@ def inspect_pdf(path: Path | str, *, expected_title: str | None = None,
             if o.get("/Subtype") == "/Link" and not _zero_link(o) and \
                     ("/Dest" in o or (o.get("/A") or {}).get("/S") == "/GoTo"):
                 links += 1
+            if o.get("/Subtype") == "/Link" and _local_action(o.get("/A") or {}):
+                local += 1
     total = sum(sizes.values())
     mode, count = (sizes.most_common(1)[0] if sizes else (0.0, 0))
     meta_title = (r.metadata.title if r.metadata else None) or ""
@@ -1001,7 +1031,8 @@ def inspect_pdf(path: Path | str, *, expected_title: str | None = None,
     return {"pages": len(r.pages), "body_pt_mode": float(mode),
             "body_share": round(count / total, 4) if total else 0.0, "type3_fonts": type3,
             "title_meta": title_ok, "outline_count": count_outline(r.outline),
-            "link_count": links, "synthetic_italic": italic, "blank_pages": blank,
+            "link_count": links, "local_links": local, "synthetic_italic": italic,
+            "blank_pages": blank,
             "underfilled_pages": under,
             "size_chars": {k: sizes[k] for k in sorted(sizes)}}  # 판면 안 글자 크기(pt) → 글자 수
 
@@ -1042,13 +1073,16 @@ class PdfReport:
     figure_fonts_off: list[dict] = field(default_factory=list)  # 본문 글꼴 토큰이 아닌 그림 글꼴
     allow_small_figures: bool = False  # --allow-small-figures — 하한 미달을 경고로 강등
     figures_below_small: list[str] = field(default_factory=list)  # print.size.small 미만 그림(측정 목록)
+    # 검증 V-05 — PDF에서 뗀 로컬 파일 링크(웹북 기준 상대 경로, 알림)·완성 PDF에 남은 로컬 파일 링크 수(실패)
+    dropped_links: list[str] = field(default_factory=list)
+    local_links: int = 0
 
     def problems(self) -> bool:
         """점검 지적이 있는가 — render는 이때 종료 1."""
         small = self.figures_below_min and not self.allow_small_figures
         return bool(self.type3_fonts or self.chapter_start_wrong or self.overflow
                     or self.synthetic_italic or not self.title_meta or self.figure_errors
-                    or small or self.figures_split or self.figure_fonts_off)
+                    or small or self.figures_split or self.figure_fonts_off or self.local_links)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -1098,6 +1132,13 @@ class PdfReport:
                        f"({o['scroll_w']}>{o['client_w']})")
         if self.synthetic_italic:
             out.append(f"  합성 기울임 글자(P21) {self.synthetic_italic}")
+        if self.dropped_links:
+            shown = ", ".join(self.dropped_links[:5]) + (" …" if len(self.dropped_links) > 5 else "")
+            out.append(f"  PDF에서 뗀 로컬 파일 링크 {len(self.dropped_links)} — 글은 남기고 링크만 뗌"
+                       f"(첨부 파일은 PDF에 담기지 않는다, 웹북에서 내려받기): {shown}")
+        if self.local_links:
+            out.append(f"  로컬 파일 링크가 PDF에 남음 {self.local_links} — file:·Launch 링크는 만든 사람의 "
+                       f"폴더 경로를 싣는다(배포 막음)")
         if self.underfilled_pages:
             out.append(f"  판면 채움 미만 쪽({', '.join(self.layout_rules) or '측정'}) "
                        f"{len(self.underfilled_pages)} — 쪽 번호(1부터) {self.underfilled_pages}")
@@ -1119,10 +1160,13 @@ class PdfBookExporter:
 
     def export(self, webbook_dir: Path | str, ir: IRBook, out: Path | str, *,
                channel: str = "chromium", page_urls: list[str] | None = None,
-               subtitle: str = "", allow_small_figures: bool = False) -> PdfReport:
+               subtitle: str = "", allow_small_figures: bool = False,
+               meta: DocMeta | None = None) -> PdfReport:
         """웹북 → `out` PDF(분권이면 `<이름>_<n>권.pdf`)와 같은 폴더의 `pdf_report.json`.
 
         allow_small_figures: 그림 글자 하한 미달(`figures_below_min`)을 실패가 아닌 경고로(F91).
+        meta: 문서 정보 지은이·날짜(`render.docmeta.resolve_doc_meta`, 검증 V-13). 없으면 둘 다 비움
+        (`SOURCE_DATE_EPOCH`만 따름).
         """
         webbook_dir = Path(webbook_dir)
         out = Path(out)
@@ -1140,7 +1184,8 @@ class PdfBookExporter:
         math_needed = any(has_math(c.md) for c in ir.chapters())
         ctx = {"pages": {p.idx: p for p in pages}, "math": math_needed, "subtitle": subtitle,
                "ir_parts": [(p.id, p.label or p.id) for p in ir.parts], "channel": channel,
-               "source_hash": ir.source_hash, "ir": ir, "placements": {}, "fig_pass1": {}}
+               "source_hash": ir.source_hash, "ir": ir, "placements": {}, "fig_pass1": {},
+               "meta": meta or DocMeta()}
         work = out.parent / f".{out.stem}.print"
         if work.exists():
             shutil.rmtree(work)
@@ -1186,6 +1231,7 @@ class PdfBookExporter:
                         rep.figures_split += r.figures_split
                         rep.figure_fonts_off += r.figure_fonts_off
                         rep.figures_below_small += r.figures_below_small
+                        rep.local_links += r.local_links
                     rep.volumes.append(per)
                 rep.path = out.name
                 rep.blank_ratio = round(rep.blank_pages / rep.pages, 4) if rep.pages else 0.0
@@ -1194,6 +1240,7 @@ class PdfBookExporter:
         finally:
             shutil.rmtree(work, ignore_errors=True)
         rep.allow_small_figures = allow_small_figures
+        rep.dropped_links = [d for p in pages for d in p.dropped_links]
         rep.write(out.parent)
         return rep
 
@@ -1283,7 +1330,8 @@ class PdfBookExporter:
         padded = finalize_pdf(pdf, out, title=title, outline=outline, front_pages=front_pages,
                      source_hash=ctx["source_hash"] + ("" if title == ctx["ir"].title else title),
                      no_head_pages=opening, head_min_y=box[1],
-                     even_total_pages=self.profile.even_total_pages)
+                     even_total_pages=self.profile.even_total_pages,
+                     author=ctx["meta"].author, date=ctx["meta"].date)
         firsts = {final[u.key] for u in units}
         figures, split, fonts_off = self._figure_rows(figm, dests, ctx)
         fig_pages = {f["page"] - 1 for f in figures if f["placement"] != "flow"}
@@ -1295,6 +1343,7 @@ class PdfBookExporter:
             body_pt_mode=m["body_pt_mode"], body_share=m["body_share"],
             type3_fonts=m["type3_fonts"], title_meta=m["title_meta"],
             outline_count=m["outline_count"], link_count=m["link_count"],
+            local_links=m["local_links"],
             chapter_start_wrong=wrong, overflow=[], blank_pages=m["blank_pages"],
             dividers=sum(1 for u in units if u.kind == "part"),
             synthetic_italic=m["synthetic_italic"], underfilled_pages=m["underfilled_pages"],
@@ -1376,5 +1425,5 @@ def _roman(n: int) -> str:
 
 __all__ = ["ASSETS_DIR", "OutlineItem", "PdfBookError", "PdfBookExporter", "PdfProfile",
            "PdfReport", "PdfUnavailableError", "assemble_html", "collect_pages", "finalize_pdf",
-           "fixed_pdf_date", "fixed_timestamp", "inspect_pdf", "load_pdf_profile", "page_css", "page_urls_for",
+           "inspect_pdf", "load_pdf_profile", "page_css", "page_urls_for", "pdf_date",
            "place_blanks", "plan_units", "read_pdf_profile", "split_volumes"]

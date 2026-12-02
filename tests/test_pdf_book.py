@@ -283,22 +283,21 @@ def test_f90_title_metadata_synthetic(tmp_path):
 
 
 def test_pdf_metadata_deterministic(tmp_path, monkeypatch):
-    """메타 시각은 벽시계가 아니라 SOURCE_DATE_EPOCH 또는 IR 원천 해시에서 — 두 번 만들어도 같은 바이트."""
+    """메타 시각은 벽시계가 아니라 입력(SOURCE_DATE_EPOCH·문서 날짜)에서 — 두 번 만들어도 같은 바이트.
+    입력에 날짜가 없으면 날짜 칸이 없다(원천 해시로 만든 가짜 날짜 금지, 검증 V-13)."""
     monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
     src = _blank_pdf(tmp_path / "a.pdf", 4)
     _finalize(src, tmp_path / "b1.pdf")
     _finalize(src, tmp_path / "b2.pdf")
     b1, b2 = (tmp_path / "b1.pdf").read_bytes(), (tmp_path / "b2.pdf").read_bytes()
     assert hashlib.sha256(b1).digest() == hashlib.sha256(b2).digest()
-    date1 = PdfReader(tmp_path / "b1.pdf").metadata["/CreationDate"]
+    assert "/CreationDate" not in PdfReader(tmp_path / "b1.pdf").metadata
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "1700000000")
     _finalize(src, tmp_path / "b3.pdf")
     date3 = PdfReader(tmp_path / "b3.pdf").metadata["/CreationDate"]
-    assert date3.startswith("D:20231114") and date1 != date3
-    # 원천 해시가 다르면 시각도 다르다(해시에서 정한 고정값)
-    monkeypatch.delenv("SOURCE_DATE_EPOCH")
+    assert date3.startswith("D:20231114")
     _finalize(src, tmp_path / "b4.pdf", source_hash="sha256:" + "cd" * 32)
-    assert PdfReader(tmp_path / "b4.pdf").metadata["/CreationDate"] != date1
+    assert PdfReader(tmp_path / "b4.pdf").metadata["/CreationDate"] == date3  # 해시와 무관
 
 
 def test_f90_type3_counted(tmp_path):

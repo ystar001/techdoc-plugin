@@ -12,7 +12,9 @@ md 해석은 웹북과 같은 `md_to_html`(표 정규화·상자·인용 자리�
 - 인용: 저자-연도(`renderers/cite.py`, 독자에게 REF 번호 없음) — 참고문헌 항목 책갈피로 가는 문서 안 링크,
   끝에 참고문헌 절(쓰인 문헌만, APA 순서, 발췌 전문)
 - 글꼴·크기·색·판면은 토큰에서만(F92) — 리터럴 0(`scripts/check_design_literals`)
-- 결정성(G13): core properties 시각과 zip 항목 시각은 SOURCE_DATE_EPOCH 또는 IR 원천 해시에서
+- 결정성(G13): core properties 시각과 zip 항목 시각은 입력에서 온 문서 날짜(`render.docmeta` —
+  SOURCE_DATE_EPOCH → 표지 date → 기획서 승인 시각)에서. 날짜가 없으면 시각 칸을 지우고 zip 시각은
+  1980-01-01(가짜 날짜 금지, 검증 V-13). 지은이도 입력에서 온 값만
 
 LLM 호출 0회.
 """
@@ -28,6 +30,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from techdoc_core.design.tokens import Tokens, load_tokens
+from techdoc_core.render.docmeta import DocMeta, source_date_epoch
 from techdoc_core.render.ir import load_ir
 from techdoc_core.renderers.cite import CiteIndex, cited_ids
 from techdoc_core.renderers.webbook_md2html import md_to_html
@@ -86,19 +89,26 @@ class DocxReport:
 
 
 # ── 고정 시각 (G13) ──────────────────────────────────────────────
-def fixed_datetime(source_hash: str) -> datetime:
-    """메타 시각 — 책 PDF와 같은 규칙(`pdf_book.fixed_timestamp`): SOURCE_DATE_EPOCH → IR 원천 해시."""
-    from techdoc_core.renderers.pdf_book import fixed_timestamp
-
-    return datetime.fromtimestamp(fixed_timestamp(source_hash), tz=timezone.utc)
-
-
-def _zip_time(dt: datetime) -> tuple:
+def _zip_time(dt: datetime | None) -> tuple:
+    """zip 항목 시각 — 문서 날짜, 없으면 zip 날짜 하한(1980-01-01, 날짜 없음의 관례)."""
     floor = datetime(1980, 1, 1, tzinfo=timezone.utc)  # zip 날짜 하한
-    return (max(dt, floor)).timetuple()[:6]
+    return (max(dt, floor) if dt is not None else floor).timetuple()[:6]
 
 
-def _stable_zip(data: bytes, dt: datetime) -> bytes:
+def _set_dates(props, when: datetime | None) -> None:
+    """core properties 만든·고친 시각 — 날짜가 없으면 칸을 지운다(python-docx 틀의 2013년 값을 남기지 않음,
+    검증 V-13)."""
+    if when is not None:
+        props.created = when
+        props.modified = when
+        return
+    el = props._element
+    for tag in ("created", "modified"):
+        for node in el.findall(f"{{http://purl.org/dc/terms/}}{tag}"):
+            el.remove(node)
+
+
+def _stable_zip(data: bytes, dt: datetime | None) -> bytes:
     """python-docx가 벽시계로 찍은 zip 항목 시각을 고정 시각으로 다시 쓴다(항목 순서·내용 그대로)."""
     stamp = _zip_time(dt)
     out = io.BytesIO()
@@ -200,7 +210,7 @@ class DocxExporter:
     def from_ir(self, ir_dir: Path | str, out: Path | str, tokens: Tokens | None = None, *,
                 cite: CiteIndex | None = None, rasterizer=None,
                 asset_dirs: list[Path | str] | None = None, attr_list: bool = False,
-                title: str = "") -> DocxReport:
+                title: str = "", meta: DocMeta | None = None) -> DocxReport:
         """IR 폴더 → `out` DOCX. tokens 없으면 본체 + light.
 
         cite: 인용 색인(전체 목록). 주면 본문 인용을 저자-연도로, 쓰인 문헌만 참고문헌 절에.
@@ -246,14 +256,15 @@ class DocxExporter:
             if used_cite is not None and used_cite.by_id:
                 self._body(used_cite.references_html(used_cite.by_id), 0, "참고문헌")
             self._prune_links()
-            when = fixed_datetime(book.source_hash)
+            # 문서 정보 — 입력에서 온 지은이·날짜만(검증 V-13). 날짜: meta → SOURCE_DATE_EPOCH → 없음
+            meta = meta or DocMeta()
+            when = meta.date if meta.date is not None else source_date_epoch()
             props = self.doc.core_properties
             props.title = _CTRL_RE.sub("", doc_title or "")
-            props.author = "TechDoc"
+            props.author = _CTRL_RE.sub("", meta.author)
             props.last_modified_by = "TechDoc"
             props.revision = 1
-            props.created = when
-            props.modified = when
+            _set_dates(props, when)
             buf = io.BytesIO()
             self.doc.save(buf)
         finally:
