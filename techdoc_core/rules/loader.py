@@ -377,7 +377,7 @@ def load_rule_set(layers: list[tuple[str, Path | None]], *, output_dir: Path | N
         raise RuleLoadError(str(e)) from e
     p0_layers = []
     for layer, d in present:
-        if is_stale_core_rules(d):  # 제자리 갱신이 남긴 본체 옛 파일 — 읽지 않았다(M3)
+        if is_stale_core_rules(d):  # 제자리 갱신이 남긴 본체 옛 파일 — 읽지 않았다(v1.12 최종 리뷰)
             rs.warnings.append(stale_core_rules_message(d))
         elif (d / LEGACY_RULES_FILE).is_file():
             rs.warnings.append(f"옛 꼴 {d / LEGACY_RULES_FILE} — 규칙 기록 꼴 {RULE_SCHEMA}로 옮길 것(k5)")

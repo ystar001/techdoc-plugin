@@ -61,7 +61,7 @@ def test_f89_c7_i2_render_stderr_ambiguous(tmp_path, monkeypatch, capsys):
     assert main() == 0
     assert "모호" in capsys.readouterr().err
 def test_f80_v92_flags_ref_paren():
-    """F80① — `[REF-852](16.5절)`은 마크다운이 링크로 삼키는 꼴 — 렌더 앞에 잡는다."""
+    """F80 ① 재현 — `[REF-852](16.5절)`은 마크다운이 링크로 삼키는 꼴 — 렌더 앞에 잡는다."""
     hit = _v92({"1.1": _card("참여해야 합니다 [REF-001](16.5절).")})
     assert len(hit) == 1 and "괄호" in hit[0].msg and hit[0].loc.startswith("1.1")
     assert _v92({"1.1": _card("참여해야 합니다 [REF-001] (16.5절).")}) == []

@@ -162,7 +162,7 @@ def _all_text(doc) -> str:
 
 # ── F84① 구조 보존 ───────────────────────────────────────────────
 def test_f84_docx_keeps_tables_lists_images(ir: Path, tmp_path: Path):
-    """F84① — 표 수·목록 항목 수·그림 수가 IR과 같고, 캡션·상자·인용·코드가 남는다."""
+    """F84 ① 재현 — 표 수·목록 항목 수·그림 수가 IR과 같고, 캡션·상자·인용·코드가 남는다."""
     out = tmp_path / "a.docx"
     rep = _export(ir, out)
     doc = Docx(str(out))

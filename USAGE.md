@@ -112,7 +112,8 @@ python -m scripts.plan_gate outline --doc ./output   # → draft_outline.json + 
 /techdoc-deepdive 2.3.1   # SMART-IRRI 프로젝트 카드를 별첨으로
 
 # Step 6: 최종 렌더링 (2~3분)
-/techdoc-render --input ./output/document_draft.json --refs ./output/reference_list.json --formats html,pdf,docx,md
+/techdoc-render --input ./output/document_draft.json --refs ./output/reference_list.json
+# --formats를 생략하면 승인된 기획서 3절 매체에 맞는 형식만 만든다(v1.12). 3절에 없는 형식을 주면 막힌다.
 ```
 
 ---
@@ -350,11 +351,17 @@ matplotlib가 차트 생성 시 한글 폰트를 못 찾음. 운영체제별:
 /techdoc-doctor                                        # 환경 진단
 /techdoc-demo                                          # 3분 smoke test
 
+/techdoc-plan "제목" [-o OUTPUT]                        # v1.12 기획서 — 승인 전에는 조사·작성·렌더가 막힌다
+/techdoc-plan-approve                                  # 사용자가 직접 입력(승인 토큰)
+
 /techdoc-outline "제목" [--toc FILE] [--mode exact|enhance]
 /techdoc-research --outline FILE [--depth ...] [--ref ...]
 /techdoc-write --outline FILE --refs FILE [--style ...]
 /techdoc-review --input FILE --refs FILE [--domain tech|market|policy|consistency|design]
-/techdoc-render --input FILE [--formats html,pdf,docx,md]
+/techdoc-render --input FILE [--formats html,pdf,docx,md]   # 생략 = 기획서 3절 형식
+/techdoc-qc <project_root>                             # 품질 게이트
+/techdoc-deck --doc OUTPUT                             # 발표자료(콘티 승인 관문에서 멈춤)
+/techdoc-deck-approve                                  # 사용자가 직접 입력(콘티 승인 토큰)
 
 /techdoc-resume --from research|write|review|render
 /techdoc-rewrite <card-id> [--instruction ...] [--refs ...]
