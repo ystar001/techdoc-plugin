@@ -47,19 +47,37 @@ _PARENT_TITLE_CLEANERS = (
     re.compile(r"\s*[—–-]\s*XL\d+\s*$"),  # noqa: RUF001
 )
 _FORBIDDEN_CHARS_RE = re.compile(r'[<>:"/\\|?*]')
-# 렌더러가 실제로 독자 글에 싣는 카드 칸(F117) — 제목·본문(sections/blocks)·시각 필드·정형 블록·참고문헌.
-# 여기 없는 칸(quick_summary·scope_note 등 작성기 메모)은 렌더 산출물에 나오지 않는다. qc가 같은 상수로
-# 「독자가 보는 칸인가」를 가른다(V21·V87 — 실리지 않는 칸의 지적은 기록만). 렌더러가 칸을 더 싣게 되면
-# 여기에 더한다. 프로젝트 렌더러가 더 싣는 칸은 설정 `render.fields`.
+# 렌더러가 실제로 독자 글에 싣는 카드 칸(F117) — 제목·본문(sections/blocks)·시각 필드·정형 블록·참고문헌·
+# 핵심요약 상자·결론. qc가 같은 상수로 「독자가 보는 칸인가」를 가른다(V21·V87 — 실리지 않는 칸의 지적은
+# 기록만). 렌더러가 칸을 더 싣게 되면 여기에 더한다. 프로젝트 렌더러가 더 싣는 칸은 설정 `render.fields`.
 RENDERED_CARD_FIELDS: tuple[str, ...] = (
     "title", "name", "sections", "blocks", "figures", "diagrams", "formal_blocks",
     "references_used", "refs_used",
-    # 카드 맨 위 핵심요약 상자(`quick_summary_box`, f9 리뷰 1차) — 요약·목표·핵심 질문만 싣는다.
-    # 폐지 칸(one_sentence 등)은 싣지 않는다
-    "quick_summary.summary", "quick_summary.goal", "quick_summary.questions",
+    # 카드 맨 위 핵심요약 상자(`quick_summary_box`) — 한 줄 정리·목표·핵심 질문·요약·요점(검증 V-08:
+    # 옛 원고의 한 줄 정리·요점도 독자 내용이라 싣는다 — 문서 규약이 폐지한 칸이면 qc V21이 따로 지적)
+    "quick_summary.one_sentence", "quick_summary.goal", "quick_summary.questions",
+    "quick_summary.summary", "quick_summary.key_points",
+    # 카드 끝 「결론」 절(검증 V-04 — 문자열은 문단, 목록은 항목)
+    "conclusion",
+)
+
+# 렌더하지 않는 칸 — 명시 목록(검증 V-04). 둘 밖의 칸에 글이 있으면 렌더 보고가 「실리지 않은 칸」으로 센다.
+# ① 식별·제어·점검 칸: 독자 글이 아니다(세지 않음).
+CARD_META_FIELDS: tuple[str, ...] = (
+    "schema_version", "card_id", "id", "parent_id", "section_id", "split_id", "split_of",
+    "size_grade", "target_pages", "target_word_count_range", "style", "importance", "status",
+    "card_type", "type", "kind", "domain", "self_check", "citations", "deep_dive", "attempts",
+    "chars", "updated_at", "created_at",
+)
+# ② 작성 메모 칸: 글이지만 작성기·검토기를 위한 메모라 렌더하지 않는다(결정 — 보고에 「뺀 작성 메모」로 센다).
+# 프로젝트가 싣고 싶으면 시리즈 렌더러와 설정 `render.fields`로.
+CARD_NOTE_FIELDS: tuple[str, ...] = (
+    "scope_note", "split_summary", "split_scope", "split_continuation_note", "analysis_tags",
+    "key_entities", "writer_note", "review_note", "revision_instruction",
 )
 
 QUICK_SUMMARY_TITLE = "핵심요약"
+CONCLUSION_TITLE = "결론"
 
 
 def _box_lines(text: str) -> list[str]:
@@ -70,26 +88,110 @@ def quick_summary_box(card: dict) -> str:
     """카드 `quick_summary` → 카드 맨 위 상자 md(`!!! 핵심 "핵심요약"`). 없거나 비면 빈 문자열.
 
     옛 꼴 `{"summary": …}`(또는 문자열)은 요약 글, 목표 꼴 `{"goal", "questions"}`는 「이 절의 목표」와
-    핵심 질문 목록. 트리·IR·웹북·PDF·DOCX가 모두 이 md를 거친다(한 곳). 자르지 않는다."""
+    핵심 질문 목록. 옛 원고의 한 줄 정리 `one_sentence`는 상자 첫 줄, 요점 `key_points`는 요약 뒤 목록
+    (검증 V-08). 트리·IR·웹북·PDF·DOCX가 모두 이 md를 거친다(한 곳). 자르지 않는다."""
     q = card.get("quick_summary")
     lines: list[str] = []
     if isinstance(q, str):
         lines = _box_lines(q) if q.strip() else []
     elif isinstance(q, dict):
+        one = str(q.get("one_sentence") or "").strip()
         goal = str(q.get("goal") or "").strip()
-        qs = q.get("questions")
-        qs = [str(x).strip() for x in qs if str(x).strip()] if isinstance(qs, list) else []
+        qs = _str_items(q.get("questions"))
         summ = str(q.get("summary") or "").strip()
+        points = _str_items(q.get("key_points"))
+        if one:
+            lines += _box_lines(one)
         if goal:
-            lines += _box_lines(f"**이 절의 목표** {goal}")
+            lines += ([""] if lines else []) + _box_lines(f"**이 절의 목표** {goal}")
         if qs:
             lines += ([""] if lines else []) + ["    **핵심 질문**", ""]
             lines += [f"    - {x}" for x in qs]
         if summ:
             lines += ([""] if lines else []) + _box_lines(summ)
+        if points:
+            lines += ([""] if lines else []) + ["    **요점**", ""]
+            lines += [f"    - {x}" for x in points]
     if not lines:
         return ""
     return "\n".join([f'!!! 핵심 "{QUICK_SUMMARY_TITLE}"', *lines]) + "\n"
+
+
+def _str_items(value) -> list[str]:
+    """목록 칸 → 빈 항목을 뺀 글 목록(문자열 하나면 한 항목). 여러 줄 항목은 한 줄로 잇는다."""
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+    return [" ".join(str(x).split()) for x in value if str(x).strip()]
+
+
+def conclusion_md(card: dict) -> str:
+    """카드 `conclusion` → 「결론」 절 본문 md(검증 V-04). 목록은 항목, 문자열은 문단. 없거나 비면 빈 글."""
+    conc = card.get("conclusion")
+    if isinstance(conc, list):
+        items = _str_items(conc)
+        return "\n".join(f"- {x}" for x in items)
+    if isinstance(conc, str) and conc.strip():
+        return format_paragraphs(conc.strip())
+    return ""
+
+
+def _present(v) -> bool:
+    if v is None:
+        return False
+    if isinstance(v, str):
+        return bool(v.strip())
+    if isinstance(v, (list, dict)):
+        return bool(v)
+    return True
+
+
+def card_field_report(cards) -> dict[str, dict[str, int]]:
+    """렌더가 싣지 않는 칸 집계(검증 V-04 — 조용한 누락 금지).
+
+    `notes`: 작성 메모 칸(`CARD_NOTE_FIELDS`)에 글이 있는 카드 수. `unknown`: 실리는 칸·메타 칸·메모 칸
+    어디에도 없는 칸(최상위, `quick_summary.*` 하위, `blocks` 메타 키)에 글이 있는 카드 수.
+    """
+    rendered = set(RENDERED_CARD_FIELDS)
+    known = rendered | set(CARD_META_FIELDS) | set(CARD_NOTE_FIELDS) | {"quick_summary"}
+    notes: dict[str, int] = {}
+    unknown: dict[str, int] = {}
+    for src in cards:
+        card = load_card(src)
+        for key, val in card.items():
+            if not _present(val):
+                continue
+            if key in CARD_NOTE_FIELDS:
+                notes[key] = notes.get(key, 0) + 1
+            elif key not in known:
+                unknown[key] = unknown.get(key, 0) + 1
+        q = card.get("quick_summary")
+        if isinstance(q, dict):
+            for k, v in q.items():
+                name = f"quick_summary.{k}"
+                if _present(v) and name not in rendered:
+                    unknown[name] = unknown.get(name, 0) + 1
+        blocks = card.get("blocks")
+        if not (isinstance(card.get("sections"), dict) and card["sections"]) and isinstance(blocks, dict):
+            for k, v in blocks.items():
+                if k in _BLOCKS_META_KEYS and _present(v):
+                    name = f"blocks.{k}"
+                    notes[name] = notes.get(name, 0) + 1
+    return {"notes": dict(sorted(notes.items())), "unknown": dict(sorted(unknown.items()))}
+
+
+def card_field_report_lines(report: dict[str, dict[str, int]]) -> list[str]:
+    """`card_field_report` → 보고 줄. 메모 칸은 「알림」, 모르는 칸은 「경고」(stderr 몫)."""
+    out: list[str] = []
+    if report.get("notes"):
+        out.append("알림: 렌더에서 뺀 작성 메모 칸(목록 고정 — markdown_tree.CARD_NOTE_FIELDS): "
+                   + " · ".join(f"{k} {n}장" for k, n in report["notes"].items()))
+    if report.get("unknown"):
+        out.append(f"경고: 렌더에 실리지 않은 칸 {len(report['unknown'])}종 — "
+                   + " · ".join(f"{k} {n}장" for k, n in report["unknown"].items())
+                   + " (독자 글이면 실리는 칸으로 옮기거나 렌더러에 칸을 더할 것)")
+    return out
 
 _BLOCKS_META_KEYS = {
     "document_guide", "doc_guide", "guide", "document_anchor",
@@ -370,7 +472,7 @@ def render_card_md(card: dict, heading_level: int = 1, card_id: str | None = Non
     h2 = "#" * (heading_level + 1)
 
     out = [f"{h1} {cid} — {title}".rstrip(" —"), ""]
-    box = quick_summary_box(card)
+    box = quick_summary_box(card)  # 핵심요약 상자(검증 V-08 — 한 줄 정리·요점 포함)
     if box:
         out += [box.rstrip("\n"), ""]
     sections, tail = _card_body(card)
@@ -382,6 +484,9 @@ def render_card_md(card: dict, heading_level: int = 1, card_id: str | None = Non
     for block in tail:
         out.append(block)
         out.append("")
+    conc = conclusion_md(card)
+    if conc:  # 카드 끝 「결론」 절(검증 V-04) — 참고문헌 줄 앞
+        out += [f"{h2} {CONCLUSION_TITLE}", "", conc, ""]
 
     refs = _ref_ids(card)
     if refs:
@@ -427,6 +532,9 @@ def render_merged_md(parent_id: str, cards: list[dict | Path], heading_level: in
         for block in tail:
             out.append(block)
             out.append("")
+        conc = conclusion_md(card)
+        if conc:  # 분할 조각마다 제 결론을 그 조각 끝에(검증 V-04)
+            out += [f"{h2} {CONCLUSION_TITLE}", "", conc, ""]
         all_refs.extend(_ref_ids(card))
 
     unique_refs = sorted(set(all_refs))

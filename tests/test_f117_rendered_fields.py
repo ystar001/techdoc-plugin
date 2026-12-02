@@ -21,7 +21,9 @@ from techdoc_core.renderers import markdown_tree, webbook
 
 PLUGIN = Path(__file__).resolve().parents[1]
 
-BAD_QS = {"summary": "짧다.", "one_sentence": "남은 한 줄 정리."}  # 길이 미달 + 폐지 칸
+# 길이 미달 + 폐지 칸. 폐지 칸 이름은 렌더러가 싣지 않는 하위 칸(`tldr`)으로 — `one_sentence`는 검증
+# V-08부터 핵심요약 상자에 실린다(실리는 폐지 칸의 지적은 막음 판정, 아래 test_v08_*).
+BAD_QS = {"summary": "짧다.", "tldr": "남은 한 줄 정리."}
 
 
 def _card(**more):
@@ -30,7 +32,7 @@ def _card(**more):
 
 def _model(render_fields=(), **kw):
     m = sample_model(kind="methodology", cards={"1.1": _card(quick_summary=BAD_QS)},
-                     extra={"structure": {"summary_retired_fields": ["one_sentence"]}}, **kw)
+                     extra={"structure": {"summary_retired_fields": ["tldr"]}}, **kw)
     m.render_fields = tuple(render_fields)
     return m
 
@@ -44,23 +46,34 @@ def _engine(model, gid):
 def test_f117_rendered_card_fields_constant_shared():
     assert webbook.RENDERED_CARD_FIELDS == markdown_tree.RENDERED_CARD_FIELDS
     assert {"sections", "blocks", "figures", "diagrams"} <= set(markdown_tree.RENDERED_CARD_FIELDS)
-    # 리뷰 1차: 카드 맨 위 핵심요약 상자 — 요약·목표·핵심 질문은 실린다, 폐지 칸·메모 칸은 아니다
-    assert {"quick_summary.summary", "quick_summary.goal", "quick_summary.questions"} <= set(
+    # 카드 맨 위 핵심요약 상자 — 한 줄 정리·요약·목표·핵심 질문·요점이 실린다(검증 V-08), 메모 칸은 아니다
+    assert {"quick_summary.summary", "quick_summary.goal", "quick_summary.questions",
+            "quick_summary.one_sentence", "quick_summary.key_points"} <= set(
         markdown_tree.RENDERED_CARD_FIELDS)
-    assert "quick_summary.one_sentence" not in markdown_tree.RENDERED_CARD_FIELDS
     assert "scope_note" not in markdown_tree.RENDERED_CARD_FIELDS
     m = sample_model()
     assert m.field_rendered("quick_summary")  # 실리는 하위 칸이 있으면 칸 자체도(없음 판정)
     assert m.field_rendered("quick_summary.summary")
-    assert not m.field_rendered("quick_summary.one_sentence")
+    assert m.field_rendered("quick_summary.one_sentence")
+    assert not m.field_rendered("quick_summary.tldr")
 
 
 def test_f117_unrendered_field_not_blocking():
-    """실리지 않는 칸(폐지 칸 one_sentence — 상자에 나오지 않음)의 V21 지적은 기록만, 실리는 요약은 막음."""
+    """실리지 않는 칸(폐지 칸 tldr — 상자에 나오지 않음)의 V21 지적은 기록만, 실리는 요약은 막음."""
     out = REGISTRY["V21"](_model())
     assert len(out.findings) == 2  # 지적은 사라지지 않는다
     rec = [f for f in out.findings if f.kind == RECORD_KIND]
-    assert len(rec) == 1 and "one_sentence" in rec[0].msg and "렌더되지 않는 칸" in rec[0].msg
+    assert len(rec) == 1 and "tldr" in rec[0].msg and "렌더되지 않는 칸" in rec[0].msg
+
+
+def test_v08_rendered_retired_one_sentence_is_judged():
+    """검증 V-08 — 한 줄 정리는 이제 상자에 실리므로, 문서 규약이 폐지한 칸이면 독자가 보는 지적(판정)."""
+    m = sample_model(kind="methodology",
+                     cards={"1.1": _card(quick_summary={"summary": "짧다.", "one_sentence": "남음."})},
+                     extra={"structure": {"summary_retired_fields": ["one_sentence"]}})
+    out = REGISTRY["V21"](m)
+    left = [f for f in out.findings if "one_sentence" in f.msg]
+    assert len(left) == 1 and left[0].kind == ""
     row, summary = _engine(_model(), "V21")
     assert row["count"] == 1 and summary["blocking_total"] == 1
     assert len(row["records"]) == 1 and summary["record_items"] == 1
@@ -96,11 +109,11 @@ def test_f117_card_without_quick_summary_renders_unchanged():
 def test_f117_quick_summary_box_rendered_top_of_card():
     """카드 맨 위(제목 바로 아래)에 핵심요약 상자 — 트리·IR·웹북·PDF·DOCX가 같은 md를 쓴다."""
     card = {**_plain_card(), "quick_summary": {"summary": "교정 주기를 두 배로 늘리면 오차가 30% 커진다.",
-                                               "one_sentence": "폐지 칸."}}
+                                               "one_sentence": "한 줄 정리 칸."}}
     _title, md = markdown_tree.render_group_md("1.1", [card])
     head = md.split("## 원리")[0]
     assert '!!! 핵심 "핵심요약"' in head and "    교정 주기를 두 배로" in head
-    assert "폐지 칸" not in md
+    assert "    한 줄 정리 칸." in head  # 검증 V-08 — 옛 원고의 한 줄 정리도 싣는다(상자 첫 줄)
     goal = {**_plain_card(), "quick_summary": {"goal": "교정 원리를 설명할 수 있다.",
                                                "questions": ["기준값은 무엇인가?", "주기는?"]}}
     _t, md = markdown_tree.render_group_md("1.1", [goal])

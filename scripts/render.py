@@ -287,7 +287,24 @@ def _main_ir(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     ir_dir = out_dir / "render" / "ir"
     print(f"OK: {ir_dir / 'book.json'} ({len(book.chapters())} 장, {len(book.parts)} Part, "
           f"그림 {len(book.figures)}, REF {len(book.refs_used)}, {book.source_hash[:19]})")
+    if args.cards_dir:
+        print_field_report(args.cards_dir)
     return 0
+
+
+def print_field_report(cards_dir: Path | str) -> dict:
+    """카드 폴더의 「렌더하지 않는 칸」 보고(검증 V-04 — 조용한 누락 금지). 작성 메모는 알림(stdout),
+    실리는 칸·메타·메모 목록 밖의 칸은 경고(stderr). 종료 코드는 바꾸지 않는다."""
+    from techdoc_core.renderers.markdown_tree import card_field_report, card_field_report_lines
+
+    files = sorted(Path(cards_dir).glob("*_card.json"))
+    try:
+        rep = card_field_report(files)
+    except (OSError, ValueError):
+        return {}
+    for line in card_field_report_lines(rep):
+        print(line, file=sys.stderr if line.startswith("경고") else sys.stdout)
+    return rep
 
 
 def _pregate(ap: argparse.ArgumentParser, args: argparse.Namespace, *, cards: Path | None,
@@ -527,6 +544,8 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         book.write(out_dir)
     ir_dir = out_dir / "render" / "ir"
     print(f"IR: {ir_dir / 'book.json'} ({len(book.chapters())} 장, 그림 {len(book.figures)})")
+    if args.cards_dir:
+        print_field_report(src)
     timestamp = datetime.now().strftime("%Y%m%d%H%M")
     base = f"{re.sub(r'[^0-9A-Za-z가-힣_]', '', book.title)[:40] or 'document'}_{timestamp}"
     attr_list = _project_attr_list(ap, args)
@@ -845,6 +864,8 @@ def main() -> int:
                     print(f"경고: {w}", file=sys.stderr)
         print(f"OK: {out_dir / 'index.html'} ({stats['pages']} 페이지, {stats['parts']} Part, "
               f"{src}, {stats['theme']} 테마, 표지 {stats['cover']['motif']}/{stats['cover']['layout']})")
+        if not args.from_md:
+            print_field_report(args.cards_dir)
         cit = stats.get("citations")
         if cit is None:
             print("경고: 참고문헌 목록(reference_list.json)을 찾지 못함 — 인용이 원고 번호 꼴로 보이고 "
@@ -882,6 +903,7 @@ def main() -> int:
         out_dir = Path(args.output)
         stats = render_md_tree(args.cards_dir, out_dir, routing, args.with_series_index)
         print(f"OK: {out_dir / 'INDEX.md'} ({sum(stats.values())} 문서)")
+        print_field_report(args.cards_dir)
         return 0
 
     if not args.legacy:  # v1.12-d4 기본 — IR 경로 (설계 Q6)
