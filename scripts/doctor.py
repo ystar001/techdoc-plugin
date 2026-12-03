@@ -336,6 +336,18 @@ def default_output_dir() -> str:
     return str(Path(project) / "output") if project else str(Path.cwd() / "output")
 
 
+def check_output_location(r: DoctorResult, output_dir: str) -> bool:
+    """출력 점검 폴더가 플러그인 폴더 안이면 WARN만 남기고 만들지 않는다(리뷰 I-2). 점검해도 되면 True."""
+    from techdoc_core.qc.config import plugin_output_problem
+
+    problem = plugin_output_problem(output_dir)
+    if problem:
+        r.add(f"output dir ({output_dir})", "WARN", detail="플러그인 폴더 안 — 점검하지 않고 만들지 않음",
+              fix="--output \"<프로젝트 폴더>/output\"으로 다시 (CLAUDE_PROJECT_DIR이 비어 지금 폴더가 쓰였음)")
+        return False
+    return True
+
+
 def main() -> int:
     from scripts._cli_utf8 import ensure_utf8_streams
 
@@ -369,7 +381,9 @@ def main() -> int:
     check_import(r, "docx", required=False,
                  fix_hint="pip install techdoc-plugin[docx] — DOCX 생성 시")
     check_deck(r)
-    check_output_dir(r, args.output or default_output_dir())
+    output_dir = args.output or default_output_dir()
+    if check_output_location(r, output_dir):
+        check_output_dir(r, output_dir)
 
     r.print_summary()
     return 0 if r.fatal == 0 else 1

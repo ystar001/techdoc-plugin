@@ -42,6 +42,17 @@ def test_f3_v19_differently_named_output_under_root(tmp_path):
     out = _cards_in(proj / "lora")
     cfg = load_config(proj)
     assert cfg.paths.cards == out / "cards"
+    # 리뷰 M-2 — 이름 output이 아닌 곳을 골랐으면 한 줄로 알린다
+    assert [w for w in cfg.warnings if "출력 폴더를 자동으로 찾음" in w and str(out) in w]
+
+
+def test_f3_r1_m2_empty_output_beside_copy_is_announced(tmp_path):
+    proj = tmp_path / "proj"
+    (proj / "output").mkdir(parents=True)  # 비어 있음(첫 실행 전)
+    old = _cards_in(proj / "old_copy")
+    cfg = load_config(proj)
+    assert cfg.paths.cards == old / "cards"
+    assert any("자동으로 찾음" in w and "old_copy" in w for w in cfg.warnings)
 
 
 def test_f3_v19_plan_only_folder_found(tmp_path):

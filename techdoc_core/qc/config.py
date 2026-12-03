@@ -143,6 +143,26 @@ _OUTPUT_SIGNS = ("plan/기획서.md", "writer_state.json", "document_draft.json"
                  "final_outline.json", "draft_outline.json", "render/tree")
 
 
+PLUGIN_ROOT = Path(__file__).resolve().parents[2]  # techdoc_core/qc/config.py → 플러그인 루트
+
+
+def plugin_output_problem(path, *, plugin_root: Path | None = None) -> str | None:
+    """사용자 출력·문서 폴더가 플러그인 설치 폴더 아래로 풀리면 그 까닭과 다음 할 일(한 줄), 아니면 None.
+
+    플러그인 폴더는 `/techdoc-update`가 통째로 바꾸므로 그 안의 기획서·원고는 사라질 수 있다(검증 F3 리뷰 I-2 —
+    명령이 플러그인 폴더에서 돌 때 상대 경로나 빈 `CLAUDE_PROJECT_DIR`이 이리로 풀린다). 플러그인의 `tests/`
+    (동봉 시험 자료)는 예외."""
+    root = (plugin_root or PLUGIN_ROOT).resolve()
+    p = Path(path).resolve()
+    if p != root and root not in p.parents:
+        return None
+    if p == root / "tests" or (root / "tests") in p.parents:
+        return None
+    return (f"출력 폴더가 플러그인 설치 폴더 안 — {p} (플러그인 갱신 때 지워질 수 있다). 사용자 프로젝트 폴더의 "
+            "절대 경로로 다시 준다(예: --doc \"<프로젝트 폴더>/output\" — 상대 경로·빈 CLAUDE_PROJECT_DIR이 "
+            "플러그인 폴더로 풀린 것)")
+
+
 def _looks_like_output(d: Path) -> bool:
     if any((d / s).exists() for s in _OUTPUT_SIGNS):
         return True
@@ -337,7 +357,10 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
         if paths.get(key):
             setattr(cfg.paths, key, _opt_path(root, paths[key]))
     if not paths.get("cards"):
-        _, _, many = find_output_dir(root)
+        picked, _, many = find_output_dir(root)
+        if not many and picked != root / "output":  # 이름 output이 아닌 곳을 골랐으면 알린다(리뷰 M-2)
+            cfg.warnings.append(f"출력 폴더를 자동으로 찾음 — {picked} (다르면 그 폴더를 직접 주거나 "
+                                f"{CONFIG_NAME}의 paths:로 정한다)")
         if many:
             cfg.warnings.append("출력 폴더 후보가 여럿 — " + " · ".join(str(d) for d in many)
                                 + f" — 하나를 직접 주거나 {CONFIG_NAME}의 paths:로 정한다")

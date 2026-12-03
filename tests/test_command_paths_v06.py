@@ -56,6 +56,45 @@ def test_v14_every_scripts_block_cds_to_plugin_root(doc):
     assert not bad, f"플러그인 폴더 cd 없이 python -m scripts.*: {bad}"
 
 
+RAW_PROJECT = re.compile(r"\$(?:\{CLAUDE_PROJECT_DIR\}|CLAUDE_PROJECT_DIR\b)")
+
+
+@pytest.mark.parametrize("doc", DOCS, ids=lambda p: p.name)
+def test_r1_i2_shell_project_dir_has_fallback(doc):
+    """리뷰 I-2 — Bash 도구에서 CLAUDE_PROJECT_DIR가 빌 수 있다(실측) → 셸이 펼치는 자리는 ${…:-} 대체값."""
+    t = doc.read_text(encoding="utf-8")
+    bad = [ln.strip() for lang, body in FENCE.findall(t) if lang in ("bash", "sh", "")
+           for ln in body.splitlines() if RAW_PROJECT.search(ln)]
+    assert not bad, bad
+
+
+def test_r1_i2_plugin_folder_output_refused(tmp_path, capsys, monkeypatch):
+    """리뷰 I-2 — 출력·문서 폴더가 플러그인 설치 폴더 아래로 풀리면 거부(만들지 않음), tests/·밖은 통과."""
+    import sys
+
+    from scripts import doctor, plan_gate, qc, render
+    from techdoc_core.qc.config import PLUGIN_ROOT, plugin_output_problem
+
+    inside = PLUGIN_ROOT / "output_v06_probe"
+    assert not inside.exists()
+    assert "플러그인 설치 폴더 안" in plugin_output_problem(inside)
+    assert "다시 준다" in plugin_output_problem(inside)
+    assert plugin_output_problem(PLUGIN_ROOT / "tests" / "fixtures") is None
+    assert plugin_output_problem(tmp_path / "output") is None
+    assert plan_gate.main(["status", "--doc", str(inside)]) == 4
+    assert qc.main([str(inside)]) == 4
+    monkeypatch.setattr(sys, "argv", ["render", "-i", str(tmp_path / "x.json"), "-o", str(inside)])
+    assert render.main() == 2
+    err = capsys.readouterr().err
+    assert err.count("플러그인 설치 폴더 안") == 3
+    from scripts import deck_storyboard
+
+    assert deck_storyboard.main(["status", "--doc", str(inside)]) == 4
+    r = doctor.DoctorResult()
+    assert doctor.check_output_location(r, str(inside)) is False
+    assert not inside.exists()
+
+
 def test_v06_doctor_default_output_is_project(monkeypatch, tmp_path):
     """doctor 기본 점검 폴더는 사용자 프로젝트의 output — 플러그인 폴더 안에 output/을 만들지 않는다."""
     from scripts.doctor import default_output_dir

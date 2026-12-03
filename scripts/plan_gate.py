@@ -49,7 +49,7 @@ from techdoc_core.plan.gate import (
     record_derived,
     revise,
 )
-from techdoc_core.qc.config import ConfigError
+from techdoc_core.qc.config import ConfigError, plugin_output_problem
 
 OUTLINE_FILE = "draft_outline.json"
 
@@ -252,6 +252,10 @@ def _migrate(args, out: Path) -> int:
 
 def _run(args) -> int:
     out = Path(args.doc)
+    problem = plugin_output_problem(out)  # 플러그인 폴더 안 문서 폴더는 거부(검증 F3 리뷰 I-2)
+    if problem:
+        print(f"[CONFIG ERROR] {problem} — 종료 코드 4", file=sys.stderr)
+        return 4
     if args.cmd == "show-token":
         return _show_token(out)
     if args.cmd == "outline":

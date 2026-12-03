@@ -6,7 +6,7 @@ argument-hint: "--input FILE | --cards-dir DIR | --from-md DIR [--refs FILE] [--
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
 <!-- techdoc:paths -->
-> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다. `$CLAUDE_PROJECT_DIR`가 비어 있으면(Bash 도구에서 비는 일이 있다) 세션을 연 프로젝트 폴더의 절대 경로를 글자로 채운다 — 플러그인 폴더 안 경로는 `plan_gate`·`deck_storyboard`·`qc`(종료 4)·`render`(종료 2)가 거부한다.
 
 # /techdoc-render — 4종 출력 생성
 
@@ -28,7 +28,7 @@ python -m scripts.plan_gate check --doc "$SRC_DIR" --stage render ${FORMATS:+--f
 `scripts/render.py` 오케스트레이터가 수행. **v1.12-d4부터 입력을 먼저 중간 표현 IR(`<출력>/render/ir/`)로 만들고 HTML·PDF·DOCX·MD가 모두 IR을 읽는다**(설계 Q6). 카드·별첨 자동 포함.
 
 - **HTML** — **혼자 서는 한 파일**(파일만 옮겨도 그대로). 웹북과 같은 md 변환·CSS(값은 모두 토큰), 인용은 저자-연도 링크 → 같은 파일 끝 참고문헌. 차트는 인라인 SVG, 도표(mermaid)·수식(MathJax)은 빌드 때 동봉 라이브러리로 인라인 SVG로 미리 그리고, 그림 파일은 data URI — 스크립트·외부 경로 없음. 브라우저(Playwright)가 없을 때만 동봉 mermaid·MathJax를 `<출력>/assets/vendor/`로 복사해 브라우저에서 그리고 stderr로 한 줄 알린다
-- **PDF** — IR 웹북(`<출력>/render/webbook/`)을 인쇄한 책 조판 PDF(아래 `--pdf`와 같은 판면·프로필·책갈피 3단·쪽 표지·`pdf_report.json` 점검, 지적이 있으면 종료 1). playwright가 없거나 Chromium 131 미만이거나 인쇄하지 못하면 다른 형식은 그대로 만들고 **종료 2**(「Chromium 131+ 또는 `--legacy`」 안내). 색은 같은 실행의 `--theme`·`design.theme`과 무관하게 중립 `light`(d1 결정)
+- **PDF** — IR 웹북(`<출력>/render/webbook/`, webbook 형식도 함께면 `<출력>/render/webbook_print/`)을 인쇄한 책 조판 PDF(아래 `--pdf`와 같은 판면·프로필·책갈피 3단·쪽 표지·`pdf_report.json` 점검, 지적이 있으면 종료 1). playwright가 없거나 Chromium 131 미만이거나 인쇄하지 못하면 다른 형식은 그대로 만들고 **종료 2**(「Chromium 131+ 또는 `--legacy`」 안내). 색은 같은 실행의 `--theme`·`design.theme`과 무관하게 중립 `light`(d1 결정)
 - **그림 파일** — IR을 만들 때 장 md 기준(편집된 md는 그 장 폴더 → md 루트, 카드는 카드 폴더, `document_final.json`은 입력 폴더·`cards/`)으로 찾아 `render/ir/figs/<내용 해시>_<이름>`에 품는다. HTML·DOCX·웹북(`assets/figs/`)이 모두 여기서 읽는다. 못 찾은 경로는 바꾸지 않고 알린다
 - **DOCX** — IR md 구조 그대로(F84①): 제목 단계, 표(머리 행 반복·머리 칸 음영·colspan·rowspan 병합 칸), 중첩 목록·번호 목록(목록마다 1부터), 인용, 코드, 상자 5종(왼쪽 선 + 제목), 캡션, 그림(차트 SVG·mermaid는 Playwright로 PNG, 이미지 파일은 그대로), 수식(동봉 MathJax로 그린 그림, 대체 글 = LaTeX 원문 — 못 그리면 원문 글), Word 차례 필드(열 때 갱신), 바닥글 쪽 번호(표지·차례 구획 로마 숫자, 본문 구획 1부터), 저자-연도 인용 → 참고문헌 항목 책갈피 링크, 참고문헌 절(발췌 전문). 그림을 못 넣으면 **버리지 않고** 「[그림을 넣지 못함: 사유]」 + 도표 원문 코드 + 캡션을 남기고 stderr로 알린다. 같은 IR이면 같은 바이트(zip 시각·core properties = `SOURCE_DATE_EPOCH` 또는 IR 원천 해시)
 - **MD** — IR 장 md 그대로(앞에 책 제목). 참고문헌 목록이 있으면 인용만 독자 표기 평문 `(지은이, 연도)`로 바꾸고 끝에 참고문헌 절. 코드·차트 명세 펜스 안은 원고 글자 그대로
@@ -112,6 +112,7 @@ standard 파이프라인이 끝나면(`/techdoc-review` 뒤 `$OUTPUT_DIR/documen
 ## 실행
 
 ```bash
+PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}"   # cd 전에
 cd "${CLAUDE_PLUGIN_ROOT}"
 # 웹북 (표지 설계 cover.json을 먼저 쓴 뒤)
 python -m scripts.render --webbook --cards-dir "$CARDS_DIR" -o "$OUTPUT_DIR/webbook"   --title "$TITLE" --cover "$DOC_DIR/cover.json" ${THEME:+--theme "$THEME"} ${PROJECT:+--project "$PROJECT"} ${REFS:+--refs "$REFS"}
@@ -128,8 +129,9 @@ python -m scripts.render \
 python -m scripts.render --legacy --input "$INPUT" ${DESIGN:+--type "$DESIGN"} --formats "$FORMATS" -o "$OUTPUT_DIR"
 
 # 예: 프로젝트 설정(techdoc.project.yaml의 design.theme·design.tokens)을 겹쳐 렌더
-python -m scripts.render --webbook --cards-dir "$CLAUDE_PROJECT_DIR/output/cards" -o "$CLAUDE_PROJECT_DIR/output/webbook" --project "$CLAUDE_PROJECT_DIR"
-python -m scripts.render --input "$CLAUDE_PROJECT_DIR/output/document_final.json" --formats html,docx --project "$CLAUDE_PROJECT_DIR" -o "$CLAUDE_PROJECT_DIR/output"
+# ($PROJECT_DIR = cd 전에 잡은 "${CLAUDE_PROJECT_DIR:-$PWD}" — 위 블록 첫 줄)
+python -m scripts.render --webbook --cards-dir "$PROJECT_DIR/output/cards" -o "$PROJECT_DIR/output/webbook" --project "$PROJECT_DIR"
+python -m scripts.render --input "$PROJECT_DIR/output/document_final.json" --formats html,docx --project "$PROJECT_DIR" -o "$PROJECT_DIR/output"
 ```
 
 ## 출력
@@ -141,7 +143,7 @@ python -m scripts.render --input "$CLAUDE_PROJECT_DIR/output/document_final.json
 - `스마트시티기술보고서_202604231430.pdf` (책 조판, 점검 보고 `pdf_report.json`)
 - `스마트시티기술보고서_202604231430.docx`
 - `스마트시티기술보고서_202604231430.md`
-- `render/ir/` (중간 표현 — 네 형식의 공통 입력) · `render/webbook/` (다쪽 웹북 — webbook 형식일 때, PDF가 인쇄하는 것도 여기)
+- `render/ir/` (중간 표현 — 네 형식의 공통 입력) · `render/webbook/` (다쪽 웹북 — webbook 형식일 때 테마·토큰 그대로. pdf만이면 PDF가 인쇄한 중립 웹북도 여기) · `render/webbook_print/` (webbook과 pdf를 함께 만들 때 PDF가 인쇄한 중립 light 웹북 — 테마 웹북을 덮지 않음)
 
 ## 의존성 선택적
 

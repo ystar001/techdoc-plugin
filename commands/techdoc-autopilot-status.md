@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 from datetime import datetime, timezone
 
-OUT = Path('$OUTPUT_DIR' if '$OUTPUT_DIR' else r'$CLAUDE_PROJECT_DIR/output')  # 절대 경로
+OUT = Path('$OUTPUT_DIR' if '$OUTPUT_DIR' else r'${CLAUDE_PROJECT_DIR:-$PWD}/output')  # 절대 경로(변수가 비면 지금 폴더)
 state_path = OUT / 'autopilot_state.json'
 if not state_path.exists():
     print('autopilot_state.json 없음 — autopilot이 시작된 적 없거나 다른 디렉토리.')

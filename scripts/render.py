@@ -869,6 +869,12 @@ def main() -> int:
     if args.exclude_config and not (args.webbook and args.cards_dir and not args.from_md):
         # 제외 규칙이 조용히 무시되면 전문가판이 '일반용'으로 나갈 수 있다 — 막는다 (F62)
         ap.error("--exclude-config는 --webbook --cards-dir(--from-md 아님)에서만 쓸 수 있다")
+    from techdoc_core.qc.config import plugin_output_problem
+
+    problem = plugin_output_problem(args.output)  # 기본 ./output이 플러그인 폴더로 풀린 경우 등(리뷰 I-2)
+    if problem:
+        print(f"오류: {problem}", file=sys.stderr)
+        return 2
     stop = _missing_input(args)  # 게이트보다 먼저 — 없는 경로를 「외부 원고」로 통과시키지 않는다(V-17)
     if stop is not None:
         return stop

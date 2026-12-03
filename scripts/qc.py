@@ -47,6 +47,12 @@ def main(argv: list[str] | None = None) -> int:
                     help="게이트를 돌리지 않고 qc_report.json 여럿에서 반복 실수 후보를 모은다"
                          "(경로가 없으면 root 아래 qc_report*.json). 보고만 — principles.yaml은 사람이 고친다")
     args = ap.parse_args(argv)
+    from techdoc_core.qc.config import plugin_output_problem
+
+    problem = plugin_output_problem(args.root)  # 보고를 플러그인 폴더에 쓰지 않는다(검증 F3 리뷰 I-2)
+    if problem:
+        print(f"[CONFIG ERROR] {problem} — 종료 코드 4", file=sys.stderr)
+        return 4
     if args.recurring is not None:
         return _recurring(args)
 

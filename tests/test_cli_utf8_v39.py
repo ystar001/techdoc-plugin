@@ -30,12 +30,14 @@ def test_v39_select_design_css_cp949_does_not_crash():
 
 
 @pytest.mark.parametrize("module", ["scripts.parse_toc", "scripts.migrate", "scripts.monitor",
-                                    "scripts.check_quality", "scripts.preflight"])
+                                    "scripts.check_quality", "scripts.build_reflist"])
 def test_v39_cli_help_cp949_utf8(module):
-    """도움말(한글)도 UTF-8로 나온다 — 패키지 한 곳에서 바꾸므로 개별 CLI가 잊어도 된다."""
+    """도움말(한글)도 UTF-8로 나온다 — 패키지 한 곳에서 바꾸므로 개별 CLI가 잊어도 된다.
+    (argparse CLI만 — preflight는 --help를 출력 폴더로 받아 폴더를 만들었다, 리뷰 Minor 1)"""
     r = _run_cp949("-m", module, "--help")
     assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
-    r.stdout.decode("utf-8")  # UTF-8로 풀려야 한다
+    out = r.stdout.decode("utf-8")  # UTF-8로 풀려야 한다
+    assert any("가" <= ch <= "힣" for ch in out), "한글 도움말이 있는 CLI여야 이 시험이 뜻이 있다"
 
 
 def test_v39_package_init_reconfigures_streams():
