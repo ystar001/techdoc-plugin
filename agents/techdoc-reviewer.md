@@ -162,7 +162,7 @@ suggestion에 **어떤 REF**를 어떻게 활용할지 포함. 그래야 writer�
 
 ## 출력 파일 형식
 
-`./output/domain_review.json`:
+`$OUTPUT_DIR/domain_review.json`:
 ```json
 {
   "schema_version": "0.1.0",

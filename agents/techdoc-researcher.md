@@ -28,7 +28,7 @@ model: inherit
 섹션 그룹: A (섹션 1~4) | B (섹션 5~7) | C (섹션 8~10)
 섹션 목록: [{id, title, subtopics, analysis_tags}, ...]
 문서 유형: 기술보고서 | 연구보고서 | 사업계획서 | 정책보고서 | 교육자료
-출력 디렉토리: ./output/
+출력 디렉토리: $OUTPUT_DIR/
 모드: body (본문 5라운드) | deepdive (별첨 6라운드, 개별 별첨당) | prelim (기획 예비 조사 1라운드, plan/prelim/만)
 별첨 카드 ID (deepdive 모드): 예) "1.1.1"
 사용자 참고 자료 (옵션): [{type: file|url|site, path: ...}]
@@ -103,7 +103,7 @@ model: inherit
 - `MIT CSAIL` vs `Massachusetts Institute of Technology Computer Science and AI Lab` → 표준 이름
 
 ### 5. KeyRef YAML 저장
-`./output/KeyRef/<index>_<source_short>.md` 형식:
+`$OUTPUT_DIR/KeyRef/<index>_<source_short>.md` 형식:
 ```yaml
 ---
 schema_version: "0.1.0"

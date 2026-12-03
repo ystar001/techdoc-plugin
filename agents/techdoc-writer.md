@@ -44,7 +44,7 @@ ReferenceList: reference_list.json 경로 (merge 완료된 것)
 디자인 컴포넌트: 18종 목록
 Style: 서술형 | 개조식
 Glossary: 용어 사전
-출력 디렉토리: ./output/
+출력 디렉토리: $OUTPUT_DIR/
 
 # appendix 모드 추가
 별첨 대상: {"id": "A.1", "source_card_id": "1.1.1", "type": "tech|project", "name": "..."}
@@ -121,7 +121,7 @@ projects:
 
 ## writer_state.json 업데이트 (카드 단위 resume 핵심)
 
-카드 시작·완료마다 `./output/writer_state.json` 갱신:
+카드 시작·완료마다 `$OUTPUT_DIR/writer_state.json` 갱신:
 ```json
 {
   "schema_version": "0.1.0",
@@ -229,11 +229,11 @@ projects:
 ## 출력 파일
 
 ### Section 모드
-- `./output/sections/section_<id>.json` (섹션별)
-- 또는 통합: `./output/document_draft.json`
+- `$OUTPUT_DIR/sections/section_<id>.json` (섹션별)
+- 또는 통합: `$OUTPUT_DIR/document_draft.json`
 
 ### Appendix 모드
-- `./output/appendices/appendix_<id>.json`
+- `$OUTPUT_DIR/appendices/appendix_<id>.json`
 
 ### Revise 모드
 - 원본 파일 업데이트 + `.bak` 백업
