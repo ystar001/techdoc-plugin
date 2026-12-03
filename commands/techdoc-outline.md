@@ -83,8 +83,8 @@ Case 1/2에서 Claude가 직접 수행:
 완료 후 **다음 단계 자동 진행 금지**. 구조 초안은 기획서 6절로 옮겨 기획을 마치고, 사용자가 승인한 뒤에만 조사로 간다:
 ```
 /techdoc-plan "제목"                      # 초안을 기획서 6절로 — 인터뷰·예비 조사·다관점 검토·완전성 검사
-/techdoc-plan-approve <승인 토큰>          # 사용자가 직접 입력(에이전트는 실행하지 않음)
-python -m scripts.plan_gate outline --doc "$OUTPUT_DIR"   # 승인된 기획서 → draft_outline.json
+/techdoc-plan-approve --doc "$OUTPUT_DIR"  # 사용자가 직접 입력 — 요약·토큰과 그대로 칠 승인 한 줄이 나온다(에이전트는 실행하지 않음)
+cd "${CLAUDE_PLUGIN_ROOT}" && python -m scripts.plan_gate outline --doc "$OUTPUT_DIR"   # 승인된 기획서 → draft_outline.json
 /techdoc-research --outline "$OUTPUT_DIR/draft_outline.json"
 ```
 

@@ -38,6 +38,8 @@ from techdoc_core.plan.gate import (
     PlanApprovalError,
     PlanGateError,
     approve,
+    approve_next_command,
+    approve_ready_lines,
     check_gate,
     find_doc_dir,
     gate_exit_code,
@@ -196,8 +198,8 @@ def _show_token(out: Path) -> int:
         print(f"  {m.id}: {m.text}")
     for c in plan.chapters:
         print(f"  {c.id} {c.title}  (메시지 {', '.join(c.message_ids)} · 시각 {len(c.visuals)})")
-    print(f"승인 토큰: {plan_sha256(md)[:8]}")
-    print("승인하려면 사용자가 직접 /techdoc-plan-approve <승인 토큰> 을 입력한다 — 에이전트는 실행하지 않는다.")
+    for line in approve_ready_lines("plan", plan_sha256(md)[:8], doc):  # 그대로 칠 한 줄(검증 F3 V-63)
+        print(line)
     return 0
 
 
@@ -307,7 +309,8 @@ def _run(args) -> int:
                   [f"개정 rev{imp.from_revision} → rev{imp.to_revision} — 다시 쓸 장: "
                    f"{', '.join(imp.chapters_to_rewrite) or '없음'}",
                    f"영향 보고: {out / 'plan' / 'history' / f'rev{imp.from_revision}' / 'impact.json'}",
-                   "다음: 바뀐 부분 재검토·완전성 검사 → 사용자가 /techdoc-plan-approve"])
+                   "다음: 바뀐 부분 재검토·완전성 검사 → 사용자가 "
+                   + approve_next_command("plan", out)])
     except PlanApprovalError as e:
         print(f"거부 {e}", file=sys.stderr)
         return 2 if e.reason == "no_plan" else 1

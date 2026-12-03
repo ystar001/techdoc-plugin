@@ -53,8 +53,13 @@ EMPTY = ("", "-", "—")
 _SHA = re.compile(r"[0-9a-f]{64}")
 _ISO_AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})")
 _MSG_ID = re.compile(r"[A-Za-z]+\d+")
-APPROVE_HINT = ("/techdoc-deck-approve — 사용자가 직접 입력한다(그 명령이 콘티 표와 승인 토큰을 보인다). "
-                "에이전트는 콘티 표만 보이고(`deck_storyboard show`) 승인·토큰 조회를 실행하지 않는다")
+
+
+def _approve_hint(doc) -> str:
+    """승인 전 「다음:」 — 기획 승인과 같은 꼴, `--doc` 절대 경로 채움(검증 F3 V-15·V-26)."""
+    from techdoc_core.plan.gate import approve_next_command
+
+    return approve_next_command("deck", doc)
 
 
 class StoryboardApprovalError(Exception):
@@ -344,6 +349,7 @@ def check_storyboard(out_dir, *, project=None, folder=None) -> StoryboardResult:
                                 r.next_command, plan=r.plan)
     folder = Path(folder) if folder is not None else deck_dir(out_dir)
     names = [p.name for p in storyboard_files(folder)]
+    APPROVE_HINT = _approve_hint(out_dir)  # noqa: N806 — 아래 분기들이 같은 안내를 쓴다
 
     def res(ok, reason, detail="", nxt="") -> StoryboardResult:
         return StoryboardResult(ok, reason, detail, nxt, plan=r.plan, files=names)

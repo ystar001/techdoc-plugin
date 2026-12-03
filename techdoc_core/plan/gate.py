@@ -66,6 +66,30 @@ MUST_SEVERITY = "반드시"
 # 「반드시」 거절을 닫는 사용자 답 — 「사용자 답(YYYY-MM-DD): 「인용」」
 _USER_ANSWER = re.compile(r"사용자 답\(\d{4}-\d{2}-\d{2}\)\s*:?\s*「[^」]+」")
 TOKEN_RE = re.compile(r"[0-9a-f]{8}")  # 승인 토큰 형식(해시 앞 8자, 소문자 16진)
+
+# 승인 안내 — 기획·콘티가 같은 꼴(검증 F3 V-15·V-26·V-63). 사용자 전용 명령과 그 대상(사람이 읽는 것).
+_APPROVE_COMMANDS = {"plan": ("/techdoc-plan-approve", "기획서"), "deck": ("/techdoc-deck-approve", "콘티")}
+
+
+def _quoted_abs(doc) -> str:
+    return f'"{Path(doc).resolve()}"'
+
+
+def approve_next_command(kind: str, doc) -> str:
+    """승인 전 「다음:」 안내(기계용 출력 — 승인 토큰은 싣지 않는다). `--doc`은 절대 경로로 채운다."""
+    cmd, what = _APPROVE_COMMANDS[kind]
+    return (f"{cmd} --doc {_quoted_abs(doc)}  (사용자가 직접 입력 — {what} 요약과 승인 토큰, 그대로 칠 승인 "
+            "한 줄이 나온다. 에이전트는 승인을 실행하지 않는다)")
+
+
+def approve_ready_lines(kind: str, token: str, doc) -> list[str]:
+    """사람이 보는 요약(show-token) 끝 — 토큰과, 토큰·`--doc`을 채워 그대로 칠 수 있는 한 줄(자리표시 없음)."""
+    cmd, what = _APPROVE_COMMANDS[kind]
+    return [f"승인 토큰: {token}",
+            f"{what}를 읽고 이대로 진행하려면 아래 한 줄을 그대로 입력한다(사용자가 직접 — 에이전트는 실행하지 않는다):",
+            f"{cmd} {token} --doc {_quoted_abs(doc)}"]
+
+
 AUDIENCE_PERSPECTIVE = "청중"
 # 덱 형식이 있으면 청중(헤드라인 통독)을 더한다. 디자이너(덱이면 ④ 잘 칸까지)는 늘 필수(E25).
 # 판정 「반대」(= 「반드시」 지적)·「막음」이면 숫자 칸과 상관없이 승인 불가(model.OPPOSE_VERDICTS).
@@ -132,6 +156,8 @@ __all__ = [
     "PlanApprovalError",
     "PlanGateError",
     "approve",
+    "approve_next_command",
+    "approve_ready_lines",
     "check_for_derivation",
     "check_gate",
     "completeness_blocking",
@@ -740,6 +766,10 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
                            plan="legacy")
             return res(False, "no_plan", f"기획서 없음(기존 원고 {_paths(manuscript)['md']}) — {hint}",
                        hint)
+        if not given.exists():  # 오타일 수 있다 — 새 기획을 권하기 전에 폴더가 없다고 알린다(검증 F3 V-23)
+            return res(False, "no_plan", f"출력 폴더가 없음 — {given.resolve()}",
+                       f"경로가 맞는지(오타) 확인한다 — 새 문서를 시작하려면 /techdoc-plan \"<제목>\" -o "
+                       f"{_quoted_abs(given)}")
         base = planned or marker or given
         return res(False, "no_plan", f"기획서 없음 — {_paths(base)['md']}", "/techdoc-plan \"<제목>\"")
 
@@ -749,7 +779,7 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
         return res(False, "incomplete", err or "기획서를 읽지 못함", "/techdoc-plan  (기획서 고침)")
     kw = {"revision": plan.revision}
     revise_cmd = (f"/techdoc-plan --revise --why \"…\" -o {doc}  (개정 사유를 사용자에게 묻는다) "
-                  "→ 사용자가 /techdoc-plan-approve")
+                  f"→ 사용자가 /techdoc-plan-approve --doc {_quoted_abs(out)}")
 
     # 기존 원고 옆의 승인 전 기획서 = 이전(migrate) 골격을 채우는 중 — 이어 채우기는 --from-existing(p6 리뷰 1차 M4)
     plan_cmd = ("/techdoc-plan --from-existing" if _has_manuscript(out) and not p["approval"].is_file()
@@ -763,8 +793,7 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
     if problems:
         return res(False, "incomplete", "; ".join(problems), f"{plan_cmd} -o {doc}  (다관점 검토)", **kw)
 
-    approve_cmd = ("/techdoc-plan-approve  (사용자가 직접 — 승인 토큰은 사람이 보는 기획서 요약 "
-                   "`plan_gate show-token`에서 읽는다. 에이전트는 승인을 실행하지 않는다)")
+    approve_cmd = approve_next_command("plan", out)
     if not p["approval"].is_file():
         return res(False, "not_approved", f"승인 도장 없음 — 기획서 rev{plan.revision}", approve_cmd, **kw)
     stamp = _read_json(p["approval"])

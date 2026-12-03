@@ -37,7 +37,7 @@ from techdoc_core.deck.storyboard import (
     read_storyboards,
     storyboard_files,
 )
-from techdoc_core.plan.gate import PLAN_REFUSED_EXIT
+from techdoc_core.plan.gate import PLAN_REFUSED_EXIT, approve_next_command, approve_ready_lines
 from techdoc_core.qc.config import ConfigError
 
 
@@ -112,11 +112,10 @@ def _show(out: Path, folder: Path, *, token: bool) -> int:
         print("승인할 수 없는 상태 — 위 까닭을 먼저 고친다" + (f" (다음: {r.next_command})" if r.next_command else ""))
         return _exit(r)
     if not token:
-        print("승인은 사용자가 직접 /techdoc-deck-approve 를 입력해 한다 — 그 명령이 승인 토큰을 보인다. "
-              "에이전트는 승인을 실행하지 않는다.")
+        print(f"다음: {approve_next_command('deck', out)}")
         return 0
-    print(f"승인 토큰: {bundle_sha256(folder)[0][:8]}")
-    print("승인하려면 사용자가 직접 /techdoc-deck-approve <승인 토큰> 을 입력한다 — 에이전트는 실행하지 않는다.")
+    for line in approve_ready_lines("deck", bundle_sha256(folder)[0][:8], out):  # 그대로 칠 한 줄(검증 F3 V-63)
+        print(line)
     return 0
 
 
