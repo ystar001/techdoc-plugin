@@ -51,6 +51,7 @@ from techdoc_core.deck.spec import (
     DeckLimitWarning,
     DeckSpecError,
     SlideSpec,
+    apply_meaning_colors,
     load_deck_config,
     load_legacy_theme,
     load_spec,
@@ -153,6 +154,8 @@ def load_deck(config_path: str | Path, specs: list[str | Path] | None = None, *,
         tokens = load_legacy_theme(Path(theme_file), tokens)
     elif config.theme_file:
         tokens = load_legacy_theme(_theme_path(config.theme_file, config.base_dir), tokens)
+    # 기획서 「색의 뜻」이 테마 기본과 다른 색을 정했으면 뜻 색을 덮는다(검증 F4 V-58)
+    tokens = apply_meaning_colors(tokens, config.meaning_colors)
     return config, ir, tokens
 
 

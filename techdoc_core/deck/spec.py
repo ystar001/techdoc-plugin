@@ -42,10 +42,11 @@ from techdoc_core.design.tokens import (
 )
 
 __all__ = [
-    "BODY_TYPES", "COMMON_FIELDS", "LEGACY_COLOR_MAP", "LEGACY_COVER_MAP", "LIMITS", "SLIDE_TYPES",
-    "STRUCTURE_TYPES", "TONES", "TYPE_FIELDS", "VISUAL_KINDS", "DeckConfig", "DeckLimitWarning",
-    "DeckSpecError", "DeckSpecWarning", "SlideSpec", "check_limits", "load_deck_config",
-    "load_legacy_theme", "load_spec", "load_specs",
+    "BODY_TYPES", "COMMON_FIELDS", "EMPHASIS_SLOTS", "HOT_MEANINGS", "LEGACY_COLOR_MAP", "LEGACY_COVER_MAP",
+    "LIMITS", "MEANING_IDS", "MEANING_LABELS", "SLIDE_TYPES", "STRUCTURE_TYPES", "TONES", "TYPE_FIELDS",
+    "VISUAL_KINDS", "DeckConfig", "DeckLimitWarning", "DeckSpecError", "DeckSpecWarning", "SlideSpec",
+    "apply_meaning_colors", "check_limits", "load_deck_config", "load_legacy_theme", "load_spec", "load_specs",
+    "tone_class", "tone_css", "tone_fill", "tone_meaning", "tone_tokens",
 ]
 
 
@@ -69,9 +70,9 @@ SLIDE_TYPES = STRUCTURE_TYPES + BODY_TYPES
 
 # 모든 장 공통 — id(콘티 번호)·type·crumb(절 경로)·item(항 제목)·headline·source·takeaway(시사점 띠)·
 # badge(「비용 보류」)·notes(발표자 노트)·hidden(숨김 장)·chap(장 알약)·refs(대표 참조 줄)·mark(쪽 표식)·
-# plan_msg(기획서 메시지 id)·word_wrap(파일 options에서 온 어절 줄바꿈)
+# plan_msg(기획서 메시지 id)·word_wrap(파일 options에서 온 어절 줄바꿈)·emphasis(강조 한 곳의 자리와 뜻, V-58)
 COMMON_FIELDS = frozenset({"id", "type", "crumb", "item", "headline", "source", "takeaway", "badge",
-                           "notes", "hidden", "chap", "refs", "mark", "plan_msg", "word_wrap"})
+                           "notes", "hidden", "chap", "refs", "mark", "plan_msg", "word_wrap", "emphasis"})
 
 TYPE_FIELDS: dict[str, set[str]] = {
     "COVER": {"kicker", "title1", "title2", "subtitle", "stats", "image", "logo", "colophon"},
@@ -114,10 +115,99 @@ VISUAL_KINDS = frozenset({"column", "bar", "line", "stacked", "stacked_bar", "do
                           "steps", "kpis", "boxes", "bars", "stages", "bullets", "image", "matrix",
                           "timeline", "gantt", "flow", "tiers", "tree", "exchange"})
 _CHART_KINDS = frozenset({"column", "bar", "line", "stacked", "stacked_bar", "doughnut"})
-# 카드·도식 색 — 원본 이름(green·amber·red·blue·grey)과 덱 토큰 의미 이름을 함께 받는다
-TONES: dict[str, str] = {"green": "accent", "amber": "caution", "red": "risk", "blue": "info",
-                         "grey": "neutral", "accent": "accent", "caution": "caution", "risk": "risk",
-                         "info": "info", "neutral": "neutral"}
+# ── 의미색 이름 한 벌 (검증 F4 V-58) ──
+# 색 칸(카드·도식·차트 `tone`·강조 칸 `emphasis.tone`)에 쓰는 이름 → 뜻 id. 기획서 「색의 뜻」·콘티 「색」 칸의
+# 한국어 뜻 이름(roles.yaml meanings), 영문 뜻 id, 원본 색 이름(green·amber·red·blue·grey), 옛 덱 토큰 이름
+# (caution·info)이 모두 같은 뜻으로 풀린다. 뜻은 테마 강조색이 아니다 — 「제안」은 테마마다 녹색 계열.
+# `accent`만 뜻이 없는 테마 강조색이다(색을 적지 않은 칸의 기본 차례).
+MEANING_IDS = ("proposal", "caution", "risk", "reference", "current", "neutral")
+MEANING_LABELS: dict[str, str] = {"제안": "proposal", "주의": "caution", "위험": "risk", "참고": "reference",
+                                  "기존": "current", "중립": "neutral"}
+TONES: dict[str, str] = {
+    **{m: m for m in MEANING_IDS}, **MEANING_LABELS,
+    "green": "proposal", "amber": "caution", "red": "risk", "blue": "reference", "grey": "neutral",
+    "info": "reference", "accent": "accent",
+}
+# 회색이 아닌 뜻(강조로 보이는 색) — 기존·중립은 회색이라 굵기·테두리로만 강조한다
+HOT_MEANINGS = frozenset({"proposal", "caution", "risk", "reference", "accent"})
+
+
+def tone_meaning(name: Any) -> str | None:
+    """색 이름 → 뜻 id(`accent`는 테마 강조색). 모르는 이름·빈 값은 None."""
+    return TONES.get(str(name).strip()) if name not in (None, "") else None
+
+
+def tone_tokens(name: Any) -> tuple[str, str]:
+    """색 이름 → (선·글 색 토큰, 옅은 면 토큰) 이름. 웹(CSS 클래스 `tone-<뜻>`)·PPTX가 이 한 길로 고른다.
+    모르는 이름·빈 값은 테마 강조색."""
+    m = tone_meaning(name) or "accent"
+    if m == "accent":
+        return "deck.color.accent", "deck.color.accent_soft"
+    return f"deck.meaning.{m}", f"deck.meaning.{m}_soft"
+
+
+def tone_fill(name: Any) -> str:
+    """차트 막대 면 색 토큰 — 회색 뜻(기존·중립)은 차트 회색(`deck.color.neutral`), 그 밖은 선·글 색."""
+    m = tone_meaning(name)
+    return "deck.color.neutral" if m in ("current", "neutral") else tone_tokens(name)[0]
+
+
+def tone_class(name: Any) -> str:
+    """CSS 클래스 이름 `tone-<뜻>`(웹 덱 — tokens.css가 `tone_tokens`로 같은 클래스를 정의한다)."""
+    return "tone-" + (tone_meaning(name) or "accent")
+
+
+def tone_css() -> str:
+    """`.tone-<뜻>{--tone-fg;--tone-bg}` 규칙 — `tone_tokens`와 같은 토큰을 가리킨다(웹 tokens.css에 싣는다)."""
+    def var(n: str) -> str:
+        return "var(--tok-" + re.sub(r"[^a-zA-Z0-9]+", "-", n) + ")"
+
+    out = []
+    for m in ("accent", *MEANING_IDS):
+        fg, bg = tone_tokens(m)
+        out.append(f".tone-{m}{{--tone-fg:{var(fg)};--tone-bg:{var(bg)}}}")
+    return "\n".join(out) + "\n"
+
+
+# 강조 칸 `emphasis` — 장 하나의 강조 한 곳(roles.yaml emphasis_rule). 자리 하나 + 뜻(선택, 없으면 굵기만)
+EMPHASIS_SLOTS: dict[str, tuple[str, ...]] = {
+    "bullet": ("T1", "T2", "T8"), "lead": ("T1", "T4", "T11"), "row": ("T4",), "col": ("T4",),
+    "card": ("T3",), "takeaway": BODY_TYPES,
+}
+
+
+def _check_emphasis(sp: SlideSpec) -> None:
+    em = sp.emphasis
+    if em is None:
+        return
+    if not isinstance(em, dict):
+        raise ValueError("emphasis는 표(dict) — {bullet|lead|row|col|card|takeaway: 자리, tone: 뜻}")
+    slots = [k for k in em if k in EMPHASIS_SLOTS]
+    unknown = sorted(set(em) - set(EMPHASIS_SLOTS) - {"tone"})
+    if unknown:
+        raise ValueError(f"emphasis 모르는 칸 {unknown} — {', '.join(EMPHASIS_SLOTS)}·tone")
+    if len(slots) != 1:
+        raise ValueError(f"emphasis 자리는 하나 — {', '.join(EMPHASIS_SLOTS)} 가운데 하나만 ({slots or '없음'})")
+    slot = slots[0]
+    if sp.type not in EMPHASIS_SLOTS[slot]:
+        raise ValueError(f"emphasis {slot} — {sp.type} 장에는 그 자리가 없음 ({', '.join(EMPHASIS_SLOTS[slot])})")
+    if "tone" in em and tone_meaning(em["tone"]) is None:
+        raise ValueError(f"emphasis tone {em['tone']!r} — {', '.join(TONES)} 중 하나")
+    b, v = sp.body, em[slot]
+    if slot in ("lead", "takeaway"):
+        have = b.get("lead") if slot == "lead" else sp.takeaway
+        if v is not True or not have:
+            raise ValueError(f"emphasis {slot}: true — 그 장에 {slot} 글이 있어야 함")
+        return
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise ValueError(f"emphasis {slot}: 1부터 세는 번호여야 함 ({v!r})")
+    table = b.get("table") or {}
+    n = {"bullet": len(b.get("bullets") or []), "row": len(table.get("rows") or []),
+         "col": len(table.get("header") or []), "card": len(b.get("cards") or [])}[slot]
+    if not 1 <= v <= n:
+        raise ValueError(f"emphasis {slot}: {v} — 1~{n} 사이(그 장의 {slot} 수 {n})")
+
+
 _TOP_KEYS = frozenset({"defaults", "options", "slides"})
 
 
@@ -286,6 +376,9 @@ class SlideSpec(BaseModel):
     mark: str | int | None = None
     plan_msg: str | None = None
     word_wrap: bool | None = None
+    # 강조 칸(검증 F4 V-58) — {bullet|lead|row|col|card|takeaway: 자리, tone: 뜻}. 색 칸이 없던 글머리·표 행·열에
+    # 뜻 색과 흑백 단서(굵게·막대·굵은 테두리)를 단다
+    emphasis: dict[str, Any] | None = None
     body: dict[str, Any] = Field(default_factory=dict)
     # 사용자 장 유형(설정 slide_types, v1.12-h6) — {"module": 모듈 이름, "spec_dir": 설정 폴더 기준 설계 파일 폴더}
     user_type: dict[str, str] | None = None
@@ -316,6 +409,7 @@ class SlideSpec(BaseModel):
         if self.type in BODY_TYPES and not self.headline.strip():
             raise ValueError("본문 장(T1~T11)은 headline이 필요")
         BODY_MODELS[self.type].model_validate(self.body)
+        _check_emphasis(self)
         return self
 
 
@@ -602,6 +696,8 @@ class DeckConfig(BaseModel):
     # 수치 대조(qc V96)에서 뺄 장 유형 — 다른 검사가 원고와 대조하는 장(원본 설정 그대로, v1.12-h4)
     numcheck_skip_types: list[str] = Field(default_factory=list)
     edition: str | None = None
+    # 뜻 이름 → 6자리 hex(검증 F4 V-58) — 기획서 「색의 뜻」이 테마 기본과 다른 색을 정할 때(예: 「제안 = 파랑」)
+    meaning_colors: dict[str, str] = Field(default_factory=dict)
     base_dir: Path = Field(default=Path("."), exclude=True)
 
     @field_validator("title", "version", "label", "org", mode="before")
@@ -727,6 +823,10 @@ def load_legacy_theme(path: str | Path, tokens: Tokens | None = None) -> Tokens:
                 _warn(f"{path.name}: 알 수 없는 {group} 색 {k!r} — {', '.join(mapping)} 중 하나")
                 continue
             put(prefix + mapping[k], _legacy_hex(f"{path.name} {group}.{k}", v), "hex")
+    # 원본 생성기의 green은 강조색이자 「확보·제안」 녹색 — 뜻 색 「제안」(deck.color.positive)도 함께 덮는다(V-58)
+    for k, name in (("green", "deck.color.positive"), ("green_soft", "deck.color.positive_soft")):
+        if k in (raw.get("colors") or {}):
+            put(name, entries[f"deck.color.{LEGACY_COLOR_MAP[k]}"].value, "hex")
     if raw.get("timeline_shades"):
         put("deck.timeline_shades", [_legacy_hex(f"{path.name} timeline_shades", v)
                                      for v in raw["timeline_shades"]], "hex")
@@ -748,3 +848,38 @@ def load_legacy_theme(path: str | Path, tokens: Tokens | None = None) -> Tokens:
             entries[row["name"]] = Token(old.name, entries[m.group(1)].value, old.unit, old.cls, old.why,
                                          _LEGACY_LAYER)
     return Tokens(entries, theme=base.theme)
+
+
+# ── deck.yaml meaning_colors → 뜻 색 덮기 (검증 F4 V-58) ──
+
+_MEANING_LAYER = "meaning_colors"
+_SOFT_MIX = 0.12  # 옅은 면 = 뜻 색 12%를 지면색 위에 섞은 값(웹북 accent-soft와 같은 꼴)
+
+
+def _mix(fg: str, bg: str, a: float) -> str:
+    f = [int(fg[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(bg[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(a * x + (1 - a) * y):02x}" for x, y in zip(f, b, strict=True))
+
+
+def apply_meaning_colors(tokens: Tokens, mapping: dict[str, Any] | None) -> Tokens:
+    """뜻 이름(한국어·영문 id·원본 색 이름) → hex로 `deck.meaning.<뜻>`과 옅은 면(지면 위 12%)을 덮은 새 Tokens.
+    빈 지도면 그대로. 모르는 뜻·hex가 아닌 값은 `DeckSpecError`(조용히 버리지 않는다). 결정적."""
+    if not mapping:
+        return tokens
+    entries = {n: tokens.token(n) for n in sorted(tokens.names())}
+    bg = str(tokens.get("deck.color.bg")).lower()
+    for k in sorted(mapping, key=str):
+        m = tone_meaning(k)
+        if m is None or m == "accent":
+            raise DeckSpecError(f"meaning_colors: 모르는 뜻 {k!r} — {', '.join(MEANING_LABELS)} 또는 "
+                                f"{', '.join(MEANING_IDS)}")
+        v = str(mapping[k]).strip()
+        if not _HEX6.match(v.lstrip("#")) or not v.startswith("#"):
+            raise DeckSpecError(f"meaning_colors: {k} 값 {mapping[k]!r} — '#rrggbb' 꼴 6자리 hex")
+        fg = v.lower()
+        why = f"deck.yaml meaning_colors {k}"
+        for name, value in ((f"deck.meaning.{m}", fg), (f"deck.meaning.{m}_soft", _mix(fg, bg, _SOFT_MIX))):
+            old = entries[name]
+            entries[name] = Token(name, value, old.unit, old.cls, why, _MEANING_LAYER)
+    return Tokens(entries, theme=tokens.theme)

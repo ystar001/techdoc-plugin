@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from techdoc_core.deck.spec import HOT_MEANINGS, TONES
 from techdoc_core.textnum import digits, iter_numbers
 
 __all__ = ["EMPHASIS_TONES", "IR_SKIP", "OVERFLOW_REPORT", "OVERFLOW_SCHEMA", "OVERFLOW_SOURCES",
@@ -46,7 +47,8 @@ SKIP = frozenset({"id", "src", "image", "type", "chap", "crumb", "item", "source
                   "hidden"})
 # 더 뺄 칸 — 기획서 메시지 id(덱 IR)는 슬라이드 글이 아니고, 대표 참조 줄 `refs`(「원고 4.5.6」)는 원본 SKIP의
 # source(출처 줄)·ref(메시지 참조)와 같은 원고 위치 표기다(숫자가 사실이 아니라 위치)
-IR_SKIP = frozenset({"plan_msg", "refs", "user_type"})  # user_type: 사용자 장 유형 표지(모듈·폴더 이름, h6)
+IR_SKIP = frozenset({"plan_msg", "refs", "user_type",  # user_type: 사용자 장 유형 표지(모듈·폴더 이름, h6)
+                     "emphasis"})  # emphasis: 강조 자리 번호·뜻 이름 — 그리기 지시 값(V-58)
 
 
 def _walk(o: Any, key: Any = None) -> Iterator[str]:
@@ -202,8 +204,18 @@ STRUCTURE_TYPES = ("COVER", "TOC", "DIV")
 _SCREEN_SKIP = frozenset({"id", "type", "notes", "plan_msg", "hidden", "word_wrap", "mark", "refs",
                           "kind", "src", "tone", "fmt", "widths", "ratios", "highlight", "axis",
                           "logo", "left_w", "label_w", "chart_w", "height", "row_max", "size", "max",
-                          "from", "highlight_first"})
+                          "from", "highlight_first", "emphasis"})
 _COMMON_ORDER = ("chap", "crumb", "item", "headline", "badge", "takeaway", "source")
+
+
+def _strip_slots(key: str, value: list) -> list:
+    """색 칸 목록(수치 카드·kpis·흐름 단계·층)의 색 이름 칸을 뺀다 — 「주의」·「grey」는 화면 글이 아니라 그리기
+    지시 값이다(한국어 뜻 이름을 색 칸에 쓰게 되면서, V-58)."""
+    pos = _COLOR_SLOT.get(key)
+    if pos is None:
+        return value
+    return [[*v[:pos], *v[pos + 1:]] if isinstance(v, (list, tuple)) and len(v) > pos
+            and isinstance(v[pos], str) and v[pos] in _ALL_TONES else v for v in value]
 
 
 def _texts(value: Any, key: str = "") -> list[str]:
@@ -220,7 +232,7 @@ def _texts(value: Any, key: str = "") -> list[str]:
     if isinstance(value, dict):
         return [t for k, v in value.items() for t in _texts(v, str(k))]
     if isinstance(value, list):
-        return [t for v in value for t in _texts(v, key)]
+        return [t for v in _strip_slots(key, value) for t in _texts(v, key)]
     return []
 
 
@@ -284,12 +296,12 @@ def plan_word_hits(fields: Iterable[tuple[str, str]], d: dict) -> list[tuple[str
     return out
 
 
-# 회색(기존·중립)이 아닌 색 — 원본 이름과 의미 이름(spec.TONES)
-EMPHASIS_TONES = frozenset({"green", "accent", "red", "risk", "blue", "info", "amber", "caution"})
+# 회색(기존·중립)이 아닌 색 — 원본 이름·뜻 이름·한국어 뜻 이름(spec.TONES 한 벌, V-58)
+EMPHASIS_TONES = frozenset(k for k, m in TONES.items() if m in HOT_MEANINGS)
 _EMPH_FIELDS = ("headline", "takeaway", "crumb", "item", "badge")
 
 
-_ALL_TONES = EMPHASIS_TONES | {"grey", "neutral"}
+_ALL_TONES = frozenset(TONES)
 # 색 칸이 있는 항목 목록 — 칸 자리(원본 설계 규칙): 수치 카드·kpis [이름, 값, 설명, 색] · 흐름 단계 [제목, 본문, 색] ·
 # 층 [이름, 본문, 색] · T9 카드 {tone}. 표·매트릭스·타임라인 칸 글은 색 칸이 아니다(「risk」라는 글일 뿐)
 _COLOR_SLOT = {"cards": 3, "items": 3, "steps": 2, "layers": 2}
@@ -336,8 +348,10 @@ def _emph(value: Any, key: str = "") -> int:
 
 
 def emphasis_count(slide: dict) -> int:
-    """장 하나의 강조 자리 수 — 본문 + 헤드라인·시사점·절 경로·항 제목·배지(노트 제외)."""
-    return _emph(slide.get("body") or {}) + sum(_emph(slide.get(k) or "", k) for k in _EMPH_FIELDS)
+    """장 하나의 강조 자리 수 — 본문 + 헤드라인·시사점·절 경로·항 제목·배지(노트 제외) + 강조 칸 `emphasis`
+    (뜻 색이든 굵기만이든 자리 하나, V-58)."""
+    return (_emph(slide.get("body") or {}) + sum(_emph(slide.get(k) or "", k) for k in _EMPH_FIELDS)
+            + (1 if slide.get("emphasis") else 0))
 
 
 _VISUAL_KEYS = ("visuals", "side", "chart", "table", "diagram", "matrix", "timeline", "gantt")
@@ -367,7 +381,7 @@ def text_lines(slide: dict) -> list[tuple[str, str, str]]:
                 add(field, str(k), v, kind)
             return
         if isinstance(value, list):
-            for v in value:
+            for v in _strip_slots(key, value):
                 add(field, key, v, kind)
             return
         if not isinstance(value, str):

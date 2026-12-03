@@ -14,6 +14,8 @@ tokens:
   - {name: deck.color.heading, value: '{color.theme.heading}', unit: hex, class: identity, why: 헤드라인 = 웹북 heading}
   - {name: deck.color.accent, value: '{color.theme.accent}', unit: hex, class: identity, why: 강조(확보·제안·핵심) = 웹북 accent}
   - {name: deck.color.accent_soft, value: '#e6f5ed', unit: hex, class: identity, why: 강조색 옅은 면 — 웹북 accent-soft(10%)를 지면 위에 섞은 값}
+  - {name: deck.color.positive, value: '{color.theme.accent}', unit: hex, class: identity, why: 「제안」(권장) 뜻 색 — 이 테마는 강조색이 녹색이라 그대로(검증 F4 V-58)}
+  - {name: deck.color.positive_soft, value: '{deck.color.accent_soft}', unit: hex, class: identity, why: 「제안」 옅은 면 — 강조한 표 행·열 바탕(뜻 색 글 4.5:1 이상)}
   - {name: deck.color.info, value: '#1c55a3', unit: hex, class: identity, why: 정보·참고 표시 — 녹색 강조와 구별되는 파랑}
   - {name: deck.color.info_soft, value: '#eaeff5', unit: hex, class: identity, why: 정보색 옅은 면}
   - {name: deck.color.caution, value: '#9a5c00', unit: hex, class: identity, why: 진행·보류·주의 글자(지면 위 4.5:1 이상)}

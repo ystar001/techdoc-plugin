@@ -88,11 +88,16 @@ html.deck-measure .slide{position:relative!important;left:auto!important;top:aut
 .note.right{text-align:right;font-size:var(--note)}
 .missing{display:flex;align-items:center;justify-content:center;min-height:3em;padding:1em;
   border:var(--hair) dashed var(--tok-deck-color-risk);color:var(--tok-deck-color-risk);font-size:var(--small)}
-.tone-accent{--tone-fg:var(--tok-deck-color-accent);--tone-bg:var(--tok-deck-color-accent-soft)}
-.tone-info{--tone-fg:var(--tok-deck-color-info);--tone-bg:var(--tok-deck-color-info-soft)}
-.tone-caution{--tone-fg:var(--tok-deck-color-caution);--tone-bg:var(--tok-deck-color-caution-soft)}
-.tone-risk{--tone-fg:var(--tok-deck-color-risk);--tone-bg:var(--tok-deck-color-risk-soft)}
-.tone-neutral{--tone-fg:var(--tok-deck-color-muted);--tone-bg:var(--tok-deck-color-surface2)}
+/* 뜻 색 클래스 .tone-<뜻>(--tone-fg·--tone-bg)는 assets/tokens.css — PPTX와 같은 토큰 표(spec.tone_css)에서 만든다.
+   강조 칸(emphasis)은 뜻 색에 굵게·막대를 더하고, 색을 적은 칸(.hot)은 굵은 테두리를 단다 — 흑백에서도 가른다(V-58).
+   뜻 없는 강조는 헤드라인 색(var 기본값). */
+.bl li.emph,.lead.emph{font-weight:700;color:var(--tone-fg,var(--tok-deck-color-heading))}
+.bl li.emph::before{color:var(--tone-fg,var(--tok-deck-color-heading))}
+.lead.emph{position:relative}
+.bl li.emph::after,.lead.emph::after{content:"";position:absolute;left:calc(var(--bar) * -3);top:.1em;bottom:.1em;
+  width:var(--bar);background:var(--tone-fg,var(--tok-deck-color-heading))}
+.sl-takeaway[class*="tone-"]{background:var(--tone-bg);border-left-color:var(--tone-fg)}
+.fstep.hot,.kcard.hot,.kpi.hot,.xside.hot,.ccard.hot{border:calc(var(--hair) * 3) solid var(--tone-fg)}
 
 /* 시각 요소 — 제목 · 본문 · 주석 */
 .vis{display:flex;flex-direction:column;min-height:0;min-width:0;height:100%}
@@ -110,6 +115,10 @@ html.deck-measure .slide{position:relative!important;left:auto!important;top:aut
 .vtable td strong{color:var(--tok-deck-color-heading)}
 .vtable tbody tr:nth-child(even) td{background:var(--tok-deck-color-surface3)}
 .vtable tbody tr:last-child td{border-bottom-color:var(--tok-deck-color-border-strong)}
+.vtable tbody tr.emph td,.vtable tbody tr td.emph,.vtable thead tr th.emph{font-weight:700;
+  background:var(--tone-bg,var(--tok-deck-color-surface2));color:var(--tone-fg,var(--tok-deck-color-heading))}
+.vtable tbody tr.emph td:first-child{box-shadow:inset var(--bar) 0 0 var(--tone-fg,var(--tok-deck-color-heading))}
+.vtable thead tr th.emph{border-bottom:calc(var(--hair) * 3) solid var(--tone-fg,var(--tok-deck-color-heading))}
 .vtable.big td{padding:.6em .5em}
 
 .vsteps{flex:1;display:flex;align-items:center;gap:.3em}

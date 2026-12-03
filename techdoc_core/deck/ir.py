@@ -5,7 +5,7 @@
     {schema: techdoc-deck/1, title, version, label, org, theme, theme_file?, edition?,
      options{word_wrap, show_source, editable}, cover{kicker, title1, title2, motif_labels, …},
      slides[{id, type, crumb, item?, headline, source, takeaway?, badge?, notes?, hidden, word_wrap,
-             chap?, refs?, mark?, plan_msg?, body{…유형별}}],
+             chap?, refs?, mark?, plan_msg?, emphasis?, body{…유형별}}],
      sources{키: [원고 md 경로]}, source_hash, numcheck_skip_types?}
 
 - `numcheck_skip_types`: 설정의 수치 대조(qc V96)에서 뺄 장 유형 — 있을 때만 싣는다(v1.12-h4).
@@ -44,7 +44,8 @@ __all__ = ["DECK_SCHEMA", "DeckIR", "build_deck_ir", "deck_ir_bytes", "resolve_s
            "set_sources_base", "write_deck_ir"]
 
 DECK_SCHEMA = "techdoc-deck/1"
-_OPTIONAL = ("item", "takeaway", "badge", "notes", "chap", "refs", "mark", "plan_msg", "user_type")
+_OPTIONAL = ("item", "takeaway", "badge", "notes", "chap", "refs", "mark", "plan_msg", "user_type",
+             "emphasis")  # emphasis: 강조 칸(검증 F4 V-58) — 있을 때만 싣는다(없는 IR 바이트는 그대로)
 
 
 @dataclass

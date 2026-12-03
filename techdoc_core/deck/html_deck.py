@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from techdoc_core.deck.measure import runs
+from techdoc_core.deck.spec import HOT_MEANINGS, tone_class, tone_css, tone_fill, tone_meaning
 from techdoc_core.design.tokens import Token, Tokens
 from techdoc_core.plan.trace import DECK_IR
 from techdoc_core.renderers.charts import render_chart
@@ -54,11 +55,10 @@ _TOK_FILL = re.compile(r"\$tok\(([a-z0-9_.-]+)\)")
 _BR = re.compile(r"<br\s*/?>", re.I)
 _HEX = re.compile(r"^(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
-# 원본 색 이름·의미 이름 → 덱 의미 이름(CSS 클래스 `tone-<의미>`)
-_TONE = {"green": "accent", "amber": "caution", "red": "risk", "blue": "info", "grey": "neutral",
-         "accent": "accent", "caution": "caution", "risk": "risk", "info": "info", "neutral": "neutral"}
-_TONE_SEQ = ["green", "blue", "amber", "red", "grey"]
-_CARD_SEQ = ["green", "amber", "red", "blue", "grey"]  # T3 수치 카드의 기본 색 차례(PPTX와 같음)
+# 색 이름 → CSS 클래스 `tone-<뜻>` — `spec.tone_class`/`tone_tokens` 한 길(PPTX와 같은 토큰, 검증 F4 V-58).
+# 색을 적지 않은 칸의 기본 차례(PPTX와 같음) — 첫 칸은 뜻 없는 테마 강조색
+_TONE_SEQ = ["accent", "info", "caution", "risk", "neutral"]
+_CARD_SEQ = ["accent", "caution", "risk", "info", "neutral"]  # T3 수치 카드의 기본 색 차례(PPTX와 같음)
 # 매트릭스 칸 상태 → 앞에 붙는 기호(PPTX와 같음). 색은 deck.css `st-<상태>`
 _MARK = {"done": "✔ ", "doing": "▶ "}
 _STATES = ("done", "hi", "doing", "mid", "risk", "info", "todo", "lo", "na", "plain")
@@ -104,8 +104,17 @@ def _pad(row: Any, n: int, fill: list) -> list:
 
 
 def _tone(name: Any, i: int = 0, seq: list[str] = _TONE_SEQ) -> str:
-    key = name if name else seq[i % len(seq)]
-    return "tone-" + _TONE.get(str(key), "accent")
+    """`tone-<뜻>` 클래스. 색을 적었고 회색이 아닌 뜻이면 ` hot`(굵은 테두리 — 흑백에서도 가르는 단서, V-58)."""
+    if name:
+        return tone_class(name) + (" hot" if tone_meaning(name) in HOT_MEANINGS else "")
+    return tone_class(seq[i % len(seq)])
+
+
+def _emph_cls(em: dict | None, slot: str, idx: Any = True) -> str:
+    """강조 칸이 이 자리면 ` emph tone-<뜻>`(뜻 없으면 ` emph`), 아니면 빈 글."""
+    if not em or em.get(slot) != idx:
+        return ""
+    return " emph" + (f" {tone_class(em['tone'])}" if em.get("tone") else "")
 
 
 def _num_text(val: Any, unit: str, *, one_decimal: bool) -> str:
@@ -124,8 +133,9 @@ def _asset_text(name: str, t: Tokens) -> str:
     return _TOK_FILL.sub(lambda m: t.css(m.group(1)), src)
 
 
-def _chart_tokens(t: Tokens) -> Tokens:
-    """차트용 토큰 — 계열색·글자색을 덱 색으로(PPTX 차트와 같은 색 차례). 나머지는 그대로."""
+def _chart_tokens(t: Tokens, series0: str | None = None) -> Tokens:
+    """차트용 토큰 — 계열색·글자색을 덱 색으로(PPTX 차트와 같은 색 차례). 나머지는 그대로.
+    `series0`: 첫 계열 색 토큰 이름(차트 `tone`의 뜻 색, V-58)."""
     entries = {n: t.token(n) for n in sorted(t.names())}
 
     def put(name: str, src: str) -> None:
@@ -135,6 +145,8 @@ def _chart_tokens(t: Tokens) -> Tokens:
 
     for i, n in enumerate(_CHART_SERIES):
         put(f"color.chart.s{i}", f"deck.color.{n}")
+    if series0:
+        put("color.chart.s0", series0)
     for web, deck in _CHART_THEME.items():
         put(f"color.theme.{web}", f"deck.color.{deck}")
     put("font.body", "deck.font.body")
@@ -171,8 +183,11 @@ class HtmlDeckExporter:
 
     # ── 부품 ──
 
-    def _bullets(self, items: list, cls: str = "") -> str:
-        lis = "".join(f"<li>{_t(it)}</li>" for it in items or [])
+    def _bullets(self, items: list, cls: str = "", em: dict | None = None) -> str:
+        lis = ""
+        for k, it in enumerate(items or [], 1):
+            ec = _emph_cls(em, "bullet", k).strip()
+            lis += (f'<li class="{ec}">' if ec else "<li>") + f"{_t(it)}</li>"
         return f'<ul class="bl{(" " + cls) if cls else ""}">{lis}</ul>'
 
     def _chart(self, v: dict) -> str:
@@ -186,7 +201,12 @@ class HtmlDeckExporter:
             spec["labels"] = True
         key = json.dumps(spec, sort_keys=True, ensure_ascii=False)
         self.chart_seen[key] = self.chart_seen.get(key, 0) + 1
-        svg = render_chart(spec, self._chart_tok, self.chart_seen[key])
+        tok = self._chart_tok
+        # 차트 `tone` — 첫 계열 막대 면을 그 뜻 색으로(PPTX와 같은 `spec.tone_fill`, V-58). 강조 막대(highlight)는
+        # 웹 차트가 아직 그리지 않으므로 그때는 PPTX처럼 그 막대만 칠할 수 없어 기본 계열색 그대로 둔다
+        if v.get("tone") and v.get("highlight") is None:
+            tok = _chart_tokens(self.t, series0=tone_fill(v["tone"]))
+        svg = render_chart(spec, tok, self.chart_seen[key])
         if svg.startswith('<div class="chart-error"'):
             self.warn("chart", re.sub(r"<[^>]+>", "", _html.unescape(svg)).strip())
         return f'<div class="vchart">{svg}</div>'
@@ -207,14 +227,24 @@ class HtmlDeckExporter:
         self.images[name] = p
         return f'<div class="{cls}"><img src="assets/{name}" alt=""></div>'
 
-    def _table(self, header: list, rows: list, widths: list | None = None, cls: str = "vtable") -> str:
+    def _table(self, header: list, rows: list, widths: list | None = None, cls: str = "vtable",
+               em: dict | None = None) -> str:
         cols = ""
         if widths and len(widths) == len(header) and sum(widths) > 0:
             tot = float(sum(widths))
             cols = "<colgroup>" + "".join(f'<col style="width:{w / tot * 100:.2f}%">' for w in widths) \
                 + "</colgroup>"
-        head = "".join(f"<th>{_t(c)}</th>" for c in header)
-        body = "".join("<tr>" + "".join(f"<td>{_t(c)}</td>" for c in r) + "</tr>" for r in rows)
+
+        def cell(tag: str, c: Any, j: int) -> str:
+            ec = _emph_cls(em, "col", j).strip()
+            return (f'<{tag} class="{ec}">' if ec else f"<{tag}>") + f"{_t(c)}</{tag}>"
+
+        head = "".join(cell("th", c, j) for j, c in enumerate(header, 1))
+        body = ""
+        for i, r in enumerate(rows, 1):
+            rc = _emph_cls(em, "row", i).strip()
+            body += ((f'<tr class="{rc}">' if rc else "<tr>")
+                     + "".join(cell("td", c, j) for j, c in enumerate(r, 1)) + "</tr>")
         return f'<table class="{cls}">{cols}<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
 
     def _visual(self, v: dict, style: str = "") -> str:
@@ -375,7 +405,7 @@ class HtmlDeckExporter:
             out = []
             for k, row in enumerate(st):
                 t, b = _pad(row, 2, ["", ""])
-                tone = _tone(row[2] if len(row) > 2 else "green")
+                tone = _tone(row[2] if len(row) > 2 else None)
                 body = self._bullets(b, "small") if isinstance(b, list) else \
                     (f'<p class="body">{_t(b)}</p>' if b else "")
                 out.append(f'<div class="fstep {tone}"><span class="ttl">{_t(t)}</span>{body}</div>')
@@ -425,26 +455,27 @@ class HtmlDeckExporter:
                 + (f'<div class="tkidsrow">{kids}</div>' if kids else "") + f"{bh}</div>")
 
     def _side(self, side: list, default: str) -> str:
-        t, sub, items, col = _pad(side, 4, ["", "", [], default])
-        return (f'<div class="xside {_tone(col)}"><span class="ttl">{_t(t)}</span>'
+        t, sub, items, col = _pad(side, 4, ["", "", [], None])
+        return (f'<div class="xside {_tone(col, 0, [default])}"><span class="ttl">{_t(t)}</span>'
                 + (f'<span class="sub">{_t(sub)}</span>' if sub else "")
                 + (self._bullets(items, "small") if items else "") + "</div>")
 
-    def _give(self, item: list, col: str, direction: str) -> str:
+    def _give(self, item: list, col: str | None, direction: str, default: str) -> str:
         lab, desc = _pad(item, 2, ["", ""])
-        return (f'<div class="xgive {direction} {_tone(col)}"><span class="arrowbox">{_t(lab)}</span>'
+        return (f'<div class="xgive {direction} {_tone(col, 0, [default])}"><span class="arrowbox">{_t(lab)}</span>'
                 + (f'<span class="desc">{_t(desc)}</span>' if desc else "") + "</div>")
 
     def _exchange(self, v: dict) -> str:
-        lc = _pad(v["left"], 4, ["", "", [], "green"])[3]
-        rc = _pad(v["right"], 4, ["", "", [], "blue"])[3]
+        # 색을 적지 않은 두 편의 기본: 왼쪽 테마 강조색 · 오른쪽 참고색(PPTX와 같음)
+        lc = _pad(v["left"], 4, ["", "", [], None])[3]
+        rc = _pad(v["right"], 4, ["", "", [], None])[3]
         mid = ""
         if v.get("to_right"):
-            mid += self._give(v["to_right"], lc, "to-right")
+            mid += self._give(v["to_right"], lc, "to-right", "accent")
         if v.get("to_left"):
-            mid += self._give(v["to_left"], rc, "to-left")
+            mid += self._give(v["to_left"], rc, "to-left", "info")
         # 글 차례는 PPTX와 같게(왼쪽 상자 → 오른쪽 상자 → 화살표), 자리는 격자 칸으로(가운데가 화살표)
-        top = (f'<div class="xtop">{self._side(v["left"], "green")}{self._side(v["right"], "blue")}'
+        top = (f'<div class="xtop">{self._side(v["left"], "accent")}{self._side(v["right"], "info")}'
                f'<div class="xmid">{mid}</div></div>')
         pg = v.get("progress")
         if not pg:
@@ -455,8 +486,8 @@ class HtmlDeckExporter:
             f'<span class="pcol" style="grid-column:{k + 2}">{_t(c)}</span>' for k, c in enumerate(cols))
         rows = ""
         for i, ln in enumerate(lanes):
-            name, a0, a1, col, txt = _pad(ln, 5, ["", 0, 0, "green", ""])
-            tone = _tone(col)
+            name, a0, a1, col, txt = _pad(ln, 5, ["", 0, 0, None, ""])
+            tone = _tone(col, 0, ["accent"])
             rows += (f'<span class="plab {tone}" style="grid-row:{i + 2}">{_t(name)}</span>'
                      f'<span class="pbar {tone}" style="grid-row:{i + 2};grid-column:{int(a0) + 2} / '
                      f'{int(a1) + 3}">{_t(txt)}</span>')
@@ -492,7 +523,9 @@ class HtmlDeckExporter:
                 f'<span class="sl-pg">{_e(self.label)} · {_e(self.version)}   {n}</span></footer>')
 
     def _base(self, sp: dict, n: int, main: str, cls: str = "") -> str:
-        take = (f'<div class="sl-takeaway">{_t(sp["takeaway"])}</div>' if sp.get("takeaway") else "")
+        em = sp.get("emphasis") or {}
+        tk = f" {tone_class(em['tone'])}" if em.get("takeaway") and em.get("tone") else ""
+        take = (f'<div class="sl-takeaway{tk}">{_t(sp["takeaway"])}</div>' if sp.get("takeaway") else "")
         return (self._header(sp)
                 + f'<h2 class="sl-headline" data-fit="headline">{_t(sp.get("headline", ""))}</h2>'
                 + f'<div class="sl-body" data-fit="body"><div class="sl-main {cls}">{main}</div>{take}</div>'
@@ -502,8 +535,9 @@ class HtmlDeckExporter:
 
     def T1(self, sp: dict, n: int) -> str:
         side = sp.get("side")
-        lead = f'<p class="lead">{_t(sp["lead"])}</p>' if sp.get("lead") else ""
-        col = f'<div class="col-text">{lead}{self._bullets(sp.get("bullets", []))}</div>'
+        em = sp.get("emphasis")
+        lead = f'<p class="lead{_emph_cls(em, "lead")}">{_t(sp["lead"])}</p>' if sp.get("lead") else ""
+        col = f'<div class="col-text">{lead}{self._bullets(sp.get("bullets", []), em=em)}</div>'
         if side:
             col += f'<div class="col-side">{self._visual(side)}</div>'
         return self._base(sp, n, col, "t1" + (" has-side" if side else ""))
@@ -519,18 +553,25 @@ class HtmlDeckExporter:
         if ratios and len(ratios) < len(vis):  # PPTX와 같이 짧은 쪽에 맞춘다
             vis = vis[:len(ratios)]
         right = "".join(self._visual(v) for v in vis)
-        main = (f'<div class="col-text">{self._bullets(sp.get("bullets", []))}</div>'
+        main = (f'<div class="col-text">{self._bullets(sp.get("bullets", []), em=sp.get("emphasis"))}</div>'
                 f'<div class="col-vis" style="{self._ratio_style("grid-template-rows", vis, ratios)}">'
                 f"{right}</div>")
         return self._base(sp, n, main, "t2")
 
     def T3(self, sp: dict, n: int) -> str:
         cards = sp["cards"]
-        cs = "".join(
-            f'<div class="kcard {_tone(row[3] if len(row) > 3 else None, k, _CARD_SEQ)}">'
-            f'<span class="lab">{_t(lab)}</span><span class="val">{_t(val)}</span>'
-            f'<span class="sub">{_t(sub)}</span></div>'
-            for k, row in enumerate(cards) for lab, val, sub in [_pad(row, 3, ["", "", ""])])
+        em = sp.get("emphasis") or {}
+        cs = ""
+        for k, row in enumerate(cards):
+            lab, val, sub = _pad(row, 3, ["", "", ""])
+            hit = em.get("card") == k + 1
+            tone = _tone(em["tone"] if hit and em.get("tone") else (row[3] if len(row) > 3 else None),
+                         k, _CARD_SEQ)
+            if hit and " hot" not in tone:  # 강조 칸 — 회색 뜻이어도 굵은 테두리(흑백 단서, V-58)
+                tone += " hot"
+            cs += (f'<div class="kcard {tone}">'
+                   f'<span class="lab">{_t(lab)}</span><span class="val">{_t(val)}</span>'
+                   f'<span class="sub">{_t(sub)}</span></div>')
         vis = sp.get("visuals") or []
         ratios = sp.get("ratios")
         if ratios and len(ratios) < len(vis):
@@ -544,8 +585,9 @@ class HtmlDeckExporter:
 
     def T4(self, sp: dict, n: int) -> str:
         t = sp["table"]
-        lead = f'<p class="lead small">{_t(sp["lead"])}</p>' if sp.get("lead") else ""
-        return self._base(sp, n, lead + self._table(t["header"], t["rows"], t.get("widths"), "vtable big"),
+        em = sp.get("emphasis")
+        lead = f'<p class="lead small{_emph_cls(em, "lead")}">{_t(sp["lead"])}</p>' if sp.get("lead") else ""
+        return self._base(sp, n, lead + self._table(t["header"], t["rows"], t.get("widths"), "vtable big", em),
                           "t4")
 
     def T5(self, sp: dict, n: int) -> str:
@@ -565,7 +607,7 @@ class HtmlDeckExporter:
         items = sp.get("bullets") or []
         main = f'<div class="col-chart">{self._visual(dict(sp["chart"]))}</div>'
         if items:
-            main += f'<div class="col-text">{self._bullets(items, "mid")}</div>'
+            main += f'<div class="col-text">{self._bullets(items, "mid", sp.get("emphasis"))}</div>'
         return self._base(sp, n, main, "t8" + (" has-text" if items else ""))
 
     def T9(self, sp: dict, n: int) -> str:
@@ -608,7 +650,8 @@ class HtmlDeckExporter:
 
     def T11(self, sp: dict, n: int) -> str:
         im = sp["image"]
-        lead = f'<p class="lead small">{_t(sp["lead"])}</p>' if sp.get("lead") else ""
+        em = sp.get("emphasis")
+        lead = f'<p class="lead small{_emph_cls(em, "lead")}">{_t(sp["lead"])}</p>' if sp.get("lead") else ""
         cap = f'<p class="caption">{_t(im["caption"])}</p>' if im.get("caption") else ""
         return self._base(sp, n, lead + self._image(im["src"], "fig big") + cap, "t11")
 
@@ -742,7 +785,8 @@ class HtmlDeckExporter:
     def _tokens_css(self) -> str:
         shades = self.t.get("deck.timeline_shades") or []
         extra = "".join(f"--deck-shade-{i}: {c};\n" for i, c in enumerate(shades))
-        return ":root{\n" + self.t.css_vars() + extra + "}\n"
+        # 뜻 색 클래스 `.tone-<뜻>` — PPTX와 같은 `spec.tone_tokens` 표에서 만든다(웹·PPTX 한 길, V-58)
+        return ":root{\n" + self.t.css_vars() + extra + "}\n" + tone_css()
 
     def export(self, ir: Any, out_dir: str | Path, *, web_dir: str | Path | None = None) -> Path:
         """덱 IR(`DeckIR` 또는 그 dict) → `<out_dir>/render/deck/web/index.html` (+ `assets/`).

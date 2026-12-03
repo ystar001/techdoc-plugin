@@ -30,7 +30,8 @@ CORE = PLUGIN / "bundles" / "core"
 DECK = CORE / "deck"
 EXEMPLARS = PLUGIN / "tests" / "fixtures" / "deck_exemplars"
 USAGES = ("briefing", "lecture", "seminar", "handout")
-MEANINGS = {"제안": "proposal", "기존": "current", "위험": "risk", "참고": "reference", "중립": "neutral"}
+MEANINGS = {"제안": "proposal", "주의": "caution", "기존": "current", "위험": "risk", "참고": "reference",
+            "중립": "neutral"}  # 주의: 검증 F4 V-58
 REQUIRED_ROLES = {"물음", "핵심 주장", "근거 수치", "근거 그림", "대비", "과정", "전환", "요약", "요청", "질문 대비"}
 BOUNDARY_WORDS = REPO / ".boundary_words.txt"
 
@@ -142,7 +143,8 @@ def test_e25_design_review_five_questions():
 def test_e25_meaning_tokens_reference_theme(tmp_path):
     rows = {r["name"]: r for r in _yaml(CORE / "tokens_deck.yaml")["tokens"]
             if r["name"].startswith("deck.meaning.")}
-    assert set(rows) == {f"deck.meaning.{v}" for v in MEANINGS.values()}
+    # 뜻마다 선·글 색과 옅은 면 한 쌍(검증 F4 V-58)
+    assert set(rows) == {f"deck.meaning.{v}{s}" for v in MEANINGS.values() for s in ("", "_soft")}
     ref = re.compile(r"^\{((?:deck\.color|color\.theme)\.[\w-]+)\}$")
     targets = {}
     for name, r in rows.items():
@@ -319,7 +321,8 @@ def test_e25_exemplars_no_plan_words_on_slides(usage):
 # 회색은 기존(지금 방식)과 중립(그 밖) 모두 — 둘 다 회색 계열이다(deck.meaning.current·neutral).
 _TONE_MEANS = {"green": {"제안"}, "accent": {"제안"}, "grey": {"기존", "중립"}, "neutral": {"기존", "중립"},
                "red": {"위험"}, "risk": {"위험"}, "blue": {"참고"}, "info": {"참고"},
-               "amber": set(), "caution": set()}
+               "amber": {"주의"}, "caution": {"주의"},  # 주의: 검증 F4 V-58
+               **{k: {k} for k in MEANINGS}}  # 한국어 뜻 이름을 색 칸에 그대로 써도 된다
 
 
 def _plain(s) -> str:
