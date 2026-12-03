@@ -169,8 +169,12 @@ def test_r6_v95_dict_generic_words():
         "흐름은 수집에서 제어로 이어진다",
     ):
         assert any(re.search(p, w) for p in d["layout"]), w
-    for w in ("따라서 ", "가까우므로 짧다", "B가 A보다 30% 높다"):
+    for w in ("따라서 ", "가까우므로 짧다"):
         assert any(re.search(p, w) for p in d["interpretive"]), w
+    # 검증 V-55 — 수치 비교는 도표를 읽으면 아는 것이라 해석 표지가 아니다
+    for w in ("B가 A보다 30% 높다", "B가 가장 크다"):
+        assert not any(re.search(p, w) for p in d["interpretive"]), w
+    assert d["template"] and any(re.search(p, "표 1-1은 항목을 정리한 것이다.") for p in d["template"])
     for w in ("센서 값이 서버에 모인다.", "왼쪽 바퀴를 고친다."):  # 배치 표지어 아님
         assert not any(re.search(p, w) for p in d["layout"]), w
 

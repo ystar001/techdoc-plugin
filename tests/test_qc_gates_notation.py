@@ -198,9 +198,12 @@ def test_v64_off_without_rule_sentence():
 
 
 def test_v64_off_by_default_plugin():
-    """플러그인 기본에는 규약 문장이 없다 — 시리즈 층 설정이 켠다."""
+    """플러그인 기본에는 규약 문장이 없다 — 약어표 판정은 시리즈 층 설정이 켠다. v1.12.1(검증 V-56)부터
+    설정이 없으면 범용 규칙(알림 지적): 약어표 행·표 칸은 보지 않고, 장 첫 산문 등장에 괄호 풀이가 없는 것만."""
     r = _v64(_V64_T, terms=None)
-    assert not r.findings and r.targets_read == 0
+    assert sorted(f.msg.split(" — 처음")[0].rsplit(" ", 1)[1] for f in r.findings) == ["FAO", "IoT"]
+    assert all(f.loc.startswith("제1부/제2장_나/") and f.kind == "advisory"
+               and f.msg.startswith("선언 없음 — 범용 규칙") for f in r.findings)
 
 
 def test_v64_note_line_with_english_gloss():

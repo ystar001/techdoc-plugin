@@ -5,8 +5,9 @@
 렌더 트리). V48의 수식 판정은 `techdoc_core.qc.math_hangul`(원본 math_hangul.py를 옮김)이 맡는다.
 
 - **시리즈 고유 값은 설정으로**(E17): V64를 켜는 규약 문장(원본 「장마다 처음 나오는 곳에서」)은
-  `extra.terms.abbr_rule_sentence`(정규식 조각). 플러그인 기본은 없음 — 규약 문장을 선언한 문서만
-  검사한다(원본도 규약 문장이 없는 편은 켜지 않았다).
+  `extra.terms.abbr_rule_sentence`(정규식 조각). 설정이 있으면 규약 문장을 선언한 문서만 약어표로
+  검사한다(원본도 규약 문장이 없는 편은 켜지 않았다). 플러그인 기본(설정 없음)은 v1.12.1부터 범용 규칙
+  (검증 V-56) — 장·카드 첫 등장 영문 대문자 약어의 괄호 풀이를 알림 지적(경고)으로 본다.
 - **이미지 라이선스 대장**(V7): `paths.image_license`(기본 `output/assets/images/LICENSE.tsv`).
   원본처럼 대장이 없으면 이미지마다 1건. 원본은 면제를 적용하지 않았다(`exemptable: false`).
 - **번호 꼴**: V64의 장 안 파일 차례는 roman이면 로마 숫자 마디를 값으로 정렬한다(arabic은 원본 그대로).
@@ -14,14 +15,23 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from techdoc_core.qc import math_hangul
 from techdoc_core.qc.card_text import card_texts, sections_of
+from techdoc_core.qc.dicts import layers_key, load_dict
 from techdoc_core.qc.gates.structure import goal_questions, is_goal_form
 from techdoc_core.qc.model import DocModel
 from techdoc_core.qc.prose import is_cap_line
-from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.qc.registry import (
+    ADVISORY_KIND,
+    Finding,
+    GateOutput,
+    Sample,
+    gate,
+    sample_model,
+)
 
 PROSE_SKIP = re.compile(r"^\s*(?:\||```)")
 
@@ -323,39 +333,117 @@ def abbr_first_use(texts: dict[str, str], rule: re.Pattern | None,
     for keys in chapters.values():
         keys = sorted(keys, key=lambda k: _nat(k, style))
         seen_files += len(keys)
-        notes = "\n".join(ln for k in keys for ln in texts[k].split("\n") if ln.startswith("주: "))
-        seen: set[str] = set()
-        for k in keys:
-            fence = False
-            for n, line in enumerate(texts[k].split("\n"), 1):
-                st = line.strip()
-                if st.startswith("```"):
-                    fence = not fence
-                    continue
-                # 요약 상자(<div …>)·수식 줄은 본문 산문이 아니다
-                if (fence or not st or st.startswith(("#", "!!! ", "주: ", ">", "<", "$$"))
-                        or re.match(r"\*\*(표|그림|차트)\s", st) or is_cap_line(st, style)):
-                    continue
-                masked = ABBR_MASK.sub(lambda m: "\x00" * len(m.group(0)), line)
-                for m in ABBR_TOKEN.finditer(masked):
-                    t = m.group(1)
-                    if t not in abbrs or t in seen:
-                        continue
-                    # 출처 표기 괄호 「REF-016(USDA ERS, …)」는 서지라 풀이 대상이 아니다
-                    b = line[:m.start()]
-                    p = b.rfind("(")
-                    if _open_paren(b) is not None and re.search(r"REF-\d+$", b[:p]):
-                        continue
-                    seen.add(t)
-                    if abbr_expanded(line, m.start(), m.end()):
-                        continue
-                    # 그 장의 「주:」 줄이 풀었으면 된다
-                    if re.search(rf"(?<![A-Za-z]){re.escape(t)}(?:\([^)\n]*\))?(?: —|:)", notes):
-                        continue
-                    where = "(표·괄호 → 주:)" if st.startswith("|") or _open_paren(b) is not None else ""
-                    out.append((f"{k}:{n}",
-                                f"약어 장 첫 등장 풀이 없음{' ' + where if where else ''} {t}"))
+        for loc, t, where in _chapter_first_use([(k, texts[k]) for k in keys],
+                                                lambda t: t in abbrs, style):
+            out.append((loc, f"약어 장 첫 등장 풀이 없음{' ' + where if where else ''} {t}"))
     return seen_files, out
+
+
+def _chapter_first_use(units: list[tuple[str, str]], is_abbr, style: str, skip_tables: bool = False):
+    """한 장(또는 카드) 글 [(위치 머리, 글)]을 차례로 읽어 약어마다 첫 등장에 풀이가 없으면
+    (위치, 약어, 꼴 메모)를 낸다. 규약 선언 판정과 범용 규칙이 같이 쓴다.
+
+    `skip_tables`(범용 규칙) — 표 행은 보지 않는다. 약어표 행(「| FAO | 식량농업기구 |」)은 옆 칸이
+    풀이라 괄호가 없고, 표 칸은 풀이 자리도 아니다 — 첫 산문 등장에서 본다."""
+    notes = "\n".join(ln for _k, text in units for ln in text.split("\n") if ln.startswith("주: "))
+    seen: set[str] = set()
+    for k, text in units:
+        fence = False
+        for n, line in enumerate(text.split("\n"), 1):
+            st = line.strip()
+            if st.startswith("```"):
+                fence = not fence
+                continue
+            # 요약 상자(<div …>)·수식 줄은 본문 산문이 아니다
+            if (fence or not st or st.startswith(("#", "!!! ", "주: ", ">", "<", "$$"))
+                    or (skip_tables and st.startswith("|"))
+                    or re.match(r"\*\*(표|그림|차트)\s", st) or is_cap_line(st, style)):
+                continue
+            masked = ABBR_MASK.sub(lambda m: "\x00" * len(m.group(0)), line)
+            for m in ABBR_TOKEN.finditer(masked):
+                t = m.group(1)
+                if t in seen or not is_abbr(t):
+                    continue
+                # 출처 표기 괄호 「REF-016(USDA ERS, …)」는 서지라 풀이 대상이 아니다
+                b = line[:m.start()]
+                p = b.rfind("(")
+                if _open_paren(b) is not None and re.search(r"REF-\d+$", b[:p]):
+                    continue
+                seen.add(t)
+                if abbr_expanded(line, m.start(), m.end()):
+                    continue
+                # 그 장의 「주:」 줄이 풀었으면 된다
+                if re.search(rf"(?<![A-Za-z]){re.escape(t)}(?:\([^)\n]*\))?(?: —|:)", notes):
+                    continue
+                where = "(표·괄호 → 주:)" if st.startswith("|") or _open_paren(b) is not None else ""
+                yield f"{k}:{n}", t, where
+
+
+# ── 범용 규칙(검증 V-56, v1.12.1) — 약어 규약을 선언하지 않은 문서 ──
+# 장(렌더 트리) 또는 카드(트리가 없을 때) 안 첫 등장의 영문 대문자 약어에 괄호 풀이가 없으면 알림 지적(경고).
+# 약어 = ABBR_TOKEN 가운데 글자의 절반 넘게 대문자(인명 Penman-Monteith·제품명 GitHub는 빼고), 사전
+# `dicts/abbr_generic.json`의 단위·화학식·로마 숫자·skip은 뺀다.
+
+_GENERIC_HEAD = "선언 없음 — 범용 규칙"
+
+
+def _card_chapter(cid: str) -> str:
+    return re.split(r"[.\-]", cid, maxsplit=1)[0] or cid
+
+
+@lru_cache(maxsize=16)
+def _abbr_generic_rules(layers: tuple = ()):
+    d = load_dict("abbr_generic.json", list(layers)) or {}
+    d = d if isinstance(d, dict) else {}
+
+    def rx(key):
+        pat = d.get(key)
+        return re.compile(str(pat)) if pat else None
+
+    skip = frozenset(str(x) for x in [*(d.get("units") or []), *(d.get("skip") or [])])
+    return skip, rx("chemical"), rx("roman")
+
+
+def _generic_is_abbr(layers: tuple):
+    skip, chem, roman = _abbr_generic_rules(layers)
+
+    def ok(t: str) -> bool:
+        if t in skip or t.startswith("REF-") or t.endswith("-"):
+            return False
+        if (chem and chem.match(t)) or (roman and roman.match(t)):
+            return False
+        letters = [c for c in t if c.isalpha()]
+        return bool(letters) and sum(c.isupper() for c in letters) / len(letters) > 0.5
+
+    return ok
+
+
+def abbr_first_use_generic(model: DocModel) -> tuple[int, list[Finding]]:
+    """(읽은 장·카드 글 수, 알림 지적). 독자 글(트리·draft)이 있으면 장 단위, 없으면 카드 단위."""
+    style = _style(model)
+    is_abbr = _generic_is_abbr(layers_key(model))
+    texts = {k: t for k, t in _texts(model).items() if not k.endswith("INDEX.md")}
+    groups: list[list[tuple[str, str]]] = []
+    if texts:
+        chapters: dict[str, list[str]] = {}
+        for k in texts:
+            chapters.setdefault(_abbr_chapter(k), []).append(k)
+        groups = [[(k, texts[k]) for k in sorted(keys, key=lambda k: _nat(k, style))]
+                  for keys in chapters.values()]
+    else:
+        # 카드 꼴 원고 — 장 = 카드 id의 첫 마디(「C1.2」·「C1」 → C1, 「3.2.L1」 → 3). 장 개요 카드가 앞에 온다
+        by_chapter: dict[str, list[tuple[str, str]]] = {}
+        for cid in sorted(model.cards, key=lambda c: _nat(str(c), style)):
+            by_chapter.setdefault(_card_chapter(str(cid)), []).extend(
+                (f"{cid}|{key}", body) for key, _t, body in card_texts(model.cards[cid]))
+        groups = [g for g in by_chapter.values() if g]
+    out: list[Finding] = []
+    for units in groups:
+        for loc, t, where in _chapter_first_use(units, is_abbr, style, skip_tables=True):
+            out.append(Finding(loc, f"{_GENERIC_HEAD}: 약어 첫 등장 풀이 없음"
+                                    f"{' ' + where if where else ''} {t} — 처음 나오는 곳에서 "
+                                    f"우리말 풀이를 괄호로 붙인다(앞 또는 뒤)", ADVISORY_KIND))
+    return sum(len(g) for g in groups), out
 
 
 _V64_SAMPLE_EXTRA = {"terms": {"abbr_rule_sentence": "장마다 처음 나오는 곳에서"}}
@@ -367,11 +455,23 @@ _V64_SAMPLE_EXTRA = {"terms": {"abbr_rule_sentence": "장마다 처음 나오는
     Sample(sample_model(tree={"0.md": "약어는 장마다 처음 나오는 곳에서 푼다.\n\n| FAO | 식량농업기구 |",
                               "p/c/1.1. 가.md": "식량농업기구(FAO)가 정했다."},
                         extra=_V64_SAMPLE_EXTRA), expect=0),
+    # 범용 규칙(검증 V-56) — 규약 설정이 없는 문서, 트리가 없으면 카드
+    Sample(sample_model(cards={"1.1": _card("오차는 RMSE로 잰다.")}), expect=1),
+    Sample(sample_model(cards={"1.1": _card("오차는 평균 제곱근 오차(RMSE)로 잰다. CO2와 MHz.")}),
+           expect=0),
 ])
 def v64_abbr_first_use(model: DocModel) -> GateOutput:
-    """약어 장 첫 등장 풀이 — 장마다 처음 나오는 약어에 풀이가 없음(규약 문장을 선언한 문서만)."""
-    n, items = abbr_first_use(_texts(model), _abbr_rule(model), _style(model))
-    return GateOutput(n, [Finding(loc, msg) for loc, msg in items])
+    """약어 장 첫 등장 풀이 — 장마다 처음 나오는 약어에 풀이가 없음.
+
+    규약 문장을 선언한 문서는 약어표의 약어를 게이트 수준(막음) 그대로 본다. 규약 꼴이 설정에 없으면(플러그인
+    기본) 범용 규칙(검증 V-56) — 장(트리가 없으면 카드) 첫 등장 영문 대문자 약어를 알림 지적으로 내어 행이
+    경고로 낮아진다. 설정(시리즈 층)이 규약 꼴을 정했는데 문서에 그 문장이 없으면 원본처럼 대상 없음 — 그 층이
+    고른 관례다(E17, 시리즈 차분 회귀가 원본 건수와 같아야 한다)."""
+    rule = _abbr_rule(model)
+    if rule is not None:
+        n, items = abbr_first_use(_texts(model), rule, _style(model))
+        return GateOutput(n, [Finding(loc, msg) for loc, msg in items])
+    return GateOutput(*abbr_first_use_generic(model))
 
 
 # ═══ V7 이미지 라이선스 (check_v2 823 · 1460-1467) ═══

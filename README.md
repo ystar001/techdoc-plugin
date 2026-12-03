@@ -1066,7 +1066,7 @@ techdoc_auto: true
 | **재실행** | `/techdoc-resume` | 단계 단위 | 가변 |
 | | `/techdoc-rewrite` | **카드 단위** ⭐ | 2~3분 |
 | | `/techdoc-enrich` | **서식 소급 개선** (내용 보존, F25) ⭐ | 1~2분 |
-| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물 — 프로젝트 루트든 출력 폴더 자신이든, 설정 `paths:`가 없으면 `<루트>/output` → 루트 → 바로 아래 원고 폴더 하나를 찾음, 검증 F3 V-19), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 107종(가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104·덱 V96~V98 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함) (v1.11.0) | 수 초~1분 |
+| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물 — 프로젝트 루트든 출력 폴더 자신이든, 설정 `paths:`가 없으면 `<루트>/output` → 루트 → 바로 아래 원고 폴더 하나를 찾음, 검증 F3 V-19), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 107종(가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104·덱 V96~V98 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함; v1.12.1 — V95는 도표 설명의 안내 틀 문장·값 옮김 문장을 문장마다, V64는 약어 규약 설정이 없는 문서에도 장·카드 첫 등장 괄호 풀이를 범용 규칙(경고)으로, V87은 「각 카드」 꼴 「카드」 낱말·내부 id 제목까지) (v1.11.0) | 수 초~1분 |
 | | `/techdoc-deepdive` | **별첨 개별** ⭐ | 10~15분 |
 | **Wiki** ⭐ | `/techdoc-export-wiki` | LLM Wiki 변환·누적 | 1~2분 |
 | **Notion** ⭐ | `/techdoc-export-notion` (v1.2.0) | TechDoc 보고서 → Notion publish (페이지 계층 + KeyRef DB) | 30초~3분 |

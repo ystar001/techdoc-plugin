@@ -407,8 +407,8 @@
   lower_rules: [Q3-014, Q3-056]
   layer: 문서종류
   core: [쉬운 말, 일관성]
-  level: 막음
-  inputs: [tree]
+  level: 막음   # 규약을 선언한 문서. 선언 설정이 없으면 범용 규칙 알림 지적만 — 경고로 낮춤(검증 V-56)
+  inputs: [tree, cards]   # 렌더 트리 우선, 없으면 카드(범용 규칙)
 - id: V7
   title: 이미지 라이선스 대장
   rules: [Q1-047]
@@ -425,7 +425,7 @@
   level: 막음
   inputs: [cards]
 - id: V87
-  title: 집필 흔적 — 호출 번호·작업 파일 이름·분할 안내·「이 카드」
+  title: 집필 흔적 — 호출 번호·작업 파일 이름·분할 안내·「카드」 낱말·내부 id 제목
   rules: []   # 신규 게이트(F87) — 시리즈 규칙 대장에 대응 규칙이 아직 없음
   layer: 본체
   core: [품질]
@@ -546,7 +546,7 @@
 # ── v1.12-c5: 그림 설명(요구 R6-2)·웹 그림 글자 실측(F91)·가독성(F71⑤) ──
 - id: V95
   title: 그림 설명 짜임 옮김 — 설명 글이 도표의 짜임·배치를 글로 옮김
-  rules: [QF-007]   # k6 C.5 ① — QF-007의 점검 쪽(판정 그대로). 표지어는 dicts/caption_layout_words.json(layout·interpretive)
+  rules: [QF-007]   # k6 C.5 ① — QF-007의 점검 쪽. 표지어는 dicts/caption_layout_words.json(layout·template·interpretive), v1.12.1 문장 판정(안내 틀·값 옮김, 검증 V-55)
   layer: 본체
   core: [쉬운 말, 품질]
   level: 경고   # 가독성 규칙 — 본체 기본은 첫 문서를 막지 않는다(E18 ④), 문서 종류가 올린다

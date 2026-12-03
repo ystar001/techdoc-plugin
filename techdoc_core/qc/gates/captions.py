@@ -850,7 +850,9 @@ def plg_fig_web_min_text(model: DocModel) -> GateOutput:
 # ═══ V95 그림 설명 짜임 옮김 (요구 R6-2, v1.12-c5 · k6부터 QF-007의 점검 쪽) ═══
 # 캡션과 그 바로 앞뒤 문단(설명 묶음)에 배치·구성 표지어가 있고 해석 표지가 한 문장도 없으면 지적한다.
 # 표지어 목록은 사전 `dicts/caption_layout_words.json`(layout·interpretive, 층이 덮음). 배치 언급 자체는
-# 막지 않는다 — 해석 문장이 같이 있으면 통과. 원고(카드, 없으면 산문 원고)와 웹북 출력 모델(`<figcaption>`·
+# 막지 않는다 — 해석 문장이 같이 있으면 통과. v1.12.1(검증 V-55)부터 문장 판정을 더한다 — 안내 틀 문장(사전
+# `template`)과 도표 안 값 둘 이상을 해석 표지 없이 옮긴 문장은 다른 문장이 있어도 그 문장을 지적한다(수치 비교는
+# 해석 표지가 아니다). 원고(카드, 없으면 산문 원고)와 웹북 출력 모델(`<figcaption>`·
 # `<p class="caption">`)을 같은 판정으로 보되, 원고에서 이미 본 캡션은 웹북에서 다시 세지 않는다(F111).
 # 캡션 줄 판정은 렌더러 캡션 태깅과 같은 함수(`techdoc_core.text.caption.is_caption_line`).
 # V36(「표는 왼쪽에 … 붙인다」 같은 기계 배치 문구 자체)과는 결함이 다르다 — V95는 문구가 아니라 설명 묶음에
@@ -876,6 +878,62 @@ def _v95_words(layers: tuple = ()) -> tuple[re.Pattern | None, re.Pattern | None
         return re.compile("|".join(f"(?:{x})" for x in items)) if items else None
 
     return comp("layout"), comp("interpretive")
+
+
+@lru_cache(maxsize=16)
+def _v95_template(layers: tuple = ()) -> re.Pattern | None:
+    """안내 틀 문장 표지(검증 V-55) — 사전 `template` 목록. 층이 목록을 빼면 문장 판정이 꺼진다."""
+    d = load_dict("caption_layout_words.json", list(layers)) or {}
+    items = [str(x) for x in (d.get("template") or []) if str(x)] if isinstance(d, dict) else []
+    return re.compile("|".join(f"(?:{x})" for x in items)) if items else None
+
+
+# 값 옮김 판정(검증 V-55) — 문장의 수치가 둘 이상 도표 안 값과 같고, 도표에 없는 값을 하나도 더하지 않으며,
+# 해석 표지가 없으면 지적한다. 도표 밖 값(「국제값의 59%」)은 도표에 없는 정보라 옮김이 아니다.
+# 세는 수치는 소수·두 자리 이상 정수뿐이다 — 한 자리 정수(「1단계」「2%」)는 차례 번호와 우연히 겹치기 쉽고,
+# 연도(1900~2099)는 시점을 가리키는 말이지 도표 값을 옮긴 것이 아니다(정본 표본 정밀도 확인, v1.12.1).
+_V95_NUM = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)*)")
+# 문장 속 도표 번호(「표 2.1-1」)·인용 표지는 값이 아니다
+_V95_LABEL_REF = re.compile(rf"{_V95_KIND}\s*[0-9A-Za-z][0-9A-Za-z.\-]*|\[REF-[^\]]*\]")
+_V95_YEAR = re.compile(r"(?:19|20)\d\d")
+
+
+def _v95_values(text: str) -> set[str]:
+    vals: set[str] = set()
+    for m in _V95_NUM.finditer(_V95_LABEL_REF.sub(" ", text)):
+        v = m.group(1).replace(",", "")
+        if ("." in v or len(v) >= 2) and not _V95_YEAR.fullmatch(v):
+            vals.add(v)
+    return vals
+
+
+def _v95_figs(seq: list[tuple[str, str]], i: int) -> str:
+    """캡션 i에 바로 붙은 도표(표·그림 블록) 글 — 값 옮김 대조용."""
+    out: list[str] = []
+    for step in (-1, 1):
+        j = i + step
+        while 0 <= j < len(seq) and seq[j][0] == "fig":
+            out.append(seq[j][1])
+            j += step
+    return "\n".join(out)
+
+
+def _v95_sentence_hits(group: list[str], figs: str, tmpl: re.Pattern | None,
+                       interp: re.Pattern | None) -> list[tuple[str, str]]:
+    """설명 문장 하나하나 — [(종류, 그 문장의 지적 글)]. 종류 template(안내 틀)·echo(값 옮김)."""
+    fig_vals = _v95_values(figs) if figs else set()
+    out: list[tuple[str, str]] = []
+    for s in (s.strip() for p in group[1:] for s in _V95_SENT.split(p)):
+        if not s:
+            continue
+        if tmpl is not None and tmpl.search(s):
+            out.append(("template", s))
+            continue
+        if fig_vals and not (interp is not None and interp.search(s)):
+            vals = _v95_values(s)
+            if len(vals & fig_vals) >= 2 and vals <= fig_vals:
+                out.append(("echo", s))
+    return out
 
 
 def _v95_norm(s: str) -> str:
@@ -986,7 +1044,28 @@ def _v95_msg(where: str, cap: str, hit: str) -> str:
     return f"{where} {_v95_label(cap)} — 설명이 도표의 짜임·배치를 글로 옮겼다(「{hit}」) — {_V95_TAIL}"
 
 
-def _v95_manuscript(model: DocModel, layout, interp, seen: set) -> tuple[int, list[Finding]]:
+def _v95_sent_msg(where: str, cap: str, kind: str, sent: str) -> str:
+    quote = sent if len(sent) <= 50 else sent[:50] + "…"
+    what = ("도표를 소개하는 안내 틀 문장이다" if kind == "template"
+            else "도표 안 값을 판단 없이 옮겼다")
+    return f"{where} {_v95_label(cap)} — 설명 문장이 {what}(「{quote}」) — {_V95_TAIL}"
+
+
+def _v95_check(seq: list[tuple[str, str]], i: int, where: str, layout, interp,
+               tmpl: re.Pattern | None) -> list[str]:
+    """캡션 i의 지적 글 — 묶음 판정(설명 문장이 모두 배치 문장)이면 하나, 아니면 문장 판정(안내 틀·값 옮김,
+    검증 V-55)에 걸린 문장마다 하나."""
+    group = _v95_group(seq, i)
+    cap = seq[i][1]
+    hit = _v95_judge(group, layout, interp)
+    if hit:
+        return [_v95_msg(where, cap, hit)]
+    return [_v95_sent_msg(where, cap, k, s)
+            for k, s in _v95_sentence_hits(group, _v95_figs(seq, i), tmpl, interp)]
+
+
+def _v95_manuscript(model: DocModel, layout, interp, seen: set,
+                    tmpl: re.Pattern | None = None) -> tuple[int, list[Finding]]:
     out: list[Finding] = []
     caps = 0
     if model.cards:
@@ -1002,36 +1081,46 @@ def _v95_manuscript(model: DocModel, layout, interp, seen: set) -> tuple[int, li
                 continue
             caps += 1
             seen.add(_v95_norm(txt))
-            hit = _v95_judge(_v95_group(seq, i), layout, interp)
-            if hit:
-                tail = f": 그림 설명 {line}" if model.cards else f":{line}"
-                out.append(Finding(f"{loc}{tail}", _v95_msg(where, txt, hit)))
+            tail = f": 그림 설명 {line}" if model.cards else f":{line}"
+            out += [Finding(f"{loc}{tail}", msg)
+                    for msg in _v95_check(seq, i, where, layout, interp, tmpl)]
     return caps, out
 
 
-def _v95_output(out_model: OutputModel | None, layout, interp, seen: set) -> tuple[int, list[Finding]]:
+# 웹북 쪽 도표 — 표·코드 그림(mermaid 등 <pre>) 글을 값 대조용 「fig」 사건으로(검증 V-55)
+_V95_HTML_FIG = re.compile(r"<(table|pre|svg)\b.*?</\1\s*>", re.S | re.I)
+
+
+def _v95_output(out_model: OutputModel | None, layout, interp, seen: set,
+                tmpl: re.Pattern | None = None) -> tuple[int, list[Finding]]:
     out: list[Finding] = []
     caps = 0
     if out_model is None:
         return 0, out
     for page in out_model.pages:
         html = page.main_html
-        events: list[tuple[int, str, str]] = []
+        figs = [(m.start(), m.end()) for m in _V95_HTML_FIG.finditer(html)]
+
+        def in_fig(pos: int, figs=figs) -> bool:
+            return any(a < pos < b for a, b in figs)
+
+        events: list[tuple[int, str, str]] = [(a, "fig", html[a:b]) for a, b in figs]
         for m in _V95_P.finditer(html):
+            if in_fig(m.start()):  # 표 칸 안 문단은 설명 문단이 아니다
+                continue
             cls = re.search(r"""class\s*=\s*["']([^"']*)""", m.group(1) or "")
             kind = "cap" if cls and "caption" in cls.group(1).split() else "prose"
             events.append((m.start(), kind, m.group(2)))
         events += [(m.start(), "cap", m.group(1)) for m in _V95_FIGCAP.finditer(html)]
-        events += [(m.start(), "head", "") for m in _V95_HEAD.finditer(html)]
+        events += [(m.start(), "head", "") for m in _V95_HEAD.finditer(html) if not in_fig(m.start())]
         events.sort(key=lambda e: e[0])
         seq = [(k, _html_text(t)) for _p, k, t in events]
         for i, (kind, txt) in enumerate(seq):
             if kind != "cap" or _v95_norm(txt) in seen:
                 continue
             caps += 1
-            hit = _v95_judge(_v95_group(seq, i), layout, interp)
-            if hit:
-                out.append(Finding(f"{page.url}#캡션{i + 1}", _v95_msg(page.url, txt, hit)))
+            out += [Finding(f"{page.url}#캡션{i + 1}", msg)
+                    for msg in _v95_check(seq, i, page.url, layout, interp, tmpl)]
     return caps, out
 
 
@@ -1053,14 +1142,17 @@ _V95_FIG = "```mermaid\nflowchart LR\nA --> B\n```\n\n"
 def v95_layout_only_description(model: DocModel) -> GateOutput:
     """그림·표 설명이 도표의 짜임·배치를 글로 옮겼다(왼쪽에는·~로 구성된다·흐름은 ~로 이어진다) — QF-007의 점검 쪽.
 
-    판정은 v1.12-c5 그대로다(설명 문장이 모두 배치 표지어 문장일 때만). 「설명 없음」은 지적하지 않는다(QF-008,
-    설계 C.5 ① — k6에서 메시지만 「짜임·배치를 옮긴」 쪽으로)."""
-    layout, interp = _v95_words(layers_key(model))
+    묶음 판정은 v1.12-c5 그대로다(설명 문장이 모두 배치 표지어 문장일 때 한 건). 그렇지 않으면 문장 판정(검증
+    V-55) — 안내 틀 문장(「표 X는 …을 정리한 것이다」)과 도표 안 값 둘 이상을 해석 표지 없이 옮긴 문장을 문장마다
+    지적한다. 수치 비교는 해석 표지가 아니다. 「설명 없음」은 지적하지 않는다(QF-008, 설계 C.5 ①)."""
+    key = layers_key(model)
+    layout, interp = _v95_words(key)
     if layout is None:
         return GateOutput(0, [])
+    tmpl = _v95_template(key)
     seen: set = set()
-    n1, f1 = _v95_manuscript(model, layout, interp, seen)
-    n2, f2 = _v95_output(model.output, layout, interp, seen)
+    n1, f1 = _v95_manuscript(model, layout, interp, seen, tmpl)
+    n2, f2 = _v95_output(model.output, layout, interp, seen, tmpl)
     n3, f3 = _v95_deck(model.output, layout, interp)
     return GateOutput(n1 + n2 + n3, f1 + f2 + f3)
 

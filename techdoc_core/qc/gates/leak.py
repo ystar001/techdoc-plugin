@@ -11,6 +11,11 @@
   (글롭 목록 — `allow`와 같은 `fnmatch` 꼴 `*.py`·`params_?.txt`. 정규식이 필요하면 `re:` 접두).
 - `split` — writer 분할 안내 「다음 분할」·「이전 분할」.
 - `this_card` — 카드 지칭 「이 카드」.
+- `card_word` (v1.12.1, 검증 V-57) — 「카드」가 수식어·차례 말과 붙은 꼴(「각 카드」「첫 카드는」), 「카드마다·
+  카드별·카드들」, 카드 id와 붙은 꼴(「카드 C1.1」「C2.2 카드」). 합성어(카드뉴스·신용카드)·기기 이름(「SD 카드」)은
+  아니다. 알림 지적(새 검출은 경고로 시작).
+- `id_title` (v1.12.1, 검증 V-57) — 내부 id를 이름으로 쓴 제목 「C1 종합 분석」(렌더러가 붙이는 「<id> — 」 머리는
+  걷고 본다). 알림 지적.
 
 자기 서술 「이 절은/장은」은 V24(META)가 맡으므로 세지 않는다(중복 집계 방지).
 
@@ -20,7 +25,8 @@
 
 원천(v1.11-c, F109) — **독자 글이 있으면 독자 글 하나만** 본다(`model.prose()`: draft 또는 렌더 트리).
 카드 수준 필드는 렌더러가 싣지 않으면 독자에게 보이지 않고, 싣는다면 이미 렌더 트리에 있어 다시 읽으면
-두 번 센다. 독자 글이 없을 때(카드만 있는 산출물)만 카드 필드 `extra.leak.card_fields`(기본
+두 번 센다. 독자 글이 없을 때(카드만 있는 산출물 — v1.12.1부터 카드 본문 절·렌더되는 카드 칸·카드와 절 제목도
+읽는다, 검증 V-57)만 카드 필드 `extra.leak.card_fields`(기본
 `scope_note`·`split_continuation_note` — 작성기가 분할 사이에 남기는 메모 칸)를 읽는다. 그 칸이
 렌더러가 싣는 칸(`markdown_tree.RENDERED_CARD_FIELDS` + 설정 `render.fields`, V21과 같은 판정 — F117)이
 아니면 흔적은 기록만(확인 목록)이다.
@@ -39,8 +45,17 @@ import re
 from fnmatch import fnmatchcase
 
 from techdoc_core.card_id import parse_card_id_parts
+from techdoc_core.qc.card_text import card_level_fields, sections_of
 from techdoc_core.qc.model import DocModel
-from techdoc_core.qc.registry import RECORD_KIND, Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.qc.registry import (
+    ADVISORY_KIND,
+    RECORD_KIND,
+    Finding,
+    GateOutput,
+    Sample,
+    gate,
+    sample_model,
+)
 
 FENCE = re.compile(r"^\s*(?:```|~~~)")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -70,6 +85,47 @@ PLUGIN_WORK_FILES = (
 )
 SPLIT_NOTE = re.compile(r"(?:다음|이전)\s*분할")
 THIS_CARD = re.compile(r"(?<![가-힣])이\s+카드")
+
+# 「카드」 낱말 전반(검증 V-57) — 수식어·차례 말과 붙은 꼴(「각 카드」「첫 카드는」), 「카드마다·카드별·카드들」,
+# 카드 id와 붙은 꼴(「카드 C1.1」「C2.2 카드」). 「카드」 뒤가 조사만일 때만 낱말로 본다 — 합성어(카드뉴스·카드사)와
+# 앞에 한글·영문이 붙은 말(신용카드·교통카드)은 아니다. 앞말이 영문 낱말(「SD 카드」「SIM 카드」)이면 기기 이름이다.
+CARD_TOKEN = re.compile(r"(?<![가-힣A-Za-z])카드([가-힣]*)")
+_CARD_TAIL = re.compile(r"(?:들|마다|별)?(?:에서|에게|으로|로|와|과|의|에|도|만|은|는|이|가|을|를|까지|부터|보다|"
+                        r"처럼|이다|이며|이고|입니다)*")
+CARD_DETERMINERS = frozenset((
+    "각", "두", "세", "네", "다섯", "여러", "모든", "몇", "첫", "둘째", "셋째", "넷째", "다섯째", "마지막",
+    "다음", "앞", "뒤", "앞의", "뒤의", "위", "아래", "위의", "아래의", "해당", "같은", "다른", "이전",
+    "이후", "이번", "본", "어느", "어떤", "나머지"))
+_CARD_ID = re.compile(r"[A-Z]+\d+(?:\.\d+)*|\d+(?:\.\d+)+")
+# 내부 id 제목(검증 V-57) — 「C1 종합 분석」처럼 카드 id를 이름으로 쓴 제목. 렌더러가 붙이는 「<id> — 」 머리는 뺀다
+ID_TITLE = re.compile(r"^[A-Z]?\d+(?:\.\d+)*\s+종합\s*분석$")
+_RENDER_HEAD_PREFIX = re.compile(r"^\S+\s+—\s+")
+
+
+def card_words(line: str) -> list[str]:
+    """한 줄의 「카드」 낱말(「이 카드」는 this_card가 센다) — 찾은 말 목록."""
+    out: list[str] = []
+    for m in CARD_TOKEN.finditer(line):
+        tail = m.group(1)
+        if not _CARD_TAIL.fullmatch(tail):
+            continue  # 합성어 — 카드뉴스·카드사
+        prev = re.search(r"(\S+)\s+$", line[:m.start()])
+        prevw = prev.group(1).strip("([「『\"'") if prev else ""
+        if prevw == "이" or re.fullmatch(r"[A-Za-z]+", prevw):
+            continue
+        with_prev = prevw in CARD_DETERMINERS or bool(_CARD_ID.fullmatch(prevw))
+        after_id = not tail and re.match(rf"\s+(?:{_CARD_ID.pattern})(?![0-9A-Za-z])", line[m.end():])
+        if with_prev:
+            out.append(f"{prevw} 카드{tail}")
+        elif tail.startswith(("마다", "별", "들")) or after_id:
+            out.append(f"카드{tail}{after_id.group(0) if after_id else ''}")
+    return out
+
+
+def id_title(title: str) -> str | None:
+    """제목이 내부 id 꼴(「C1 종합 분석」)이면 그 제목 — 렌더러 머리 「<id> — 」는 걷고 본다."""
+    t = _RENDER_HEAD_PREFIX.sub("", re.sub(r"^#+\s*", "", title.strip())).strip()
+    return t if ID_TITLE.match(t) else None
 
 CARD_FIELDS = ("scope_note", "split_continuation_note")
 
@@ -198,7 +254,31 @@ def scan(line: str, model: DocModel) -> list[str]:
     for m in THIS_CARD.finditer(line):
         if not allowed(m.group(0)):
             out.append(f"this_card: 카드 지칭 「{m.group(0)}」 — 독자에게는 절·항")
+    for w in card_words(line):
+        if not allowed(w):
+            out.append(f"card_word: 제작 도구 낱말 「{w}」 — 독자에게는 절·항·방법 이름으로")
+    if line.lstrip().startswith("#"):
+        t = id_title(line)
+        if t and not allowed(t):
+            out.append(f"id_title: 내부 id 제목 「{t}」 — 독자에게는 절 이름으로")
     return out
+
+
+_NEW_KINDS = ("card_word:", "id_title:")
+
+
+def _kind(msg: str) -> str:
+    """v1.12.1에 넓힌 꼴(「카드」 낱말·내부 id 제목, 검증 V-57)은 알림 지적 — 층이 V87을 막음으로 올려도
+    이 꼴만 있는 행은 경고로 남는다(새 검출은 경고로 시작)."""
+    return ADVISORY_KIND if msg.startswith(_NEW_KINDS) else ""
+
+
+def _card_title_traces(card: dict, model: DocModel) -> list[str]:
+    """카드만 있는 산출물 — 카드·절 제목의 내부 id 꼴(렌더하면 표제가 된다)."""
+    allowed = _allowed(model)
+    titles = [str(card.get("title") or "")] + [t for _k, t, _b in sections_of(card)]
+    return [f"id_title: 내부 id 제목 「{t}」 — 독자에게는 절 이름으로"
+            for t in (id_title(x) for x in titles if x) if t and not allowed(t)]
 
 
 @gate("V87", samples=[
@@ -207,20 +287,35 @@ def scan(line: str, model: DocModel) -> list[str]:
     Sample(sample_model(tree={"a.md": "값은 writer_state.json에 남긴다.\n"}), expect=1),
     Sample(sample_model(tree={"a.md": "다음 분할에서 사례를 본다. 이 카드는 원리를 다룬다.\n"}), expect=2),
     Sample(sample_model(tree={"a.md": "```\nwriter_state.json 3.2.L2\n```\n`A-1.XL3`\n"}), expect=0),
+    Sample(sample_model(tree={"a.md": "## C1 종합 분석\n\n각 카드는 한 방법을 본다.\n"}), expect=2),
+    Sample(sample_model(tree={"a.md": "## 종합 분석\n\n카드뉴스와 SD 카드.\n"}), expect=0),
 ])
 def v87_writing_trace(model: DocModel) -> GateOutput:
-    """집필 흔적 — 카드 호출 번호·작업 파일 이름·분할 안내·「이 카드」가 독자 글에 샘."""
+    """집필 흔적 — 카드 호출 번호·작업 파일 이름·분할 안내·「카드」 낱말·내부 id 제목이 독자 글에 샘."""
     texts = model.prose()
     out: list[Finding] = []
     for tf in texts:
         for i, line in visible_lines(tf.text):
-            out += [Finding(f"{tf.rel}:{i}", msg) for msg in number_repeats(scan(line, model))]
+            out += [Finding(f"{tf.rel}:{i}", msg, _kind(msg))
+                    for msg in number_repeats(scan(line, model))]
     if texts:  # 독자 글이 있으면 그것만 — 카드 필드는 렌더되지 않거나 이미 렌더 트리에 있다(F109)
         return GateOutput(len(texts), out)
     fields = _cfg(model).get("card_fields")
     fields = [str(k) for k in (CARD_FIELDS if fields is None else fields) if str(k)]
     n_fields = 0
     for cid, card in model.cards.items():
+        # 카드 꼴 원고(검증 V-57) — 렌더 트리가 없으면 독자에게 실리는 카드 글(본문 절·핵심요약)과 제목을 읽는다
+        # 카드 수준 칸은 렌더러가 싣는 칸(F117 판정)만, 메모 칸(`fields`)은 아래에서 따로
+        body_units = [(k, b) for k, _t, b in card_level_fields(card)
+                      if k not in fields and model.field_rendered(k) and b.strip()]
+        body_units += [(k, b) for k, _t, b in sections_of(card) if b.strip()]
+        n_fields += len(body_units)
+        out += [Finding(f"{cid}|-: 카드 제목", msg, _kind(msg))
+                for msg in number_repeats(_card_title_traces(card, model), "그 카드")]
+        for key, body in body_units:
+            for i, line in visible_lines(body):
+                out += [Finding(f"{cid}|{key}:{i}", msg, _kind(msg))
+                        for msg in number_repeats(scan(line, model))]
         for key in fields:
             val = card.get(key)
             if not isinstance(val, str) or not val.strip():
@@ -229,7 +324,8 @@ def v87_writing_trace(model: DocModel) -> GateOutput:
             msgs = [msg for _i, line in visible_lines(val) for msg in scan(line, model)]
             # 렌더러가 싣지 않는 칸(기본 메모 칸 둘 다)의 흔적은 독자에게 안 보인다 — 기록만(F117·F109)
             if model.field_rendered(key):
-                out += [Finding(f"{cid}|{key}: 카드 필드", msg) for msg in number_repeats(msgs)]
+                out += [Finding(f"{cid}|{key}: 카드 필드", msg, _kind(msg))
+                        for msg in number_repeats(msgs)]
             else:
                 out += [Finding(f"{cid}|{key}: 카드 필드", f"{msg} — 렌더되지 않는 칸(기록만)",
                                 RECORD_KIND) for msg in number_repeats(msgs)]
