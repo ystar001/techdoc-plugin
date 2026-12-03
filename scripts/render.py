@@ -36,6 +36,7 @@ from techdoc_core.schemas import format_error
 
 # 단일파일 기본 경로(-i·--cards-dir·--from-md, 폴더 모드 아님)가 만드는 형식 — 웹북은 <출력>/render/webbook/
 SINGLE_FORMATS = ("webbook", "html", "pdf", "docx", "md")
+PRINT_WEBBOOK_DIR = "webbook_print"  # webbook·pdf를 함께 만들 때 PDF가 인쇄하는 중립 웹북 자리
 
 
 def inject_cards_into_sections(document: Document) -> None:
@@ -632,11 +633,10 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         stats = WebbookExporter(routing or DEFAULT_ROUTING).export_ir(
             book, wb_dir, title=book.title or args.title, theme=tokens.theme, tokens=tokens,
             attr_list=attr_list, refs=cite)
-        pages = stats.get("pages", stats.get("chapters", "")) if isinstance(stats, dict) else ""
-        print(f"OK: 웹북 {wb_dir / 'index.html'}" + (f" ({pages} 쪽)" if pages != "" else ""))
+        print(f"OK: 웹북 {wb_dir / 'index.html'} ({stats['pages']} 쪽, {stats['theme']} 테마)")
     if "pdf" in formats:
         code = max(code, _single_pdf(ap, args, book, cite, attr_list, out_dir / f"{base}.pdf",
-                                     meta=meta))
+                                     meta=meta, print_separately="webbook" in formats))
     if "docx" in formats:
         try:
             import docx  # noqa: F401
@@ -674,8 +674,9 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
 
 
 def _single_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, book, cite, attr_list: bool,
-                out: Path, meta=None) -> int:
-    """단일파일 기본 경로 PDF — IR 웹북(`<출력>/render/webbook/`)을 책 조판 PDF로 인쇄(d1).
+                out: Path, meta=None, print_separately: bool = False) -> int:
+    """단일파일 기본 경로 PDF — IR 웹북(`<출력>/render/webbook/`, 웹북 형식도 만들면
+    `<출력>/render/webbook_print/`)을 책 조판 PDF로 인쇄(d1).
 
     PDF를 요청했는데 못 만들면(playwright 없음·Chromium 131 미만·인쇄 실패) 다른 형식은 그대로 두고
     종료 2 — 조용히 0으로 끝내지 않는다(d4 리뷰 1차). 점검 지적은 종료 1.
@@ -692,7 +693,9 @@ def _single_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, book, cit
     from techdoc_core.routing_config import DEFAULT_ROUTING, load_routing_config
 
     routing = load_routing_config(args.routing_config) if args.routing_config else DEFAULT_ROUTING
-    wb_dir = out.parent / "render" / "webbook"
+    # 인쇄용 웹북은 중립 light(d1). 독자용 웹북(webbook 형식 — 테마·토큰)을 함께 만들었으면 그것을 덮지 않게
+    # 다른 폴더에 둔다(검증 F3 리뷰 I-3).
+    wb_dir = out.parent / "render" / (PRINT_WEBBOOK_DIR if print_separately else "webbook")
     exporter = WebbookExporter(routing)
     exporter.export_ir(book, wb_dir, title=book.title or args.title, attr_list=attr_list,
                        refs=cite)

@@ -37,7 +37,12 @@ from techdoc_core.deck.storyboard import (
     read_storyboards,
     storyboard_files,
 )
-from techdoc_core.plan.gate import PLAN_REFUSED_EXIT, approve_next_command, approve_ready_lines
+from techdoc_core.plan.gate import (
+    PLAN_REFUSED_EXIT,
+    approve_next_command,
+    approve_ready_lines,
+    next_lines,
+)
 from techdoc_core.qc.config import ConfigError
 
 
@@ -112,7 +117,8 @@ def _show(out: Path, folder: Path, *, token: bool) -> int:
         print("승인할 수 없는 상태 — 위 까닭을 먼저 고친다" + (f" (다음: {r.next_command})" if r.next_command else ""))
         return _exit(r)
     if not token:
-        print(f"다음: {approve_next_command('deck', out)}")
+        for line in next_lines(approve_next_command("deck", out)):
+            print(line)
         return 0
     for line in approve_ready_lines("deck", bundle_sha256(folder)[0][:8], out):  # 그대로 칠 한 줄(검증 F3 V-63)
         print(line)
@@ -127,8 +133,8 @@ def _run(args) -> int:
     if args.cmd in ("check", "status"):
         r = check_storyboard(out, project=args.project, folder=folder)
         lines = [f"deck_storyboard {args.cmd}: {r.reason}" + (f" — {r.detail}" if r.detail else "")]
-        if not r.ok and r.next_command:
-            lines.append(f"다음: {r.next_command}")
+        if not r.ok:
+            lines += next_lines(r.next_command)
         _emit(args, r.to_dict(), lines)
         return _exit(r)
     if not TOKEN_RE.fullmatch(args.typed):

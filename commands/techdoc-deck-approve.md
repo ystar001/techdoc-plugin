@@ -16,7 +16,7 @@ disable-model-invocation: true
 ## 입력 분석
 
 `$ARGUMENTS`에서:
-- **승인 토큰** — 첫 낱말. 사용자가 이번 메시지에서 직접 친 값이고 `^[0-9a-f]{8}$`(소문자 16진 8자)이어야 한다. 이 꼴이 아니면 아무것도 실행하지 않고 형식을 알린 뒤 멈춘다. 인자에 없으면 아래 「토큰이 없을 때」.
+- **승인 토큰** — 옵션(`--doc DIR`, 경로는 따옴표 가능)을 뺀 첫 낱말. 사용자가 이번 메시지에서 직접 친 값이고 `^[0-9a-f]{8}$`(소문자 16진 8자)이어야 한다. 이 꼴이 아니면 아무것도 실행하지 않고 형식을 알린 뒤 멈춘다. 옵션만 있고 낱말이 없으면(예: 안내의 `/techdoc-deck-approve --doc "…"`) 아래 「토큰이 없을 때」. 읽는 규칙은 `techdoc_core.plan.gate.parse_approve_args`와 같다.
 - `[승인 문구…]` — 토큰 뒤에 사용자가 쓴 말(예: `/techdoc-deck-approve 5c1e09ad 이 콘티대로 진행해 주세요`).
 - `--doc DIR` (기본 `$CLAUDE_PROJECT_DIR/output`, 상대 경로는 프로젝트 폴더 기준 절대 경로로) → `$OUTPUT_DIR` — 콘티는 `$OUTPUT_DIR/render/deck/storyboard_*.md`
 

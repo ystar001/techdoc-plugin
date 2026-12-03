@@ -76,18 +76,62 @@ def _quoted_abs(doc) -> str:
 
 
 def approve_next_command(kind: str, doc) -> str:
-    """승인 전 「다음:」 안내(기계용 출력 — 승인 토큰은 싣지 않는다). `--doc`은 절대 경로로 채운다."""
-    cmd, what = _APPROVE_COMMANDS[kind]
-    return (f"{cmd} --doc {_quoted_abs(doc)}  (사용자가 직접 입력 — {what} 요약과 승인 토큰, 그대로 칠 승인 "
-            "한 줄이 나온다. 에이전트는 승인을 실행하지 않는다)")
+    """승인 전 「다음:」 — 칠 명령 한 줄만(설명은 `approve_note`, 다른 줄). 토큰을 모르는 기계용 출력이라
+    토큰 없이 `--doc` 절대 경로만 — 사용자가 치면 승인 명령의 「토큰이 없을 때」가 요약과 토큰을 보인다(리뷰 I-1)."""
+    cmd, _ = _APPROVE_COMMANDS[kind]
+    return f"{cmd} --doc {_quoted_abs(doc)}"
+
+
+def approve_note(kind: str) -> str:
+    """`approve_next_command` 다음 줄에 찍는 설명 — 칠 줄에 섞지 않는다."""
+    _, what = _APPROVE_COMMANDS[kind]
+    return (f"(위 줄은 사용자가 직접 입력한다 — 먼저 {what} 요약과 승인 토큰, 토큰을 채운 승인 한 줄이 나온다. "
+            "에이전트는 승인도 승인 토큰 조회도 실행하지 않는다)")
+
+
+def next_lines(next_command: str) -> list[str]:
+    """「다음: …」 줄 — 승인 명령이면 설명 줄을 따로 덧붙인다(칠 줄에는 명령만)."""
+    if not next_command:
+        return []
+    lines = [f"다음: {next_command}"]
+    for kind, (cmd, _) in _APPROVE_COMMANDS.items():
+        if re.fullmatch(re.escape(cmd) + r' --doc "[^"]+"', next_command):
+            lines.append(f"      {approve_note(kind)}")
+    return lines
 
 
 def approve_ready_lines(kind: str, token: str, doc) -> list[str]:
-    """사람이 보는 요약(show-token) 끝 — 토큰과, 토큰·`--doc`을 채워 그대로 칠 수 있는 한 줄(자리표시 없음)."""
+    """사람이 보는 요약(show-token) 끝 — 토큰, 설명, 그리고 마지막에 토큰·`--doc`을 채워 그대로 칠 한 줄만
+    (첫 낱말 = 토큰, 같은 줄에 설명 없음, 자리표시 없음 — `parse_approve_args`가 그대로 읽는다)."""
     cmd, what = _APPROVE_COMMANDS[kind]
     return [f"승인 토큰: {token}",
             f"{what}를 읽고 이대로 진행하려면 아래 한 줄을 그대로 입력한다(사용자가 직접 — 에이전트는 실행하지 않는다):",
             f"{cmd} {token} --doc {_quoted_abs(doc)}"]
+
+
+def parse_approve_args(arguments: str) -> tuple[str | None, str | None, str]:
+    """승인 명령(`/techdoc-plan-approve`·`/techdoc-deck-approve`) 인자 읽기 규칙 — 명령 문서 「입력 분석」과 같다.
+
+    `--doc DIR`(따옴표 경로 가능)을 뺀 첫 낱말이 토큰 후보다. 반환 (토큰 또는 None, --doc 값 또는 None, 원문).
+    토큰 후보가 `^[0-9a-f]{8}$`가 아니면 None — 옵션만 있으면 「토큰이 없을 때」. 승인 문구 = 원문 그대로."""
+    import shlex
+
+    try:
+        words = shlex.split(arguments, posix=True)
+    except ValueError:
+        words = arguments.split()
+    doc = None
+    rest: list[str] = []
+    i = 0
+    while i < len(words):
+        if words[i] == "--doc" and i + 1 < len(words):
+            doc = words[i + 1]
+            i += 2
+            continue
+        rest.append(words[i])
+        i += 1
+    token = rest[0] if rest and TOKEN_RE.fullmatch(rest[0]) else None
+    return token, doc, arguments
 
 
 AUDIENCE_PERSPECTIVE = "청중"
@@ -157,6 +201,7 @@ __all__ = [
     "PlanGateError",
     "approve",
     "approve_next_command",
+    "approve_note",
     "approve_ready_lines",
     "check_for_derivation",
     "check_gate",
@@ -167,6 +212,8 @@ __all__ = [
     "is_external_source",
     "is_plan_derived",
     "is_techdoc_project",
+    "next_lines",
+    "parse_approve_args",
     "parse_to_json",
     "plan_media_for",
     "plan_render_formats",
@@ -187,7 +234,7 @@ class PlanGateError(Exception):
         if result.detail:
             msg += f": {result.detail}"
         if result.next_command:
-            msg += f"\n다음: {result.next_command}"
+            msg += "\n" + "\n".join(next_lines(result.next_command))
         super().__init__(msg)
 
 
@@ -750,6 +797,7 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
     _validate_config(out)  # 설정이 잘못이면 어느 판정보다 먼저 ConfigError(CLI 종료 4)
     p = _paths(out)
     doc = str(out)
+    qdoc = _quoted_abs(out)  # 안내 명령 속 경로 — 승인 안내와 같은 꼴(따옴표 친 절대 경로, 리뷰 Minor 4)
     formats = _norm_formats(formats)
 
     def res(ok, reason, detail="", nxt="", **kw) -> GateResult:
@@ -781,7 +829,7 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
     if plan is None:
         return res(False, "incomplete", err or "기획서를 읽지 못함", "/techdoc-plan  (기획서 고침)")
     kw = {"revision": plan.revision}
-    revise_cmd = (f"/techdoc-plan --revise --why \"…\" -o {doc}  (개정 사유를 사용자에게 묻는다) "
+    revise_cmd = (f"/techdoc-plan --revise --why \"…\" -o {qdoc}  (개정 사유를 사용자에게 묻는다) "
                   f"→ 사용자가 /techdoc-plan-approve --doc {_quoted_abs(out)}")
 
     # 기존 원고 옆의 승인 전 기획서 = 이전(migrate) 골격을 채우는 중 — 이어 채우기는 --from-existing(p6 리뷰 1차 M4)
@@ -791,10 +839,10 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
     blocking = completeness_blocking(out, plan)
     if blocking:
         return res(False, "incomplete", f"완전성 검사 막음 {len(blocking)}건 — {blocking[0]}",
-                   f"{plan_cmd} -o {doc}  (보완 뒤 python -m scripts.plan_gate status --doc {doc})", **kw)
+                   f"{plan_cmd} -o {qdoc}  (보완 뒤 python -m scripts.plan_gate status --doc {qdoc})", **kw)
     problems = _review_problems(plan, out)
     if problems:
-        return res(False, "incomplete", "; ".join(problems), f"{plan_cmd} -o {doc}  (다관점 검토)", **kw)
+        return res(False, "incomplete", "; ".join(problems), f"{plan_cmd} -o {qdoc}  (다관점 검토)", **kw)
 
     approve_cmd = approve_next_command("plan", out)
     if not p["approval"].is_file():
@@ -814,11 +862,11 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
     if pj is None or pj != json.loads(plan_json_bytes(plan)):
         what = "없음" if pj is None else "기획서.md와 다름"
         return res(False, "stale", f"{PLAN_DIR}/{PLAN_JSON} {what}",
-                   f"python -m scripts.plan_gate parse --doc {doc}", **kw)
+                   f"python -m scripts.plan_gate parse --doc {qdoc}", **kw)
     stale_derived = _derived_problems(p, out, sha) if derived else []
     if stale_derived:
         return res(False, "stale", "; ".join(stale_derived),
-                   f"기획서에서 다시 파생(python -m scripts.plan_gate outline --doc {doc} — 손으로 고칠 것은 "
+                   f"기획서에서 다시 파생(python -m scripts.plan_gate outline --doc {qdoc} — 손으로 고칠 것은 "
                    "기획서 개정으로) — " + revise_cmd, **kw)
     problem = _stage_problem(plan, stage, formats, level)
     if problem:

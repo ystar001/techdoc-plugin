@@ -115,7 +115,9 @@ class StoryboardGateError(Exception):
         if result.detail:
             msg += f": {result.detail}"
         if result.next_command:
-            msg += f"\n다음: {result.next_command}"
+            from techdoc_core.plan.gate import next_lines
+
+            msg += "\n" + "\n".join(next_lines(result.next_command))
         super().__init__(msg)
 
 

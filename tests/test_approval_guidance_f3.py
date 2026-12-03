@@ -11,7 +11,12 @@ import re
 from pathlib import Path
 
 from scripts import plan_gate as cli
-from techdoc_core.plan.gate import approve_next_command, approve_ready_lines, check_gate
+from techdoc_core.plan.gate import (
+    approve_next_command,
+    approve_ready_lines,
+    check_gate,
+    parse_approve_args,
+)
 from tests.test_deck_command import _deck_dir, _sb, _token, _write_board
 from tests.test_plan_gate import _out, _typed
 
@@ -79,6 +84,58 @@ def test_f3_v26_command_docs_use_same_wording():
         t = (cmd / name).read_text(encoding="utf-8")
         assert "approve <승인 토큰>" not in t, name
         assert "approve <토큰>" not in t, name
+
+
+READY_NO_TOKEN = re.compile(r'^/techdoc-(plan|deck)-approve --doc "[^"]+"$')
+
+
+def test_f3_r1_i1_next_command_is_only_the_command(tmp_path, approved_plan, capsys):
+    """리뷰 I-1 — 「다음:」 칠 줄에는 명령만(설명은 다음 줄), 토큰을 모르니 --doc만."""
+    out = _out(tmp_path / "p")
+    r = check_gate(out, "write")
+    assert READY_NO_TOKEN.fullmatch(r.next_command)
+    capsys.readouterr()
+    cli.main(["status", "--doc", str(out)])
+    lines = capsys.readouterr().out.splitlines()
+    i = next(k for k, ln in enumerate(lines) if ln.startswith("다음: "))
+    assert READY_NO_TOKEN.fullmatch(lines[i][len("다음: "):])
+    assert "에이전트는 승인도 승인 토큰 조회도 실행하지 않는다" in lines[i + 1]
+    # 콘티도 같은 꼴
+    d = approved_plan(tmp_path / "d")
+    _write_board(d)
+    from techdoc_core.deck.storyboard import check_storyboard
+
+    assert READY_NO_TOKEN.fullmatch(check_storyboard(d).next_command)
+
+
+def test_f3_r1_i1_lines_parse_by_approve_rule(tmp_path, approved_plan, capsys):
+    """리뷰 I-1 — 안내 줄을 그대로 치면 승인 명령 입력 분석(첫 낱말 = 토큰, --doc 옵션)이 그대로 읽는다."""
+    out = _out(tmp_path / "p")
+    tok = _typed(out)
+    capsys.readouterr()
+    cli.main(["show-token", "--doc", str(out)])
+    ready = capsys.readouterr().out.splitlines()[-1]
+    args = ready.split(" ", 1)[1]  # 슬래시 명령 이름 뒤가 $ARGUMENTS
+    assert parse_approve_args(args)[:2] == (tok, str(out.resolve()))
+    assert parse_approve_args(args + " 이대로 진행해 주세요")[:2] == (tok, str(out.resolve()))
+    # 「다음:」 줄(토큰 없음) → 토큰 없을 때 분기
+    nxt = check_gate(out, "write").next_command.split(" ", 1)[1]
+    assert parse_approve_args(nxt)[:2] == (None, str(out.resolve()))
+    # 덱 show-token 마지막 줄
+    d = approved_plan(tmp_path / "d")
+    _write_board(d)
+    code, text = _sb(["show-token", "--doc", str(d)], capsys)
+    assert code == 0
+    last = text.strip().splitlines()[-1]
+    assert parse_approve_args(last.split(" ", 1)[1])[:2] == (_token(d), str(d.resolve()))
+
+
+def test_f3_r1_i1_no_doc_tells_agent_to_run_approve():
+    """승인은 사용자 전용 — 에이전트에게 그 줄을 실행하라는 문구가 없다."""
+    root = Path(__file__).resolve().parents[1]
+    bad = re.compile(r"(에이전트|Claude|모델|메인 세션)[^\n。.]{0,30}(승인 명령|approve)[^\n.]{0,20}(실행한다|부른다|입력한다)")
+    for p in [*root.glob("commands/*.md"), *root.glob("agents/*.md"), root / "USAGE.md", root / "README.md"]:
+        assert not bad.search(p.read_text(encoding="utf-8")), p.name
 
 
 def test_f3_v23_missing_doc_folder_says_folder_missing(tmp_path, capsys):

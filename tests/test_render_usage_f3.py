@@ -67,6 +67,30 @@ def test_f3_v18_single_path_makes_webbook(tmp_path, monkeypatch, capsys):
     assert "웹북" in text and str(index) in text
 
 
+def test_f3_r1_i3_webbook_and_pdf_keep_themed_webbook(tmp_path, monkeypatch, capsys):
+    """리뷰 I-3 — webbook·pdf를 함께 만들 때 PDF용 중립 웹북이 테마 웹북(render/webbook/)을 덮지 않는다."""
+    from scripts import render
+
+    seen = {}
+
+    def fake_book_pdf(ap, args, exporter, wb_dir, out=None, meta=None):
+        seen["dir"] = Path(wb_dir)
+        return 0
+
+    monkeypatch.setattr(render, "_book_pdf", fake_book_pdf)
+    out = tmp_path / "out"
+    doc = _doc_json(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["render", "-i", str(doc), "--formats", "webbook,pdf", "--theme", "green",
+                                      "--gate", "off", "-o", str(out)])
+    assert render.main() == 0
+    text = capsys.readouterr().out
+    css = (out / "render" / "webbook" / "assets" / "webbook.css").read_text(encoding="utf-8")
+    assert "#147646" in css  # green 그대로
+    assert "green 테마" in text and "쪽" in text
+    assert seen["dir"] == out / "render" / render.PRINT_WEBBOOK_DIR
+    assert (seen["dir"] / "index.html").is_file()
+
+
 def test_f3_v18_unsupported_format_explained(tmp_path, monkeypatch, capsys):
     from scripts.render import main
 

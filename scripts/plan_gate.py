@@ -43,6 +43,7 @@ from techdoc_core.plan.gate import (
     check_gate,
     find_doc_dir,
     gate_exit_code,
+    next_lines,
     parse_to_json,
     plan_render_formats,
     record_derived,
@@ -175,7 +176,7 @@ def _emit(args, data: dict, lines: list[str]) -> None:
 
 def _check_lines(r) -> list[str]:
     head = f"plan_gate {r.stage}: {r.reason}" + (f" — {r.detail}" if r.detail else "")
-    return [head] + ([f"다음: {r.next_command}"] if not r.ok and r.next_command else [])
+    return [head] + (next_lines(r.next_command) if not r.ok else [])
 
 
 def _show_token(out: Path) -> int:
@@ -288,8 +289,8 @@ def _run(args) -> int:
             r = check_gate(out, "research", project=args.project)
             lines = [f"기획서: {'없음' if r.reason == 'no_plan' else f'rev{r.revision} ({r.doc})'}",
                      f"상태: {r.reason}" + (f" — {r.detail}" if r.detail else "")]
-            if not r.ok and r.next_command:
-                lines.append(f"다음: {r.next_command}")
+            if not r.ok:
+                lines += next_lines(r.next_command)
             _emit(args, r.to_dict(), lines)
         return gate_exit_code(r)
     try:
