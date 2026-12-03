@@ -41,7 +41,16 @@ from pathlib import Path
 from typing import Any
 
 from techdoc_core.deck.measure import runs
-from techdoc_core.deck.spec import HOT_MEANINGS, tone_class, tone_css, tone_fill, tone_meaning
+from techdoc_core.deck.spec import (
+    HOT_MEANINGS,
+    TONE_SEQ,
+    legacy_palette,
+    tone_class,
+    tone_css,
+    tone_fill,
+    tone_meaning,
+    tone_seqs,
+)
 from techdoc_core.design.tokens import Token, Tokens
 from techdoc_core.plan.trace import DECK_IR
 from techdoc_core.renderers.charts import render_chart
@@ -56,9 +65,7 @@ _BR = re.compile(r"<br\s*/?>", re.I)
 _HEX = re.compile(r"^(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 # 색 이름 → CSS 클래스 `tone-<뜻>` — `spec.tone_class`/`tone_tokens` 한 길(PPTX와 같은 토큰, 검증 F4 V-58).
-# 색을 적지 않은 칸의 기본 차례(PPTX와 같음) — 첫 칸은 뜻 없는 테마 강조색
-_TONE_SEQ = ["accent", "info", "caution", "risk", "neutral"]
-_CARD_SEQ = ["accent", "caution", "risk", "info", "neutral"]  # T3 수치 카드의 기본 색 차례(PPTX와 같음)
+# 색을 적지 않은 칸의 기본 차례는 `spec.tone_seqs`(PPTX와 같음) — 첫 칸 장식색, 나머지 중립
 # 매트릭스 칸 상태 → 앞에 붙는 기호(PPTX와 같음). 색은 deck.css `st-<상태>`
 _MARK = {"done": "✔ ", "doing": "▶ "}
 _STATES = ("done", "hi", "doing", "mid", "risk", "info", "todo", "lo", "na", "plain")
@@ -66,8 +73,8 @@ _STATES = ("done", "hi", "doing", "mid", "risk", "info", "todo", "lo", "na", "pl
 _CHART = {"column": "column", "bar": "hbar", "line": "line", "stacked": "stacked",
           "stacked_bar": "stacked_hbar", "doughnut": "doughnut"}
 _CRUMB_SEP = f" {chr(0x203A)} "
-# 차트 계열색 = PPTX 차트 계열색 차례(덱 색) — 웹북 차트 팔레트를 덱 토큰으로 덮는다
-_CHART_SERIES = ("accent", "neutral", "info", "caution", "risk")
+# 차트 계열색 = PPTX 차트 계열색 차례(덱 색, `spec.tone_seqs`) — 웹북 차트 팔레트를 덱 토큰으로 덮는다
+_HL_BAR = re.compile(r'(<rect\b[^>]*class="ch-s0 ch-bar"[^>]*?)\sfill="[^"]*"')
 _CHART_THEME = {"fg": "text", "mut": "muted", "line": "border", "sheet": "bg", "heading": "heading"}
 
 
@@ -103,7 +110,7 @@ def _pad(row: Any, n: int, fill: list) -> list:
     return ([*list(row), *fill])[:n]
 
 
-def _tone(name: Any, i: int = 0, seq: list[str] = _TONE_SEQ) -> str:
+def _tone(name: Any, i: int = 0, seq: tuple[str, ...] | list[str] = TONE_SEQ) -> str:
     """`tone-<뜻>` 클래스. 색을 적었고 회색이 아닌 뜻이면 ` hot`(굵은 테두리 — 흑백에서도 가르는 단서, V-58)."""
     if name:
         return tone_class(name) + (" hot" if tone_meaning(name) in HOT_MEANINGS else "")
@@ -134,8 +141,9 @@ def _asset_text(name: str, t: Tokens) -> str:
 
 
 def _chart_tokens(t: Tokens, series0: str | None = None) -> Tokens:
-    """차트용 토큰 — 계열색·글자색을 덱 색으로(PPTX 차트와 같은 색 차례). 나머지는 그대로.
+    """차트용 토큰 — 계열색·글자색을 덱 색으로(PPTX 차트와 같은 색 차례 `spec.tone_seqs`). 나머지는 그대로.
     `series0`: 첫 계열 색 토큰 이름(차트 `tone`의 뜻 색, V-58)."""
+    chart_series = tone_seqs(t)[2]
     entries = {n: t.token(n) for n in sorted(t.names())}
 
     def put(name: str, src: str) -> None:
@@ -143,7 +151,7 @@ def _chart_tokens(t: Tokens, series0: str | None = None) -> Tokens:
             old, s = entries[name], entries[src]
             entries[name] = Token(name, s.value, old.unit, old.cls, old.why, s.layer)
 
-    for i, n in enumerate(_CHART_SERIES):
+    for i, n in enumerate(chart_series):
         put(f"color.chart.s{i}", f"deck.color.{n}")
     if series0:
         put("color.chart.s0", series0)
@@ -162,6 +170,9 @@ class HtmlDeckExporter:
         self.date = date or _default_date()
         self.warnings: list[dict[str, str]] = []
         self._chart_tok = _chart_tokens(tokens)
+        # 색을 적지 않은 칸의 기본 차례(PPTX와 같음, `spec.tone_seqs`) · 교환 도식 두 편의 기본
+        self._seq, self._card_seq, _series = tone_seqs(tokens)
+        self._xdef = ("green", "blue") if legacy_palette(tokens) else ("accent", "neutral")
 
     # ── 상태 ──
 
@@ -202,14 +213,31 @@ class HtmlDeckExporter:
         key = json.dumps(spec, sort_keys=True, ensure_ascii=False)
         self.chart_seen[key] = self.chart_seen.get(key, 0) + 1
         tok = self._chart_tok
-        # 차트 `tone` — 첫 계열 막대 면을 그 뜻 색으로(PPTX와 같은 `spec.tone_fill`, V-58). 강조 막대(highlight)는
-        # 웹 차트가 아직 그리지 않으므로 그때는 PPTX처럼 그 막대만 칠할 수 없어 기본 계열색 그대로 둔다
-        if v.get("tone") and v.get("highlight") is None:
+        hl = v.get("highlight")
+        # 차트 `tone` — 강조 막대가 없으면 첫 계열 막대 면을 그 뜻 색으로(PPTX와 같은 `spec.tone_fill`, V-58)
+        if v.get("tone") and hl is None:
             tok = _chart_tokens(self.t, series0=tone_fill(v["tone"]))
         svg = render_chart(spec, tok, self.chart_seen[key])
         if svg.startswith('<div class="chart-error"'):
             self.warn("chart", re.sub(r"<[^>]+>", "", _html.unescape(svg)).strip())
+        elif isinstance(hl, int) and not isinstance(hl, bool) and kind in ("column", "hbar"):
+            svg = self._highlight(svg, hl, len(spec["categories"]), v.get("tone"))
         return f'<div class="vchart">{svg}</div>'
+
+    def _highlight(self, svg: str, hl: int, ncat: int, tone: Any) -> str:
+        """강조 막대(highlight) — PPTX와 같이 첫 계열의 그 막대만 뜻 색(`tone_fill`, 뜻 없으면 장식색), 나머지는
+        차트 회색. 첫 계열 막대는 범주 차례로 그려진다(범례 상자는 막대 뒤)."""
+        hot = str(self.t.get(tone_fill(tone) if tone else "deck.color.ornament"))
+        grey = str(self.t.get("deck.color.neutral"))
+        k = -1
+
+        def repl(m: re.Match) -> str:
+            nonlocal k
+            k += 1
+            if k >= ncat:
+                return m.group(0)
+            return f'{m.group(1)} fill="{hot if k == hl else grey}"'
+        return _HL_BAR.sub(repl, svg)
 
     def _image(self, src: Any, cls: str = "fig") -> str:
         p = Path(str(src))
@@ -263,7 +291,7 @@ class HtmlDeckExporter:
                 for k, (lab, val) in enumerate(_pad(r, 2, ["", ""]) for r in st)) + "</div>"
         elif kind == "kpis":
             inner = '<div class="vkpis">' + "".join(
-                f'<div class="kpi {_tone(row[3] if len(row) > 3 else None, k)}">'
+                f'<div class="kpi {_tone(row[3] if len(row) > 3 else None, k, self._seq)}">'
                 f'<span class="lab">{_t(lab)}</span><span class="val">{_t(val)}</span>'
                 + (f'<span class="sub">{_t(sub)}</span>' if sub else "") + "</div>"
                 for k, row in enumerate(v["items"]) for lab, val, sub in [_pad(row, 3, ["", "", ""])]) + "</div>"
@@ -416,7 +444,7 @@ class HtmlDeckExporter:
             out = []
             for k, row in enumerate(v["layers"]):
                 lab, body = _pad(row, 2, ["", ""])
-                tone = _tone(row[2] if len(row) > 2 else None, k)
+                tone = _tone(row[2] if len(row) > 2 else None, k, self._seq)
                 inner = self._bullets(body, "small") if isinstance(body, list) else f"<p>{_t(body)}</p>"
                 out.append(f'<div class="tier {tone}"><span class="tl">{_t(lab)}</span>'
                            f'<div class="tb">{inner}</div></div>')
@@ -466,16 +494,17 @@ class HtmlDeckExporter:
                 + (f'<span class="desc">{_t(desc)}</span>' if desc else "") + "</div>")
 
     def _exchange(self, v: dict) -> str:
-        # 색을 적지 않은 두 편의 기본: 왼쪽 테마 강조색 · 오른쪽 참고색(PPTX와 같음)
+        # 색을 적지 않은 두 편의 기본: 왼쪽 장식색 · 오른쪽 중립(원본 꼴 테마면 원본 차례 — PPTX와 같음)
+        xl, xr = self._xdef
         lc = _pad(v["left"], 4, ["", "", [], None])[3]
         rc = _pad(v["right"], 4, ["", "", [], None])[3]
         mid = ""
         if v.get("to_right"):
-            mid += self._give(v["to_right"], lc, "to-right", "accent")
+            mid += self._give(v["to_right"], lc, "to-right", xl)
         if v.get("to_left"):
-            mid += self._give(v["to_left"], rc, "to-left", "info")
+            mid += self._give(v["to_left"], rc, "to-left", xr)
         # 글 차례는 PPTX와 같게(왼쪽 상자 → 오른쪽 상자 → 화살표), 자리는 격자 칸으로(가운데가 화살표)
-        top = (f'<div class="xtop">{self._side(v["left"], "accent")}{self._side(v["right"], "info")}'
+        top = (f'<div class="xtop">{self._side(v["left"], xl)}{self._side(v["right"], xr)}'
                f'<div class="xmid">{mid}</div></div>')
         pg = v.get("progress")
         if not pg:
@@ -566,7 +595,7 @@ class HtmlDeckExporter:
             lab, val, sub = _pad(row, 3, ["", "", ""])
             hit = em.get("card") == k + 1
             tone = _tone(em["tone"] if hit and em.get("tone") else (row[3] if len(row) > 3 else None),
-                         k, _CARD_SEQ)
+                         k, self._card_seq)
             if hit and " hot" not in tone:  # 강조 칸 — 회색 뜻이어도 굵은 테두리(흑백 단서, V-58)
                 tone += " hot"
             cs += (f'<div class="kcard {tone}">'

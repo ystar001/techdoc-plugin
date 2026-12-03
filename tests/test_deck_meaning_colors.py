@@ -372,20 +372,126 @@ def test_v58_web_gray_cue_rules():
     assert re.search(r"border[^;]*calc\(var\(--hair\) \* [2-9]", hot), hot
 
 
-def test_v58_default_tones_unchanged(tmp_path):
-    """색을 적지 않은 흐름 단계·카드는 예전처럼 테마 강조색 차례(뜻 없음) — 굵은 테두리도 없다."""
-    slides = """\
+DEFAULTS = """\
   - id: d1
     type: T5
     headline: 가
     diagram: {kind: flow, steps: [[가, 나], [다, 라]]}
+  - id: d2
+    type: T3
+    headline: 나
+    cards: [[가, "1", 설명], [나, "2", 설명], [다, "3", 설명]]
+    takeaway: 띠 글이다
+  - id: d3
+    type: T1
+    headline: 다
+    bullets: [가]
+    side: {kind: kpis, items: [[가, "1"], [나, "2"], [다, "3"]]}
 """
+
+
+def test_v58_default_tones_neutral_web(tmp_path):
+    """색을 적지 않은 칸은 뜻 없는 장식색(첫 칸)·중립(나머지) — 주의·위험·참고 색을 돌려 칠하지 않고 굵은 테두리도
+    없다(fix 1 I2. 예전 시험은 「테마 강조색 차례 그대로」를 굳혔으나 원칙 「뜻 없으면 의미색 금지」로 바꿈)."""
     from techdoc_core.deck.html_deck import HtmlDeckExporter
 
-    config, ir, tokens = _load(_spec(tmp_path, slides))
+    config, ir, tokens = _load(_spec(tmp_path, DEFAULTS))
     html = HtmlDeckExporter(tokens, base_dir=config.base_dir, date=DATE).export(ir, tmp_path).read_text(
         encoding="utf-8")
     assert html.count('class="fstep tone-accent"') == 2 and " hot" not in html
+    tones = re.findall(r'class="(?:kcard|kpi) (tone-[a-z]+)', html)
+    assert tones == ["tone-accent", "tone-neutral", "tone-neutral"] * 2, tones
+    assert 'class="sl-takeaway"' in html  # 띠 기본은 장식(뜻 클래스 없음)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_v58_decoration_is_not_a_meaning_color(tmp_path, theme):
+    """장식(장 알약·글머리 점·시사점 띠 기본·색을 적지 않은 카드)은 어느 뜻 색과도 다르다 — green 테마에서도
+    「제안」 녹색이 아니다(fix 1 I1·I2)."""
+    t = _tok(theme)
+    meanings = {t.get(f"deck.meaning.{m}").lower() for m in (*HOT, "current", "neutral")}
+    orn = t.get("deck.color.ornament").lower()
+    assert orn not in meanings and t.get("deck.color.ornament_soft").lower() not in {
+        t.get(f"deck.meaning.{m}_soft").lower() for m in HOT}
+    assert colorsys.rgb_to_hls(*_rgb(orn))[2] < 0.25, "장식색은 채도 낮은 회색 계열"
+    assert _contrast(orn, t.get("deck.color.bg")) >= 4.5
+    assert _contrast(orn, t.get("deck.color.ornament_soft")) >= 4.5
+    pytest.importorskip("pptx")
+    from pptx import Presentation
+
+    from techdoc_core.deck.measure import FontMissingError
+    from techdoc_core.deck.pptx_builder import PptxDeckBuilder
+
+    config, ir, tokens = _load(_spec(tmp_path, DEFAULTS, theme=theme))
+    try:
+        PptxDeckBuilder(tokens, base_dir=config.base_dir, date=DATE).build(ir, tmp_path / "d.pptx")
+    except FontMissingError as e:
+        pytest.skip(f"덱 글꼴 없음: {e}")
+    prs = Presentation(str(tmp_path / "d.pptx"))
+    hot = {t.get(f"deck.meaning.{m}").lower() for m in HOT}
+    for sl in prs.slides:
+        fills = {_hex(sh.fill.fore_color.rgb) for sh in sl.shapes
+                 if sh.shape_type == 1 and sh.fill.type == 1}
+        assert not fills & hot, (theme, fills & hot)
+        runs = {_hex(r.font.color.rgb) for r in _runs(sl) if r.font.color and r.font.color.type is not None}
+        assert not runs & hot, (theme, runs & hot)
+
+
+# ── 차트 강조 막대 — 웹·PPTX 같은 색 (fix 1 I3) ──
+
+HL = """\
+  - id: h1
+    type: T8
+    headline: 셋째 값이 크다
+    chart: {kind: column, categories: [가, 나, 다], series: [[값, [10, 20, 30]]], highlight: 2, tone: 제안}
+  - id: h2
+    type: T8
+    headline: 셋째 값이 크다
+    chart: {kind: column, categories: [가, 나, 다], series: [[값, [10, 20, 30]]], highlight: 2}
+"""
+
+
+def test_v58_highlight_same_color_web_and_pptx(tmp_path):
+    pytest.importorskip("pptx")
+    from pptx import Presentation
+
+    from techdoc_core.deck.html_deck import HtmlDeckExporter
+    from techdoc_core.deck.measure import FontMissingError
+    from techdoc_core.deck.pptx_builder import PptxDeckBuilder
+    from techdoc_core.deck.spec import tone_fill
+
+    config, ir, t = _load(_spec(tmp_path, HL))
+    html = HtmlDeckExporter(t, base_dir=config.base_dir, date=DATE).export(ir, tmp_path).read_text(encoding="utf-8")
+    grey, prop, orn = (t.get(n).lower() for n in ("deck.color.neutral", tone_fill("제안"), "deck.color.ornament"))
+    for sid, hot in (("h1", prop), ("h2", orn)):
+        bars = re.findall(r'class="ch-s0 ch-bar" fill="(#[0-9a-fA-F]{6})"', _section(html, sid))
+        assert [b.lower() for b in bars] == [grey, grey, hot], (sid, bars)
+    try:
+        PptxDeckBuilder(t, base_dir=config.base_dir, date=DATE).build(ir, tmp_path / "d.pptx")
+    except FontMissingError as e:
+        pytest.skip(f"덱 글꼴 없음: {e}")
+    prs = Presentation(str(tmp_path / "d.pptx"))
+    for sl, hot in zip(prs.slides, (prop, orn), strict=True):
+        ser = next(sh for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart).chart.plots[0].series[0]
+        assert [_hex(ser.points[j].format.fill.fore_color.rgb) for j in range(3)] == [grey, grey, hot]
+
+
+def test_v58_accent_slot_warns(tmp_path):
+    from techdoc_core.deck.spec import DeckSpecWarning, load_spec
+
+    (tmp_path / "s.yaml").write_text(
+        "slides:\n  - {id: a, type: T3, headline: 가, cards: [[가, '1', 설명, accent], [나, '2', 설명]]}\n",
+        encoding="utf-8")
+    with pytest.warns(DeckSpecWarning, match="accent"):
+        load_spec(tmp_path / "s.yaml")
+
+
+def test_v58_takeaway_emphasis_needs_tone(tmp_path):
+    from techdoc_core.deck.spec import DeckSpecError
+
+    with pytest.raises(DeckSpecError, match="tone"):
+        _load(_spec(tmp_path, "  - {id: x, type: T1, headline: 가, bullets: [가], takeaway: 띠, "
+                              "emphasis: {takeaway: true}}\n"))
 
 
 # ── deck.yaml meaning_colors — 기획서가 다른 색을 정하면 ──

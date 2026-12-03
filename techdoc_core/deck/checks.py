@@ -335,8 +335,8 @@ def _emph(value: Any, key: str = "") -> int:
             h = value["highlight"]
             n = len(h) if isinstance(h, (list, tuple)) else (0 if h is None else 1)
         t = value.get("tone")
-        if key != "_item" and isinstance(t, str) and t in EMPHASIS_TONES:
-            n += 1  # 목록 밖 시각 하나에 단 tone
+        if key != "_item" and isinstance(t, str) and t in EMPHASIS_TONES and "highlight" not in value:
+            n += 1  # 목록 밖 시각 하나에 단 tone(highlight가 있으면 tone은 그 막대의 뜻 — 따로 세지 않음)
         return n + sum(_emph(v, str(k)) for k, v in value.items()
                        if k not in ("notes", "highlight", "tone"))
     if isinstance(value, list):

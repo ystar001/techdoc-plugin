@@ -57,7 +57,7 @@ slides:
 | **T9** 비교 카드 | `cards: [{title, sub?, tone?, items: [[이름, 값]]} 또는 {title, bullets}] ×2~4`, `note` | 항목 ≤4, 글머리 각 45자 |
 | **T11** 그림 | `image: {src, caption?}`, `lead`(선택), `takeaway`(선택) | 그림 안 글자가 화면에서 12pt 이상 |
 
-**색 이름 = 뜻 이름**: 색 칸(카드·kpis 넷째 칸, 흐름 단계·층 셋째 칸, T9 카드 `tone`, 차트 `tone`, 강조 칸 `emphasis.tone`)에는 콘티 「색」 칸의 **뜻 이름을 그대로** 쓴다 — `제안`·`주의`·`위험`·`참고`·`기존`·`중립`(`roles.yaml` `meanings`, 영문 id `proposal`·`caution`·`risk`·`reference`·`current`·`neutral`도 같다). 원본 색 이름 `green`(=제안)·`amber`(=주의)·`red`(=위험)·`blue`(=참고)·`grey`(=중립)도 받지만 뜻 이름을 먼저 쓴다. 뜻은 테마 강조색이 아니다 — 생성기가 테마마다 그 뜻의 색(제안 녹색 계열·주의 주황 계열)으로 그린다. 같은 대상·같은 값은 덱 내내 한 뜻. 기획서 「색의 뜻」이 기본과 다른 색을 정했으면(예: 「파랑 = 제안」) `deck.yaml`에 `meaning_colors: {제안: '#1d4ed8'}`로 적는다.
+**색 이름 = 뜻 이름**: 색 칸(카드·kpis 넷째 칸, 흐름 단계·층 셋째 칸, T9 카드 `tone`, 차트 `tone`, 강조 칸 `emphasis.tone`)에는 콘티 「색」 칸의 **뜻 이름을 그대로** 쓴다 — `제안`·`주의`·`위험`·`참고`·`기존`·`중립`(`roles.yaml` `meanings`, 영문 id `proposal`·`caution`·`risk`·`reference`·`current`·`neutral`도 같다). 원본 색 이름 `green`(=제안)·`amber`(=주의)·`red`(=위험)·`blue`(=참고)·`grey`(=중립)도 받지만 뜻 이름을 먼저 쓴다. 뜻은 테마 강조색이 아니다 — 생성기가 테마마다 그 뜻의 색(제안 녹색 계열·주의 주황 계열)으로 그린다. 색을 적지 않은 칸·장식(장 알약·글머리 점·시사점 띠 기본)은 뜻 없는 장식색(회색 계열)과 중립으로 그린다 — 뜻을 칠하려면 반드시 뜻 이름을 적는다. `accent`는 「뜻 없는 장식색」이라 경고가 난다. 같은 대상·같은 값은 덱 내내 한 뜻. 기획서 「색의 뜻」이 기본과 다른 색을 정했으면(예: 「파랑 = 제안」) `deck.yaml`에 `meaning_colors: {제안: '#1d4ed8'}`로 적는다.
 
 **강조 칸 `emphasis`**(장마다 하나 — 콘티 「강조」 칸의 자리): 색 칸이 없는 글머리·표 행·열·lead·시사점 띠·수치 카드에 뜻 색과 흑백 단서(굵게·막대·굵은 테두리)를 단다. 자리 하나 + 뜻(선택, 없으면 굵기만):
 
@@ -68,7 +68,7 @@ slides:
 | `col: 번호`(1부터) | T4 | `emphasis: {col: 2, tone: 주의}` — 「맞지 않으면」 열 |
 | `lead: true` | T1·T4·T11 | `emphasis: {lead: true, tone: 주의}` — 「확인한 자료에 없다」 |
 | `card: 번호` | T3 | `emphasis: {card: 3}` — 회색 카드 가운데 결론 값(뜻 없이 굵은 테두리) |
-| `takeaway: true` | 본문 장 | `emphasis: {takeaway: true, tone: 제안}` — 점검 요청 띠 |
+| `takeaway: true` | 본문 장 | `emphasis: {takeaway: true, tone: 제안}` — 점검 요청 띠(tone 필수 — 띠는 기본이 회색 장식) |
 
 강조 칸을 쓴 자리에는 `**…**`를 따로 달지 않는다(생성기가 굵게 그린다 — 굵게까지 달면 강조가 둘로 세어진다). 차트 막대를 회색으로 두고 글머리를 강조하려면 차트에 `tone: 중립`. 번호가 범위를 벗어나거나 그 장에 없는 자리면 생성기가 설계 오류로 멈춘다.
 
@@ -80,7 +80,7 @@ slides:
 
 | kind | 필드 | 쓰는 곳 |
 |---|---|---|
-| `column`·`bar`·`line`·`stacked`·`stacked_bar`·`doughnut` | `categories`, `series: [[이름, [값…]]]`(≤3계열, ≤10범주), `fmt`(정수 `"#,##0"`), `axis: [최소, 최대]`(선 그래프만), `highlight: 범주 번호`(강조 한 곳) | 통계·추이·구성 |
+| `column`·`bar`·`line`·`stacked`·`stacked_bar`·`doughnut` | `categories`, `series: [[이름, [값…]]]`(≤3계열, ≤10범주), `fmt`(정수 `"#,##0"`), `axis: [최소, 최대]`(선 그래프만), `highlight: 범주 번호`(강조 한 곳 — 그 막대의 뜻은 `tone: 제안`처럼 적는다. tone이 없으면 뜻 없는 장식색, 나머지 막대는 회색), `tone`(highlight가 없으면 첫 계열 전체의 뜻 — 회색 막대는 `tone: 중립`) | 통계·추이·구성 |
 | `table` | `header`, `rows`, `widths` | 작은 표(≤6행) |
 | `steps` | `steps: [[이름, 값]]` ≤4 | 층위·단계 수치 |
 | `kpis` | `items: [[이름, 값, 설명, 색?]]` ≤4 | 오른쪽 작은 수치 카드 |

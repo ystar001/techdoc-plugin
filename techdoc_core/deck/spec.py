@@ -42,11 +42,12 @@ from techdoc_core.design.tokens import (
 )
 
 __all__ = [
-    "BODY_TYPES", "COMMON_FIELDS", "EMPHASIS_SLOTS", "HOT_MEANINGS", "LEGACY_COLOR_MAP", "LEGACY_COVER_MAP",
-    "LIMITS", "MEANING_IDS", "MEANING_LABELS", "SLIDE_TYPES", "STRUCTURE_TYPES", "TONES", "TYPE_FIELDS",
-    "VISUAL_KINDS", "DeckConfig", "DeckLimitWarning", "DeckSpecError", "DeckSpecWarning", "SlideSpec",
-    "apply_meaning_colors", "check_limits", "load_deck_config", "load_legacy_theme", "load_spec", "load_specs",
-    "tone_class", "tone_css", "tone_fill", "tone_meaning", "tone_tokens",
+    "BODY_TYPES", "CARD_SEQ", "CHART_SERIES", "COMMON_FIELDS", "EMPHASIS_SLOTS", "HOT_MEANINGS",
+    "LEGACY_COLOR_MAP", "LEGACY_COVER_MAP", "LIMITS", "MEANING_IDS", "MEANING_LABELS", "SLIDE_TYPES",
+    "STRUCTURE_TYPES", "TONES", "TONE_SEQ", "TYPE_FIELDS", "VISUAL_KINDS", "DeckConfig", "DeckLimitWarning",
+    "DeckSpecError", "DeckSpecWarning", "SlideSpec", "apply_meaning_colors", "check_limits", "legacy_palette",
+    "load_deck_config", "load_legacy_theme", "load_spec", "load_specs", "tone_class", "tone_css", "tone_fill",
+    "tone_meaning", "tone_seqs", "tone_tokens",
 ]
 
 
@@ -119,7 +120,8 @@ _CHART_KINDS = frozenset({"column", "bar", "line", "stacked", "stacked_bar", "do
 # 색 칸(카드·도식·차트 `tone`·강조 칸 `emphasis.tone`)에 쓰는 이름 → 뜻 id. 기획서 「색의 뜻」·콘티 「색」 칸의
 # 한국어 뜻 이름(roles.yaml meanings), 영문 뜻 id, 원본 색 이름(green·amber·red·blue·grey), 옛 덱 토큰 이름
 # (caution·info)이 모두 같은 뜻으로 풀린다. 뜻은 테마 강조색이 아니다 — 「제안」은 테마마다 녹색 계열.
-# `accent`만 뜻이 없는 테마 강조색이다(색을 적지 않은 칸의 기본 차례).
+# `accent`만 뜻이 없는 **장식색**(`deck.color.ornament` — 어느 뜻 색과도 겹치지 않는 회색 계열)이다. 의미색은 뜻이
+# 있을 때만 쓰고, 뜻 없는 자리(장식·색을 적지 않은 칸)는 장식색·중립(검증 F4 fix 1).
 MEANING_IDS = ("proposal", "caution", "risk", "reference", "current", "neutral")
 MEANING_LABELS: dict[str, str] = {"제안": "proposal", "주의": "caution", "위험": "risk", "참고": "reference",
                                   "기존": "current", "중립": "neutral"}
@@ -139,11 +141,38 @@ def tone_meaning(name: Any) -> str | None:
 
 def tone_tokens(name: Any) -> tuple[str, str]:
     """색 이름 → (선·글 색 토큰, 옅은 면 토큰) 이름. 웹(CSS 클래스 `tone-<뜻>`)·PPTX가 이 한 길로 고른다.
-    모르는 이름·빈 값은 테마 강조색."""
+    모르는 이름·빈 값·`accent`는 뜻 없는 장식색."""
     m = tone_meaning(name) or "accent"
     if m == "accent":
-        return "deck.color.accent", "deck.color.accent_soft"
+        return "deck.color.ornament", "deck.color.ornament_soft"
     return f"deck.meaning.{m}", f"deck.meaning.{m}_soft"
+
+
+# 색을 적지 않은 칸의 기본 차례(웹·PPTX 같음) — 첫 칸만 장식색, 나머지는 중립. 뜻 없는 칸에 주의·위험·참고 색을
+# 돌려 칠하지 않는다(검증 F4 fix 1 I2). 원본 꼴 테마 파일(`--theme-file`)로 그릴 때만 원본 생성기 차례
+# (green·blue·amber·red·grey — 원본과의 호환 지문)를 쓴다.
+TONE_SEQ = ("accent", "neutral", "neutral", "neutral", "neutral")
+CARD_SEQ = TONE_SEQ
+LEGACY_TONE_SEQ = ("green", "blue", "amber", "red", "grey")
+LEGACY_CARD_SEQ = ("green", "amber", "red", "blue", "grey")
+# 차트 계열 기본색(토큰 `deck.color.<이름>`) — 장식색·차트 회색·짙은 규선 회색(계열 ≤3, 명도로 가른다)
+CHART_SERIES = ("ornament", "neutral", "border_strong", "info", "caution")
+LEGACY_CHART_SERIES = ("ornament", "neutral", "info", "caution", "risk")
+
+
+def legacy_palette(tokens: Any) -> bool:
+    """원본 꼴 테마 파일로 덮은 토큰인가 — 그때만 원본 생성기의 기본 색 차례를 쓴다."""
+    try:
+        return any(tokens.layer(n) == _LEGACY_LAYER for n in tokens.names())
+    except Exception:
+        return False
+
+
+def tone_seqs(tokens: Any) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+    """(기본 색 차례, T3 카드 기본 차례, 차트 계열 토큰 이름) — 웹·PPTX가 같은 값을 쓴다."""
+    if legacy_palette(tokens):
+        return LEGACY_TONE_SEQ, LEGACY_CARD_SEQ, LEGACY_CHART_SERIES
+    return TONE_SEQ, CARD_SEQ, CHART_SERIES
 
 
 def tone_fill(name: Any) -> str:
@@ -198,6 +227,8 @@ def _check_emphasis(sp: SlideSpec) -> None:
         have = b.get("lead") if slot == "lead" else sp.takeaway
         if v is not True or not have:
             raise ValueError(f"emphasis {slot}: true — 그 장에 {slot} 글이 있어야 함")
+        if slot == "takeaway" and not em.get("tone"):  # 띠는 이미 눈에 띈다 — 뜻 색이 없으면 화면 변화가 없다
+            raise ValueError("emphasis takeaway — 시사점 띠 강조는 tone(뜻)이 필요")
         return
     if isinstance(v, bool) or not isinstance(v, int):
         raise ValueError(f"emphasis {slot}: 1부터 세는 번호여야 함 ({v!r})")
@@ -614,6 +645,17 @@ def _warn(msg: str, cat: type[Warning] = DeckSpecWarning) -> None:
     warnings.warn(msg, cat, stacklevel=3)
 
 
+def _has_accent(v: Any) -> bool:
+    """설계 값 어딘가에 색 이름 `accent`가 있나(옛 지시문은 이것을 「제안」 뜻 이름으로 안내했다 — fix 1 Minor 1)."""
+    if isinstance(v, str):
+        return v.strip() == "accent"
+    if isinstance(v, dict):
+        return any(_has_accent(x) for x in v.values())
+    if isinstance(v, (list, tuple)):
+        return any(_has_accent(x) for x in v)
+    return False
+
+
 USER_TYPE_ANY = "*"  # 사용자 장 유형 이름을 모를 때(모듈을 실행하지 않는 읽기 — qc·수치 대조) 「모르는 유형 = 사용자 유형」
 
 
@@ -670,6 +712,9 @@ def load_spec(path: str | Path, user_types: dict[str, str] | str | None = None) 
             raise DeckSpecError(f"{path.name} [{sid}] {stype}: {e}") from e
         for msg in check_limits(spec):
             _warn(f"{path.name} {msg}", DeckLimitWarning)
+        if _has_accent(spec.body) or _has_accent(spec.emphasis):
+            _warn(f"{path.name} [{sid}]: 색 칸 `accent`는 뜻 없는 장식색(회색 계열)으로 그린다 — 뜻을 칠하려면 "
+                  f"뜻 이름(제안·주의·위험·참고·기존·중립)을 쓴다")
         out.append(spec)
     return out
 
@@ -823,10 +868,13 @@ def load_legacy_theme(path: str | Path, tokens: Tokens | None = None) -> Tokens:
                 _warn(f"{path.name}: 알 수 없는 {group} 색 {k!r} — {', '.join(mapping)} 중 하나")
                 continue
             put(prefix + mapping[k], _legacy_hex(f"{path.name} {group}.{k}", v), "hex")
-    # 원본 생성기의 green은 강조색이자 「확보·제안」 녹색 — 뜻 색 「제안」(deck.color.positive)도 함께 덮는다(V-58)
-    for k, name in (("green", "deck.color.positive"), ("green_soft", "deck.color.positive_soft")):
+    # 원본 생성기의 green은 장식색이자 「확보·제안」 녹색 — 뜻 색 「제안」(deck.color.positive)과 장식색
+    # (deck.color.ornament)도 함께 덮는다(원본 생성기와 같은 화면·호환 지문, V-58)
+    for k, names in (("green", ("deck.color.positive", "deck.color.ornament")),
+                     ("green_soft", ("deck.color.positive_soft", "deck.color.ornament_soft"))):
         if k in (raw.get("colors") or {}):
-            put(name, entries[f"deck.color.{LEGACY_COLOR_MAP[k]}"].value, "hex")
+            for name in names:
+                put(name, entries[f"deck.color.{LEGACY_COLOR_MAP[k]}"].value, "hex")
     if raw.get("timeline_shades"):
         put("deck.timeline_shades", [_legacy_hex(f"{path.name} timeline_shades", v)
                                      for v in raw["timeline_shades"]], "hex")

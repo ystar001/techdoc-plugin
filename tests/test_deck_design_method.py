@@ -319,7 +319,8 @@ def test_e25_exemplars_no_plan_words_on_slides(usage):
 
 # 설계 파일 색 이름 → 그 색이 뜻할 수 있는 기획서 「색의 뜻」 이름(roles.yaml meanings).
 # 회색은 기존(지금 방식)과 중립(그 밖) 모두 — 둘 다 회색 계열이다(deck.meaning.current·neutral).
-_TONE_MEANS = {"green": {"제안"}, "accent": {"제안"}, "grey": {"기존", "중립"}, "neutral": {"기존", "중립"},
+# accent는 뜻 없는 장식색이라 어떤 뜻도 아니다(검증 F4 fix 1 I3 — 뜻 없이 칠한 강조 막대를 「제안」으로 통과시키지 않게)
+_TONE_MEANS = {"green": {"제안"}, "accent": set(), "grey": {"기존", "중립"}, "neutral": {"기존", "중립"},
                "red": {"위험"}, "risk": {"위험"}, "blue": {"참고"}, "info": {"참고"},
                "amber": {"주의"}, "caution": {"주의"},  # 주의: 검증 F4 V-58
                **{k: {k} for k in MEANINGS}}  # 한국어 뜻 이름을 색 칸에 그대로 써도 된다
@@ -336,7 +337,7 @@ def _toned(sp) -> list[tuple[str, str, str]]:
 
     def chart(v: dict) -> None:
         if isinstance(v, dict) and "highlight" in v:
-            out.append((_plain(v["categories"][v["highlight"]]), "accent", ""))
+            out.append((_plain(v["categories"][v["highlight"]]), v.get("tone") or "accent", ""))
         if isinstance(v, dict) and v.get("kind") == "kpis":
             out.extend((_plain(c[0]), c[3], _plain(c[1])) for c in v.get("items") or [] if len(c) > 3)
 

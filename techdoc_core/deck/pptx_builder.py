@@ -43,8 +43,10 @@ from techdoc_core.deck.spec import (
     HOT_MEANINGS,
     SlideSpec,
     check_limits,
+    legacy_palette,
     tone_fill,
     tone_meaning,
+    tone_seqs,
     tone_tokens,
 )
 
@@ -95,16 +97,15 @@ def I(v: float) -> int:  # noqa: E743 - 원본 표기(인치) 그대로
 
 
 # 색 이름 → (글자·선 색, 옅은 면) 토큰은 `spec.tone_tokens` 한 길(웹 덱과 같은 토큰, 검증 F4 V-58).
-# 색을 적지 않은 칸의 기본 차례 — 첫 칸은 뜻 없는 테마 강조색(웹 `_TONE_SEQ`와 같음)
-TONE_SEQ = ["accent", "info", "caution", "risk", "neutral"]
-CARD_SEQ = ["accent", "caution", "risk", "info", "neutral"]  # T3 수치 카드 기본 차례(웹 `_CARD_SEQ`와 같음)
+# 색을 적지 않은 칸의 기본 차례·차트 계열색은 `spec.tone_seqs`(웹과 같음) — 첫 칸 장식색, 나머지 중립.
+# 장식(장 알약·글머리 점·규선 표식·시사점 띠 기본·도식 화살표)은 `ornament`(뜻 없는 장식색, 검증 F4 fix 1)
 EMPH_NAME = "techdoc-emph"  # 강조 단서 도형 이름표(막대·굵은 테두리) — 흑백에서도 가르는 표식(시험이 읽는다)
 HOT_LW = 2.25  # 색을 적은 칸·강조 칸의 굵은 테두리(pt) — 보통 칸 테두리 0.75pt
 
 # 매트릭스 칸 상태 → (면, 선, 글자, 기호, 굵게)
 MSTYLE = {
-    "done": ("accent_soft", "accent", "heading", "✔ ", True),
-    "hi": ("accent_soft", "accent", "heading", "", True),
+    "done": ("ornament_soft", "ornament", "heading", "✔ ", True),
+    "hi": ("ornament_soft", "ornament", "heading", "", True),
     "doing": ("caution_soft", "caution_line", "heading", "▶ ", True),
     "mid": ("caution_soft", "caution_line", "heading", "", True),
     "risk": ("risk_soft", "risk", "heading", "", True), "info": ("info_soft", "info", "heading", "", True),
@@ -126,7 +127,7 @@ _CRUMB_SEP = f"  {chr(0x203A)}  "  # 절 경로와 항 제목 사이 꺾쇠(U+20
 SVG_EXT_URI = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}"
 _A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 _COLOR_NAMES = ("bg", "surface", "surface2", "surface3", "border", "border_strong", "text", "muted",
-                "heading", "accent", "accent_soft", "info", "info_soft", "caution", "caution_soft",
+                "heading", "accent", "accent_soft", "ornament", "ornament_soft", "info", "info_soft", "caution", "caution_soft",
                 "caution_line", "risk", "risk_soft", "neutral", "on_accent")
 _COVER_NAMES = ("bg", "bg2", "text", "muted", "highlight", "accent", "card", "line")
 
@@ -173,6 +174,11 @@ def cell_borders(cell, top=None, bottom=None, left=None):
         tcPr.insert(k, e)
 
 
+def _bold(text) -> str:
+    """글 전체를 굵게 표기(`<br>` 줄마다 닫음) — 굵게 그리는 글을 굵은 글자 폭으로 재고 나누려고."""
+    return "<br>".join(f"**{seg}**" if seg else seg for seg in str(text).replace("**", "").split("<br>"))
+
+
 def _emit(p, items, style):
     """lruns 결과를 문단에 붙인다. None은 줄바꿈."""
     for it in items:
@@ -208,6 +214,8 @@ class PptxDeckBuilder:
         self.base_dir = Path(base_dir)
         self.date = date or _default_date()
         self.K = {n: _rgb(tokens.get(f"deck.color.{n}")) for n in _COLOR_NAMES}
+        self._seq, self._card_seq, self._series = tone_seqs(tokens)
+        self._xdef = ("green", "blue") if legacy_palette(tokens) else ("accent", "neutral")
         self.CV = {n: _rgb(tokens.get(f"deck.cover.{n}")) for n in _COVER_NAMES}
         self.shades = [str(v).lstrip("#") for v in tokens.get("deck.timeline_shades")]
         self.fonts = resolve_fonts(tokens)
@@ -382,7 +390,7 @@ class PptxDeckBuilder:
             r.text = f"{mark}\t"
             r.font.size = Pt(size)
             r.font.name = self.FONT
-            r.font.color.rgb = efg if on else K["accent"]
+            r.font.color.rgb = efg if on else K["ornament"]
             r.font.bold = True
 
             def _st(r, b, fn, on=on):
@@ -390,19 +398,21 @@ class PptxDeckBuilder:
                 r.font.name = fn
                 r.font.bold = b or on
                 r.font.color.rgb = efg if on else (K["heading"] if b else (color or K["text"]))
-            _emit(p, self.lruns(it, w - 0.26 - 0.05, size), _st)
+            # 강조 글머리는 굵게 그리므로 줄바꿈·높이도 굵은 글로 잰다(막대가 짧아지지 않게 — fix 1 Minor 4)
+            src = _bold(it) if on else it
+            _emit(p, self.lruns(src, w - 0.26 - 0.05, size), _st)
             ys.append(total)
-            total += self.text_h(it, w - 0.26, size) + gap / 72
+            total += self.text_h(src, w - 0.26, size) + gap / 72
         tb.height = I(total)
         if hit and hit <= len(ys):
             k = hit - 1
-            self.emph_bar(s, x - 0.16, y + ys[k] + 0.03, self.text_h(items[k], w - 0.26, size) - 0.06, efg)
+            self.emph_bar(s, x - 0.16, y + ys[k] + 0.03, self.text_h(_bold(items[k]), w - 0.26, size) - 0.06, efg)
         return total
 
     def takeaway(self, s, text, y=None, tone=None):
         """아래쪽 시사점 띠 — 강조색 왼쪽 선 + 옅은 강조색 바탕. `tone`: 강조 칸의 뜻(그 뜻 색으로, V-58)."""
         K, ML, CW = self.K, self.ML, self.CW
-        fg, bg = self.tone(tone) if tone else (K["accent"], K["accent_soft"])
+        fg, bg = self.tone(tone) if tone else (K["ornament"], K["ornament_soft"])
         h = max(0.5, self.text_h(text, CW - 0.5, 14) + 0.2)
         y = y if y is not None else self.BOT - h
         box(s, ML, y, CW, h, bg)
@@ -501,7 +511,7 @@ class PptxDeckBuilder:
         dl.number_format = fmt
         dl.number_format_is_linked = False
         dl.position = XL_LABEL_POSITION.ABOVE if line else XL_LABEL_POSITION.OUTSIDE_END
-        colors = colors or [K["accent"], K["neutral"], K["info"], K["caution"]]
+        colors = colors or [self.col(f"deck.color.{n}") for n in self._series]
         for i, ser in enumerate(plot.series):
             if line:
                 ser.format.line.color.rgb = colors[i % len(colors)]
@@ -520,7 +530,7 @@ class PptxDeckBuilder:
                 for j in range(len(spec["categories"])):
                     pt = ser.points[j]
                     pt.format.fill.solid()
-                    pt.format.fill.fore_color.rgb = (hl_color or K["accent"]) if j == highlight else K["neutral"]
+                    pt.format.fill.fore_color.rgb = (hl_color or K["ornament"]) if j == highlight else K["neutral"]
         va = ch.value_axis
         va.has_major_gridlines = True
         va.major_gridlines.format.line.color.rgb = K["border"]
@@ -568,14 +578,14 @@ class PptxDeckBuilder:
             pl.data_labels.font.size = Pt(11)
             pl.data_labels.font.bold = True
             pl.data_labels.font.color.rgb = K["on_accent"]
-            cols = [K["accent"], K["info"], K["caution"], K["risk"], K["neutral"],
+            cols = [K["ornament"], K["info"], K["caution"], K["risk"], K["neutral"],
                     *(_rgb(c) for c in self.shades[1:3])]
             for j in range(len(v["categories"])):
                 pt = pl.series[0].points[j]
                 pt.format.fill.solid()
                 pt.format.fill.fore_color.rgb = cols[j % len(cols)]
             return ch
-        colors = [K["accent"], K["neutral"], K["info"], K["caution"], K["risk"]]
+        colors = [self.col(f"deck.color.{n}") for n in self._series]  # 웹과 같은 차례(spec.tone_seqs)
         hl = None
         if v.get("tone"):  # 차트 `tone` — 첫 계열(강조 막대가 있으면 그 막대)을 뜻 색으로(웹과 같은 `tone_fill`, V-58)
             hl = self.col(tone_fill(v["tone"]))
@@ -686,7 +696,8 @@ class PptxDeckBuilder:
     def col(self, token: str) -> RGBColor:
         return _rgb(self.t.get(token))
 
-    def tone(self, name, i=0, seq=TONE_SEQ):
+    def tone(self, name, i=0, seq=None):
+        seq = seq or self._seq
         fg, bg = tone_tokens(name or seq[i % len(seq)])
         return self.col(fg), self.col(bg)
 
@@ -713,10 +724,14 @@ class PptxDeckBuilder:
         """lead 한 줄 — 보통은 흐린 글, 강조 칸 `{lead: true}`면 뜻 색·굵게 + 왼쪽 막대(V-58)."""
         if em and em.get("lead"):
             fg = self.emph_colors(em)[0]
-            self.tx(s, x, y, w, h, text, size, fg, bold=True)
-            self.emph_bar(s, x - 0.16, y + 0.04, self.text_h(text, w, size) - 0.08, fg)
+            self.tx(s, x, y, w, h, _bold(text), size, fg, bold=True)
+            self.emph_bar(s, x - 0.16, y + 0.04, self.lead_h(text, w, size, em) - 0.08, fg)
         else:
             self.tx(s, x, y, w, h, text, size, self.K["muted"])
+
+    def lead_h(self, text, w, size, em=None):
+        """lead 높이 — 강조한 lead는 굵은 글로 잰다(fix 1 Minor 4)."""
+        return self.text_h(_bold(text) if em and em.get("lead") else text, w, size)
 
     def emph_colors(self, em):
         """강조 칸 → (글 색, 옅은 면). 뜻이 없거나 회색 뜻이면 헤드라인 색(굵기·막대로 강조)."""
@@ -767,13 +782,13 @@ class PptxDeckBuilder:
             for k, (lab, val) in enumerate(st):
                 bx = x + k * (bw + gap)
                 rbox(s, bx, yy, bw, bh, K["on_accent"], K["border"], radius=0.06)
-                box(s, bx, yy, bw, 0.05, K["accent"])
+                box(s, bx, yy, bw, 0.05, K["ornament"])
                 tx(s, bx + 0.05, yy + 0.1, bw - 0.1, 0.3, lab, 10.5, K["muted"], align=PP_ALIGN.CENTER)
                 vs = 17 if self.n_lines(str(val), bw - 0.1, 17) <= 1 else 13
-                tx(s, bx + 0.05, yy + 0.38, bw - 0.1, bh - 0.45, str(val), vs, K["accent"], bold=True,
+                tx(s, bx + 0.05, yy + 0.38, bw - 0.1, bh - 0.45, str(val), vs, K["ornament"], bold=True,
                    align=PP_ALIGN.CENTER)
                 if k < n - 1:
-                    self.arrow(s, bx + bw + 0.04, yy + bh / 2, bx + bw + gap - 0.04, yy + bh / 2, K["accent"], 1.5)
+                    self.arrow(s, bx + bw + 0.04, yy + bh / 2, bx + bw + gap - 0.04, yy + bh / 2, K["ornament"], 1.5)
         elif kind == "kpis":
             it = v["items"]
             n = len(it)
@@ -802,7 +817,7 @@ class PptxDeckBuilder:
                 t, b = ([*list(row), ""])[:2]
                 yy = y + k * (bh + gap)
                 rbox(s, x, yy, w, bh, K["on_accent"], K["border"], radius=0.05)
-                box(s, x, yy, 0.05, bh, K["accent"])
+                box(s, x, yy, 0.05, bh, K["ornament"])
                 tsz, bsz = 12.5, 11
                 tx(s, x + 0.2, yy + 0.06, w - 0.3, 0.3, t, tsz, K["heading"], bold=True)
                 if b:
@@ -826,9 +841,9 @@ class PptxDeckBuilder:
                 tx(s, x, yy, w - 1.0, 0.28, lab, 12, K["heading"] if top else K["text"], bold=top)
                 tx(s, x + w - 1.0, yy, 1.0, 0.28,
                    f"{val:,.1f}{unit}" if isinstance(val, float) else f"{val:,}{unit}",
-                   12, K["accent"] if top else K["muted"], bold=True, align=PP_ALIGN.RIGHT)
+                   12, K["ornament"] if top else K["muted"], bold=True, align=PP_ALIGN.RIGHT)
                 box(s, x, yy + 0.32, w, 0.11, K["surface2"])
-                box(s, x, yy + 0.32, max(0.02, w * val / mx), 0.11, K["accent"] if top else K["neutral"])
+                box(s, x, yy + 0.32, max(0.02, w * val / mx), 0.11, K["ornament"] if top else K["neutral"])
         elif kind == "stages":
             cols = v.get("cols", ["0단계", "1단계", "2단계", "3단계"])
             it = v["items"]
@@ -842,12 +857,12 @@ class PptxDeckBuilder:
                 yy = y + 0.45 + i * rh
                 tx(s, x + 0.2, yy, lw_, 0.34, name, 12.5, K["heading"], bold=True, anchor=MSO_ANCHOR.MIDDLE)
                 for j in range(len(cols)):
-                    fill = K["accent"] if j < stg else (K["caution"] if j == stg else K["surface2"])
+                    fill = K["ornament"] if j < stg else (K["caution"] if j == stg else K["surface2"])
                     box(s, x + 0.2 + lw_ + j * cw + 0.03, yy + 0.06, cw - 0.06, 0.22, fill)
                 tx(s, x + 0.2 + lw_, yy + 0.3, w - lw_ - 0.4, 0.24, lab, 9,
                    K["caution"] if stg >= 0 else K["muted"])
             lx = x + 0.2
-            for col, lab in [(K["accent"], "확보"), (K["caution"], "진행 중"), (K["surface2"], "착수 전")]:
+            for col, lab in [(K["ornament"], "확보"), (K["caution"], "진행 중"), (K["surface2"], "착수 전")]:
                 box(s, lx, y + h - 0.3, 0.2, 0.15, col)
                 tx(s, lx + 0.25, y + h - 0.36, 0.9, 0.26, lab, 9, K["muted"])
                 lx += 1.05
@@ -930,7 +945,7 @@ class PptxDeckBuilder:
                 if not c:
                     continue
                 bx = gx + j * pw + 0.05
-                fill = _rgb(shades[min(j, len(shades) - 1)]) if len(cells) > 1 else K["accent_soft"]
+                fill = _rgb(shades[min(j, len(shades) - 1)]) if len(cells) > 1 else K["ornament_soft"]
                 dark = j >= 2 and len(cells) > 1
                 b = s.shapes.add_shape(MSO_SHAPE.PENTAGON if j < len(cells) - 1 else MSO_SHAPE.ROUNDED_RECTANGLE,
                                        I(bx), I(yy + 0.08), I(pw - 0.1), I(rh - 0.16))
@@ -972,11 +987,11 @@ class PptxDeckBuilder:
                 i0, i1 = years.index(a), years.index(b)
                 bx, bw = gx + i0 * yw + 0.03, (i1 - i0 + 1) * yw - 0.06
                 if kd == "build":
-                    box(s, bx, yy + rh * 0.2, bw, rh * 0.6, K["accent"])
+                    box(s, bx, yy + rh * 0.2, bw, rh * 0.6, K["ornament"])
                     fg = K["on_accent"]
                 elif kd == "operate":
-                    box(s, bx, yy + rh * 0.2, bw, rh * 0.6, K["accent_soft"], K["accent"], lw=0.75)
-                    fg = K["accent"]
+                    box(s, bx, yy + rh * 0.2, bw, rh * 0.6, K["ornament_soft"], K["ornament"], lw=0.75)
+                    fg = K["ornament"]
                 else:
                     box(s, bx, yy + rh * 0.2, bw, rh * 0.6, K["caution_soft"], K["caution_line"], lw=0.75, dash=True)
                     fg = K["caution"]
@@ -988,9 +1003,9 @@ class PptxDeckBuilder:
             lx = gx
             for kd, lab in [("build", "구축"), ("operate", "운영"), ("plan", "준비·검토")]:
                 if kd == "build":
-                    box(s, lx, ly + 0.05, 0.35, 0.15, K["accent"])
+                    box(s, lx, ly + 0.05, 0.35, 0.15, K["ornament"])
                 elif kd == "operate":
-                    box(s, lx, ly + 0.05, 0.35, 0.15, K["accent_soft"], K["accent"])
+                    box(s, lx, ly + 0.05, 0.35, 0.15, K["ornament_soft"], K["ornament"])
                 else:
                     box(s, lx, ly + 0.05, 0.35, 0.15, K["caution_soft"], K["caution_line"], dash=True)
                 tx(s, lx + 0.42, ly, 1.2, 0.26, lab, 9.5, K["muted"])
@@ -1049,10 +1064,11 @@ class PptxDeckBuilder:
         mw = w - 2 * sw
         mx = x + sw + 0.18
         mww = mw - 0.36
-        self._side(s, v["left"], x, y, sw, top_h, "accent")
-        self._side(s, v["right"], x + w - sw, y, sw, top_h, "info")
-        lc = ([*list(v["left"]), "", "", [], None])[3] or "accent"
-        rc = ([*list(v["right"]), "", "", [], None])[3] or "info"
+        xl, xr = self._xdef  # 색을 적지 않은 두 편 — 장식색·중립(원본 꼴 테마면 원본 차례, 웹과 같음)
+        self._side(s, v["left"], x, y, sw, top_h, xl)
+        self._side(s, v["right"], x + w - sw, y, sw, top_h, xr)
+        lc = ([*list(v["left"]), "", "", [], None])[3] or xl
+        rc = ([*list(v["right"]), "", "", [], None])[3] or xr
         if v.get("to_right"):
             self._give(s, mx, y + top_h * 0.12, mww, v["to_right"], lc, +1)
         if v.get("to_left"):
@@ -1091,7 +1107,7 @@ class PptxDeckBuilder:
             bw_ = (len(cols) - c0) * cw_ - 0.12
             by = y2 + hh + 0.12
             bh_ = h2 - hh - 0.2
-            rbox(s, bx, by, bw_, bh_, K["accent"], None, radius=0.12)
+            rbox(s, bx, by, bw_, bh_, K["ornament"], None, radius=0.12)
             tx(s, bx + 0.12, by, bw_ - 0.24, bh_, txt, 13, K["on_accent"], bold=True, align=PP_ALIGN.CENTER,
                anchor=MSO_ANCHOR.MIDDLE)
 
@@ -1137,7 +1153,7 @@ class PptxDeckBuilder:
                     a = s.shapes.add_shape(MSO_SHAPE.CHEVRON, I(ax + 0.03), I(yy + bh / 2 - 0.16),
                                            I(gap - 0.12), I(0.32))
                     a.fill.solid()
-                    a.fill.fore_color.rgb = K["accent"]
+                    a.fill.fore_color.rgb = K["ornament"]
                     a.line.fill.background()
                     a.shadow.inherit = False
         elif kind == "exchange":
@@ -1177,12 +1193,12 @@ class PptxDeckBuilder:
         rh_ = 0.9
         rw = min(w, max(6.0, w - 3.2))
         rx = x + (w - rw) / 2
-        rbox(s, rx, y, rw, rh_, K["accent"], radius=0.08)
+        rbox(s, rx, y, rw, rh_, K["ornament"], radius=0.08)
         r = [*list(root), "", "", ""]
-        tx(s, rx, y + 0.06, rw, 0.26, r[0], 10.5, K["accent_soft"], bold=True, align=PP_ALIGN.CENTER)
+        tx(s, rx, y + 0.06, rw, 0.26, r[0], 10.5, K["ornament_soft"], bold=True, align=PP_ALIGN.CENTER)
         tx(s, rx, y + 0.3, rw, 0.34, r[1], 16, K["on_accent"], bold=True, align=PP_ALIGN.CENTER)
         if r[2]:
-            tx(s, rx, y + 0.62, rw, 0.25, r[2], 10, K["accent_soft"], align=PP_ALIGN.CENTER)
+            tx(s, rx, y + 0.62, rw, 0.25, r[2], 10, K["ornament_soft"], align=PP_ALIGN.CENTER)
         band_h = 0.5 if band else 0
         has_ch = bool(ch_)
         py = y + rh_ + 0.4
@@ -1198,7 +1214,7 @@ class PptxDeckBuilder:
             bx = x + k * (pw + gap)
             pc.append(bx)
             rbox(s, bx, py, pw, ph, K["surface2"], K["border_strong"], radius=0.06)
-            tx(s, bx, py + 0.08, pw, 0.26, tag, 10.5, K["accent"], bold=True, align=PP_ALIGN.CENTER)
+            tx(s, bx, py + 0.08, pw, 0.26, tag, 10.5, K["ornament"], bold=True, align=PP_ALIGN.CENTER)
             tx(s, bx + 0.08, py + 0.34, pw - 0.16, ph - 0.38, name, 12, K["heading"], bold=True,
                align=PP_ALIGN.CENTER)
             self.arrow(s, rx + rw * (k + 0.5) / n, y + rh_, bx + pw / 2, py, K["border_strong"])
@@ -1215,16 +1231,16 @@ class PptxDeckBuilder:
                 for j, it in enumerate(items):
                     t, sub = ([*list(it), ""])[:2]
                     bx = x0 + j * (sw + 0.1)
-                    rbox(s, bx, sy, sw, sh_, K["on_accent"], K["accent"], lw=1.0, radius=0.06)
-                    tx(s, bx + 0.05, sy + 0.08, sw - 0.1, 0.3, t, 12, K["accent"], bold=True, align=PP_ALIGN.CENTER)
+                    rbox(s, bx, sy, sw, sh_, K["on_accent"], K["ornament"], lw=1.0, radius=0.06)
+                    tx(s, bx + 0.05, sy + 0.08, sw - 0.1, 0.3, t, 12, K["ornament"], bold=True, align=PP_ALIGN.CENTER)
                     if sub:
                         if sh_ < 0.72 or self.n_lines(sub, sw - 0.17, 10) * 0.2 > sh_ - 0.45:
                             self.warn("overflow_pred", f"트리 하위 상자 보조 설명 넘침: {t}")
                         tx(s, bx + 0.06, sy + 0.4, sw - 0.12, sh_ - 0.45, sub, 10, K["muted"], align=PP_ALIGN.CENTER)
-                    self.arrow(s, x0 + pw / 2, py + ph, bx + sw / 2, sy, K["accent"])
+                    self.arrow(s, x0 + pw / 2, py + ph, bx + sw / 2, sy, K["ornament"])
         if band:
             by = y + h - band_h
-            rbox(s, x, by, w, band_h, K["accent_soft"], K["accent"], lw=1.0, radius=0.2, dash=True)
+            rbox(s, x, by, w, band_h, K["ornament_soft"], K["ornament"], lw=1.0, radius=0.2, dash=True)
             tx(s, x, by, w, band_h, f"**{band[0]}**  —  {band[1]}", 12.5, K["heading"], align=PP_ALIGN.CENTER,
                anchor=MSO_ANCHOR.MIDDLE)
 
@@ -1243,8 +1259,8 @@ class PptxDeckBuilder:
             self.chap_start[sp["mark"]] = self.n
         chap = sp.get("chap", "")
         pw = len(chap) * 10 / 72 * 0.95 + 0.36
-        rbox(s, ML, 0.4, pw, 0.3, K["accent_soft"], radius=0.5)
-        tx(s, ML, 0.4, pw, 0.3, chap, 10, K["accent"], bold=True, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+        rbox(s, ML, 0.4, pw, 0.3, K["ornament_soft"], radius=0.5)
+        tx(s, ML, 0.4, pw, 0.3, chap, 10, K["ornament"], bold=True, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
         bw = len(sp["badge"]) * 10 / 72 + 0.4 if sp.get("badge") else 0
         if sp.get("item"):
             # 항 제목 표시: 절 경로(작게·흐리게) + 항 제목(크게·진하게)을 한 줄에
@@ -1257,7 +1273,7 @@ class PptxDeckBuilder:
             tf.margin_top = tf.margin_bottom = Pt(0)
             p_ = tf.paragraphs[0]
             for txt, sz, col in ((f"{sp.get('crumb', '')}{_CRUMB_SEP}" if sp.get("crumb") else "", 10, K["muted"]),
-                                 (sp["item"], 13, K["accent"])):
+                                 (sp["item"], 13, K["ornament"])):
                 if not txt:
                     continue
                 r = p_.add_run()
@@ -1276,7 +1292,7 @@ class PptxDeckBuilder:
             tx(s, ML + CW - bw, 0.4, bw, 0.3, sp["badge"], 10, K["caution"], bold=True, align=PP_ALIGN.CENTER,
                anchor=MSO_ANCHOR.MIDDLE)
         box(s, ML, self.RULE, CW, 0.012, K["border"])
-        box(s, ML, self.RULE - 0.015, 0.45, 0.04, K["accent"])
+        box(s, ML, self.RULE - 0.015, 0.45, 0.04, K["ornament"])
         hl = sp["headline"]
         # 헤드라인 크기 — 한 줄에 안 들면 한 번만(headline_tight) 줄이고, 그래도 두 줄이면 경고(더 줄이지 않음)
         hs = self.HS if self.n_lines(hl, CW, self.HS) <= 1 else self.HS_TIGHT
@@ -1315,7 +1331,7 @@ class PptxDeckBuilder:
         em = sp.get("emphasis")
         if sp.get("lead"):
             self.lead(s, ML, y, bw, 0.5, sp["lead"], 16, em)
-            y += self.text_h(sp["lead"], bw, 16) + 0.2
+            y += self.lead_h(sp["lead"], bw, 16, em) + 0.2
         items = sp.get("bullets", [])
         size = 16
         while size > 13 and sum(self.text_h(t, bw - 0.26, size) + 12 / 72 for t in items) > bot - y:
@@ -1363,7 +1379,7 @@ class PptxDeckBuilder:
             lab, val, sub = ([*list(row), "", "", ""])[:3]
             hit = em.get("card") == k + 1
             name = em["tone"] if hit and em.get("tone") else (row[3] if len(row) > 3 else None)
-            fg, _ = self.tone(name, k, CARD_SEQ)
+            fg, _ = self.tone(name, k, self._card_seq)
             x = ML + k * (cw + gap)
             # 강조 칸이면 회색 뜻이어도 굵은 테두리(흑백 단서, V-58)
             self.card_box(s, x, TOP, cw, chh, fg, self.hot(name) or hit)
@@ -1390,7 +1406,7 @@ class PptxDeckBuilder:
         y = TOP
         if sp.get("lead"):
             self.lead(s, ML, y, CW, 0.4, sp["lead"], 14, em)
-            y += self.text_h(sp["lead"], CW, 14) + 0.12
+            y += self.lead_h(sp["lead"], CW, 14, em) + 0.12
         self.draw_visual(s, dict(t, kind="table", fill=True, size=t.get("size", 14), _em=em), ML, y, CW, bot - y)
 
     def T5(self, sp):
@@ -1492,13 +1508,13 @@ class PptxDeckBuilder:
             rbox(s, ML, y, lw_, h, K["on_accent"], K["border"], radius=0.05)
             c = s.shapes.add_shape(MSO_SHAPE.OVAL, I(ML + 0.22), I(y + 0.2), I(0.46), I(0.46))
             c.fill.solid()
-            c.fill.fore_color.rgb = K["accent"]
+            c.fill.fore_color.rgb = K["ornament"]
             c.line.fill.background()
             tx(s, ML + 0.22, y + 0.2, 0.46, 0.46, str(k), 15, K["on_accent"], bold=True, align=PP_ALIGN.CENTER,
                anchor=MSO_ANCHOR.MIDDLE)
             tx(s, ML + 0.85, y + 0.12, lw_ - 1.0, 0.34, m["title"], 15, K["heading"], bold=True)
             tx(s, ML + 0.85, y + 0.46, lw_ - 1.0, h - 0.7, m["body"], 12, K["text"])
-            tx(s, ML + 0.85, y + h - 0.32, lw_ - 1.0, 0.25, m.get("ref", ""), 9.5, K["accent"], bold=True)
+            tx(s, ML + 0.85, y + h - 0.32, lw_ - 1.0, 0.25, m.get("ref", ""), 9.5, K["ornament"], bold=True)
             y += h + 0.18
         x0 = ML + lw_ + 0.45
         w0 = CW - lw_ - 0.45
@@ -1509,7 +1525,7 @@ class PptxDeckBuilder:
             sid, name, rng = ([*list(row), "", "", ""])[:3]
             yy = TOP + 0.35 + i * rh
             box(s, x0, yy + rh - 0.01, w0, 0.008, K["border"])
-            tx(s, x0, yy, 0.75, rh, sid, 12, K["accent"], bold=True, anchor=MSO_ANCHOR.MIDDLE)
+            tx(s, x0, yy, 0.75, rh, sid, 12, K["ornament"], bold=True, anchor=MSO_ANCHOR.MIDDLE)
             tx(s, x0 + 0.75, yy, w0 - 1.8, rh, name, 12.5, K["heading"], anchor=MSO_ANCHOR.MIDDLE)
             tx(s, x0 + w0 - 1.05, yy, 1.05, rh, rng, 10, K["muted"], align=PP_ALIGN.RIGHT, anchor=MSO_ANCHOR.MIDDLE)
 
@@ -1522,7 +1538,7 @@ class PptxDeckBuilder:
         y = TOP - 0.1
         if sp.get("lead"):
             self.lead(s, ML, y, CW, 0.4, sp["lead"], 14, sp.get("emphasis"))
-            y += self.text_h(sp["lead"], CW, 14) + 0.08
+            y += self.lead_h(sp["lead"], CW, 14, sp.get("emphasis")) + 0.08
         cap = im.get("caption")
         hh = bot - y - (0.3 if cap else 0)
         self.picture(s, im["src"], ML, y, CW, hh)
@@ -1630,7 +1646,7 @@ class PptxDeckBuilder:
         K, tx, ML, CW, TOP, BOT = self.K, self.tx, self.ML, self.CW, self.TOP, self.BOT
         s = self.new()
         box(s, ML, self.RULE, CW, 0.012, K["border"])
-        box(s, ML, self.RULE - 0.015, 0.45, 0.04, K["accent"])
+        box(s, ML, self.RULE - 0.015, 0.45, 0.04, K["ornament"])
         tx(s, ML, self.HL_TOP, CW, 0.8, sp.get("headline") or "목차", self.HS, K["heading"], bold=True,
            anchor=MSO_ANCHOR.MIDDLE)
         items = sp["items"]
@@ -1639,7 +1655,7 @@ class PptxDeckBuilder:
             no, name, desc = ([*list(row), "", "", ""])[:3]
             y = TOP + i * rh
             box(s, ML, y + rh - 0.01, CW, 0.008, K["border"])
-            tx(s, ML, y, 1.1, rh, f"제{no}장" if str(no).isdigit() else str(no), 14, K["accent"], bold=True,
+            tx(s, ML, y, 1.1, rh, f"제{no}장" if str(no).isdigit() else str(no), 14, K["ornament"], bold=True,
                anchor=MSO_ANCHOR.MIDDLE)
             tx(s, ML + 1.2, y, 3.6, rh, name, 16, K["heading"], bold=True, anchor=MSO_ANCHOR.MIDDLE)
             tx(s, ML + 4.9, y, 5.9, rh, desc, 12, K["muted"], anchor=MSO_ANCHOR.MIDDLE)
