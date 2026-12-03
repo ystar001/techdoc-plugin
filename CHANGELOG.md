@@ -6,6 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (v1.12.1 — 설치 갱신·본문 글꼴)
+
+- **갱신 뒤 마켓 위치가 사라진 옛 폴더를 가리킴(검증 V-89)** — `/techdoc-update` 뒤에도 `/plugin` 마켓 조회가 사라진 옛 판 폴더를 가리키지 않는다. `update_plugin`이 ④ json 기록 단계에서 `installed_plugins.json`에 이어 `known_marketplaces.json`의 `installLocation`도 고친다: 옛 installPath를 가리키던 항목(과 같은 캐시 `techdoc-plugin/<판>` 아래 이미 사라진 판 폴더를 가리키던 끊긴 기록)만 새 판 폴더로, `lastUpdated` 갱신·백업 `known_marketplaces.json.bak-<UTC 시각>`·임시 파일 뒤 교체. 다른 마켓·사용자 개발 폴더 등록은 바이트까지 그대로, 갱신이 실패하면 두 json을 시작 바이트로 되돌린다. 출력 「마켓 위치도 새 판으로: <마켓 이름>」, 인자 `--marketplaces-json`. 새 함수 `marketplaces_path`·`record_marketplaces`. doctor 22번째 항목 `marketplace location`(techdoc 마켓 위치가 없는 폴더면 경고 + `/techdoc-update --force`·`/plugin` 처방). 시험 `tests/test_update_plugin_marketplace_v89.py`·`test_v89_doctor_*`.
+- **본문 글꼴 동봉 — Pretendard가 없는 PC에서도 책 PDF 본문이 내장 Pretendard(Type3 아님)로(검증 V-90)** — Pretendard 1.201 정적 굵기 400·600·700·800(WOFF2, 글자 그대로)과 `OFL.txt`를 `techdoc_core/renderers/assets/vendor/pretendard/`에 무결성 목록과 함께 둔다(배포 ZIP 약 +3.1 MB). 새 모듈 `techdoc_core/design/fonts.py`(`BundledFont`·`bundled_body_fonts`·`body_font_face_css`): 책 PDF 인쇄 CSS는 `url()`만(시스템 가변 글꼴을 먼저 집지 않음, `pdf_book.body_font_css`), 웹북은 `local()` 뒤 `url()`로 출력 `assets/vendor/pretendard/`에 복사. 토큰 `font.body` 첫 글꼴이 다른 프로젝트에는 면을 걸지 않는다. 기호 글꼴 면(V-60)은 그대로. 개발자용 `scripts/build_body_fonts.py`(정적 TTF → WOFF2, sha256 출력). 시험 `tests/test_body_font_v90.py`.
+- **doctor 본문 글꼴 거짓 경고·상세 잘림(검증 V-20·V-90)** — `check_body_font`가 동봉 파일 → 시스템 글꼴(matplotlib 캐시 + `findSystemFonts` 파일 + 사용자별 글꼴 폴더 Windows `%LOCALAPPDATA%\Microsoft\Windows\Fonts`·HKCU 글꼴 등록, macOS `~/Library/Fonts`, Linux `~/.local/share/fonts`) 차례로 보고, 동봉 파일이 있으면 OK 「동봉 글꼴 사용」. 사용자별로 설치한 Pretendard를 「미설치」로 알리던 오탐을 고침. 결과 표 상세 칸은 30자에서 자르지 않고 다음 줄로 이어 찍는다. 시험 `test_v20_*`·`test_v90_per_user_font_dir_detected`·`test_v90_body_font_ok_when_only_per_user`.
+
 ## [1.12.0] — 2026-12-02
 
 이 판의 줄기: **기획 우선 게이트**(`/techdoc-plan` → 사용자 `/techdoc-plan-approve` 뒤에만 조사·작성·렌더) · **발표자료**(`/techdoc-deck`·콘티 승인 `/techdoc-deck-approve`, 웹 덱·PPTX) · **중간 표현 IR 렌더**(웹북·단일파일 HTML·책 조판 PDF·DOCX·MD가 같은 IR에서, 저자-연도 인용) · **디자인 토큰**(값은 토큰 파일에만) · **원칙 주입·P0 최우선 규칙** · **규칙 기록 꼴과 헌장** · 게이트 90 → 107종. 슬래시 명령 20 → 24종(`/techdoc-plan`·`/techdoc-plan-approve`·`/techdoc-deck`·`/techdoc-deck-approve`). 수준별 판(일반용·요약본)은 **다음 판에서 제공 예정** — 이 판은 원본(전문가용)만 만든다.

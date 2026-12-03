@@ -9,7 +9,7 @@ v1.12부터 모든 문서는 **기획서를 먼저 쓰고 사용자가 승인한
 ## 1. 첫 실행 체크리스트
 
 ```
-1. /techdoc-doctor                     # 환경 진단 21항목 — FAIL 0이면 된다
+1. /techdoc-doctor                     # 환경 진단 22항목 — FAIL 0이면 된다
 2. /techdoc-demo                       # 3분 점검 (동봉 승인 fixture → demo_output/)
 3. /techdoc-plan "테스트 제목"          # 실제 기획 시작 (승인 안내에서 멈춤)
 ```
@@ -248,7 +248,7 @@ Anthropic API 키는 필요 없다 — Claude Code 세션 자격증명을 쓴다
 
 ```
 # 진단·점검
-/techdoc-doctor                                         환경 진단 21항목
+/techdoc-doctor                                         환경 진단 22항목
 /techdoc-demo [--output DIR]                            3분 점검
 /techdoc-update [--check|--force]                       최신 판으로 갱신
 

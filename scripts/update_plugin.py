@@ -23,6 +23,10 @@ techdoc 항목 `installPath`다(findings F108). v1.12부터 **새 판 폴더**
     python -m scripts.update_plugin --yes      # 확인 없이 적용 (비대화식)
     python -m scripts.update_plugin --installed-json <path>   # json 위치 지정
     python -m scripts.update_plugin --scope user               # 그 scope 항목만 (user|project|local)
+    python -m scripts.update_plugin --marketplaces-json <path> # 마켓 기록 json 위치 지정
+
+옛 installPath를 가리키던 마켓 위치(`known_marketplaces.json`의 installLocation)도 같은 json 기록 단계에서
+새 판 폴더로 고친다(검증 V-89 — 다른 마켓·사용자 개발 폴더 등록은 건드리지 않음, 실패하면 함께 되돌림).
 """
 
 from __future__ import annotations
@@ -38,7 +42,7 @@ import stat
 import sys
 import tempfile
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
@@ -625,6 +629,86 @@ def record_installs(json_path: Path,
     return backup
 
 
+MARKETPLACES_JSON = "known_marketplaces.json"
+
+
+def marketplaces_path() -> Path:
+    """Claude Code 마켓 기록 json 경로 — 홈 아래 기본값(호출 시점에 계산, 검증 V-89)."""
+    return Path.home() / ".claude" / "plugins" / MARKETPLACES_JSON
+
+
+def _canon(p: Path | str) -> str:
+    """비교용 정규 경로 문자열 — 절대 경로·대소문자·구분자 정리(있으면 실제 경로)."""
+    try:
+        q = Path(os.path.abspath(str(p))).resolve()
+    except (OSError, RuntimeError):
+        q = Path(os.path.abspath(str(p)))
+    return os.path.normcase(str(q))
+
+
+def _marketplace_target(loc: str, moves: dict[Path, Path]) -> Path | None:
+    """마켓 installLocation → 바꿀 새 경로(없으면 None).
+
+    ① 옛 installPath(`moves`의 키)와 같은 정규 경로면 그 새 경로. ② 사라진 폴더이고 키와 같은 부모
+    (`<캐시>/<마켓>/techdoc-plugin/`) 아래 판 폴더 꼴이면 — 이전 갱신이 남긴 끊긴 기록(V-89 그 자체) — 그
+    키의 새 경로. 있는 폴더·다른 부모(사용자가 등록한 개발 폴더·다른 마켓)는 건드리지 않는다."""
+    c = _canon(loc)
+    for old, new in moves.items():
+        if c == _canon(old):
+            return new
+    p = Path(os.path.abspath(loc))
+    if p.exists() or not VERSION_RE.match(p.name):
+        return None
+    for old, new in moves.items():
+        if _canon(p.parent) == _canon(Path(old).parent):
+            return new
+    return None
+
+
+def record_marketplaces(mp_json: Path, moves: dict[Path, Path], now=None,
+                        changed: list[str] | None = None) -> Path | None:
+    """마켓 기록의 installLocation을 새 판 폴더로 — 옛 installPath를 가리키던 항목만(검증 V-89).
+
+    `moves` = {옛 installPath(정규 경로): 새 installPath}. 바꾼 항목의 `installLocation`·`lastUpdated`만
+    고치고(다른 칸·다른 마켓·순서는 그대로) 백업 `known_marketplaces.json.bak-<UTC 시각>` 경로를 돌려준다.
+    바꿀 항목이 없거나 파일이 없거나 읽지 못하면 None(파일 무변경). 임시 파일에 쓴 뒤 `os.replace`.
+    `changed`를 주면 바꾼 마켓 이름을 덧붙인다(출력용).
+    """
+    from datetime import datetime, timezone
+
+    if not mp_json.is_file():
+        return None
+    try:
+        data = json.loads(mp_json.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    now = now or datetime.now(timezone.utc)
+    stamp = now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
+    names = []
+    for name, ent in data.items():
+        loc = ent.get("installLocation") if isinstance(ent, dict) else None
+        if not isinstance(loc, str) or not loc:
+            continue
+        new = _marketplace_target(loc, moves)
+        if new is None or _canon(new) == _canon(loc):
+            continue
+        ent["installLocation"] = str(new)
+        ent["lastUpdated"] = stamp
+        names.append(str(name))
+    if not names:
+        return None
+    backup = json_backup_path(mp_json, now)
+    shutil.copy2(mp_json, backup)
+    tmp = mp_json.with_name(mp_json.name + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, mp_json)
+    if changed is not None:
+        changed.extend(names)
+    return backup
+
+
 def record_install(entry: InstallEntry, version: str) -> Path:
     """항목 하나의 version·lastUpdated 갱신(installPath 유지) — `record_installs`의 얇은 래퍼."""
     return record_installs(entry.json_path, [(entry, version, entry.install_path)])
@@ -691,6 +775,7 @@ class InstallOutcome:
     pruned: list[Path]                            # 정리한 오래된 백업
     prune_failed: list[tuple[Path, str]]          # 정리하려다 실패한 백업과 이유(일부 남았을 수 있음)
     warnings: list[str]                           # 커밋 뒤 정리 중 문제(설치는 끝남)
+    marketplaces: list[str] = field(default_factory=list)   # 위치를 새 판으로 고친 마켓 이름(V-89)
 
     def __iter__(self):
         return iter((self.version, self.results, self.backup_dir))
@@ -701,8 +786,12 @@ def install_new_version(
     todo: list[InstallEntry],
     all_entries: list[InstallEntry],
     json_path: Path,
+    mp_json: Path | None = None,
 ) -> InstallOutcome:
     """새 판을 **새 폴더** `<캐시>/<이름>/<판>/`에 깨끗이 설치하고 항목의 installPath를 그리로 옮긴다.
+
+    `mp_json`(기본: json 옆 `known_marketplaces.json`) — ④에서 옛 installPath를 가리키던 마켓 위치도 새 판
+    폴더로 고친다(검증 V-89, 파일이 없으면 건너뜀). 되돌릴 때는 이 파일도 시작 때 바이트로.
 
     출처 원칙(수정 1차): 이 도구는 자기가 만들었거나 Claude Code 캐시 안에 있다고 증명할 수 있는 것만
     옮기고, 지우는 것은 이 실행이 만든 것과 표지(`BACKUP_MARKER`)가 있는 자기 백업뿐이다.
@@ -710,7 +799,7 @@ def install_new_version(
     - 폴더 이동은 같은 볼륨의 이름 바꾸기(`os.rename`)만 — 복사 뒤 삭제로 대신하지 않는다.
 
     순서: ① 임시 폴더에 풀고 plugin.json 검증 ② 같은 이름 폴더가 있으면 백업으로 옮김 ③ 임시 폴더를 새
-    판 폴더로 이동 ④ json 기록(한 번) ⑤ 더는 아무 항목도 안 쓰는 옛 폴더를 백업으로 옮김 — 쓰는
+    판 폴더로 이동 ④ json 기록(installed_plugins 한 번 + 마켓 위치) ⑤ 더는 아무 항목도 안 쓰는 옛 폴더를 백업으로 옮김 — 쓰는
     프로세스가 있어 옮기지 못하면 **그대로 두고** 경고하며 다음 실행 때 다시 시도한다(설치는 이미 새 판).
     ①~④의 어떤 예외에서도 되돌린다(만든 폴더 제거·옮긴 폴더 복귀·json을 시작 때 바이트로) — 실패하면
     PluginError, 되돌리기도 일부 실패하면 `RollbackIncompleteError`(남은 것을 메시지에 적음).
@@ -730,10 +819,14 @@ def install_new_version(
     backups = json_path.parent / UPDATE_BACKUPS_DIR
     journal: list[tuple] = []        # ("created", 폴더) · ("backupdir", 폴더) · ("moved", 원래, 백업)
     holder: dict[str, Path] = {}
-    json_before = json_path.read_bytes() if json_path.is_file() else None
+    mp_json = mp_json or json_path.with_name(MARKETPLACES_JSON)
+    # 되돌리기 일지 — json 둘의 시작 바이트(없던 파일은 None: 되돌릴 때 만들지 않는다)
+    starts = {p: (p.read_bytes() if p.is_file() else None) for p in (json_path, mp_json)}
     bak_path = json_backup_path(json_path, now)
-    json_tmp = json_path.with_name(json_path.name + ".tmp")
-    ours_absent = {p: not p.exists() for p in (bak_path, json_tmp)}
+    ours = [bak_path, json_path.with_name(json_path.name + ".tmp"),
+            json_backup_path(mp_json, now), mp_json.with_name(mp_json.name + ".tmp")]
+    ours_absent = {p: not p.exists() for p in ours}
+    mp_changed: list[str] = []
 
     def _backup_dir() -> Path:
         if "dir" not in holder:
@@ -800,19 +893,24 @@ def install_new_version(
         # ④ json
         results = [(e, new_paths[c.parent]) for e, c in canon]
         record_installs(json_path, [(e, version, p) for e, p in results], now=now)
+        record_marketplaces(mp_json, {c: new_paths[c.parent] for _e, c in canon}, now=now,
+                            changed=mp_changed)
     except BaseException as exc:
         failures = _undo(journal)
-        try:   # I1 — json은 시작 때 바이트로(어디서 실패했든), 이번에 만든 .bak·.tmp는 지운다
-            if json_before is not None and (
-                    not json_path.is_file() or json_path.read_bytes() != json_before):
-                restore = json_path.with_name(json_path.name + ".restore")
-                restore.write_bytes(json_before)
-                os.replace(restore, json_path)
+        for p, before in starts.items():   # I1·V-89 — json 둘은 시작 때 바이트로(어디서 실패했든)
+            try:
+                if before is not None and (not p.is_file() or p.read_bytes() != before):
+                    restore = p.with_name(p.name + ".restore")
+                    restore.write_bytes(before)
+                    os.replace(restore, p)
+            except OSError as e:
+                failures.append(f"{p.name} 복원 실패: {e} — 백업: {json_backup_path(p, now)}")
+        try:   # 이번에 만든 .bak·.tmp는 지운다
             for p, absent in ours_absent.items():
                 if absent and p.exists():
                     p.unlink()
         except OSError as e:
-            failures.append(f"installed_plugins.json 복원 실패: {e} — 백업: {bak_path}")
+            failures.append(f"갱신 중 만든 백업·임시 파일 정리 실패: {e}")
         detail = str(exc) if isinstance(exc, PluginError) else f"{type(exc).__name__}: {exc}"
         if failures:
             raise RollbackIncompleteError(
@@ -822,7 +920,7 @@ def install_new_version(
             raise
         raise PluginError(detail) from exc
     # ⑤ 커밋 뒤 — 설치는 이미 새 판. 여기서의 어떤 실패도 되돌리지 않고 경고만(수정 2차 I3)
-    out = InstallOutcome(version, results, None, [], [], [], [])
+    out = InstallOutcome(version, results, None, [], [], [], [], mp_changed)
     try:
         _after_commit(out, json_path, backups, holder, keep, new_paths, canon, _move_to_backup)
     except Exception as e:  # 커밋 뒤 정리 실패는 설치를 깨지 않으므로 알리기만
@@ -947,6 +1045,8 @@ def main(
                         help="installed_plugins.json 경로 (기본: ~/.claude/plugins/…)")
     parser.add_argument("--scope", choices=SCOPES,
                         help="이 scope의 설치 항목만 갱신 (기본: techdoc의 모든 scope·항목)")
+    parser.add_argument("--marketplaces-json",
+                        help="known_marketplaces.json 경로 (기본: installed_plugins.json 옆, 검증 V-89)")
     args = parser.parse_args(argv)
     _ensure_utf8_stdout()
 
@@ -1057,7 +1157,8 @@ def main(
         if entries:
             # v1.12: 새 판 폴더에 깨끗이 설치하고 모든 항목의 installPath를 옮긴다(롤백은 함수 안)
             try:
-                out = install_new_version(zip_path, todo, all_entries, json_path)
+                mp_json = Path(args.marketplaces_json) if args.marketplaces_json else None
+                out = install_new_version(zip_path, todo, all_entries, json_path, mp_json)
             except RollbackIncompleteError as e:
                 print(f"치명적 (apply): {e}", file=sys.stderr)
                 return 1
@@ -1071,6 +1172,8 @@ def main(
                       f"{e.install_path} -> {new_path}")
             print(f"installed_plugins.json 갱신 ({len(out.results)}개 항목, 백업: "
                   f"{json_path.name}.bak-*)")
+            for name in out.marketplaces:
+                print(f"마켓 위치도 새 판으로: {name}")
             print(f"설치 판(installPath 기준): v{installed}")
             print_reload_hint()
             for path, why in out.left_in_place:

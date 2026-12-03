@@ -43,6 +43,7 @@ from urllib.parse import unquote
 
 import yaml
 
+from techdoc_core.design.fonts import FONT_DIR, body_font_face_css
 from techdoc_core.design.tokens import Tokens
 from techdoc_core.render.docmeta import DocMeta, source_date_epoch
 from techdoc_core.render.ir import IRBook
@@ -804,6 +805,15 @@ def symbol_font_css(t: Tokens) -> str:
     return "\n".join(rules) + "\n"
 
 
+def body_font_css(t: Tokens) -> str:
+    """동봉 본문 글꼴 면(검증 V-90) — 절대 `file:` URI의 `url()`만, 시스템 글꼴을 먼저 찾지 않는다.
+
+    가족 이름은 토큰 `font.body` 첫 이름과 같을 때만 건다 — `--tok-font-body`의 첫 이름이 시스템에 깔린
+    가변 글꼴 대신 이 정적 파일로 풀려 본문이 내장 글꼴(Type3 아님)로 찍힌다. 기호 면은 그 앞에 그대로."""
+    fams = t.get("font.body") or []
+    return body_font_face_css("print", FONT_DIR.as_uri() + "/", family=fams[0] if fams else "")
+
+
 def _esc(s: str) -> str:
     return _html.escape(s or "")
 
@@ -846,8 +856,8 @@ def assemble_html(units: list[Unit], pages: dict[int, PageBody], *, tokens: Toke
     """
     t = tokens
     print_css = _asset_text(PRINT_CSS, t)
-    css = (_css(t) + _asset_text("webbook-reader.css", t) + print_css + symbol_font_css(t)
-           + figure_css() + page_css(t, units, title))
+    css = (_css(t) + _asset_text("webbook-reader.css", t) + print_css + body_font_css(t)
+           + symbol_font_css(t) + figure_css() + page_css(t, units, title))
     first_body = next((u.key for u in units if not u.front), None)
     blank_set = set(blanks)
     parts_html = []

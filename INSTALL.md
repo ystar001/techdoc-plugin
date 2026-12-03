@@ -86,11 +86,14 @@ playwright install chromium           # 책 PDF·그림 실측·DOCX 그림 변�
 /techdoc-doctor
 ```
 
-21개 항목을 검사한다. **`FAIL: 0`이면 설치 완료**다. `WARN`은 해당 기능을 쓸 때만 필요한 것이다.
+22개 항목을 검사한다. **`FAIL: 0`이면 설치 완료**다. `WARN`은 해당 기능을 쓸 때만 필요한 것이다.
+
+**본문 글꼴**: 플러그인에 Pretendard 정적 굵기 파일(400·600·700·800, WOFF2, SIL OFL 1.1 — `techdoc_core/renderers/assets/vendor/pretendard/OFL.txt`)이 들어 있다. 책 PDF는 시스템 글꼴을 찾지 않고 이 파일로 본문을 찍어 Pretendard가 없는 PC에서도 본문이 내장 글꼴(Type3 아님)로 들어가고, 웹북은 설치된 Pretendard를 먼저 쓰고 없으면 이 파일을 싣는다. 따로 설치하지 않아도 된다(matplotlib 그림 글자까지 맞추려면 시스템 설치). doctor는 시스템 글꼴 폴더와 사용자별 글꼴 폴더(Windows `%LOCALAPPDATA%\Microsoft\Windows\Fonts`, macOS `~/Library/Fonts`, Linux `~/.local/share/fonts`)를 모두 본다.
 
 | 흔한 WARN | 뜻 | 필요할 때 |
 |---|---|---|
-| `body font (token)` — Pretendard 미설치 | 대체 글꼴(Noto Sans KR 등)로 렌더 | 디자인 토큰 글꼴 그대로 찍으려면 Pretendard 설치 |
+| `body font (token)` — 미설치·동봉 파일 없음 | 동봉 글꼴 파일이 빠진 설치 — 대체 글꼴(Noto Sans KR 등)로 렌더 | 플러그인 재설치(또는 Pretendard 설치) |
+| `marketplace location` — 없는 폴더 | 마켓 기록이 사라진 옛 판 폴더를 가리킴(`/plugin` 마켓 조회 오류) | `/techdoc-update --force` 또는 `/plugin`으로 마켓 다시 추가 |
 | `TECHDOC_PDF_OWNER_PW` 없음 | 배포본 PDF 암호가 없음 | `/techdoc-render --pdf --release`를 쓸 때만 |
 | `deck (pptx·Pillow·fonts)` | 덱 의존성·글꼴 | 발표자료(`/techdoc-deck`)를 만들 때만 |
 | `fitz` 없음 | PyMuPDF 미설치 | 참고자료 PDF 읽기·배포본 워터마크 |

@@ -21,6 +21,7 @@ premium(다크 에디토리얼)·slate(다크) 4종. 디자인 값(색·치수·
   ├── assets/{webbook.css, webbook-reader.css, webbook.js, search.js}
   ├── assets/search/{manifest.js, NN.js}   (전문 색인 — 검색창을 처음 쓸 때 불러온다)
   ├── assets/vendor/{mermaid,mathjax}/      (쓰는 쪽이 있을 때만, LICENSE 포함)
+  ├── assets/vendor/pretendard/             (동봉 본문 글꼴 woff2 + OFL.txt — 토큰 첫 글꼴일 때, V-90)
   └── <Part-dir>/<card_id>.html  (Part별 카드/병합 페이지)
 
 단일 파일 render(`scripts.render`)와 독립 — opt-in 경로.
@@ -33,6 +34,8 @@ import re
 import shutil
 from pathlib import Path
 
+from techdoc_core.design.fonts import FONT_DIR, body_font_face_css, bundled_body_fonts
+from techdoc_core.design.fonts import LICENSE_FILE as FONT_LICENSE
 from techdoc_core.design.tokens import THEME_ALIASES as TOKEN_THEME_ALIASES
 from techdoc_core.design.tokens import Tokens, load_tokens, themes_dir
 from techdoc_core.localize import localize_terms
@@ -552,7 +555,9 @@ class WebbookExporter:
                     raise ValueError(f"판본 배지 color_token {token!r}를 토큰에서 못 찾음: {e}") from e
         assets = output_dir / "assets"
         assets.mkdir(parents=True, exist_ok=True)
-        _write(assets / "webbook.css", _css(t))  # 기본 층(표지·목차·본문 공통) — 이전과 같다
+        # 동봉 본문 글꼴 면(V-90 — local() 뒤 assets/vendor/pretendard/, 파일 머리) + 기본 층(표지·목차·본문
+        # 공통 — 이전과 같다)
+        _write(assets / "webbook.css", self._copy_fonts(assets, t) + _css(t))
         _write(assets / _READER_CSS, _asset_text(_READER_CSS, t))  # 본문 쪽 읽기 층
         _write(assets / "webbook.js", mermaid_config_js() + _asset_text("webbook.js", t))
         _write(assets / "search.js", _asset_text("search.js", t))
@@ -606,6 +611,26 @@ class WebbookExporter:
         manifest = {"files": names, "pages": len(records)}
         _write(sdir / "manifest.js",
                "window.TD_SEARCH_MANIFEST=" + json.dumps(manifest, ensure_ascii=False) + ";\n")
+
+    @staticmethod
+    def _copy_fonts(assets: Path, t: Tokens) -> str:
+        """동봉 본문 글꼴(V-90)을 `assets/vendor/pretendard/`로 복사(바이트 그대로, `OFL.txt` 포함)하고
+        webbook.css에 덧붙일 웹 면(@font-face, local() 뒤 상대 url())을 돌려준다.
+
+        토큰 `font.body` 첫 이름이 동봉 가족이 아니면 복사하지 않고 빈 문자열. 다시 렌더하면 이 폴더는
+        지우고 다시 쓴다(묵은 파일 없음)."""
+        fams = t.get("font.body") or []
+        css = body_font_face_css("web", f"vendor/{FONT_DIR.name}/", family=fams[0] if fams else "")
+        dest = assets / "vendor" / FONT_DIR.name
+        if dest.is_dir():
+            shutil.rmtree(dest)
+        if not css:
+            return ""
+        dest.mkdir(parents=True)
+        for f in [*(b.path for b in bundled_body_fonts()), FONT_DIR / FONT_LICENSE]:
+            if f.is_file():
+                shutil.copyfile(f, dest / f.name)
+        return css
 
     @staticmethod
     def _copy_vendor(assets: Path, records: list[dict]) -> None:

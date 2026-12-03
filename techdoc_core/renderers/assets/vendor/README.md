@@ -8,6 +8,18 @@
 |---|---|---|---|---|---|---|
 | `mermaid/` | mermaid | 11.4.1 | `mermaid.min.js` | 2,571,900 B | MIT (`mermaid/LICENSE`) | https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js |
 | `mathjax/` | MathJax | 3.2.2 | `es5/tex-svg-full.js` | 2,275,113 B | Apache-2.0 (`mathjax/LICENSE`) | https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg-full.js |
+| `pretendard/` | Pretendard (본문 글꼴) | 1.201 | `Pretendard-{Regular,SemiBold,Bold,ExtraBold}.woff2` | 762,272 · 776,872 · 782,432 · 784,800 B | SIL OFL 1.1 (`pretendard/OFL.txt`, Copyright © 2021 Kil Hyung-jin) | 정적 TTF(같은 판)를 `scripts.build_body_fonts`로 WOFF2 그릇에만 다시 담음 |
+
+## 본문 글꼴 `pretendard/` (v1.12.1, 검증 V-90)
+
+- 책 PDF 본문이 글꼴이 없는 PC에서도 내장 글꼴(Type3 아님)로 찍히게 둔다. 인쇄 CSS는 `url()`만(시스템 가변 글꼴을
+  먼저 집지 않게), 웹북 CSS는 `local()` 뒤 `url()` — `techdoc_core/design/fonts.py`.
+- **정적 굵기 파일만**(가변 글꼴 아님). 굵기는 인쇄·웹 CSS가 실제로 쓰는 `font-weight`를 세어 400·600·700·800으로
+  정했다(500·650·750·850·900은 CSS 굵기 맞춤 규칙이 가까운 면을 고른다 — 흉내 굵기 없음).
+- 글자를 빼지 않았다(부분집합 없음). 바꾼 것은 그릇(TTF → WOFF2)뿐이고 글꼴 안 시각 값도 다시 계산하지 않아
+  같은 원본 → 같은 바이트다. 원 배포처의 공식 WOFF2로 바꿔 넣을 때는 같은 파일 이름으로 두고 이 표·
+  `MANIFEST.sha256`을 고친다.
+- 웹북은 이 폴더를 출력 `assets/vendor/pretendard/`로 늘 복사한다(토큰 `font.body` 첫 글꼴이 Pretendard일 때).
 
 ## 무결성 목록 `MANIFEST.sha256`
 

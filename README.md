@@ -128,7 +128,7 @@ playwright install chromium
 /plugin marketplace add ~/.claude/plugins/techdoc-plugin
 /plugin install techdoc-plugin@techdoc-marketplace
 /reload-plugins
-/techdoc-doctor                       # 21개 항목 — FAIL 0이면 설치 완료(WARN은 쓸 때만 필요한 기능)
+/techdoc-doctor                       # 22개 항목 — FAIL 0이면 설치 완료(WARN은 쓸 때만 필요한 기능)
 ```
 
 ### B. 기획서 쓰고 승인하기 (v1.12부터 첫 단계)
@@ -227,7 +227,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
 │   ├── render.py          monitor.py     doctor.py
 │   ├── build_release.py
-│   ├── update_plugin.py                                 # ⭐ v1.1.0
+│   ├── build_body_fonts.py                       # v1.12.1 동봉 본문 글꼴 만들기 — 정적 TTF → WOFF2(글자 그대로), sha256 출력 (V-90)
+│   ├── update_plugin.py                                 # ⭐ v1.1.0 (v1.12.1 마켓 위치도 새 판으로, V-89)
 │   ├── export_wiki.py                                   # ⭐ v1.1.0
 │   └── wiki/                                            # ⭐ v1.1.0 신규
 │       ├── markers.py      frontmatter.py
@@ -270,6 +271,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │   └── fixers/ ledger · terms · abbr_origin · figure_call   # v1.12 본체 교정기 4종(규칙 id·멱등·dry-run 기본, D18)
 │   ├── bundles/  schema · loader · review                 # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트) · v1.12 검토 관점(D9)
 │   ├── design/   tokens                                   # v1.12 디자인 토큰 층 로더 — 렌더러는 값을 여기서만 읽음(F92), 덱 매체 media="deck"
+│   │             fonts                                    # v1.12.1 동봉 본문 글꼴(Pretendard 정적 woff2, OFL) 목록·@font-face(인쇄 url()만·웹 local() 뒤 url()) (V-90)
 │   ├── deck/     spec · ir · outline                      # v1.12 덱 설계 파일(유형 14종·상한)·덱 IR techdoc-deck/1·책 IR → 덱 뼈대 (E23-1)
 │   │             pptx_builder · measure · shapes          # v1.12-h2 PPTX 생성기(덱 IR·덱 토큰, 호환 지문·결정적 zip)·글자 폭 측정·편집 가능한 도판 ([deck])
 │   │             legacy_api                               # v1.12-h6 사용자 장 유형 모듈(deck.yaml slide_types) 호환 — 원본 생성기 이름 B를 생성기 인스턴스에 묶음
@@ -374,6 +376,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   render.py (전체 렌더링 플로)                           │
 │   deck_build.py (설계 YAML → PPTX 덱, v1.12-h2 E23)      │
 │   build_release.py (배포 ZIP 빌드)                       │
+│   build_body_fonts.py (동봉 본문 글꼴 WOFF2, v1.12.1)    │
 │   update_plugin.py (자체 갱신, v1.1.0)                   │
 │   export_wiki.py (wiki 통합, v1.1.0)                     │
 │   plan_gate.py (기획 CLI — 승인·목차 파생·이전, v1.12)   │
@@ -395,7 +398,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   qc_capture.py (디자인 검토 캡처, v1.12-h7 R4)          │
 │   deck_storyboard.py + techdoc_core.deck.storyboard      │
 │     (콘티 승인 관문, v1.12-h5 E25)                       │
-│   doctor.py (환경 진단 21항목)                           │
+│   doctor.py (환경 진단 22항목)                           │
 │   migrate.py (schema_version 변환)                       │
 │   monitor.py (writer_state 실시간 폴링)                  │
 ├─────────────────────────────────────────────────────────┤
@@ -1052,7 +1055,7 @@ techdoc_auto: true
 
 | 그룹 | 명령 | 핵심 역할 | 소요 |
 |---|---|---|---|
-| **유틸** | `/techdoc-doctor` | 환경 진단 (21개 항목 — v1.12-h5 덱: python-pptx·Pillow·덱 글꼴, PowerPoint 선택) | 5초 |
+| **유틸** | `/techdoc-doctor` | 환경 진단 (22개 항목 — v1.12-h5 덱: python-pptx·Pillow·덱 글꼴, PowerPoint 선택) | 5초 |
 | | `/techdoc-demo` | 3분 smoke test — v1.12부터 승인된 기획서 fixture를 동봉해 전체 기획 게이트로 렌더(`plan: approved`) | 3분 |
 | | `/techdoc-update` ⭐ | plugin 자체 자동 갱신 | 30초 |
 | **기획** (v1.12) | `/techdoc-plan` | S0 기획 — 인터뷰(추정 금지)·예비 조사(공개 주제어)·기획서 초안·다관점 검토(독자·분야 전문가·편집자·디자이너·청중)·완전성 검사 V101~V103 → 승인 안내에서 멈춤 (결정 E24) | 10~30분(사용자 답 포함) |
@@ -1219,7 +1222,7 @@ Release에는 flat ZIP 하나만 싣는다. 래퍼 폴더(`techdoc-plugin/`)가 
 
 ```bash
 /techdoc-doctor
-# → 21개 항목, FAIL 0이면 설치 완료 (WARN — 본문 글꼴·배포본 암호·덱은 그 기능을 쓸 때만)
+# → 22개 항목, FAIL 0이면 설치 완료 (WARN — 본문 글꼴·배포본 암호·덱은 그 기능을 쓸 때만)
 ```
 
 산출물은 프로젝트 폴더의 `output/`(`$CLAUDE_PROJECT_DIR/output`)에 생긴다. 명령은 플러그인 폴더에서 스크립트를 돌리되 사용자 경로는 프로젝트 기준 절대 경로로 넘긴다(검증 F3 V-06) — 플러그인 폴더에는 쓰지 않는다.
@@ -1293,6 +1296,8 @@ Release에는 flat ZIP 하나만 싣는다. 래퍼 폴더(`techdoc-plugin/`)가 
 Python 3.10+, pydantic, rapidfuzz, matplotlib, pyyaml, jinja2, rich, pymupdf, httpx, markdown (python-markdown — 웹북·IR 본문 변환, v1.12). 선택: playwright (PDF), pypdf[crypto] ≥4 (책 조판 PDF 후처리 — 책갈피·쪽 표지·메타, 배포본 AES-256 권한 암호, `[pdf]` extra에 함께 설치, v1.12), pymupdf (배포본 기관 워터마크 `--stamp-org`, core 의존), python-docx (DOCX), python-pptx ≥0.6.23·Pillow ≥10 (PPTX 덱 `scripts.deck_build`, `[deck]` extra — 없으면 덱 생성만 설치 안내, v1.12-h2)·pywin32 (Windows, `[deck]`에 함께 — PowerPoint 렌더 넘침 검사용). 책 조판 PDF(`--pdf`)의 머리글·쪽번호는 CSS `@page` 여백 상자라 Chromium 131+ 필요(`/techdoc-doctor`가 판을 알린다). doctor는 배포본 권한 암호 환경 변수 `TECHDOC_PDF_OWNER_PW`의 **설정 여부만**(값·길이 출력 없음)과 동봉 라이브러리 무결성도 점검한다.
 
 웹북 동봉 라이브러리(v1.12, 브라우저용 — 파이썬 의존성 아님): mermaid 11.4.1 (MIT, 2.57 MB)·MathJax 3.2.2 `tex-svg-full.js` (Apache-2.0, 2.28 MB, 모든 TeX 확장·글꼴 내장 한 파일). `techdoc_core/renderers/assets/vendor/`에 LICENSE·판(README)·무결성 목록 `MANIFEST.sha256`과 함께 들어 있어 **배포 ZIP이 약 4.9 MB(압축 약 1.5 MB) 커진다**. 공개 경계 검사·발행 앞단 점검은 목록과 맞는 동봉 파일만 건너뛰고 목록 밖·해시 다름은 막는다. 웹북 출력에는 쓰는 쪽이 있을 때만 `assets/vendor/`로 복사된다.
+
+본문 글꼴 동봉(Pretendard, OFL — v1.12.1, 검증 V-90): Pretendard 1.201 정적 굵기 400·600·700·800을 글자 하나 빼지 않고 WOFF2로 담은 4파일(약 3.1 MB, 이미 압축된 꼴이라 **배포 ZIP도 약 3.1 MB 커진다**)과 `OFL.txt`(저작권 표시·SIL OFL 1.1)가 `assets/vendor/pretendard/`에 무결성 목록과 함께 있다. 책 PDF는 시스템 글꼴을 찾지 않고 이 파일로 본문을 찍는다(Pretendard가 없는 PC에서도 본문이 내장 글꼴, Type3 아님). 웹북은 설치된 Pretendard를 먼저 쓰고 없으면 출력 `assets/vendor/pretendard/`의 파일을 싣는다(웹북 출력 약 3.1 MB 증가). 토큰 `font.body` 첫 글꼴을 다른 글꼴로 바꾼 프로젝트에는 면을 걸지 않는다. 다시 만들기는 `python -m scripts.build_body_fonts --src <정적 TTF 폴더>`(fontTools·brotli).
 
 ## 28. FAQ·트러블슈팅
 

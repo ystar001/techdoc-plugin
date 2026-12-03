@@ -4,11 +4,13 @@
   - Python 버전 (>=3.10)
   - 필수 의존성 (pydantic, rapidfuzz, matplotlib, jinja2, rich)
   - 한글 폰트 가용성 (matplotlib)
-  - 본문·그림 글꼴(토큰 font.body 첫 글꼴) 설치 — 없으면 대체 글꼴 이름과 함께 경고 (F91)
+  - 본문·그림 글꼴(토큰 font.body 첫 글꼴) — 동봉 파일 → 시스템·사용자별 글꼴 차례, 없으면 대체 글꼴
+    이름과 함께 경고 (F91, 검증 V-20·V-90)
   - 선택 의존성 (playwright, python-docx) — 없으면 PDF/DOCX 비활성
   - techdoc_core 디자인 템플릿 5종 존재
   - 공통 CSS (_shared) 존재
   - 발표자료(덱): python-pptx·Pillow·덱 글꼴, PowerPoint는 선택 (v1.12-h5 — 21번째 항목, 없으면 경고)
+  - 마켓 위치: techdoc 마켓 기록의 installLocation이 있는 폴더인가 (검증 V-89 — 22번째 항목)
 
 사용법:
     python -m scripts.doctor
@@ -19,7 +21,10 @@ from __future__ import annotations
 import argparse
 import importlib
 import sys
+import textwrap
 from pathlib import Path
+
+DETAIL_WIDTH = 48   # 상세 칸 한 줄 글자 수 — 넘으면 다음 줄에 같은 들여쓰기로 이어 찍는다
 
 
 class DoctorResult:
@@ -44,8 +49,11 @@ class DoctorResult:
         print("-" * 70)
         for c in self.checks:
             mark = {"OK": "[OK]", "WARN": "[WARN]", "FAIL": "[FAIL]"}.get(c["status"], c["status"])
-            detail = c["detail"][:30] if c["detail"] else ""
-            print(f"{c['name']:<35}{mark:<10}{detail}")
+            # 상세는 자르지 않고 다음 줄로 이어 찍는다(검증 V-20 — 처방에 필요한 이름이 잘리던 문제)
+            lines = textwrap.wrap(c["detail"] or "", width=DETAIL_WIDTH, break_on_hyphens=False) or [""]
+            print(f"{c['name']:<35}{mark:<10}{lines[0]}")
+            for more in lines[1:]:
+                print(" " * 45 + more)
         print("-" * 70)
         print(f"  OK: {self.ok_count}, WARN: {self.warnings}, FAIL: {self.fatal}")
         print("=" * 70)
@@ -101,36 +109,178 @@ def check_korean_font(r: DoctorResult) -> None:
               fix="Pretendard 또는 NanumGothic 설치 (matplotlib 한글 표시용)")
 
 
-def check_body_font(r: DoctorResult, available: set[str] | None = None) -> None:
-    """본문·그림 글꼴(토큰 `font.body` 첫 글꼴)이 설치돼 있는가 (v1.12-d3, F91).
+_FONT_EXT = (".ttf", ".otf", ".ttc", ".otc")
 
-    그림 글자도 본문 글꼴 토큰으로 찍는다 — 첫 글꼴이 없으면 브라우저가 목록의 다음 글꼴로 바꿔 찍으므로
-    실제로 쓰일 글꼴 이름을 알리고 경고한다(실패 아님).
+
+def user_font_dirs(platform: str | None = None, home: Path | None = None) -> list[Path]:
+    """사용자별 글꼴 폴더(검증 V-90) — Windows는 사용자 설치 글꼴이 시스템 폴더가 아니라 여기 있다.
+
+    win32: `%LOCALAPPDATA%\\Microsoft\\Windows\\Fonts` · darwin: `~/Library/Fonts` ·
+    그 밖: `$XDG_DATA_HOME/fonts`(없으면 `~/.local/share/fonts`)·`~/.fonts`."""
+    import os
+
+    plat = platform or sys.platform
+    home = home or Path.home()
+    if plat == "win32":
+        local = os.environ.get("LOCALAPPDATA")
+        base = Path(local) if local else home / "AppData" / "Local"
+        return [base / "Microsoft" / "Windows" / "Fonts"]
+    if plat == "darwin":
+        return [home / "Library" / "Fonts"]
+    xdg = os.environ.get("XDG_DATA_HOME")
+    return list(dict.fromkeys([(Path(xdg) if xdg else home / ".local" / "share") / "fonts",
+                               home / ".local" / "share" / "fonts", home / ".fonts"]))
+
+
+def _registry_user_fonts() -> list[Path]:
+    """Windows 사용자 글꼴 등록(HKCU …\\Fonts)의 절대 경로 — 사용자 폴더 밖에 등록된 글꼴까지."""
+    if sys.platform != "win32":
+        return []
+    try:
+        import winreg
+
+        out = []
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows NT\CurrentVersion\Fonts") as k:
+            for i in range(winreg.QueryInfoKey(k)[1]):
+                _name, value, _t = winreg.EnumValue(k, i)
+                if isinstance(value, str) and Path(value).is_absolute():
+                    out.append(Path(value))
+        return out
+    except OSError:
+        return []
+
+
+def font_files(dirs: list[Path]) -> list[Path]:
+    """폴더들(하위 폴더 포함) 안의 글꼴 파일."""
+    out = []
+    for d in dirs:
+        if d.is_dir():
+            out += sorted(p for p in d.rglob("*") if p.suffix.lower() in _FONT_EXT and p.is_file())
+    return out
+
+
+def font_families_in(paths) -> set[str]:
+    """글꼴 파일의 가족 이름(이름표 1·16번) — 못 읽는 파일은 건너뛴다(fontTools, matplotlib 의존)."""
+    try:
+        from fontTools.ttLib import TTFont
+    except ImportError:
+        return set()
+    names: set[str] = set()
+    for p in paths:
+        try:
+            font = TTFont(p, lazy=True, fontNumber=0)
+            for nid in (1, 16):
+                n = font["name"].getDebugName(nid)
+                if n:
+                    names.add(n)
+            font.close()
+        except Exception:  # 깨진·지원하지 않는 글꼴 파일
+            continue
+    return names
+
+
+def installed_font_families() -> set[str]:
+    """설치된 글꼴 가족 이름 — matplotlib 캐시 + 시스템 글꼴 파일(`findSystemFonts`) + 사용자별 글꼴 폴더·
+    등록(V-20·V-90: 캐시만 보면 사용자 설치 Pretendard를 「미설치」로 잘못 알린다)."""
+    names: set[str] = set()
+    paths: list[Path] = []
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        from matplotlib import font_manager
+
+        names |= {f.name for f in font_manager.fontManager.ttflist}
+        paths += [Path(p) for p in font_manager.findSystemFonts()]
+    except ImportError:
+        pass
+    paths += font_files(user_font_dirs()) + _registry_user_fonts()
+    return names | font_families_in(dict.fromkeys(paths))
+
+
+def check_body_font(r: DoctorResult, available: set[str] | None = None,
+                    bundled: list | None = None) -> None:
+    """본문·그림 글꼴(토큰 `font.body` 첫 글꼴)을 쓸 수 있는가 (v1.12-d3 F91, 검증 V-20·V-90).
+
+    동봉 글꼴(`techdoc_core.design.fonts`) → 시스템 글꼴(시스템·사용자별 폴더) 차례로 본다. 동봉 파일이
+    있으면 책 PDF·웹북 본문은 그것으로 찍히므로 OK. 둘 다 없으면 브라우저가 목록의 다음 글꼴로 바꿔
+    찍으므로 실제로 쓰일 글꼴 이름을 알리고 경고한다(실패 아님).
     """
+    name = "body font (token)"
     try:
         from techdoc_core.design.tokens import load_tokens
 
         families = [f for f in load_tokens().get("font.body")
                     if f not in ("sans-serif", "serif", "monospace")]
     except Exception as e:  # 토큰을 못 읽으면 다른 점검이 잡는다
-        r.add("body font (token)", "WARN", detail=f"토큰을 읽지 못함 — {str(e)[:40]}")
+        r.add(name, "WARN", detail=f"토큰을 읽지 못함 — {str(e)[:40]}")
         return
+    if not families:
+        r.add(name, "OK", detail="-")
+        return
+    first = families[0]
+    if bundled is None:
+        from techdoc_core.design.fonts import bundled_body_fonts
+
+        bundled = bundled_body_fonts()
+    bundled = [f for f in bundled if getattr(f, "family", "").lower() == first.lower()]
     if available is None:
-        try:
-            import matplotlib
-            matplotlib.use("Agg")
-            from matplotlib import font_manager
-            available = {f.name for f in font_manager.fontManager.ttflist}
-        except ImportError:
-            r.add("body font (token)", "WARN", detail="matplotlib 없음 — 글꼴 설치 여부를 못 잼")
-            return
-    if not families or families[0] in available:
-        r.add("body font (token)", "OK", detail=families[0] if families else "-")
+        available = installed_font_families()
+    on_system = first in available
+    if bundled:
+        weights = "·".join(str(f.weight) for f in bundled)
+        r.add(name, "OK", detail=f"{first} — 동봉 글꼴 사용(PDF·웹북 본문, 굵기 {weights})"
+              + (" · 시스템에도 설치됨" if on_system else ""))
+        return
+    if on_system:
+        r.add(name, "OK", detail=f"{first} — 시스템 글꼴")
         return
     used = next((f for f in families[1:] if f in available), "시스템 기본 글꼴")
-    r.add("body font (token)", "WARN",
-          detail=f"{families[0]} 미설치 — 본문·그림이 {used}(으)로 대체되어 찍힘",
-          fix=f"{families[0]} 글꼴 설치(PDF·웹북 본문·그림 글꼴, 토큰 font.body 첫 글꼴)")
+    r.add(name, "WARN",
+          detail=f"{first} 미설치·동봉 파일 없음 — 본문·그림이 {used}(으)로 대체되어 찍힘",
+          fix=f"플러그인 재설치(동봉 글꼴 vendor/pretendard) 또는 {first} 글꼴 설치"
+              "(PDF·웹북 본문·그림 글꼴, 토큰 font.body 첫 글꼴)")
+
+
+def check_marketplace_location(r: DoctorResult, mp_json: Path | None = None) -> None:
+    """techdoc 마켓 기록의 설치 위치가 있는 폴더인가 (검증 V-89).
+
+    `installed_plugins.json`(마켓 기록 옆)의 `techdoc-plugin@<마켓>` 키로 마켓 이름을 찾고, 그 마켓의
+    `installLocation`이 사라진 폴더(갱신이 옛 판 폴더를 백업으로 옮긴 뒤 등)면 경고한다. 다른 마켓은 보지 않는다.
+    """
+    import json
+
+    name = "marketplace location"
+    mp_json = mp_json or Path.home() / ".claude" / "plugins" / "known_marketplaces.json"
+    if not mp_json.is_file():
+        r.add(name, "OK", detail="마켓 기록 없음 — 건너뜀")
+        return
+    try:
+        data = json.loads(mp_json.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        r.add(name, "WARN", detail=f"마켓 기록을 읽지 못함 — {str(e)[:40]}",
+              fix="`/plugin`으로 마켓을 다시 추가")
+        return
+    try:
+        installed = json.loads(mp_json.with_name("installed_plugins.json").read_text(encoding="utf-8"))
+        keys = [str(k) for k in (installed.get("plugins") or {})]
+    except (OSError, ValueError, AttributeError):
+        keys = []
+    markets = [k.split("@", 1)[1] for k in keys if k.split("@", 1)[0] == "techdoc-plugin" and "@" in k]
+    markets = [m for m in dict.fromkeys(markets) if isinstance(data, dict) and m in data]
+    if not markets:
+        r.add(name, "OK", detail="techdoc 마켓 기록 없음 — 건너뜀")
+        return
+    gone = []
+    for m in markets:
+        loc = (data[m] or {}).get("installLocation") if isinstance(data[m], dict) else None
+        if loc and not Path(loc).is_dir():
+            gone.append(f"{m}: {loc}")
+    if gone:
+        r.add(name, "WARN", detail="마켓 위치가 없는 폴더 — " + " · ".join(gone),
+              fix="`/techdoc-update --force` 또는 `/plugin`으로 마켓을 다시 추가")
+    else:
+        r.add(name, "OK", detail=", ".join(markets))
 
 
 def _powerpoint_installed() -> bool:
@@ -381,6 +531,7 @@ def main() -> int:
     check_import(r, "docx", required=False,
                  fix_hint="pip install techdoc-plugin[docx] — DOCX 생성 시")
     check_deck(r)
+    check_marketplace_location(r)
     output_dir = args.output or default_output_dir()
     if check_output_location(r, output_dir):
         check_output_dir(r, output_dir)

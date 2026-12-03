@@ -277,7 +277,8 @@ def test_vendor_not_copied_when_unused(tmp_path):
     _card(cards, "1.1", "평문", "그림도 수식도 없다.")
     out = tmp_path / "wb"
     WebbookExporter().export(cards, out)
-    assert not (out / "assets" / "vendor").exists()
+    vendor = out / "assets" / "vendor"   # 동봉 본문 글꼴(V-90)만 — mermaid·MathJax는 싣지 않는다
+    assert not (vendor / "mermaid").exists() and not (vendor / "mathjax").exists()
 
 
 def test_vendor_stale_cleaned_on_rerender(tmp_path):

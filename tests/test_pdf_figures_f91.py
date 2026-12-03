@@ -324,12 +324,12 @@ def test_f91_doctor_warns_when_body_font_missing():
     from scripts.doctor import DoctorResult, check_body_font
 
     r = DoctorResult()
-    check_body_font(r, available={"Malgun Gothic"})
+    check_body_font(r, available={"Malgun Gothic"}, bundled=[])   # 동봉 글꼴이 없는 경우(V-90 뒤)
     c = r.checks[-1]
     assert c["status"] == "WARN" and "Malgun Gothic" in c["detail"]
     r2 = DoctorResult()
     first = load_tokens().get("font.body")[0]
-    check_body_font(r2, available={first})
+    check_body_font(r2, available={first}, bundled=[])
     assert r2.checks[-1]["status"] == "OK"
 
 
@@ -345,7 +345,8 @@ def test_f91_doctor_survives_cp949_console(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["doctor", "--output", str(tmp_path)])
     monkeypatch.setattr(doctor, "check_playwright_chromium", lambda r: None)
     real = doctor.check_body_font
-    monkeypatch.setattr(doctor, "check_body_font", lambda r: real(r, available={"Malgun Gothic"}))
+    monkeypatch.setattr(doctor, "check_body_font", lambda r: real(r, available={"Malgun Gothic"},
+                                                                    bundled=[]))
     doctor.main()
     sys.stdout.flush()
     out = raw.getvalue().decode("utf-8", errors="replace")
