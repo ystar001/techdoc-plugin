@@ -83,10 +83,12 @@ v1.12부터 모든 문서는 **기획서를 먼저 쓰고 사용자가 승인한
 ```
 /techdoc-research --outline "<출력 폴더>/draft_outline.json"
 /techdoc-write   --outline "<출력 폴더>/draft_outline.json" --refs "<출력 폴더>/reference_list.json"
-/techdoc-review  --input "<출력 폴더>/document_draft.json" --refs "<출력 폴더>/reference_list.json" --domain tech
+/techdoc-review  --input "<출력 폴더>" --refs "<출력 폴더>/reference_list.json" --domain tech
 /techdoc-deepdive <card-id>                         # 별첨 (선택)
-/techdoc-render  --input "<출력 폴더>/document_final.json"
+/techdoc-render  --cards-dir "<출력 폴더>/cards"
 ```
+
+작성 산출 꼴은 카드 하나다(검증 V-62) — `/techdoc-write`는 `<출력 폴더>/cards/<card_id>_card.json`(개요·카드·종합 분석 모두)과 진행 기록 `writer_state.json`만 쓰고 병합 단계가 없다. 검토·`check_quality`·qc·렌더·덱이 카드 폴더를 그대로 읽는다. 옛 standard 원고 폴더(`document_draft.json`·`document_final.json`만 있음)는 읽기만 한다 — 검토는 `--input "<출력 폴더>/document_draft.json"`, 렌더는 `--input "<출력 폴더>/document_final.json"`. 캡션은 `**표 1.1-1.** 제목` 꼴(번호는 카드마다 1부터, 본문에서 번호로 부름 — `prompts/_shared/card_layout_conventions.md` 「정본 캡션 꼴」).
 
 `/techdoc-render`에 `--formats`를 주지 않으면 승인된 기획서 3절에 적은 형식만 만든다. 3절에 없는 형식을 주면 막힌다(기획서를 개정해 더한다).
 
@@ -193,9 +195,10 @@ output/
 │   └── derived.json                기획서에서 파생한 파일의 해시
 ├── draft_outline.json              기획서 6절에서 파생한 목차
 ├── KeyRef/  reference_list.json    수집한 근거(단일 진실 원천)와 집계
-├── cards/  sections/  appendices/  카드·섹션·별첨
+├── cards/                          카드 (작성 산출 정본 — <card_id>_card.json)
+├── appendices/                     별첨
 ├── writer_state.json               카드 단위 상태 (재개용)
-├── document_draft.json · document_final.json
+├── document_draft.json · document_final.json   옛 standard 원고 (읽기만, 새로 쓰지 않음)
 ├── 제목_<시각>.html · .pdf · .docx · .md
 ├── render/
 │   ├── ir/                         중간 표현 (book.json · md/ · figs/)

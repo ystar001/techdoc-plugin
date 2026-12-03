@@ -1,20 +1,17 @@
 """Plan D (F8) — 카드 레이아웃 모드 자동 판별.
 
-plugin은 두 가지 카드 레이아웃을 지원한다:
+plugin은 두 가지 카드 레이아웃을 읽는다:
 
-1. **Standard 모드** (plugin 기본):
-   - `output/writer_state.json`이 모든 카드의 상태를 관리
-   - `output/document_draft.json` 또는 `output/sections/section_<id>.json`에 카드 내용
-   - 한 섹션 = 다수 카드 (tech/project/product 분리)
-   - 각 카드 = blocks dict (7/7/6 fields)
+1. **카드 꼴** (`self_model` — 작성 산출 정본, 검증 V-62):
+   - `output/cards/<card_id>_card.json` 파일 1개 = 카드 1개
+   - 카드 = sections dict (`sec1`~`sec6`, 각 키 아래 `title`·`body`)
+   - `output/writer_state.json`은 카드 단위 진행 기록(있어도 카드 꼴)
 
-2. **Self-model 모드** (자식 프로젝트가 채택 가능):
-   - `output/cards/<call_id>_card.json` 파일 1개 = 카드 1개
-   - 카드 = sections dict (사용자 정의 키, 각 키 아래 `body`)
-   - writer_state.json·document_draft.json 부재
-   - openfieldtech 프로젝트가 채택한 패턴
+2. **옛 standard 원고** (`standard` — 읽기 전용, 새로 쓰지 않음):
+   - `output/document_draft.json`·`document_final.json`(또는 `sections/section_<id>.json`)에 카드 내용
+   - 한 섹션 = 다수 카드 (tech/project/product 분리), 각 카드 = blocks dict (7/7/6 fields)
 
-`/techdoc-rewrite`·`/techdoc-write`는 mode를 자동 판별해 적절한 경로로 분기.
+`/techdoc-rewrite`·`/techdoc-write`·`check_quality`·`export_notion`은 mode를 자동 판별해 적절한 경로로 분기.
 """
 
 from __future__ import annotations
@@ -27,19 +24,24 @@ Mode = Literal["standard", "self_model", "unknown"]
 
 
 def detect_mode(output_dir: Path) -> Mode:
-    """output_dir의 파일 구조로 카드 레이아웃 모드 판별.
+    """output_dir의 파일 구조로 카드 레이아웃 모드 판별 (검증 V-62 — 카드 꼴이 작성 산출 정본).
+
+    `writer_state.json`은 두 꼴 모두의 진행 기록이라 그것만으로는 꼴을 가르지 않는다.
 
     Priority:
-    1. `writer_state.json` 존재 → "standard"
-    2. `cards/*_card.json` 존재 → "self_model"
-    3. 그 외 → "unknown"
+    1. `cards/*_card.json` 존재 → "self_model" (정본 — 옛 원고 파일이 섞여 있어도)
+    2. `document_final.json` 또는 `document_draft.json` 존재 → "standard" (옛 standard 원고, 읽기 전용)
+    3. `writer_state.json`만 존재 → "standard" (옛 동작)
+    4. 그 외 → "unknown"
     """
     output_dir = Path(output_dir)
-    if (output_dir / "writer_state.json").exists():
-        return "standard"
     cards_dir = output_dir / "cards"
     if cards_dir.is_dir() and any(cards_dir.glob("*_card.json")):
         return "self_model"
+    if any((output_dir / n).exists() for n in ("document_final.json", "document_draft.json")):
+        return "standard"
+    if (output_dir / "writer_state.json").exists():
+        return "standard"
     return "unknown"
 
 

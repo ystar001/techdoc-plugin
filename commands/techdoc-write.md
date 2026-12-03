@@ -106,31 +106,18 @@ Glossary: {outline.glossary}
               _shared/{citation_rules,style_narrative,analysis_tags,no_ai_inference}.md
 
 작업:
-  각 섹션마다 개요 + 기술 카드 3~5 + 프로젝트 카드 2~3 + 제품 카드 1~2 + 종합분석 블록 작성.
+  각 섹션마다 개요 + 기술 카드 3~5 + 프로젝트 카드 2~3 + 제품 카드 1~2 + 종합분석 카드 작성.
   writer_state.json에 카드 단위 이벤트 실시간 기록.
   각 카드 자체 검증 후 미달 시 재작성 (최대 3회).
-  출력: $OUTPUT_DIR/sections/section_<id>.json 파일들
+  출력: $OUTPUT_DIR/cards/<card_id>_card.json — 카드 하나에 파일 하나 (카드 꼴, 꼴은 _shared/card_layout_conventions.md)
 ```
 
-## 완료 후 병합
+## 산출 (검증 V-62 — 작성 산출 꼴은 카드 하나)
 
-3개 writer가 만든 `sections/section_*.json` 파일들을 하나의 `document_draft.json`으로 병합:
+- `$OUTPUT_DIR/cards/<card_id>_card.json` — 개요·카드·종합 분석이 카드 하나에 파일 하나. 병합 단계가 없다 — 검토(`/techdoc-review`)·qc·렌더(`--cards-dir`)·덱이 이 폴더를 그대로 읽는다.
+- `$OUTPUT_DIR/writer_state.json` — 카드 단위 진행 기록(재개·`/techdoc-rewrite` 기준). 카드가 있으면 `check_quality`·`/techdoc-rewrite`가 카드 꼴로 판별한다(`scripts.card_layout.detect_mode`).
 
-```bash
-python -c "
-import json
-from pathlib import Path
-from techdoc_core.models import Document, DocumentSection, TechCard, ProjectCard, ProductCard
-
-section_files = sorted(Path('$OUTPUT_DIR/sections').glob('section_*.json'))
-doc = Document(title='', subtitle='', sections=[], tech_cards=[], project_cards=[], product_cards=[])
-
-# TODO: 각 section 파일 파싱 + merge
-# writer subagent가 반환한 JSON 포맷에 맞춰 구성
-"
-```
-
-정확한 병합 로직은 writer subagent가 반환하는 JSON 형식과 일치시켜야 함. 구현 시 fixtures 테스트 필요.
+옛 standard 원고(`document_draft.json`·`sections/section_*.json`)는 이 명령이 새로 만들지 않는다 — 그런 폴더는 qc·`/techdoc-render --input`이 읽기만 한다.
 
 ## 진행 모니터링 (선택)
 
@@ -144,7 +131,7 @@ doc = Document(title='', subtitle='', sections=[], tech_cards=[], project_cards=
 ## 실패 처리
 
 - 카드 3회 재시도 실패 → `writer_state.failed` + `TECHDOC-E030` 기록 → 경고 출력, 계속 진행
-- 섹션 전체 실패 → 해당 섹션만 누락 상태로 document_draft.json 저장, 사용자에게 `/techdoc-rewrite` 권장
+- 섹션 전체 실패 → 그 섹션 카드 파일만 빠진 채로 두고(다른 카드는 저장됨) 사용자에게 `/techdoc-rewrite` 권장
 
 ## 출력 요약
 
@@ -158,18 +145,17 @@ doc = Document(title='', subtitle='', sections=[], tech_cards=[], project_cards=
 - 실패: 카드 4.3.2 (3회 재시도 후 최소 분량 미달) — /techdoc-rewrite 권장
 
 파일:
-  $OUTPUT_DIR/sections/section_*.json (10개)
-  $OUTPUT_DIR/document_draft.json (병합본)
+  $OUTPUT_DIR/cards/*_card.json (92개 — 개요 10 + 카드 72 + 종합분석 10)
   $OUTPUT_DIR/writer_state.json (이벤트 187건)
 
 다음 단계:
-  /techdoc-review --input document_draft.json --domain tech
-  (또는 품질만 빠르게) /techdoc-render --input document_draft.json
+  /techdoc-review --input "$OUTPUT_DIR" --domain tech
+  (또는 품질만 빠르게) /techdoc-render --cards-dir "$OUTPUT_DIR/cards"
 ```
 
 ## `--single-call <call_id>` 모드 (F8, v1.1.2+)
 
-자식 프로젝트가 self-model 카드 레이아웃(호출 1건 = 단일 카드 JSON)을 사용할 때, 단일 호출만 재실행할 수 있도록 지원.
+카드 꼴 원고(호출 1건 = 단일 카드 JSON)에서 카드 하나를 만드는 호출만 다시 돌린다.
 
 ### 사용법
 
@@ -179,21 +165,24 @@ doc = Document(title='', subtitle='', sections=[], tech_cards=[], project_cards=
 
 ### 흐름
 
-1. `scripts.card_layout.detect_mode`로 self-model 확인 (writer_state.json 부재 + cards/*_card.json 존재):
+1. `scripts.card_layout.detect_mode`로 카드 꼴 확인 (`cards/*_card.json` 존재 — `writer_state.json`이 함께 있어도 카드 꼴):
    ```bash
+   cd "${CLAUDE_PLUGIN_ROOT}"
    MODE=$(python -c "from scripts.card_layout import detect_mode; from pathlib import Path; print(detect_mode(Path('$OUTPUT_DIR')))")
    ```
-2. self-model이 아니면 abort — "이 인자는 self-model 레이아웃 전용입니다"
-3. `output/cards/<call_id>_card.json` 로드 (없으면 신규 작성):
+2. `self_model`(카드 꼴)이 아니면 abort — "이 인자는 카드 꼴 원고 전용입니다"
+3. `$OUTPUT_DIR/cards/${CALL_ID}_card.json` 로드 (없으면 신규 작성):
    ```bash
+   cd "${CLAUDE_PLUGIN_ROOT}"
    python -c "from scripts.card_layout import load_self_model_card; from pathlib import Path; import json; print(json.dumps(load_self_model_card(Path('$OUTPUT_DIR'), '$CALL_ID')))" 2>/dev/null
    ```
 4. writer subagent 1회 호출 (병렬 dispatch 없음). 모드 = `revise` (기존 카드 수정) 또는 `create` (신규).
-5. 결과를 같은 경로(`output/cards/<call_id>_card.json`)에 저장.
-6. `output/cards/_backup/<call_id>_card_<timestamp>_pre_write.json`에 직전 상태 백업 (있는 경우).
+5. 결과를 같은 경로(`$OUTPUT_DIR/cards/${CALL_ID}_card.json`)에 저장.
+6. `$OUTPUT_DIR/cards/_backup/${CALL_ID}_card_<timestamp>_pre_write.json`에 직전 상태 백업 (있는 경우).
+7. `writer_state.json`이 있으면 그 카드 행(`status`·`chars`·`attempts`)과 이벤트를 갱신한다 — 없으면 만들지 않는다.
 
 ### 주의
 
-이 모드는 plugin core의 writer_state.json·document_draft.json을 건드리지 않습니다. self-model을 채택한 자식 프로젝트의 호환 단편이며, 자체 검증·후속 단계(merge·render)는 자식 프로젝트 책임입니다.
+카드 꼴이 작성 산출 정본이므로 병합 단계가 없다 — 저장한 카드는 검토·qc·렌더(`--cards-dir`)가 그대로 읽는다.
 
 writer subagent는 `prompts/_shared/card_layout_conventions.md`를 참조해 `sections.<key>.body` 단일 키 컨벤션을 따라야 합니다(F1).

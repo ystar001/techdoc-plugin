@@ -28,7 +28,7 @@ model: inherit
 ```
 도메인: tech | market | policy | consistency | design
 모드: domain (기본) | plan (기획 검토 — 관점 하나, prompts/plan_review.md)
-Document: document_draft.json 경로
+원고: 카드 폴더 경로 (`<출력>/cards/` — 작성 산출 정본, 옛 standard 원고 폴더면 document_draft.json 경로)
 ReferenceList: reference_list.json 경로
 검토 범위: sections (섹션·카드) | appendices (별첨) | all
 출력: domain_review.json 경로
@@ -93,7 +93,8 @@ ReferenceList: reference_list.json 경로
 
 ### 1. 검토 대상 로드
 ```
-document_draft.json 읽기 → sections, tech_cards, project_cards, product_cards, tech_appendices, project_appendices 순회
+카드 폴더의 *_card.json 읽기 → 카드 id 차례(개요 → 카드 → 종합 분석)로 순회, 카드마다 sections.<secN>.body
+옛 standard 원고(document_draft.json)면 → sections, tech_cards, project_cards, product_cards, tech_appendices, project_appendices 순회
 ```
 
 ### 2. 카드·별첨 단위 평가

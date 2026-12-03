@@ -11,6 +11,8 @@
     (콘티 승인 deck_storyboard의 approve도 같은 규칙 — `/techdoc-deck-approve` 문서에만, v1.12-h5)
   - 기획 발췌 자리(v1.12-p7): 검토 지시문 다섯에 `<!-- techdoc:plan-brief -->`가 한 번씩, 검토 명령이
     `review_rules --plan-brief` 출력을 그 자리에 넣는가
+  - 캡션 예시(`caption_examples`, 검증 V-54): 지시문·에이전트·명령·공통 규약 문서의 캡션 예시(백틱·코드 블록 속
+    「그림 …」「표 …」 줄, JSON `"caption"` 값)가 캡션 줄 판정·qc V6 판독·V17 규약·V12 번호 체계를 지키는가
 
   python -m scripts.check_prompts                    # 검사
   python -m scripts.check_prompts --sync-charter     # yaml → principles.md 생성 블록 다시 씀(= --sync-p0, 결정적)
@@ -286,6 +288,99 @@ def check(root: Path) -> list[str]:
     problems += check_plan_gate(root)
     problems += check_approve_scope(root)
     problems += check_plan_brief_slots(root)
+    problems += check_caption_examples(root)
+    return problems
+
+
+# ═══ 캡션 예시 (검증 V-54) — 지시문 예시대로 쓴 캡션을 qc가 읽어야 한다 ═══
+
+CAPTION_EXAMPLES = "caption_examples"
+CAPTION_GLOBS = (*TARGET_GLOBS, "prompts/_shared/*.md")
+CAPTION_CANON = "`**표 1.1-1.** 제목`(JSON `\"caption\": \"그림 1.1-1. 제목\"`)"
+_CAP_KIND = r"(?:그림|표|차트|사진|다이어그램)"
+# 종류 + 번호 + (닫는 강조) + 빈칸 + 제목 — 「표 1.1-1에서」(조사)·「표 1.1-1」(제목 없음)은 본문 참조라 예시가 아니다
+_CAP_EXAMPLE = re.compile(r"^\s*(?:\*\*|\*|_)?" + _CAP_KIND + r"\s?[\dA-Za-z][0-9A-Za-z.\-]*"
+                          r"(?:\*\*|\*|_)?\s+\S")
+_INLINE_CODE = re.compile(r"`([^`\n]+)`")
+_FENCE_BLOCK = re.compile(r"^```[^\n]*\n(.*?)^```", re.S | re.M)
+_JSON_CAPTION = re.compile(r'"caption"\s*:\s*"([^"\n]*)"')
+# V12 번호 체계 — `<카드 id>-<카드 안 순번>`(카드 id는 장.카드, 별첨 `A.1`·로마 숫자 `II.8`도)
+_CAP_NUMBER = re.compile(r"^(?:\d+|[IVXLC]+|[A-Z]{1,2}\d*)(?:\.\d+)+-[1-9]\d*$")
+
+
+def caption_example_files(root: Path) -> list[Path]:
+    root = Path(root)
+    return sorted({p for g in CAPTION_GLOBS for p in root.glob(g) if p.is_file()},
+                  key=lambda p: p.relative_to(root).as_posix())
+
+
+def caption_examples(text: str) -> list[tuple[int, str, str]]:
+    """문서 안 캡션 예시 [(줄 번호, 예시, 꼴 md|json)] — 백틱·코드 블록 속 「그림 …」「표 …」 줄과 JSON `"caption"` 값."""
+    text = text.replace("\r\n", "\n")
+
+    def line_of(pos: int) -> int:
+        return text.count("\n", 0, pos) + 1
+
+    found: dict[tuple[int, str], str] = {}
+    for m in _INLINE_CODE.finditer(text):
+        s = m.group(1).strip().strip("\"'「」")
+        if _CAP_EXAMPLE.match(s):
+            found[(line_of(m.start()), s)] = "md"
+    for m in _FENCE_BLOCK.finditer(text):
+        pos = m.start(1)
+        for ln in m.group(1).split("\n"):
+            s = ln.strip()
+            if _CAP_EXAMPLE.match(s):
+                found[(line_of(pos), s)] = "md"
+            pos += len(ln) + 1
+    for m in _JSON_CAPTION.finditer(text):
+        v = m.group(1).strip()
+        if re.match(r"(?:\*\*)?" + _CAP_KIND + r"\s?[\dA-Za-z]", v):
+            found[(line_of(m.start()), v)] = "json"
+    return sorted((n, s, k) for (n, s), k in found.items())
+
+
+def caption_example_defects(example: str, origin: str) -> list[str]:
+    """캡션 예시 하나 → 어긋남 — 캡션 줄 판정(렌더러·V95)·V6 판독·V17 규약·V12 번호 체계."""
+    from techdoc_core.qc.gates.captions import caption_line_defects
+    from techdoc_core.qc.gates.structure import CAP_DEF_CHART, cap_defs
+    from techdoc_core.text.caption import caption_head
+
+    head = caption_head(example)
+    if head is None:
+        return ["캡션 줄이 아님(번호 뒤 마침표·빈칸·제목 — 렌더러가 캡션으로 태깅하지 못함)"]
+    out = []
+    if origin == "json":
+        if not CAP_DEF_CHART.search(f'"caption": "{example}"'):
+            out.append("qc가 캡션으로 읽지 못함(번호 뒤 마침표 없음 — V6 캡션 결손)")
+    elif not cap_defs(example):
+        out.append("qc가 캡션으로 읽지 못함(번호 뒤 마침표가 굵게 안에 없음 — V6 캡션 결손)")
+    out += [d for d in caption_line_defects(example) if d not in out]
+    if not _CAP_NUMBER.match(head[1].rstrip(".")):
+        out.append(f"번호 「{head[1].rstrip('.')}」가 V12 체계(<카드 id>-<카드 안 순번>, 카드마다 1부터)가 아님")
+    return out
+
+
+def check_caption_examples(root: Path) -> list[str]:
+    """지시문·에이전트·명령 문서의 캡션 예시가 qc가 읽는 꼴인가 (검증 V-54). 파일 안 번호 차례도 V12로 본다."""
+    from techdoc_core.qc.gates.captions import split_group_issues
+    from techdoc_core.text.caption import caption_head
+
+    root = Path(root)
+    problems = []
+    for p in caption_example_files(root):
+        name = p.relative_to(root).as_posix()
+        seq = []
+        for line_no, ex, origin in caption_examples(p.read_text(encoding="utf-8")):
+            defects = caption_example_defects(ex, origin)
+            if defects:
+                problems.append(f"{name}:{line_no}: {CAPTION_EXAMPLES} — 캡션 예시 「{ex}」: "
+                                f"{'; '.join(defects)} — 정본 꼴 {CAPTION_CANON}, "
+                                "prompts/_shared/card_layout_conventions.md 「정본 캡션 꼴」")
+            head = caption_head(ex)
+            if head and _CAP_NUMBER.match(head[1].rstrip(".")):
+                seq.append((head[0], head[1].rstrip(".")))
+        problems += [f"{name}: {CAPTION_EXAMPLES} — {msg}" for _, msg in split_group_issues(seq, "예시")]
     return problems
 
 

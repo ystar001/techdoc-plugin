@@ -45,8 +45,8 @@ writer subagent가 받는 핵심 프롬프트. 섹션 하나를 **개요 + 카�
 - 차트 명세 JSON (ChartGenerator 전달)
 - 섹션 요약 (section-summary 컴포넌트)
 
-### Step F: 섹션 HTML 조립
-순서: 개요 → 기술 카드 → 프로젝트 카드 → 제품 카드 → 종합 분석
+### Step F: 카드 파일로 저장
+순서: 개요 → 기술 카드 → 프로젝트 카드 → 제품 카드 → 종합 분석 — 각각 카드 파일 하나(아래 「출력」)
 
 ### Step G: 표기 일관성 검증
 조립한 섹션에 표기 표준을 적용·점검한다. 상세 규칙은 신설 3종 프롬프트 참조:
@@ -75,17 +75,10 @@ KeyRef의 구조화 데이터를 **그대로 본문에 삽입**:
 - `products[].maker/deployed_at/price_range` → 제품 카드
 
 ## 출력
-각 카드는 독립 JSON 객체. 섹션 HTML은 카드 HTML들을 조합.
-```json
-{
-  "section_id": "1.1",
-  "overview_html": "<section>...",
-  "tech_cards": [{...}, {...}],
-  "project_cards": [{...}],
-  "product_cards": [{...}],
-  "analysis_html": "<section class='section-analysis'>..."
-}
-```
+작성 산출 꼴은 카드 하나다(검증 V-62) — `{output}/cards/<card_id>_card.json` 파일 하나에 카드 하나. 섹션을 한 파일로 합치지 않는다.
+- 개요 `<섹션 id>_card.json`(`type: "overview"`) · 카드 `<섹션 id>.<순번>_card.json`(`type: "tech"|"project"|"product"`) · 종합 분석은 섹션의 마지막 순번 카드(`type: "analysis"`)
+- 카드 JSON 꼴: `prompts/_shared/card_layout_conventions.md` 「Self-model 모드 = 카드 꼴」(블록은 `sec1`부터 차례로, 블록 이름은 절 `title`, 「근거·인용」은 `ref_ids`)
+- 캡션: 같은 문서 「정본 캡션 꼴」(`**표 1.1-1.** 제목`, 번호는 카드마다 1부터, 본문에서 번호로 부름)
 
 ## writer_state.json 업데이트
 카드 시작/완료마다 이벤트 emit + 상태 기록:
@@ -121,10 +114,12 @@ KeyRef의 구조화 데이터를 **그대로 본문에 삽입**:
 
 ```json
 {
-  "id": "1.1.1",
+  "card_id": "1.1.1",
+  "parent_id": "",
   "type": "tech",
-  "name": "LoRa-Mesh",
-  "blocks": { "...": "..." },
+  "title": "LoRa 메시 관수 제어",
+  "sections": { "sec1": {"title": "기술 개요·배경", "body": "..."} },
+  "ref_ids": ["REF-023"],
   "self_check": {
     "blocks_filled": true,
     "refs_count": 6,

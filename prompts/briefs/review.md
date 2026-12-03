@@ -11,7 +11,7 @@
 
 ## 입력
 
-- 원고: `{document_draft.json 경로}` · 자료: `{reference_list.json 경로}` · `{output}/KeyRef/`
+- 원고: `{output}/cards/` (카드 파일 `<card_id>_card.json` — 작성 산출 정본, 옛 standard 원고 폴더면 그 `document_draft.json` 경로) · 자료: `{reference_list.json 경로}` · `{output}/KeyRef/`
 - 관점 지시문: `prompts/review_{관점}.md` 또는 `prompts/design_review.md`
 - 관점 규칙: `python -m scripts.review_rules --perspective {관점} --project <root>` 출력
 - qc 결과: `{qc_report.json 경로 | 없음}` (형식 지표는 다시 재지 않음)

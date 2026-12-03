@@ -38,13 +38,30 @@ def test_detect_mode_unknown_when_empty(tmp_path):
     assert detect_mode(tmp_path) == "unknown"
 
 
-def test_detect_mode_standard_takes_priority(tmp_path):
-    """writer_state.json·cards/ 둘 다 있으면 standard 우선."""
+def test_v62_detect_mode_cards_take_priority(tmp_path):
+    """writer_state.json·cards/ 둘 다 있으면 카드 꼴(검증 V-62) — writer_state는 두 꼴 모두의 진행 기록."""
     from scripts.card_layout import detect_mode
 
     (tmp_path / "writer_state.json").write_text("{}", encoding="utf-8")
     (tmp_path / "cards").mkdir()
     (tmp_path / "cards" / "1.1_card.json").write_text("{}", encoding="utf-8")
+    assert detect_mode(tmp_path) == "self_model"
+
+
+def test_v62_detect_mode_cards_win_over_legacy_draft(tmp_path):
+    """카드와 옛 standard 원고가 섞이면 카드 — 새 작성은 카드에만 쓰인다."""
+    from scripts.card_layout import detect_mode
+
+    (tmp_path / "document_draft.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "cards").mkdir()
+    (tmp_path / "cards" / "1.1_card.json").write_text("{}", encoding="utf-8")
+    assert detect_mode(tmp_path) == "self_model"
+
+
+def test_v62_detect_mode_legacy_draft_without_writer_state(tmp_path):
+    from scripts.card_layout import detect_mode
+
+    (tmp_path / "document_draft.json").write_text("{}", encoding="utf-8")
     assert detect_mode(tmp_path) == "standard"
 
 

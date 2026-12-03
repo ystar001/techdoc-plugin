@@ -19,7 +19,7 @@
 
 ## 산출
 
-- `{output}/cards/<card_id>_card.json` (카드 스키마 그대로) · `writer_state.json` 카드 행 갱신
+- `{output}/cards/<card_id>_card.json` — 카드 하나에 파일 하나(개요·카드·종합 분석 모두, 꼴은 `prompts/_shared/card_layout_conventions.md` 「Self-model 모드 = 카드 꼴」, 캡션은 「정본 캡션 꼴」) · `writer_state.json` 카드 행 갱신(진행 기록). 이것이 작성 산출의 유일한 꼴이다 — 병합할 파일을 따로 만들지 않는다
 - 끝에 한 줄 보고: 쓴 카드 수 · 빈자리(자료 부족)로 남긴 곳 · 다음 할 일
 
 ## 끝 기준

@@ -348,7 +348,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   (REF 원문·YAML)      (카테고리 분류·비율)               │
 │       │                      │                             │
 │       ▼                      ▼                             │
-│  document_draft.json (카드 + 별첨)                        │
+│  cards/*_card.json (카드 하나에 파일 하나)                │
 │       │                                                    │
 │       ▼                                                    │
 │  writer_state.json (카드 단위 상태·resume)                │
@@ -363,7 +363,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 └───────────────────────────────────────────────────────────┘
 ```
 
-**핵심 원칙**: KeyRef·reference_list가 **Single Source of Truth**. 문서·별첨·차트·wiki 페이지는 모두 여기서 파생. `writer_state.json`이 카드·별첨 단위 진행 상태를 실시간 기록.
+**핵심 원칙**: KeyRef·reference_list가 **Single Source of Truth**. 문서·별첨·차트·wiki 페이지는 모두 여기서 파생. 작성 산출 꼴은 카드 하나(`cards/<card_id>_card.json`, 검증 V-62) — 병합 없이 검토·qc·렌더(`--cards-dir`)·덱이 그대로 읽는다. `writer_state.json`이 카드·별첨 단위 진행 상태를 실시간 기록(카드가 있으면 `writer_state.json`이 함께 있어도 카드 꼴로 판별). 옛 standard 원고(`document_draft.json`·`document_final.json`)는 새로 쓰지 않고 읽기만 한다 — wiki export는 아직 옛 원고만 받는다(카드 꼴은 웹북).
 
 ## 8. 모듈 레이어
 

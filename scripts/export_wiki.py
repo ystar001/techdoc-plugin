@@ -112,6 +112,16 @@ def _build_card_page_with_conflict(
     return builder_fn(card, report_title=report_title, existing_page=existing_page)
 
 
+def _cards_dir(doc_dir: Path) -> Path:
+    """카드 폴더 — `--doc`이 출력 폴더면 그 아래 `cards/`, 카드 폴더 자체면 그대로."""
+    return doc_dir if any(doc_dir.glob("*_card.json")) else doc_dir / "cards"
+
+
+def _has_cards(doc_dir: Path) -> bool:
+    d = _cards_dir(doc_dir)
+    return d.is_dir() and any(d.glob("*_card.json"))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="export_wiki")
     parser.add_argument("--doc", required=False, default=".", help="document_final.json 디렉토리")
@@ -134,6 +144,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.lint:  # 기획 게이트(v1.12-p4, 결정 E24) — vault를 만들거나 쓰기 전에. lint는 vault만 읽는다
         if not (doc_dir / "document_final.json").exists():  # 입력 없음은 옛 계약 그대로 종료 1
+            if _has_cards(doc_dir):  # 카드 꼴 원고(작성 산출 정본, 검증 V-62) — 아직 변환하지 않는다
+                print(f"오류: 카드 꼴 원고(cards/*_card.json)는 wiki export를 아직 지원하지 않습니다 "
+                      f"— 웹북을 쓰세요: /techdoc-render --webbook --cards-dir "
+                      f"\"{_cards_dir(doc_dir)}\" ({doc_dir})", file=sys.stderr)
+                return 1
             print(f"오류: document_final.json을 찾을 수 없습니다: {doc_dir / 'document_final.json'}",
                   file=sys.stderr)
             return 1

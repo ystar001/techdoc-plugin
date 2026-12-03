@@ -45,31 +45,33 @@ writer를 부르기 전에 메인 세션이 브리프를 조립한다. 빼먹으
 ### 0. 카드 레이아웃 모드 자동 판별 (F8, v1.1.2+)
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 MODE=$(python -c "from scripts.card_layout import detect_mode; from pathlib import Path; print(detect_mode(Path('$OUTPUT_DIR')))")
 echo "Detected card layout mode: $MODE"
 ```
 
-분기:
+분기 (작성 산출 정본은 카드 꼴 — 검증 V-62):
 
-- `MODE == "standard"`: 아래 Step 1~5 (기존 흐름) — `writer_state.json`에서 카드 상태 로드 + Step 4 `document_draft.json` 업데이트.
-- `MODE == "self_model"`: **자체 모델 fallback**. `output/cards/<card-id>_card.json` 직접 로드·수정·저장. `writer_state.json`·`document_draft.json` 건드리지 않음.
+- `MODE == "self_model"` (기본 — 카드 꼴): 아래 「카드 꼴 흐름」 S1~S4. `$OUTPUT_DIR/cards/${CARD_ID}_card.json`을 직접 로드·수정·저장. `cards/`가 있으면 `writer_state.json`이 함께 있어도 이 갈래다.
+- `MODE == "standard"`: 아래 「옛 standard 원고 분기」 — 카드 없이 `document_draft.json`·`document_final.json`(또는 `writer_state.json`만) 있는 기존 출력 폴더.
 - `MODE == "unknown"`: 사용자에게 안내 후 abort:
 
 ```
 [/techdoc-rewrite 중단] 카드 레이아웃을 판별할 수 없습니다.
 
 다음 중 하나가 존재해야 합니다:
-  - $OUTPUT_DIR/writer_state.json (standard 모드)
-  - $OUTPUT_DIR/cards/*_card.json (self-model 모드)
+  - $OUTPUT_DIR/cards/*_card.json (카드 꼴 — /techdoc-write 산출)
+  - $OUTPUT_DIR/document_draft.json 또는 document_final.json (옛 standard 원고)
 
 원래 작성 단계(/techdoc-write·/techdoc 등)를 먼저 실행했는지 확인하세요.
 ```
 
-### Self-model 모드 흐름 (mode == "self_model" 만)
+### 카드 꼴 흐름 (mode == "self_model")
 
 #### S1. 단일 카드 파일 로드
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -c "from scripts.card_layout import load_self_model_card; from pathlib import Path; import json; print(json.dumps(load_self_model_card(Path('$OUTPUT_DIR'), '$CARD_ID'), ensure_ascii=False))" > /tmp/card_current.json
 ```
 
@@ -81,15 +83,22 @@ TS=$(date +%Y%m%d_%H%M%S)
 cp "$OUTPUT_DIR/cards/${CARD_ID}_card.json" "$OUTPUT_DIR/cards/_backup/${CARD_ID}_card_${TS}_pre_rewrite.json"
 ```
 
-#### S3. Writer subagent 호출 (self-model revise 모드)
+#### S3. Writer subagent 호출 (카드 revise 모드)
 
-writer에게 현재 카드 JSON + `--instruction` 전달. writer는 sections dict의 body만 외과적 수정 후 같은 경로(`output/cards/${CARD_ID}_card.json`)에 저장. `writer_state.json` 이벤트는 emit 안 함 (해당 파일 부재).
+writer에게 현재 카드 JSON + `--instruction` 전달. writer는 sections dict의 body만 외과적 수정 후 같은 경로(`$OUTPUT_DIR/cards/${CARD_ID}_card.json`)에 저장. `writer_state.json`이 있으면 그 카드 행(`attempts +1`·`chars`·`status`)과 이벤트를 갱신한다 — 없으면 만들지 않는다.
 
-종료 후 standard 모드 Step 5(품질 재검증)는 self-model에서도 가능하면 적용; 그렇지 않으면 사용자가 자식 프로젝트 자체 verify 스크립트로 검증.
+#### S4. 품질 재검증 (선택)
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.check_quality -i "$OUTPUT_DIR" -o "$OUTPUT_DIR/quality_report_after_rewrite.json"
+```
 
 ---
 
-### Standard 모드 흐름 (mode == "standard" 만, 기존)
+### 옛 standard 원고 분기 (mode == "standard")
+
+옛 standard 원고 폴더(카드 없이 `document_draft.json`이 원고인 기존 출력)에서만 쓴다. 새 작성은 이 꼴을 만들지 않는다 — 아래 Step 1~5는 그 원고를 읽고 카드 하나를 바꿔 넣는 길이다.
 
 ### 1. ID 유효성 확인
 
@@ -184,7 +193,8 @@ python -m scripts.check_quality \
 ## 롤백
 
 `/techdoc-rewrite 1.1.1 --rollback`:
-- `$OUTPUT_DIR/backups/card_1.1.1_*.json` 중 최신 버전으로 복원
+- 카드 꼴: `$OUTPUT_DIR/cards/_backup/1.1.1_card_*_pre_rewrite.json` 중 최신 버전으로 복원
+- 옛 standard 원고: `$OUTPUT_DIR/backups/card_1.1.1_*.json` 중 최신 버전으로 복원
 - writer_state.json 이벤트 에러 로그
 
 ## 출력 요약
@@ -195,7 +205,7 @@ python -m scripts.check_quality \
 - 이전 분량: 2,847자 → 신규: 3,120자
 - 변경: principle 블록 확대, 신규 REF [REF-102] 추가
 - 품질 재검증: overall 7.4 → 7.8 (↑0.4)
-- 백업: backups/card_1.1.1_202604231530.json
+- 백업: cards/_backup/1.1.1_card_20260423_153000_pre_rewrite.json
 
-다른 카드는 그대로 보존됨. document_draft.json 갱신 완료.
+다른 카드는 그대로 보존됨. cards/1.1.1_card.json 갱신 완료.
 ```

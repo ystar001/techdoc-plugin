@@ -105,15 +105,17 @@ python -m scripts.doctor
 ### Phase 4: 섹션 작성 (10~15분)
 ```
 /techdoc-write --outline ... --refs ... [--style 서술형]
-산출: document_draft.json (카드 포함)
-writer_state.json 실시간 이벤트
+산출: $OUTPUT/cards/<card_id>_card.json (카드 하나에 파일 하나 — 개요·카드·종합 분석)
+writer_state.json 실시간 이벤트 (진행 기록)
 ```
+
+작성 산출 꼴은 카드 하나다(검증 V-62) — 병합 단계 없이 검토·품질 검증·렌더가 `$OUTPUT/cards/`를 그대로 읽는다.
 
 ### Phase 5: 도메인 검토 + 보완 (선택, 5~8분)
 ```
 if --domain 제공됨:
-  /techdoc-review --input document_draft.json --refs ... --domain tech
-  high severity 자동 보완
+  /techdoc-review --input "$OUTPUT" --refs ... --domain tech
+  high severity 자동 보완 (writer가 해당 카드 파일만 고침)
 ```
 
 ### Phase 6: 별첨 심층분석 (20~30분)
@@ -131,19 +133,19 @@ if --no-deep-dive 아니면:
 ### Phase 7: 최종 품질 검증
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
-python -m scripts.check_quality \
-  --input "$OUTPUT/document_draft.json" \
-  --refs "$OUTPUT/reference_list.json" \
-  -o "$OUTPUT/quality_report.json"
+python -m scripts.check_quality -i "$OUTPUT" -o "$OUTPUT/quality_report.json"
 ```
 
-FAIL 있으면 사용자에게 보고 + `/techdoc-rewrite` 권장.
+`check_quality -i <출력 폴더>`는 카드가 있으면 카드 꼴로 잰다(`writer_state.json`이 함께 있어도). 종료 2(FAIL)면 사용자에게 보고 + `/techdoc-rewrite` 권장.
 
 ### Phase 8: 렌더링
 ```
-document_draft.json → document_final.json 승격 (rename/copy)
-/techdoc-render --input document_final.json --refs ...
+/techdoc-render --cards-dir "$OUTPUT/cards" --refs "$OUTPUT/reference_list.json" -o "$OUTPUT"
 ```
+
+승격·병합 단계는 없다 — 카드 폴더를 바로 렌더한다.
+
+옛 standard 원고 폴더(`document_final.json`·`document_draft.json`만 있는 기존 출력)는 `/techdoc-render --input "$OUTPUT/document_final.json"`으로 읽어 렌더한다 — 새 작성은 그 파일을 만들지 않는다.
 
 `--formats`를 넘기지 않는다 — 렌더 게이트와 `render.py`가 승인된 기획서 3절 매체에 맞는 형식만 만든다(웹북만 기획했으면 다쪽 웹북 `$OUTPUT/render/webbook/`·html·docx·md). 사용자가 `/techdoc` 인자로 형식을 따로 주었을 때만 넘기며, 3절에 없는 형식이면 렌더 게이트가 막는다.
 

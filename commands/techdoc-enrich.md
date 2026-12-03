@@ -53,8 +53,8 @@ MODE=$(python -c "from scripts.card_layout import detect_mode; from pathlib impo
 echo "Detected card layout mode: $MODE"
 ```
 
-- `self_model`: `output/cards/<card-id>_card.json` 직접 로드·수정·저장.
-- `standard`: `writer_state.json`·`document_draft.json` 경로 (rewrite Step 1~4 재사용).
+- `self_model` (기본 — 카드 꼴, 작성 산출 정본): `output/cards/<card-id>_card.json` 직접 로드·수정·저장. `writer_state.json`이 함께 있어도 이 갈래다(검증 V-62).
+- `standard` (옛 standard 원고 폴더): `writer_state.json`·`document_draft.json` 경로 (rewrite 옛 원고 분기 Step 1~4 재사용).
 - `unknown`: rewrite와 동일 안내 후 abort.
 
 ### 1. 백업 (rewrite와 동일)

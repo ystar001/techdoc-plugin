@@ -1,8 +1,11 @@
 # 카드 레이아웃 컨벤션 (writer·rewrite subagent 참조)
 
-plugin은 두 가지 카드 레이아웃을 인정합니다. 어느 쪽을 사용하든 다음 컨벤션을 따르세요.
+작성 산출 정본은 **카드 꼴**(아래 Self-model 모드 — `output/cards/<card_id>_card.json` + 진행 기록
+`writer_state.json`)이다(검증 V-62). `/techdoc`·`/techdoc-write`·writer가 새로 쓰는 원고는 모두 이 꼴이다.
 
-## Standard 모드 (plugin 기본)
+## 옛 standard 원고 (읽기 전용)
+
+옛 standard 원고(`document_draft.json`·`document_final.json`·`sections/section_<id>.json`)는 새로 쓰지 않는다. 이미 있는 폴더는 qc·렌더·notion이 전처럼 읽는다. 그 꼴:
 
 - 카드 = `blocks` dict, 키는 카드 type별 고정:
   - tech 7키: `overview`, `principle`, `components`, `performance`, `pros_cons`, `differentiation`, `references`
@@ -11,9 +14,12 @@ plugin은 두 가지 카드 레이아웃을 인정합니다. 어느 쪽을 사�
 - 각 키 값 = HTML fragment 문자열
 - `self_check` 필드는 카드 JSON의 최상위에 위치 (Plan A — `SelfCheckResult` 스키마 참조)
 
-## Self-model 모드 (자식 프로젝트, v0.2.0 엄격 표준)
+## Self-model 모드 = 카드 꼴 (작성 산출 정본, v0.2.0 엄격 표준)
 
 `output/cards/<card_id>_card.json` 1파일 = 카드 1개. 카드 = `sections` dict.
+카드 종류별 블록(기술 7·프로젝트 7·제품 6)은 블록 차례대로 `sec1`부터 한 절씩 담고 블록 이름은 절 `title`에
+적는다. 「근거·인용」 블록은 절로 두지 않는다 — 본문 인용 `[REF-xxx]`과 카드 `ref_ids` 목록이 대신하고 참고문헌은
+렌더가 KeyRef에서 만든다. 프로젝트 메타(기관·책임자·기간·예산·지원)는 카드 최상위 `meta`, 카드 종류는 `type`.
 구 0.1.0 카드는 `python -m scripts.migrate output/`로 0.2.0 변환 후 사용한다.
 
 ### 카드 식별자 (F13 — 강제)
@@ -94,9 +100,21 @@ mermaid parse가 실패해 그림이 통째로 안 나온다.
   카드(3000자 이상)는 시각 요소 없이 산문만으로 채우지 않는다.
 - 수치·비교·분류·절차·구조는 **표 또는 다이어그램**으로 먼저 제시하고 본문으로 해석한다.
 - 카드의 `figures`(`{path, caption}`)·`diagrams`(`{mermaid, caption}`) 필드를 적극 채운다.
-- 그림·표 번호는 **`caption` 앞에** 적는다(예: `"caption": "그림 3-2 관수 제어 흐름"`). 렌더 산출물에는
+- 그림·표 번호는 **`caption` 앞에** 적는다(예: `"caption": "그림 1.1-1. 관수 제어 흐름"`). 렌더 산출물에는
   캡션만 실리므로 번호를 `id`에만 넣으면 번호가 사라진다 — `/techdoc-qc` V89가 경고한다(F82).
 - `check_quality` format_gate의 `visual_density`가 밀도 부족을 WARNING으로 표시한다.
+
+### 정본 캡션 꼴 (검증 V-54)
+
+qc(V6·V12·V17)와 렌더러가 같은 꼴로 읽는다. 이 꼴 밖이면 캡션 결손·결번으로 막힌다.
+
+- 본문 캡션 줄: `**표 1.1-1.** 관측 항목과 주기` — 굵게 안에 「종류 + 번호 + 마침표」, 굵게 뒤 빈칸과 명사구 제목.
+  도표에 붙여 한 줄로 둔다. 제목은 마침표로 끝내지 않고, 출처 `[REF-xxx]`는 캡션이 아니라 설명 글에 단다(V17).
+- 카드 시각 필드·차트 블록: `"caption": "그림 1.1-1. 관수 제어 흐름"` — 번호 뒤 마침표와 빈칸.
+- 번호: `<카드 id>-<카드 안 순번>` — 카드마다 표와 그림을 따로 1부터 등장 차례대로 매긴다(`1.1-1`, `1.1-2`, 별첨 `A.1-1`).
+  결번·역전·0번은 V12가 막는다.
+- 본문에서 부름: 도표마다 본문이 번호로 한 번 이상 부른다(「표 1.1-1에서 보듯 …」). 부르지 않은 도표는 V6이 「부르지 않음」으로 지적한다.
+- `python -m scripts.check_prompts`(검사 `caption_examples`)가 지시문 안 캡션 예시를 이 꼴로 본다.
 
 ### 정형 사양 블록 (F32 — 방법론·표준 카드)
 
@@ -115,6 +133,6 @@ SW 정형화 대상(함수·상태벡터·파라미터)을 담는 방법론·표
 
 ## 어느 모드를 사용해야 하나
 
-- plugin의 `/techdoc` 통합 파이프라인을 사용하는 경우 → Standard 모드 (자동).
-- 자체 호출 1건 = 카드 1개 패턴을 사용하는 경우 → Self-model 모드 (v0.2.0 엄격 표준 — 위 규약 준수, `/techdoc-rewrite`·`/techdoc-write --single-call`에서 자동 인식).
-- 두 모드를 한 프로젝트에서 혼용하지 않습니다. `output/`에 두 모드 산출물이 섞이면 plugin이 standard를 우선합니다 (`scripts.card_layout.detect_mode`).
+- 새로 쓰는 원고는 언제나 카드 꼴 — `/techdoc` 통합 파이프라인·`/techdoc-write`·`/techdoc-rewrite`·`/techdoc-write --single-call` 모두.
+- 옛 standard 원고 폴더는 읽기만 한다(qc·렌더 `--input`·notion). 고쳐 쓸 때는 `/techdoc-rewrite`의 옛 원고 분기.
+- `output/`에 두 꼴이 섞이면 카드 꼴을 우선합니다 — `cards/*_card.json`이 있으면 `writer_state.json`·`document_draft.json`이 함께 있어도 카드 꼴(`scripts.card_layout.detect_mode`, 검증 V-62).

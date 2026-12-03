@@ -26,7 +26,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage review
 - 승인 뒤 목차(`draft_outline.json`)는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가 기획서 6절에서 만든다. 손으로 고친 목차는 낡음(`stale`)으로 거부되니 목차를 바꾸려면 기획서를 개정한다.
 
 ## 입력 분석
-- `--input FILE` (필수, document_draft.json 또는 document_final.json)
+- `--input PATH` (필수) — 출력 폴더(카드 꼴 `cards/*_card.json`, 작성 산출 정본 — 검증 V-62). 옛 standard 원고 폴더면 그 안의 `document_draft.json`·`document_final.json` 파일도 받는다(읽기·고치기만, 아래 「옛 standard 원고」 분기)
 - `--refs FILE` (필수, reference_list.json)
 - `--domain tech|market|policy|consistency|design` (기본: tech — design은 디자인 검토 캡처·qc 실측을 입력으로, `prompts/design_review.md`)
 - `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
@@ -44,7 +44,7 @@ reviewer(와 보완 재작성 writer)를 부르기 전에 메인 세션이 브�
 
 ### 0. Phase A — 결정론적 품질 검사 (v1.1.3+)
 
-domain reviewer 호출 전에 `scripts.check_quality`로 23지표 자동 측정. self-model 카드 레이아웃도 자동 감지(F5+F8 연계).
+domain reviewer 호출 전에 `scripts.check_quality`로 23지표 자동 측정. 카드 꼴(`cards/*_card.json`)이 있으면 `writer_state.json`이 함께 있어도 카드로 잰다(F5+F8 연계, 검증 V-62).
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
@@ -82,7 +82,7 @@ python -m scripts.review_rules --plan-brief "$CHAPTER_ID" --doc "$OUTPUT_DIR" > 
 ```
 [reviewer]
 도메인: tech
-Document: $OUTPUT_DIR/document_draft.json   (절대 경로 — 아래 모두 같음)
+원고: $OUTPUT_DIR/cards/   (카드 파일 *_card.json — 옛 standard 원고면 그 원고 파일. 절대 경로 — 아래 모두 같음)
 ReferenceList: $OUTPUT_DIR/reference_list.json
 검토 범위: all (섹션·카드·별첨)
 출력: $OUTPUT_DIR/domain_review.json
@@ -135,7 +135,7 @@ high severity 카드 수에 따라 writer 1~3개 호출:
 모드: revise
 대상 ID: "1.1.1" (카드 ID) 또는 "A.2" (별첨 ID)
 revision_instruction: "principle 블록 400자 추가..."
-기존 Document: $OUTPUT_DIR/document_draft.json
+대상 카드: $OUTPUT_DIR/cards/<카드 ID>_card.json   (옛 standard 원고면 그 원고 파일)
 ReferenceList: $OUTPUT_DIR/reference_list.json
 
 참조 프롬프트: prompts/section_revise.md, tech_card.md (또는 해당 타입)
@@ -159,9 +159,11 @@ ReferenceList: $OUTPUT_DIR/reference_list.json
 
 `severity: 반드시`부터 처리하고, 고친 뒤 같은 관점으로 다시 캡처해 고쳐졌는지 본다. 사용자 수락·거절은 `decision`에 남긴다. 어느 경우에도 내용을 지우거나 줄여서 맞추지 않는다.
 
-### 5. Document 업데이트
+### 5. 원고 업데이트
 
-writer가 수정한 카드·별첨을 document_draft.json에 merge. 변경 로그 별도 기록.
+writer가 대상 카드 파일(`$OUTPUT_DIR/cards/<카드 ID>_card.json`)을 바로 고친다 — 병합 단계는 없다. 고치기 전 상태는 `$OUTPUT_DIR/cards/_backup/`에 남는다. 변경 로그 별도 기록.
+
+옛 standard 원고 폴더(카드 없이 `document_draft.json`만 있음)에서는 writer가 고친 카드를 그 파일에 바꿔 넣는다(`/techdoc-rewrite`의 옛 원고 분기와 같은 방법) — 새 원고는 이 꼴로 만들지 않는다.
 
 ```bash
 # 변경 이력 파일
@@ -203,10 +205,10 @@ tech + market + policy 모두 받으려면:
 
 파일:
   $OUTPUT_DIR/domain_review.json
-  $OUTPUT_DIR/document_draft.json (업데이트)
+  $OUTPUT_DIR/cards/*_card.json (보완한 카드 9장 갱신, 백업 cards/_backup/)
   $OUTPUT_DIR/revision_log.jsonl
 
 다음 단계:
-  최종 검증: python -m scripts.check_quality --input document_draft.json
-  렌더링: /techdoc-render --input document_draft.json
+  최종 검증: python -m scripts.check_quality -i "$OUTPUT_DIR"
+  렌더링: /techdoc-render --cards-dir "$OUTPUT_DIR/cards"
 ```

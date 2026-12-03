@@ -87,15 +87,20 @@ revision_instruction: "principle 블록 400자 추가 확대..."
 - **high**: 1,500~2,000자
 - **medium**: 1,000~1,500자
 
-### Step E: 종합 분석 블록 (800~1,200자)
+### Step E: 종합 분석 카드 (800~1,200자)
 `prompts/section_analysis.md` 따라:
 - 비교 매트릭스 (N개 기술·제품 × 5~7축)
 - 타임라인 (프로젝트 2개 이상 시)
 - 차트 명세 JSON (ChartGenerator 전달)
 - 섹션 요약 (section-summary 컴포넌트)
 
-### Step F: 섹션 HTML 조립
-순서 고정: 개요 → 기술 카드 → 프로젝트 카드 → 제품 카드 → 종합 분석.
+### Step F: 카드 파일로 저장
+섹션 하나 = 카드 파일 여러 개(`$OUTPUT_DIR/cards/<card_id>_card.json`). 차례 고정: 개요 → 기술 카드 → 프로젝트 카드 → 제품 카드 → 종합 분석.
+- 개요: `<섹션 id>_card.json`(`type: "overview"`)
+- 기술·프로젝트·제품 카드: `<섹션 id>.<순번>_card.json`(`type: "tech"|"project"|"product"`)
+- 종합 분석: 섹션의 마지막 순번 카드(`type: "analysis"`)
+
+카드 JSON 꼴은 `prompts/_shared/card_layout_conventions.md` 「Self-model 모드 = 카드 꼴」 — 블록은 차례대로 `sec1`부터 한 절씩(블록 이름은 절 `title`), 「근거·인용」 블록은 절 대신 `ref_ids`. 캡션은 같은 문서 「정본 캡션 꼴」(`**표 1.1-1.** 제목`, 번호는 카드마다 1부터, 본문에서 번호로 부름).
 
 ## KeyRef 데이터 직접 활용 (핵심 원칙)
 
@@ -149,7 +154,7 @@ projects:
 
 ## 자체 검증 (카드당)
 
-검증 결과는 **카드 JSON의 `self_check` 필드 1곳에만 기록**한다. 본문(`body`·`narrative`·`content`·`blocks`) 텍스트 안에 "AI 추정 표현 0%", "자가진단", "[REF-xxx] N건 이상 확인" 같은 자체 검증 메모를 **인라인으로 부착하지 말 것**. 사이즈(S·L1·L2·L3) 무관하게 동일한 키를 사용한다.
+검증 결과는 **카드 JSON의 `self_check` 필드 1곳에만 기록**한다. 본문(`sections.<secN>.body`) 텍스트 안에 "AI 추정 표현 0%", "자가진단", "[REF-xxx] N건 이상 확인" 같은 자체 검증 메모를 **인라인으로 부착하지 말 것**. 사이즈(S·L1·L2·L3) 무관하게 동일한 키를 사용한다.
 
 검증 항목:
 - `blocks_filled` (bool): 모든 블록 채움 (tech 7 / project 7 / product 6)
@@ -159,14 +164,20 @@ projects:
 - `no_unverified_markers` (bool): 본문에 `[근거 미확인]` 잔존 없음
 - `notes` (list[str]): 자유 메모 (선택). 본문과 반드시 분리.
 
-출력 예 — 카드 JSON 끝에 부착, 본문에는 일절 기재 금지:
+출력 예 — `cards/1.1.1_card.json` 끝에 부착, 본문에는 일절 기재 금지:
 
 ```json
 {
-  "id": "1.1.1",
+  "card_id": "1.1.1",
+  "parent_id": "",
   "type": "tech",
-  "name": "LoRa-Mesh",
-  "blocks": { "...": "..." },
+  "importance": "high",
+  "title": "LoRa 메시 관수 제어",
+  "sections": {
+    "sec1": {"title": "기술 개요·배경", "body": "..."},
+    "sec2": {"title": "작동 원리", "body": "..."}
+  },
+  "ref_ids": ["REF-023"],
   "self_check": {
     "blocks_filled": true,
     "refs_count": 6,
@@ -228,15 +239,17 @@ projects:
 
 ## 출력 파일
 
-### Section 모드
-- `$OUTPUT_DIR/sections/section_<id>.json` (섹션별)
-- 또는 통합: `$OUTPUT_DIR/document_draft.json`
+### Section 모드 (산출 — 검증 V-62)
+- `$OUTPUT_DIR/cards/<card_id>_card.json` — 카드 하나에 파일 하나(개요·카드·종합 분석 모두, 위 Step F)
+- `$OUTPUT_DIR/writer_state.json` — 카드 행·이벤트 갱신(진행 기록)
+
+옛 standard 원고(`document_draft.json`·`sections/section_<id>.json`)는 새로 쓰지 않는다 — 이미 있는 원고 폴더는 qc·렌더가 읽기만 한다.
 
 ### Appendix 모드
 - `$OUTPUT_DIR/appendices/appendix_<id>.json`
 
 ### Revise 모드
-- 원본 파일 업데이트 + `.bak` 백업
+- 대상 카드 파일(`$OUTPUT_DIR/cards/<card_id>_card.json`)만 고치고, 고치기 전 상태를 `$OUTPUT_DIR/cards/_backup/`에 남긴다
 
 ## 메인 세션에 반환할 요약
 ```
@@ -246,5 +259,5 @@ projects:
 - 총 분량: 본문 87,500자 (평균 섹션당 21,900자)
 - 재시도: 카드 1.2.2 블록 미달로 2회 재작성 → 성공
 - 실패: 없음
-- 출력: document_draft.json, writer_state.json 이벤트 52건
+- 출력: cards/ 카드 파일 38개(개요 4 + 카드 30 + 종합 분석 4), writer_state.json 이벤트 52건
 ```

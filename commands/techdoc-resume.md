@@ -41,26 +41,32 @@ if $OUTPUT_DIR/research_round_*.json 존재:
 실행: /techdoc-research --outline ...
 ```
 
+작성 산출 정본은 카드 꼴(`$OUTPUT_DIR/cards/*_card.json` + 진행 기록 `writer_state.json`, 검증 V-62)이다. 아래 각 단계는 카드 꼴이 기본이고, 카드 없이 `document_draft.json`·`document_final.json`만 있는 기존 폴더는 「옛 standard 원고」 줄을 따른다.
+
 ### `--from write`
 ```
 사전 조건: reference_list.json, KeyRef/ 존재 확인
-if $OUTPUT_DIR/sections/ 존재:
-  기존 section_*.json 백업
-  writer_state.json 이어받기 or 초기화
+if $OUTPUT_DIR/cards/ 존재:
+  기존 카드 폴더 백업 (cards.resume-bak-<ts>)
+  writer_state.json 이어받기(끝난 카드는 건너뜀) or 초기화
 실행: /techdoc-write --outline ... --refs ...
 ```
 
 ### `--from review`
 ```
-사전 조건: document_draft.json 존재
-실행: /techdoc-review --input document_draft.json --refs ...
+사전 조건: $OUTPUT_DIR/cards/*_card.json 존재
+실행: /techdoc-review --input "$OUTPUT_DIR" --refs ...
 ```
+
+옛 standard 원고 폴더(카드 없음)는 `--input "$OUTPUT_DIR/document_draft.json"`으로 검토한다.
 
 ### `--from render`
 ```
-사전 조건: document_draft.json 또는 document_final.json 존재
-실행: /techdoc-render --input ... --refs ...
+사전 조건: $OUTPUT_DIR/cards/*_card.json 존재
+실행: /techdoc-render --cards-dir "$OUTPUT_DIR/cards" --refs ...
 ```
+
+옛 standard 원고 폴더(카드 없음)는 `--input "$OUTPUT_DIR/document_final.json"`(없으면 `document_draft.json`)으로 렌더한다.
 
 ## 카드 단위 부분 재개 (향후 확장)
 
@@ -84,7 +90,7 @@ print('재작성 대상:', failed_cards)
 
 재실행할 단계를 명시하지 않으면 `writer_state.json`에서 마지막 상태를 찾아 자동 판단:
 - research_round_*.json 없음 → `research`부터
-- document_draft.json 없음 → `write`부터
+- `cards/*_card.json` 없음(옛 standard 원고 `document_draft.json`도 없음) → `write`부터
 - domain_review.json 없음 → `review`부터 (domain 지정 필요)
 - 렌더 출력 없음 → `render`부터
 
@@ -102,5 +108,5 @@ mv "$OUTPUT_DIR/research_round_A.json" "$OUTPUT_DIR/research_round_A.resume-bak-
 - 재실행 단계: write
 - 복구된 산출물: draft_outline.json, reference_list.json, KeyRef/ (87개)
 - 재작성: 72개 카드
-- 백업: sections.resume-bak-*, document_draft.resume-bak-*
+- 백업: cards.resume-bak-*
 ```
