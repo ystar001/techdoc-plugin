@@ -72,7 +72,7 @@ python -m scripts.plan_gate check --doc "$SRC_DIR" --stage render ${FORMATS:+--f
 - `--term-map FILE` — 용어 한글화 토큰맵 JSON (영문 sec제목·jargon → 한글, F29)
 - `--theme light|green|premium|slate` — 디자인 테마 (기본 light=중립 라이트, green=그린 리포트). 색 팔레트만 교체, 구조 공유. 옛 이름 `classic`은 `green`의 별칭으로 계속 받는다(v1.11.0부터 기본이 light — 예전 모양이 필요하면 `--theme green`)
 - `--logo FILE` · `--subtitle TEXT` · `--institutions "a,b,c"` — 표지 브랜딩(로고 이미지·영문 부제·기관 배지), 전 테마 공통
-- `--cover FILE` — **책 표지 설계**(JSON·YAML, v1.12). 모티프·배치·팔레트·머리말·한 줄 문구·지은이·날짜·그림. 없으면 제목·목차 낱말로 표지를 제안한다
+- `--cover FILE` — **책 표지 설계**(JSON·YAML, v1.12). 모티프·배치·팔레트·머리말·한 줄 문구·지은이·날짜·그림. 없으면 제목·목차 낱말로 표지를 제안한다. 책 PDF(`--pdf`) 표제지에도 쓰인다 — 제목·부제·기관·해·판(「원본」, `--release`면 「배포본」)·판 번호, 없는 칸은 비움(v1.12.1, 검증 V-09)
 - `--project ROOT` — 디자인 토큰 층(v1.12 F92). 시리즈·프로젝트 토큰이 웹북 치수·테마 색·표지 팔레트(`cover.*`)를 덮는다. `--theme`이 없으면 설정 `design.theme`, 그것도 없으면 `light`
 - `--refs FILE` — 참고문헌 목록 `reference_list.json`(v1.12-c1, F89·F83④). 없으면 설정 `paths.references` → 입력 폴더·그 위 두 단계의 `reference_list.json` 순으로 찾는다. 찾으면 본문 인용 `[REF-xxx]`를 **저자-연도 `(지은이, 연도)` 링크**로 바꾸고 맨 끝에 **참고문헌 쪽 `references.html`**(쓰인 문헌만, APA 7 순서 영문 → 국문, 앵커 `#ref-<번호>`, 발췌는 접은 상자)을 싣는다. 독자에게 REF 번호는 보이지 않는다. 옛 번호 꼴이 필요한 프로젝트는 설정 `render.citation: ref_number`. 못 찾으면 경고하고 원고 번호 꼴 그대로 둔다
 

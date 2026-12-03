@@ -301,19 +301,41 @@ def _doc_meta(args: argparse.Namespace, doc_dir: Path | None):
     `--institutions`·문서 폴더의 기획서 승인 도장·`SOURCE_DATE_EPOCH` 순서는 `render.docmeta`."""
     from techdoc_core.render.docmeta import resolve_doc_meta
 
+    meta = resolve_doc_meta(cover=_doc_cover(args, warn=True), doc_dir=doc_dir)
+    print(meta.line())
+    return meta
+
+
+def _doc_cover(args: argparse.Namespace, *, warn: bool = False) -> dict:
+    """표지 설계(`--cover`) 위에 명령줄 값(--subtitle·--institutions·--edition·--doc-version)을 얹는다 —
+    명령줄이 앞선다(웹북 표지와 같은 규칙). 설계를 못 읽으면 명령줄 값만(warn이면 한 번 알림)."""
     cover: dict = {}
     if getattr(args, "cover", ""):
         from techdoc_core.renderers.webbook_cover import CoverSpecError, load_cover_spec
         try:
             cover = load_cover_spec(args.cover)
         except (OSError, ValueError, CoverSpecError) as e:
-            print(f"경고: 문서 정보 — 표지 설계를 읽지 못해 지은이·날짜를 비움 ({e})", file=sys.stderr)
+            if warn:
+                print(f"경고: 문서 정보·표제지 — 표지 설계를 읽지 못해 지은이·날짜·표제지 칸을 비움 ({e})",
+                      file=sys.stderr)
     inst = [s.strip() for s in (getattr(args, "institutions", "") or "").split(",") if s.strip()]
     if inst:
-        cover["institutions"] = inst  # 명령줄 값이 설계 파일보다 앞선다(웹북 표지와 같은 규칙)
-    meta = resolve_doc_meta(cover=cover, doc_dir=doc_dir)
-    print(meta.line())
-    return meta
+        cover["institutions"] = inst
+    for key, attr in (("subtitle", "subtitle"), ("edition", "edition"), ("version", "doc_version")):
+        value = (getattr(args, attr, "") or "").strip()
+        if value:
+            cover[key] = value
+    return cover
+
+
+def _title_page(args: argparse.Namespace, meta, *, title: str):
+    """책 PDF 표제지 값(검증 V-09) — 웹북 표지와 같은 입력(표지 설계 + 명령줄)·기획 승인 기록에서만.
+    `--release` 빌드면 판 표시가 「배포본」(원본·배포본 두 벌이 같은 인쇄에서 나온다)."""
+    from techdoc_core.renderers.pdf_book import title_page_info
+
+    return title_page_info(_doc_cover(args), meta, title=title,
+                           subtitle=getattr(args, "subtitle", "") or "",
+                           release=bool(getattr(args, "release", False)))
 
 
 def print_field_report(cards_dir: Path | str) -> dict:
@@ -421,7 +443,9 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
                                                       page_urls=exporter.last_page_urls,
                                                       subtitle=args.subtitle,
                                                       allow_small_figures=allow_small,
-                                                      meta=meta)
+                                                      meta=meta,
+                                                      title_page=_title_page(args, meta,
+                                                                             title=book.title))
     except PdfBookError as e:
         print(f"오류: 책 조판 PDF — {e}", file=sys.stderr)
         return 2

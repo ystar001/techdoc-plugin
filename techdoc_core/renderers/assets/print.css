@@ -95,6 +95,14 @@ mjx-container svg text{font-style:normal;font-family:var(--tok-font-body)}
 .title-page .tp-title{font-size:var(--tok-print-size-h1);line-height:1.35;font-weight:800;word-break:keep-all;
   border-bottom:var(--tok-print-table-rule-top-bottom) solid var(--tok-color-ink-print);padding-bottom:.6em}
 .title-page .tp-sub{margin-top:.8em;font-size:var(--tok-print-size-h3);color:var(--tok-color-print-grey)}
+/* 표제지 (검증 V-09): 위에 제목·부제, 아래에 기관 → 해·판 — 입력에 있는 칸만 찍힌다 */
+.title-page:has(>.tp-foot){min-height:90vh}
+.title-page .tp-head{margin-top:auto}
+.title-page .tp-foot{margin-top:auto;padding-top:2em}
+.title-page .tp-inst{font-size:var(--tok-print-size-h4);font-weight:600;color:var(--tok-color-ink-print);
+  word-break:keep-all}
+.title-page .tp-inst span{display:block}
+.title-page .tp-meta{margin-top:.5em;font-size:var(--tok-print-size-body);color:var(--tok-color-print-grey)}
 .toc-print h1{font-size:var(--tok-print-size-h1);font-weight:700;margin:0 0 1.2em}
 .toc-print ol{list-style:none;margin:0;padding:0}
 .toc-print li{margin:0}

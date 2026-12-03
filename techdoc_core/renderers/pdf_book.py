@@ -35,7 +35,7 @@ import posixpath
 import re
 import shutil
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from itertools import pairwise
 from pathlib import Path
@@ -45,7 +45,7 @@ import yaml
 
 from techdoc_core.design.fonts import FONT_DIR, body_font_face_css
 from techdoc_core.design.tokens import Tokens
-from techdoc_core.render.docmeta import DocMeta, source_date_epoch
+from techdoc_core.render.docmeta import DocMeta, parse_date_parts, source_date_epoch
 from techdoc_core.render.ir import IRBook
 from techdoc_core.render.measure import (
     FIG_PAGE_FILL,
@@ -818,6 +818,72 @@ def _esc(s: str) -> str:
     return _html.escape(s or "")
 
 
+# ── 표제지 (검증 V-09) ─────────────────────────────────────────────
+EDITION_ORIGINAL = "원본"
+EDITION_RELEASE = "배포본"
+
+
+@dataclass(frozen=True)
+class TitlePage:
+    """책 PDF 표제지 — 글자 꼴 표제지(책 관례). 빈 칸은 찍지 않는다(가짜 값 금지)."""
+
+    title: str
+    subtitle: str = ""
+    institutions: list[str] = field(default_factory=list)
+    year: str = ""
+    edition: str = ""  # 표지 설계 판 이름 · 원본/배포본
+    version: str = ""
+
+
+def _text(value) -> str:
+    return str(value).strip() if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+
+
+def _name_list(value) -> list[str]:
+    if isinstance(value, str):
+        value = value.split(",")
+    return [s for s in (_text(v) for v in value) if s] if isinstance(value, list) else []
+
+
+def title_page_info(cover: dict | None, meta: DocMeta | None, *, title: str, subtitle: str = "",
+                    release: bool = False) -> TitlePage:
+    """표지 설계(`--cover`, 명령줄 값을 얹은 dict)·문서 메타 → 표제지 값. 입력에 있는 값만 쓴다.
+
+    부제: 표지 설계 `subtitle` → 인자 `subtitle`(명령줄). 기관: 표지 `institutions`. 해: 표지 `date`의 해
+    → 기획 승인 기록의 해(`meta.date_source == "plan"`). `SOURCE_DATE_EPOCH`는 빌드 재현 값이라 발행 해로
+    쓰지 않는다. 판: 표지 `edition`에 「원본」(release면 「배포본」)을 잇고, 판 번호는 표지 `version`.
+    """
+    cover = cover or {}
+    year = ""
+    got = parse_date_parts(cover.get("date"))
+    if got is not None:
+        year = str(got[0].year)
+    elif meta is not None and meta.date is not None and meta.date_source in ("cover", "plan"):
+        year = str(meta.date.year)
+    mark = EDITION_RELEASE if release else EDITION_ORIGINAL
+    edition = " · ".join(s for s in (_text(cover.get("edition")), mark) if s)
+    return TitlePage(title=_text(title), subtitle=_text(cover.get("subtitle")) or _text(subtitle),
+                     institutions=_name_list(cover.get("institutions")), year=year,
+                     edition=edition, version=_text(cover.get("version")))
+
+
+def _title_page_html(tp: TitlePage) -> str:
+    """표제지 마크업 — 위(제목·부제)와 아래(기관 → 해·판·판 번호). 빈 칸은 요소째 뺀다."""
+    head = f'<div class="tp-title">{_esc(tp.title)}</div>'
+    if tp.subtitle:
+        head += f'<div class="tp-sub">{_esc(tp.subtitle)}</div>'
+    foot = ""
+    if tp.institutions:
+        foot += ('<div class="tp-inst">' + "".join(f"<span>{_esc(s)}</span>" for s in tp.institutions)
+                 + "</div>")
+    meta = [f'<span class="tp-{cls}">{_esc(v)}</span>'
+            for cls, v in (("year", tp.year), ("edition", tp.edition), ("version", tp.version)) if v]
+    if meta:
+        foot += f'<div class="tp-meta">{" · ".join(meta)}</div>'
+    tail = f'<div class="tp-foot">{foot}</div>' if foot else ""
+    return f'<div class="title-page"><div class="tp-head">{head}</div>{tail}</div>'
+
+
 def _toc_html(units: list[Unit], ir_parts: list[tuple[str, str]], numbers: dict[str, str] | None
               ) -> str:
     """차례 — 부·장(·뒷붙이) 줄. 쪽번호는 2회차에 채운다(1회차는 같은 폭 자리표시)."""
@@ -848,11 +914,13 @@ def assemble_html(units: list[Unit], pages: dict[int, PageBody], *, tokens: Toke
                   ir_parts: list[tuple[str, str]], blanks: list[str],
                   numbers: dict[str, str] | None, math: bool, subtitle: str = "",
                   placements: dict[str, str] | None = None,
-                  tables: dict[str, str] | None = None) -> str:
+                  tables: dict[str, str] | None = None,
+                  title_page: TitlePage | None = None) -> str:
     """단위 목록 → 인쇄용 HTML 한 벌(CSS는 토큰으로 채워 안에 싣는다, 자원은 절대 URI).
 
     placements: 그림 id → flow | rotate90 | own_page (F91 실측 배치, 없으면 모두 흐름).
     tables: 넓은 표 id → rotate90 | wrap (검증 V-01 실측 배치, 없으면 모두 흐름).
+    title_page: 표제지 값(검증 V-09, `title_page_info`). 없으면 옛 표제지(제목 + subtitle 한 줄).
     """
     t = tokens
     print_css = _asset_text(PRINT_CSS, t)
@@ -871,6 +939,8 @@ def assemble_html(units: list[Unit], pages: dict[int, PageBody], *, tokens: Toke
         dest_keys.append(u.key)
         if u.kind == "halftitle":
             inner = f'<div class="half-title"><div class="ht-title">{_esc(title)}</div></div>'
+        elif u.kind == "title" and title_page is not None:
+            inner = _title_page_html(title_page)
         elif u.kind == "title":
             sub = f'<div class="tp-sub">{_esc(subtitle)}</div>' if subtitle else ""
             inner = f'<div class="title-page"><div class="tp-title">{_esc(title)}</div>{sub}</div>'
@@ -1474,12 +1544,13 @@ class PdfBookExporter:
     def export(self, webbook_dir: Path | str, ir: IRBook, out: Path | str, *,
                channel: str = "chromium", page_urls: list[str] | None = None,
                subtitle: str = "", allow_small_figures: bool = False,
-               meta: DocMeta | None = None) -> PdfReport:
+               meta: DocMeta | None = None, title_page: TitlePage | None = None) -> PdfReport:
         """웹북 → `out` PDF(분권이면 `<이름>_<n>권.pdf`)와 같은 폴더의 `pdf_report.json`.
 
         allow_small_figures: 그림 글자 하한 미달(`figures_below_min`)을 실패가 아닌 경고로(F91).
         meta: 문서 정보 지은이·날짜(`render.docmeta.resolve_doc_meta`, 검증 V-13). 없으면 둘 다 비움
         (`SOURCE_DATE_EPOCH`만 따름).
+        title_page: 표제지 값(검증 V-09). 제목은 책(분권이면 권) 제목으로 바꿔 쓴다. 없으면 옛 표제지.
         """
         webbook_dir = Path(webbook_dir)
         out = Path(out)
@@ -1498,7 +1569,7 @@ class PdfBookExporter:
         ctx = {"pages": {p.idx: p for p in pages}, "math": math_needed, "subtitle": subtitle,
                "ir_parts": [(p.id, p.label or p.id) for p in ir.parts], "channel": channel,
                "source_hash": ir.source_hash, "ir": ir, "placements": {}, "fig_pass1": {},
-               "tables": {}, "table_pass1": {}, "meta": meta or DocMeta()}
+               "tables": {}, "table_pass1": {}, "meta": meta or DocMeta(), "title_page": title_page}
         work = out.parent / f".{out.stem}.print"
         if work.exists():
             shutil.rmtree(work)
@@ -1591,10 +1662,12 @@ class PdfBookExporter:
         return [body[a:b] for a, b in pairwise(edges) if b > a]
 
     def _html(self, units, title, ctx, blanks, numbers) -> str:
+        tp = ctx.get("title_page")
         return assemble_html(units, ctx["pages"], tokens=self.t, title=title,
                              ir_parts=ctx["ir_parts"], blanks=blanks, numbers=numbers,
                              math=ctx["math"], subtitle=ctx["subtitle"],
-                             placements=ctx.get("placements"), tables=ctx.get("tables"))
+                             placements=ctx.get("placements"), tables=ctx.get("tables"),
+                             title_page=replace(tp, title=title) if tp is not None else None)
 
     def _print_html(self, work: Path, name: str, text: str, *, channel: str, measure: bool
                     ) -> tuple[Path, list[dict], str, list[dict], list[dict], list[dict]]:
