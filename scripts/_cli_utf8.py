@@ -1,6 +1,7 @@
 """CLI 공용 — Windows cp949 콘솔에서 한글·「—」 출력으로 죽지 않게 stdout·stderr를 UTF-8로 (G14).
 
-새 CLI는 main() 앞에서 `ensure_utf8_streams()`를 부른다(다른 스크립트도 차차 이 함수로).
+`scripts/__init__.py`가 패키지를 읽을 때 한 번 부른다 — 모든 `python -m scripts.*` 진입점에 걸린다(V-39).
+CLI의 main() 앞에서 다시 불러도 해가 없다.
 """
 from __future__ import annotations
 
