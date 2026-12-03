@@ -425,13 +425,10 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
     for line in rep.lines():
         print(line)
     release_bad = False
-    if args.release and rep.problems():
-        print("알림: PDF 점검 지적이 있어 원본·배포본 만들기를 건너뜀 — 지적을 고친 뒤 다시 실행",
-              file=sys.stderr)
-    elif args.release:
+    if args.release:  # 원본은 늘 만든다 — 배포본만 「배포 막음」 지적이 있으면 건너뛴다(검증 V-03)
         names = [v["path"] for v in rep.volumes] if rep.volumes else [out.name]
         release_bad = _release_editions(args, [out.parent / n for n in names], out_dir, cfg,
-                                       out.stem)
+                                       out.stem, rep, out.parent / "pdf_report.json")
     if rep.figure_errors:  # 원문 코드가 PDF에 그대로 찍혔다 — 조용히 넘기지 않는다
         where = ", ".join(f"{f.get('page') or '-'}#{f.get('index', '')}" for f in rep.figure_errors)
         print(f"오류: 못 그린 도표 {len(rep.figure_errors)}건 — PDF에 도표 원문이 그대로 찍혔다 "
@@ -450,24 +447,50 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
 
 
 def _release_editions(args: argparse.Namespace, pdfs: list[Path], out_dir: Path, cfg,
-                      book: str) -> bool:
-    """원본·배포본 두 벌(d2). 점검 지적이 있으면 True. 암호 값은 어디에도 찍지 않는다."""
+                      book: str, pdf_rep=None, pdf_report: Path | None = None) -> bool:
+    """원본·배포본 두 벌(d2). 배포를 막았거나 배포본 점검이 어긋나면 True. 암호 값은 어디에도 찍지 않는다.
+
+    문 규칙(검증 V-03): 원본은 늘 만든다. 배포본은 독자 사본이 틀리는 지적(`PdfReport.blocking()` —
+    잘린 글·잘린 그림 글·못 그린 도표·쪼개진 그림·로컬 파일 링크, 그리고 `check_release` 어긋남)이 있을 때만
+    만들지 않는다. 경고(합성 기울임·Type3·그림 글자 하한·장 시작 면·제목 메타 등)는 배포본과 함께
+    `release_report.json`의 `warnings`에 싣고, PDF 점검 보고·qc 보고 경로도 적는다."""
     from techdoc_core.renderers import pdf_release as pr
 
+    blocking = pdf_rep.blocking() if hasattr(pdf_rep, "blocking") else []
+    warnings = (pdf_rep.failures() + pdf_rep.warnings()) if hasattr(pdf_rep, "warnings") else []
+    cards = getattr(args, "cards_dir", None)
+    qc = Path(cards).parent / "qc_report.json" if cards else None
+    if qc is None or not qc.is_file():
+        qc = out_dir / "qc_report.json"  # 출력 폴더에 둔 qc 보고
+    if not qc.is_file():
+        qc = None
+        warnings.append("qc 보고 없음 — 배포 전 /techdoc-qc를 돌려 qc_report.json을 배포본과 함께 둘 것")
     dirs = cfg.render_release_dirs if cfg is not None else pr.DEFAULT_DIRS
     try:
-        rep = pr.make_releases(pdfs, out_dir, dirs=dirs, stamp_org=args.stamp_org, book=book)
+        rep = pr.make_releases(pdfs, out_dir, dirs=dirs, stamp_org=args.stamp_org, book=book,
+                               distribution=not blocking, blocked=blocking)
     except (pr.OwnerPasswordError, pr.StampUnavailableError, pr.CryptoUnavailableError,
             pr.ReleaseInputError) as e:
         print(f"오류: {e}", file=sys.stderr)
         return True
+    rep.warnings = warnings
+    rep.pdf_report = str(pdf_report) if pdf_report else ""
+    rep.qc_report = str(qc) if qc else None
     pr.write_report(rep, out_dir)
-    print(f"OK: 원본·배포본 두 벌 ({out_dir / 'release_report.json'})")
+    made = "원본·배포본 두 벌" if rep.distribution_made else "원본만(배포본은 막음)"
+    print(f"OK: {made} ({out_dir / 'release_report.json'})")
     for line in rep.lines():
         print(line)
+    if blocking:
+        print(f"오류: 배포본을 만들지 않음 — 독자 사본이 틀리는 지적 {len(blocking)}건(원본·점검 보고는 "
+              f"만듦, {pdf_report or 'pdf_report.json'}):", file=sys.stderr)
+        for b in blocking:
+            print(f"  - {b}", file=sys.stderr)
     for p in rep.problems:
-        print(f"오류: 배포본 점검 — {p}", file=sys.stderr)
-    return bool(rep.problems)
+        print(f"오류: 배포본 점검 어긋남(배포본을 내놓지 않음) — {p}", file=sys.stderr)
+    if warnings and rep.distribution_made:
+        print(f"알림: 경고 {len(warnings)}건을 배포본과 함께 release_report.json에 실음", file=sys.stderr)
+    return bool(blocking or rep.problems)
 
 
 def _measure_figures(out_dir: Path) -> int:

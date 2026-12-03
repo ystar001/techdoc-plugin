@@ -187,6 +187,23 @@ def place_figures(measures: list[dict], tokens) -> dict[str, str]:
     return out
 
 
+def place_tables(measures: list[dict], tokens) -> dict[str, str]:
+    """판면보다 넓은 표(1회차 실측) → {표 id: rotate90 | wrap} (검증 V-01).
+
+    m: {table, width, rot_w, rot_h} — px. 돌린 상자(폭 = 판면 높이 x FIG_PAGE_FILL, 높이 = 판면 폭)에
+    들어가면 그 표만 90° 돌린 한 쪽, 안 들어가면(행이 많음) 그 표만 칸 안 끊기를 허용한다(경고).
+    표를 줄이거나 행을 잘라 맞추지 않는다 — 돌린 표는 쪽을 넘겨 이어질 수 없어 한 쪽에 드는 표만 돌린다.
+    """
+    tw = tokens.px("print.page.text_width")
+    box = tokens.px("print.page.text_height") * FIG_PAGE_FILL
+    tol = tokens.px("print.check.width_tolerance") + 1  # 1 = 상자 폭을 px로 맞출 때의 반올림 몫
+    out: dict[str, str] = {}
+    for m in measures:
+        fits = (float(m.get("rot_w") or 0) <= box + tol and 0 < float(m.get("rot_h") or 0) <= tw)
+        out[m["table"]] = "rotate90" if fits else "wrap"
+    return out
+
+
 def below_small(figures: list[dict], tokens) -> list[str]:
     """그림 글자가 `print.size.small`(그림·표 글자 단계) 미만인 그림 id — 측정 목록(실패 아님)."""
     small = tokens.pt("print.size.small")

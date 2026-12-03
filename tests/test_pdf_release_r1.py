@@ -362,10 +362,13 @@ def test_stamp_width_uses_text_length(tmp_path, owner_env):  # noqa: F811
 
 
 def test_cli_notice_when_pdf_problems_skip_release(tmp_path, monkeypatch, capsys):
+    """배포 막음 지적이 있으면 배포본만 건너뛰고 원본은 만든다(검증 V-03 — 예전에는 둘 다 건너뜀)."""
     import argparse
 
     from scripts import render
     from techdoc_core.renderers import pdf_book as pb
+    (tmp_path / "pdf").mkdir()
+    _sample_pdf(tmp_path / "pdf" / "t.pdf")
 
     class Rep:
         volumes: list = []  # noqa: RUF012
@@ -374,6 +377,15 @@ def test_cli_notice_when_pdf_problems_skip_release(tmp_path, monkeypatch, capsys
 
         def problems(self):
             return True
+
+        def blocking(self):
+            return ["못 그린 도표: pg-0 mermaid 1번째 — 도표 문법을 고칠 것"]
+
+        def failures(self):
+            return []
+
+        def warnings(self):
+            return []
 
         def lines(self):
             return []
@@ -396,7 +408,8 @@ def test_cli_notice_when_pdf_problems_skip_release(tmp_path, monkeypatch, capsys
                               release=True, stamp_org="")
     assert render._book_pdf(argparse.ArgumentParser(), args, Exp(), tmp_path) == 1
     err = capsys.readouterr().err
-    assert "원본·배포본" in err and "건너뜀" in err
+    assert "배포본을 만들지 않음" in err and "못 그린 도표" in err
+    assert (tmp_path / "원본" / "t.pdf").is_file() and not (tmp_path / "배포본").exists()
 
 
 def test_cli_release_volumes_use_report_list(tmp_path, monkeypatch, owner_env):  # noqa: F811

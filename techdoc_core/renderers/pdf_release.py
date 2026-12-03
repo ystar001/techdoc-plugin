@@ -4,6 +4,7 @@
 권한 암호(pypdf AES-256)를 걸어 편집·글 복사·주석·양식·쪽 조립을 막고, 인쇄(고품질 포함)와
 접근성 추출은 허용한다. 열기 암호는 없다. 필요하면 배포본에만 기관 이름 워터마크(PyMuPDF)를 넣는다.
 분권이면 권마다 두 벌을 만들고, 전부 성공해야만 두 폴더에 내놓는다(작업 폴더에서 만든 뒤 옮김).
+배포 막음(검증 V-03 — PDF 점검의 막음 지적, 배포본 점검 어긋남)이면 원본만 내놓는다.
 
 보안 규칙 (Review Focus 4):
 - 권한 암호는 환경 변수 `TECHDOC_PDF_OWNER_PW`에서만 받는다. 없거나 12자 미만이면 배포본을 만들지 않는다.
@@ -205,7 +206,7 @@ def check_release(src: Path, dst: Path) -> list[str]:
 @dataclass
 class ReleaseReport:
     original: Path
-    distribution: Path
+    distribution: Path | None  # None — 배포를 막아 배포본을 내놓지 않았다(검증 V-03)
     pages: int = 0
     bookmarks: int = 0
     links: int = 0
@@ -214,7 +215,8 @@ class ReleaseReport:
     problems: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return {"original": str(self.original), "distribution": str(self.distribution),
+        return {"original": str(self.original),
+                "distribution": str(self.distribution) if self.distribution else None,
                 "pages": self.pages, "bookmarks": self.bookmarks, "links": self.links,
                 "stamp_org": self.stamp_org, "algorithm": "AES-256",
                 "encryption": dict(self.encryption),
@@ -222,9 +224,13 @@ class ReleaseReport:
                 "problems": list(self.problems)}
 
     def lines(self) -> list[str]:
-        out = [f"  원본:   {self.original}", f"  배포본: {self.distribution} "
-               f"(쪽 {self.pages} · 책갈피 {self.bookmarks} · 링크 {self.links}"
-               f"{' · 워터마크 ' + self.stamp_org if self.stamp_org else ''})"]
+        if self.distribution is None:
+            dist = [f"  배포본: 만들지 않음(배포 막음) — 원본 {self.pages}쪽"]
+        else:
+            dist = [f"  배포본: {self.distribution} "
+                    f"(쪽 {self.pages} · 책갈피 {self.bookmarks} · 링크 {self.links}"
+                    f"{' · 워터마크 ' + self.stamp_org if self.stamp_org else ''})"]
+        out = [f"  원본:   {self.original}", *dist]
         out += [f"  지적: {p}" for p in self.problems]
         return out
 
@@ -236,19 +242,36 @@ class ReleaseSet:
     removed: list[str] = field(default_factory=list)  # 이번에 치운 옛 산출물(`<폴더>/<이름>`)
     skipped: list[str] = field(default_factory=list)  # 안전하지 않아 건너뛴 매니페스트 항목
     remove_failed: list[str] = field(default_factory=list)  # 지우려다 실패한 옛 산출물
+    # 검증 V-03 — 배포를 막은 지적(무엇·어디·고칠 길)·배포본과 함께 싣는 경고·점검 보고 경로
+    blocked: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    # 배포를 막은 빌드에서 이전 빌드의 배포본이 남아 있음(지우지 않는다 — 이번 원본과 다른 빌드)
+    stale: list[str] = field(default_factory=list)
+    pdf_report: str = ""
+    qc_report: str | None = None
 
     @property
     def problems(self) -> list[str]:
-        return [f"{e.distribution.name}: {p}" for e in self.editions for p in e.problems]
+        return [f"{e.original.name}: {p}" for e in self.editions for p in e.problems]
+
+    @property
+    def distribution_made(self) -> bool:
+        return bool(self.editions) and all(e.distribution is not None for e in self.editions)
 
     def to_dict(self) -> dict:
         return {"editions": [e.to_dict() for e in self.editions],
                 "pages": sum(e.pages for e in self.editions), "problems": self.problems,
+                "blocking": list(self.blocked) + [f"배포본 점검 — {p}" for p in self.problems],
+                "warnings": list(self.warnings), "stale_distribution": list(self.stale),
+                "pdf_report": self.pdf_report, "qc_report": self.qc_report,
                 "removed": list(self.removed), "skipped_manifest_entries": list(self.skipped),
                 "remove_failed": list(self.remove_failed)}
 
     def lines(self) -> list[str]:
         out = [ln for e in self.editions for ln in e.lines()]
+        if self.stale:
+            out.append(f"  이전 빌드의 배포본이 남아 있음 {len(self.stale)}개 — 이번 원본과 다른 빌드이니 "
+                       f"배포하지 말 것(지우지 않음): {', '.join(self.stale)}")
         if self.removed:
             out.append(f"  이전 빌드의 옛 파일 {len(self.removed)}개 치움: {', '.join(self.removed)}")
         if self.skipped:
@@ -302,7 +325,8 @@ def _write_manifest(out_dir: Path, books: dict) -> None:
 
 
 def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DEFAULT_DIRS,
-                  stamp_org: str = "", book: str | None = None) -> ReleaseSet:
+                  stamp_org: str = "", book: str | None = None, distribution: bool = True,
+                  blocked: list[str] | None = None) -> ReleaseSet:
     """이번 빌드의 PDF 목록으로만 `<out_dir>/<원본>/`·`<배포본>/`에 두 벌씩 만든다(분권이면 권마다).
 
     암호·암호 라이브러리·PyMuPDF·입력 파일을 먼저 확인하고, 작업 폴더에서 전부 만든 뒤에야 옮긴다 —
@@ -312,15 +336,20 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
     이 도구가 이전에 쓴 매니페스트(`.techdoc_release.json`, 책별 파일 목록)에 있고 이번 목록에 없는
     파일만이며, 비슷한 이름이라도 사용자 파일·매니페스트에 없는 파일은 건드리지 않는다(지우기는 전부
     옮긴 뒤). 치운 것은 `ReleaseSet.removed`. book: 매니페스트의 책 이름(기본은 첫 PDF 이름에서 `_<n>권`을 뗀 것).
+
+    배포 막음(검증 V-03): distribution=False(PDF 점검의 막음 지적 `blocked`가 있을 때)이거나 배포본 점검
+    (`check_release` — 쪽·책갈피·링크·권한)이 어긋나면 원본만 내놓고 배포본은 내놓지 않는다. 이전 빌드의
+    배포본은 지우지 않고 `ReleaseSet.stale`로 알린다(이번 원본과 다른 빌드).
     """
     out_dir = Path(out_dir)
     pdfs = [Path(p) for p in pdfs]
     if not pdfs:
         raise ReleaseInputError("이번 빌드의 PDF 산출물이 없습니다")
-    owner_password()
-    require_crypto()
-    if stamp_org:
-        require_pymupdf()
+    if distribution:
+        owner_password()
+        require_crypto()
+        if stamp_org:
+            require_pymupdf()
     missing = [p.name for p in pdfs if not p.is_file()]
     if missing:
         raise ReleaseInputError(
@@ -339,13 +368,23 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
             so, sd = stage / "o" / pdf.name, stage / "d" / pdf.name
             so.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(pdf, so)
-            protect(so, sd, stamp_org=stamp_org)
             pages, bookmarks, links = _measure(PdfReader(str(so)))
-            rep = ReleaseReport(out_dir / dirs[0] / pdf.name, out_dir / dirs[1] / pdf.name, pages,
-                                bookmarks, links, stamp_org, encryption_info(sd), check_release(so, sd))
+            if distribution:
+                protect(so, sd, stamp_org=stamp_org)
+                rep = ReleaseReport(out_dir / dirs[0] / pdf.name, out_dir / dirs[1] / pdf.name,
+                                    pages, bookmarks, links, stamp_org, encryption_info(sd),
+                                    check_release(so, sd))
+            else:
+                rep = ReleaseReport(out_dir / dirs[0] / pdf.name, None, pages, bookmarks, links)
             staged.append((so, sd, rep))
+        # 배포본 점검이 하나라도 어긋나면 배포본은 한 권도 내놓지 않는다(원본은 둔다)
+        give = distribution and not any(st[2].problems for st in staged)
+        if not give:
+            for st in staged:
+                st[2].distribution = None
+        used = dirs if give else dirs[:1]
         try:
-            for idx, d in enumerate(dirs):  # 먼저 전부 옮긴다 — 지우기는 그 뒤에
+            for idx, d in enumerate(used):  # 먼저 전부 옮긴다 — 지우기는 그 뒤에
                 (out_dir / d).mkdir(parents=True, exist_ok=True)
                 for st in staged:
                     target = out_dir / d / st[idx].name
@@ -373,10 +412,16 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
             raise
         books = _read_manifest(out_dir)
         old = books.get(book) if isinstance(books.get(book), dict) else {}
-        new_names = {d: sorted(st[idx].name for st in staged) for idx, d in enumerate(dirs)}
+        new_names = {d: sorted(st[idx].name for st in staged) for idx, d in enumerate(used)}
+        stale: list[str] = []
+        for d in dirs[len(used):]:  # 내놓지 않은 폴더 — 옛 목록을 그대로 두고 남은 파일을 알린다
+            prev = old.get(d)
+            new_names[d] = list(prev) if isinstance(prev, list) else []
+            stale += [f"{d}/{n}" for n in new_names[d]
+                      if _safe_entry(out_dir, d, n) and (out_dir / d / n).is_file()]
         todo: list[tuple[str, str]] = []
         skipped: list[str] = []
-        for d in dirs:
+        for d in used:
             prev = old.get(d)
             for name in prev if isinstance(prev, list) else []:
                 if name in new_names[d]:
@@ -402,7 +447,8 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
                 failed.append(f"{d}/{name}: {e}")
         for sk in skipped:
             print(f"경고: 매니페스트 항목 건너뜀(안전하지 않은 이름) — {sk}", file=sys.stderr)
-        return ReleaseSet([rep for _o, _d, rep in staged], removed, skipped, failed)
+        return ReleaseSet([rep for _o, _d, rep in staged], removed, skipped, failed,
+                          blocked=list(blocked or []), stale=stale)
     finally:
         if not keep_stage:
             shutil.rmtree(stage, ignore_errors=True)
