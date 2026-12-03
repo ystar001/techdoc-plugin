@@ -1,9 +1,9 @@
 # TechDoc Plugin
 
-> **AI 기술보고서 자동 생성 Claude Code 플러그인** — v1.12.0 (기획 우선 · 책·발표자료)
+> **AI 기술보고서 자동 생성 Claude Code 플러그인** — v1.12.1 (기획 우선 · 책·발표자료)
 > 레퍼런스 100% 기반 · 카드 중첩식 섹션 · 별첨 논문 수준 심층분석 · LLM Wiki 통합 · Claude Code 네이티브
 
-[![Version](https://img.shields.io/badge/version-1.12.0-green)]()
+[![Version](https://img.shields.io/badge/version-1.12.1-green)]()
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)]()
 [![License](https://img.shields.io/badge/license-MIT-green)]()
 [![Plugin](https://img.shields.io/badge/claude--code-plugin-purple)]()
@@ -115,10 +115,10 @@ TechDoc은 다음 8개 원칙 위에 구현되었습니다.
 
 ```bash
 # 1. ZIP 다운로드
-# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.12.0
+# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.12.1
 
 # 2. 압축 해제
-unzip techdoc-plugin-v1.12.0.zip -d ~/.claude/plugins/techdoc-plugin
+unzip techdoc-plugin-v1.12.1.zip -d ~/.claude/plugins/techdoc-plugin
 
 # 3. Python 의존성
 cd ~/.claude/plugins/techdoc-plugin && pip install -e ".[pdf,docx,deck]"
@@ -231,6 +231,9 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── new_project.py                                   # v1.12.1 /techdoc-new — 새 프로젝트 폴더(틀 bundles/core/project/)
 │   ├── update_plugin.py                                 # ⭐ v1.1.0 (v1.12.1 마켓 위치도 새 판으로, V-89)
 │   ├── export_wiki.py                                   # ⭐ v1.1.0
+│   ├── autopilot/                                       # v1.3.0 (autopilot_step·preflight가 사용)
+│   │   ├── state.py  triggers.py  chunks.py  notify.py  runner.py
+│   │   └── control.py                                   # v1.12.1 stop·status — `python -m scripts.autopilot.control`
 │   └── wiki/                                            # ⭐ v1.1.0 신규
 │       ├── markers.py      frontmatter.py
 │       ├── filename.py     conflict.py
@@ -965,7 +968,7 @@ GitHub Releases에서 자동 다운로드·교체. LLM 호출 없이 결정론�
 ```json
 {
   "name": "techdoc-plugin",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "description": "TechDoc — AI 기술보고서 생성 Cowork Plugin",
   "license": "MIT",
   "commands": "./commands/",
@@ -1188,8 +1191,8 @@ techdoc_auto: true
 
 ```bash
 # 1. Release 다운로드
-# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.12.0
-unzip techdoc-plugin-v1.12.0.zip -d ~/.claude/plugins/techdoc-plugin
+# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.12.1
+unzip techdoc-plugin-v1.12.1.zip -d ~/.claude/plugins/techdoc-plugin
 
 # 2. Python 의존성
 cd ~/.claude/plugins/techdoc-plugin && pip install -e ".[pdf,docx,deck]"
@@ -1267,6 +1270,7 @@ Release에는 flat ZIP 하나만 싣는다. 래퍼 폴더(`techdoc-plugin/`)가 
 
 | 버전 | 주요 변경 | 파일 수 | 코드 |
 |---|---|---|---|
+| **v1.12.1** (2026-12-03) | **패치 — 전문가 검증 결함 정리**: 설치 갱신 뒤 `/plugin` 마켓 위치가 사라진 옛 판 폴더를 가리키지 않게 `update_plugin`이 `known_marketplaces.json`도 새 판으로 고침(doctor 22번째 항목 `marketplace location`, 1.12.0에서 올릴 때는 옛 갱신기가 돌아 갱신 뒤 doctor 경고 시 `/techdoc-update --force` 한 번 더) · 공식 Pretendard 1.3.9 WOFF2 동봉(본문 글꼴이 없는 PC에서도 책 PDF 내장 글꼴) · PDF 표제지 부제·기관·해·판, 400px 화면 넘침 · 작성 산출 꼴을 카드 하나로(별첨은 분할 카드 `A.n.L1/L2`)·캡션 예시 · qc 검출 빈틈(도표 설명·약어·독자 글의 「카드」, 모두 경고)·덱 시안 qc `--deck-draft` · 본문 도표 참조 링크 · 안내·도구 다듬기(없는 카드 id·V8 막음·덱 토큰·`qc_report.plan.json`·KeyRef URL 중복) · **`/techdoc-new`** 새 프로젝트 폴더(명령 24 → 25종). SCHEMA 유지. | +1 명령(`new_project`)·+`autopilot/control` | — |
 | **v1.12.0** (2026-12-02) | **기획 우선 게이트**: `/techdoc-plan`(인터뷰·예비 조사·기획서·다관점 검토·완전성 V101~V103) → 사용자 전용 `/techdoc-plan-approve` 뒤에만 조사·작성·렌더·내보내기·autopilot(7번째 트리거 `plan_stale`), 사후 대조 V104 · **발표자료** `/techdoc-deck`(기획서 덱 절 → 콘티 → 사용자 전용 `/techdoc-deck-approve` → 시안 → 설계 YAML → 웹 덱·PPTX, qc V96~V98, 발표 스킬 껍데기 `shell/message-deck`) · **IR 렌더**: 웹북·단일파일 HTML·책 조판 PDF(`--pdf`·원본/배포본 `--release`)·DOCX·MD가 같은 IR에서, 저자-연도 인용·참고문헌 쪽, 렌더 앞 서지 게이트 `--gate`, 차트 블록 → SVG, 동봉 mermaid·MathJax · **디자인 토큰**(값은 토큰 파일에만, `check_design_literals`) · **원칙 주입·P0**(`check_prompts`)·규칙 기록 꼴·헌장 · 용어 대장·문체 금지(V93·V94)·가독성·그림 설명(V95) · 본체 교정기 `qc_fix`·반복 실수 `qc --recurring` · 게이트 90 → 107종 · 명령 20 → 24종. 렌더 기본 형식은 기획서 3절에서. 수준별 판(일반용·요약본)은 다음 판 예정. SCHEMA 유지(절차 BREAKING — 승인된 기획서 필요). | +4 명령·+3 패키지(plan·deck·rules) | 2,400+ tests |
 | **v1.11.0** (2026-11-24) | **품질 게이트 엔진** `/techdoc-qc`: 판정 4값(pass·fail·대상 없음·skip)과 집행 수준 5종을 가르고 대상 0을 통과로 보지 않음(F86) · 시리즈 게이트 본체·문서 종류 층 57종 이식(F85) + 집필 흔적 V87(F87)·같은 틀 되풀이 V88(F88)·코드 네임스페이스 V90(F75)·시각 필드 번호 V89(F82) · `check_quality`·`format_gate`·`verify_cards`를 게이트로 흡수(PLG·VC 29종, CLI는 계약 그대로인 래퍼) — 게이트 90종 · standard 모드 산출물 읽기 · 묶음 `bundles/`(본체 게이트·공개 본체 규칙 298건·문서 종류 `kinds/`) · 범용 기본값(분량 상한 보존형·웹북 기본 테마 `light`, `classic`→`green` 별칭·V68 경고·공개 경계 0) · `build_release` 발행 앞단 점검 · `update_plugin` installPath 갱신(F108) · KeyRef 검증 상한 제거(F106 부분 대응) · 실제 문서 측정 게이트 결함 수정(F109·F110·F112·F116, F111·F113 부분 대응). 신규 모듈 `qc`·`bundle_split`·`check_public_boundary`·`techdoc_core/qc`·`techdoc_core/bundles`. SCHEMA 유지. | +3 스크립트·+2 패키지 | 969 tests |
 | **v1.10.2** (2026-11-24) | 묶음 0 버그 수정·도구 승격: `verify_cards` 플러그인 승격 + 카드 ID 파서 일원화(`techdoc_core/card_id`, `2.A.7`·`G-`·`D-N`·`C3` 인식, F101·F58·F64·F69·F70·F73·F79·F81) · KeyRef 정규화(`techdoc_core/keyref_normalize` — key_numbers dict·reliability·category 별칭, 모르는 값은 강등해 보존, F55·F61·F78) · `merge_research` 라운드 꼴 정규화·KeyRef 대조·경고 종료 코드 3(F54·F57·F60·F77) · `build_reflist` skip 시 종료 코드 2(`--allow-skip`) · 신규 `dedupe_keyref`(중복 후보·필드 단위 병합·이월 보고, F63·F72) · TOC HTML 주석 무시(F56·F59) · 차트 SVG 바이트 결정성(F67) | +4 모듈 | 493 tests |
@@ -1533,6 +1537,6 @@ silent 모드에서도 `output/autopilot.log`에 모든 wake-up 기록.
 ## 기여·문의
 
 - 저장소: [github.com/ystar001/techdoc-plugin](https://github.com/ystar001/techdoc-plugin)
-- 최신 Release: [v1.12.0](https://github.com/ystar001/techdoc-plugin/releases/tag/v1.12.0)
+- 최신 Release: [v1.12.1](https://github.com/ystar001/techdoc-plugin/releases/tag/v1.12.1)
 - 이슈·제안: [GitHub Issues](https://github.com/ystar001/techdoc-plugin/issues)
 - 라이선스: MIT

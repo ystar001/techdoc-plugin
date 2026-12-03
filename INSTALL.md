@@ -1,17 +1,17 @@
 # TechDoc Plugin 설치 가이드
 
-> **v1.12.0** — Claude Code 플러그인 · 슬래시 명령 25종 · Python 3.10 이상 · 사용법은 [USAGE.md](USAGE.md)
+> **v1.12.1** — Claude Code 플러그인 · 슬래시 명령 25종 · Python 3.10 이상 · 사용법은 [USAGE.md](USAGE.md)
 
 ---
 
 ## 배포 파일
 
-GitHub Release(`ystar001/techdoc-plugin`, 태그 `v1.12.0`)에는 아래 두 파일이 실린다.
+GitHub Release(`ystar001/techdoc-plugin`, 태그 `v1.12.1`)에는 아래 두 파일이 실린다.
 
 | 파일 | 내용 |
 |---|---|
-| **`techdoc-plugin-v1.12.0.zip`** | flat ZIP — 풀면 `.claude-plugin/`·`commands/`·`scripts/`…가 바로 최상위에 놓인다(래퍼 폴더 없음) |
-| `techdoc-plugin-v1.12.0.zip.sha256` | 무결성 확인용 해시 |
+| **`techdoc-plugin-v1.12.1.zip`** | flat ZIP — 풀면 `.claude-plugin/`·`commands/`·`scripts/`…가 바로 최상위에 놓인다(래퍼 폴더 없음) |
+| `techdoc-plugin-v1.12.1.zip.sha256` | 무결성 확인용 해시 |
 
 래퍼 폴더가 든 ZIP(`-wrapped`)은 Release에 싣지 않는다. 풀 폴더를 먼저 만들고 그 안에 푼다.
 
@@ -24,13 +24,13 @@ GitHub Release(`ystar001/techdoc-plugin`, 태그 `v1.12.0`)에는 아래 두 파
 **Windows (PowerShell)**:
 ```powershell
 New-Item -ItemType Directory -Force $HOME\.claude\plugins\techdoc-plugin
-Expand-Archive techdoc-plugin-v1.12.0.zip -DestinationPath $HOME\.claude\plugins\techdoc-plugin
+Expand-Archive techdoc-plugin-v1.12.1.zip -DestinationPath $HOME\.claude\plugins\techdoc-plugin
 ```
 
 **macOS / Linux**:
 ```bash
 mkdir -p ~/.claude/plugins/techdoc-plugin
-unzip techdoc-plugin-v1.12.0.zip -d ~/.claude/plugins/techdoc-plugin
+unzip techdoc-plugin-v1.12.1.zip -d ~/.claude/plugins/techdoc-plugin
 ```
 
 풀린 구조:
@@ -50,9 +50,9 @@ unzip techdoc-plugin-v1.12.0.zip -d ~/.claude/plugins/techdoc-plugin
 ### 2단계: SHA-256 확인 (선택)
 
 ```bash
-shasum -a 256 -c techdoc-plugin-v1.12.0.zip.sha256
+shasum -a 256 -c techdoc-plugin-v1.12.1.zip.sha256
 # Windows PowerShell — 출력 해시를 .sha256 파일 내용과 비교
-Get-FileHash techdoc-plugin-v1.12.0.zip -Algorithm SHA256
+Get-FileHash techdoc-plugin-v1.12.1.zip -Algorithm SHA256
 ```
 
 ### 3단계: Python 의존성
@@ -158,6 +158,7 @@ claude --plugin-dir .
 ```
 
 - 새 판은 `installed_plugins.json`의 `installPath`가 가리키는 폴더에 설치된다.
+- 1.12.0에서 올릴 때는 설치된 옛 갱신기가 돌기 때문에 마켓 위치 기록이 그 갱신에서는 고쳐지지 않는다. 갱신 뒤 `/techdoc-doctor`가 `marketplace location`을 경고하면 `/techdoc-update --force`를 한 번 더 친다.
 - 새 판에서 의존성이 바뀌었으면 새 폴더에서 `pip install -e ".[pdf,docx,deck]"` 뒤 `/techdoc-doctor`.
 - 수동으로 바꿀 때: `/plugin uninstall techdoc-plugin` → 폴더 삭제 → 방법 1을 처음부터.
 
