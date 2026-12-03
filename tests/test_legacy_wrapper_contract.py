@@ -161,8 +161,10 @@ EXPECTED_CQ = {
     "self_model_baseline": (1, 6, 2, "8293d731bfca54a0"),
     # standard 두 줄은 v1.12-k6(설계 C.5 ②): phase_a 지표에 시범 계수 `unsupported_estimate_count`(값 2) 키가
     # 늘어 지문만 바뀜(fail·warn·종료 코드 불변). 그 키 하나를 빼면 옛 지문 d10a193b6745b1ee·80f54758891ac7bc와 같다.
-    "standard": (5, 7, 2, "49be3decedc7bf31"),
-    "standard_no_glossary": (5, 6, 2, "fb5edd42b6128cb0"),
+    # v1.12.1 검증 V-24: tech_card_block_fill 지적에 빈 블록 카드 위치(card_id·action 글)가 실려 지문만 바뀜
+    # (fail·warn·종료 코드 불변). 바로 앞 지문 49be3decedc7bf31·fb5edd42b6128cb0
+    "standard": (5, 7, 2, "a68faf7c4ff3f4e4"),
+    "standard_no_glossary": (5, 6, 2, "bfd63ea354c2686e"),
     "clean": (0, 0, 0, "fc0ce7a032e04c59"),
 }
 # 카드 id: 상태|FAIL 수 F WARN 수 W
