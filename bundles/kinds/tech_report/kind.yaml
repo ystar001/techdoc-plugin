@@ -40,7 +40,8 @@ extra:
   readability:
     min_visual_per_1000: 1.0
   # 핵심요약 규약(F117) — 칸 이름과 한계. writer 지시문(tech·project·product_card.md의 `quick_summary`)과
-  # 같아야 한다(테스트로 고정). 렌더러는 카드 맨 위 「핵심요약」 상자로 요약·목표·핵심 질문을 싣는다.
+  # 같아야 한다(테스트로 고정). 렌더러는 카드 맨 위 「핵심요약」 상자로 한 줄 정리·목표·핵심 질문·요약·요점을,
+  # 카드 끝 「결론」 절로 `conclusion`을 싣는다(검증 V-04·V-08). 「결론」 표제는 V88이 늘 허용(렌더러 상수).
   structure:
     summary_fields: [summary]
     summary_limits: {min_chars: 20, max_chars: 160, min_sentences: 1, max_sentences: 2,

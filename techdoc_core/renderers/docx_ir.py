@@ -86,6 +86,7 @@ class DocxReport:
     chart_errors: list[str] = field(default_factory=list)
     control_chars: int = 0  # 뺀 제어 문자 수(XML에 못 싣는 글자 — 폼 피드 등, d4 리뷰 2차)
     citations: dict | None = None
+    dropped_links: list[str] = field(default_factory=list)  # 글만 남기고 뗀 상대 링크(로컬 파일 등)
 
 
 # ── 고정 시각 (G13) ──────────────────────────────────────────────
@@ -1045,8 +1046,9 @@ class DocxExporter:
             el.set(qn("w:anchor"), _mark_name(href.split("#", 1)[1]))
         elif re.match(r"(?i)(https?|mailto|ftp):", href):
             el.set(qn("r:id"), self.doc.part.relate_to(href, RT.HYPERLINK, is_external=True))
-        else:
-            return None  # 상대 주소(다른 쪽 파일)는 DOCX에서 갈 곳이 없다 — 글만 남긴다
+        else:  # 상대 주소(로컬 파일·다른 쪽)는 DOCX에서 갈 곳이 없다 — 글만 남기고 알린다(검증 V-05 짝)
+            self.report.dropped_links.append(href)
+            return None
         p._p.append(el)
         return el
 

@@ -69,9 +69,12 @@ CARD_META_FIELDS: tuple[str, ...] = (
     "size_grade", "target_pages", "target_word_count_range", "style", "importance", "status",
     "card_type", "type", "kind", "domain", "self_check", "citations", "deep_dive", "attempts",
     "chars", "updated_at", "created_at",
+    # 플러그인 자체 모델(models.py)의 식별·연결 칸
+    "ref_ids", "name_en", "source_card_id",
 )
 # ② 작성 메모 칸: 글이지만 작성기·검토기를 위한 메모라 렌더하지 않는다(결정 — 보고에 「뺀 작성 메모」로 센다).
-# 프로젝트가 싣고 싶으면 시리즈 렌더러와 설정 `render.fields`로.
+# 이 렌더러는 설정 `render.fields`를 읽지 않는다 — 그 설정은 메모 칸을 싣는 시리즈 자체 렌더러를 쓸 때만
+# 적는다(적으면 qc가 그 칸을 독자 칸으로 판정한다).
 CARD_NOTE_FIELDS: tuple[str, ...] = (
     "scope_note", "split_summary", "split_scope", "split_continuation_note", "analysis_tags",
     "key_entities", "writer_note", "review_note", "revision_instruction",
@@ -79,6 +82,8 @@ CARD_NOTE_FIELDS: tuple[str, ...] = (
 
 QUICK_SUMMARY_TITLE = "핵심요약"
 CONCLUSION_TITLE = "결론"
+# 렌더러가 카드 칸에서 만드는 구조 표제 — 저자가 되풀이한 틀이 아니어서 qc V88(같은 틀 되풀이)이 늘 허용한다
+RENDERER_HEADINGS: tuple[str, ...] = (CONCLUSION_TITLE,)
 
 
 def _box_lines(text: str) -> list[str]:
@@ -107,45 +112,63 @@ def quick_summary_box(card: dict) -> str:
             lines += ([""] if lines else []) + _box_lines(f"**이 절의 목표** {goal}")
         if qs:
             lines += ([""] if lines else []) + ["    **핵심 질문**", ""]
-            lines += [f"    - {x}" for x in qs]
+            lines += _list_lines(qs, "    ")
         if summ:
             lines += ([""] if lines else []) + _box_lines(summ)
         if points:
             lines += ([""] if lines else []) + ["    **요점**", ""]
-            lines += [f"    - {x}" for x in points]
+            lines += _list_lines(points, "    ")
     if not lines:
         return ""
     return "\n".join([f'!!! 핵심 "{QUICK_SUMMARY_TITLE}"', *lines]) + "\n"
 
 
+def _item_text(x) -> str:
+    """목록 항목 하나 → 글. 사전은 `text`·`body`·`summary` 칸, 그 밖 꼴은 JSON 글(버리지 않음)."""
+    if isinstance(x, dict):
+        for k in ("text", "body", "summary"):
+            if isinstance(x.get(k), str) and x[k].strip():
+                return x[k].strip()
+        return json.dumps(x, ensure_ascii=False, sort_keys=True)
+    return str(x).strip()
+
+
 def _str_items(value) -> list[str]:
-    """목록 칸 → 빈 항목을 뺀 글 목록(문자열 하나면 한 항목). 여러 줄 항목은 한 줄로 잇는다."""
+    """목록 칸 → 빈 항목을 뺀 글 목록(문자열 하나면 한 항목). 항목 안 줄바꿈은 그대로 둔다."""
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, list):
         return []
-    return [" ".join(str(x).split()) for x in value if str(x).strip()]
+    return [t for t in (_item_text(x) for x in value) if t]
+
+
+def _list_lines(items: list[str], indent: str = "") -> list[str]:
+    """항목 → md 목록 줄. 여러 줄 항목은 이어지는 줄을 항목 안으로 들여 쓴다(꼴 보존, Minor 4)."""
+    out: list[str] = []
+    for item in items:
+        first, *rest = item.split("\n")
+        out.append(f"{indent}- {first.strip()}")
+        out += [f"{indent}  {ln.rstrip()}" if ln.strip() else "" for ln in rest]
+    return out
 
 
 def conclusion_md(card: dict) -> str:
     """카드 `conclusion` → 「결론」 절 본문 md(검증 V-04). 목록은 항목, 문자열은 문단. 없거나 비면 빈 글."""
     conc = card.get("conclusion")
     if isinstance(conc, list):
-        items = _str_items(conc)
-        return "\n".join(f"- {x}" for x in items)
+        return "\n".join(_list_lines(_str_items(conc)))
     if isinstance(conc, str) and conc.strip():
         return format_paragraphs(conc.strip())
     return ""
 
 
 def _present(v) -> bool:
-    if v is None:
-        return False
+    """글이 있는 칸인가 — 문자열·목록·사전만(숫자·참거짓은 독자 글이 아니라 세지 않음, Minor 3)."""
     if isinstance(v, str):
         return bool(v.strip())
     if isinstance(v, (list, dict)):
         return bool(v)
-    return True
+    return False
 
 
 def card_field_report(cards) -> dict[str, dict[str, int]]:

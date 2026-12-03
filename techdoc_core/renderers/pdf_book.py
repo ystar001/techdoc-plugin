@@ -778,16 +778,18 @@ class OutlineItem:
     top: float | None = None
 
 
-def pdf_date(when: datetime) -> str:
-    """시각 → PDF 날짜 꼴(UTC)."""
-    return when.astimezone(timezone.utc).strftime("D:%Y%m%d%H%M%S+00'00'")
+def pdf_date(when: datetime, precision: str = "time") -> str:
+    """시각 → PDF 날짜 꼴(UTC). 입력 정밀도가 해·달·날이면 뒤를 줄인다(`D:2026`·`D:202611`, PDF 규격 허용)."""
+    when = when.astimezone(timezone.utc)
+    short = {"year": "D:%Y", "month": "D:%Y%m", "day": "D:%Y%m%d"}
+    return when.strftime(short.get(precision, "D:%Y%m%d%H%M%S+00'00'"))
 
 
 def finalize_pdf(src: Path | str, dst: Path | str, *, title: str, outline: list[OutlineItem],
                  front_pages: int, source_hash: str, lang: str = "ko",
                  no_head_pages: set[int] | None = None, head_min_y: float | None = None,
                  even_total_pages: bool = False, author: str = "",
-                 date: datetime | None = None) -> bool:
+                 date: datetime | None = None, date_precision: str = "time") -> bool:
     """Chromium PDF → 책갈피 3단·PageLabels·TwoPageRight·제목 메타·고정 파일 식별자.
 
     no_head_pages·head_min_y: 그 쪽들(0부터)에서 위 여백 띠(PDF 좌표 y > head_min_y)의 글을 걷는다 — 장 첫 쪽
@@ -795,6 +797,7 @@ def finalize_pdf(src: Path | str, dst: Path | str, *, title: str, outline: list[
     even_total_pages: 총 쪽 수가 홀수면 끝에 빈 쪽 한 장을 붙인다(인쇄 접지). 붙였으면 True.
     author·date: 문서 정보 지은이·날짜(`render.docmeta.resolve_doc_meta` — 입력에서 온 값만, 검증 V-13).
     date가 없으면 `SOURCE_DATE_EPOCH`, 그것도 없으면 날짜 칸을 두지 않는다(가짜 고정값 금지, 결정성 G13).
+    date_precision: 입력에 적힌 정밀도(year·month·day·time) — 그만큼만 적는다.
     """
     from pypdf import PdfReader, PdfWriter
     from pypdf.generic import (
@@ -853,7 +856,8 @@ def finalize_pdf(src: Path | str, dst: Path | str, *, title: str, outline: list[
         meta["/Author"] = author.strip()
     when = date if date is not None else source_date_epoch()
     if when is not None:
-        meta["/CreationDate"] = meta["/ModDate"] = pdf_date(when)
+        meta["/CreationDate"] = meta["/ModDate"] = pdf_date(
+            when, date_precision if date is not None else "time")
     writer.metadata = meta
     ident = hashlib.sha256(f"{source_hash}\n{title}\n{n}".encode()).digest()[:16]
     writer._ID = ArrayObject([ByteStringObject(ident), ByteStringObject(ident)])
@@ -1331,7 +1335,8 @@ class PdfBookExporter:
                      source_hash=ctx["source_hash"] + ("" if title == ctx["ir"].title else title),
                      no_head_pages=opening, head_min_y=box[1],
                      even_total_pages=self.profile.even_total_pages,
-                     author=ctx["meta"].author, date=ctx["meta"].date)
+                     author=ctx["meta"].author, date=ctx["meta"].date,
+                     date_precision=ctx["meta"].precision)
         firsts = {final[u.key] for u in units}
         figures, split, fonts_off = self._figure_rows(figm, dests, ctx)
         fig_pages = {f["page"] - 1 for f in figures if f["placement"] != "flow"}

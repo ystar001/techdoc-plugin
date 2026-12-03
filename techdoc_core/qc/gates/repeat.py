@@ -13,7 +13,8 @@
   지적한다. 0·음수·정수 아님은 설정 읽기(`config.validate_extra`)에서 거절한다.
 - 허용 목록 `extra.repeat.allow_heads`(프로젝트·시리즈 설정 — 예: 「사례」 장마다 같은 소표제)와
   `extra.repeat.block_heads`(문서 종류 묶음 — 렌더러가 카드마다 내는 고정 블록 표제)에 든 머리는 세지
-  않는다. 둘은 합친다 — 프로젝트가 allow_heads를 적어도 문서 종류의 블록 표제는 남는다.
+  않는다. 둘은 합친다 — 프로젝트가 allow_heads를 적어도 문서 종류의 블록 표제는 남는다. 본체 렌더러가
+  카드 칸에서 만드는 구조 표제(`markdown_tree.RENDERER_HEADINGS` — 「결론」)는 설정과 무관하게 늘 허용.
 - **장을 가로지르는 틀**(v1.11-c, F113): 머리 하나의 장 안 횟수로는 분할마다 한 번씩 되풀이되는 틀
   (장 안 3회씩 여러 장)을 원리상 못 본다. 그래서 서로 다른 머리 `extra.repeat.frame_heads`(기본 3)개가
   같은 차례로 이어진 묶음이 `extra.repeat.frame_chapters`(기본 4)개 이상의 장에 나오면 그 틀이 나온
@@ -33,6 +34,7 @@ from collections import Counter
 from techdoc_core.qc.model import DocModel
 from techdoc_core.qc.numbering import ROMAN, section_file_re
 from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.renderers.markdown_tree import RENDERER_HEADINGS as RENDERER_HEADS
 
 FENCE = re.compile(r"^\s*(?:```|~~~)")
 HEADING = re.compile(r"^(#{2,3})\s+(.+?)\s*#*\s*$")
@@ -114,6 +116,9 @@ def v88_repeated_frame(model: DocModel) -> GateOutput:
     allow = {re.sub(r"\s+", " ", str(a).strip()) for a in cfg.get("allow_heads") or [] if str(a).strip()}
     # 문서 종류 묶음의 고정 블록 표제 — 표제 머리 규칙(번호·구분 기호)을 거친 꼴로 비교
     allow |= {heading_head(str(t), style) for t in cfg.get("block_heads") or [] if str(t).strip()}
+    # 본체 렌더러가 카드마다 내는 구조 표제(「결론」 — 검증 V-04)는 저자가 되풀이한 틀이 아니다. 문서 종류·
+    # 설정과 무관하게 늘 허용(범용 기본값 — 새 문서 종류가 생겨도 빠지지 않게 렌더러 상수에서 읽음)
+    allow |= {heading_head(t, style) for t in RENDERER_HEADS}
     limit = DEFAULT_MAX if cfg.get("max_repeats") is None else int(cfg["max_repeats"])
     seen: Counter[tuple[str, str]] = Counter()
     n = 0

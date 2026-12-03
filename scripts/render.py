@@ -602,6 +602,10 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             rep = DocxExporter().from_ir(ir_dir, path, tokens, cite=cite, asset_dirs=assets,
                                          attr_list=attr_list, title=args.title, meta=meta)
             print(f"OK: {path} (그림 {rep.figures}개)")
+            if rep.dropped_links:  # PDF와 같은 알림 — 글은 남기고 링크만 뗐다
+                shown = ", ".join(rep.dropped_links[:5]) + (" …" if len(rep.dropped_links) > 5 else "")
+                print(f"알림: DOCX에서 뗀 상대 링크 {len(rep.dropped_links)} — 글은 남김(로컬 파일·다른 쪽은 "
+                      f"DOCX에서 갈 곳이 없다): {shown}")
             for f in rep.fallbacks:  # 그림을 버리지 않았다 — 표지·원문·캡션이 자리에 남는다
                 print(f"경고: DOCX 그림을 넣지 못함 — {f} (자리에 표지·원문·캡션을 남김)",
                       file=sys.stderr)

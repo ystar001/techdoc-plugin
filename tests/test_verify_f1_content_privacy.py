@@ -103,6 +103,45 @@ def test_v04_note_fields_are_explicit_and_disjoint():
     assert not (notes | meta) & set(mt.RENDERED_CARD_FIELDS)
 
 
+def test_v04_conclusion_heading_not_v88_repeat():
+    """렌더러가 카드마다 내는 고정 표제 「결론」은 저자가 되풀이한 틀이 아니다 — 기본 설정 V88 0건
+    (fix round 1 I-1). 한 장 폴더에 결론 칸 카드 5장 + 결론이 조각마다 있는 분할 카드."""
+    from techdoc_core.qc.gates import repeat  # noqa: F401  (게이트 등록)
+    from techdoc_core.qc.registry import REGISTRY, sample_model
+
+    tree = {}
+    for i in range(1, 6):
+        card = {"card_id": f"3.{i}", "title": f"합성 {i}",
+                "sections": {"sec1": {"title": f"고유 절 {i}", "body": "본문."}},
+                "conclusion": [f"합성 결론 {i}."]}
+        tree[f"3장/3.{i}. 합성.md"] = mt.render_card_md(card, card_id=f"3.{i}")
+    parts = [{"card_id": f"3.6.L{j}", "title": "분할",
+              "sections": {f"sec{j}": {"title": f"분할 절 {j}", "body": "본문."}},
+              "conclusion": [f"조각 결론 {j}."]} for j in (1, 2, 3)]
+    tree["3장/3.6. 분할.md"] = mt.render_merged_md("3.6", parts)
+    out = REGISTRY["V88"](sample_model(tree=tree))
+    assert [f.msg for f in out.findings] == []
+    # 내용은 그대로 — 결론 절이 모두 실려 있다
+    assert sum(t.count("## 결론") for t in tree.values()) == 8
+
+
+def test_v04_present_ignores_numbers_and_model_meta():
+    """숫자·참거짓 칸과 플러그인 모델 칸은 「실리지 않은 칸」 경고 대상이 아니다(fix round 1 Minor 3)."""
+    rep = mt.card_field_report([_card(version=2, draft=True, ref_ids=["REF-1"], name_en="Sensor",
+                                      source_card_id="1.1", mystery="글")])
+    assert rep["unknown"] == {"mystery": 1}
+
+
+def test_v04_multiline_and_dict_items_keep_shape():
+    """여러 줄 항목은 이어 쓴 줄로 들여 쓰고, dict 항목은 text·body 칸을 읽는다(Minor 4)."""
+    md = mt.conclusion_md({"conclusion": ["첫 줄\n둘째 줄", {"text": "사전 항목 글"}, {"x": 1}]})
+    assert "- 첫 줄\n  둘째 줄" in md
+    assert "- 사전 항목 글" in md and "{'" not in md
+    assert '"x": 1' in md  # 모르는 꼴도 버리지 않고 JSON 글로
+    box = mt.quick_summary_box({"quick_summary": {"key_points": ["갑\n을"]}})
+    assert "    - 갑\n      을" in box
+
+
 def _write_cards(d: Path, cards: dict[str, dict]) -> Path:
     d.mkdir(parents=True, exist_ok=True)
     for cid, c in cards.items():
@@ -301,6 +340,70 @@ def test_v13_resolve_doc_meta_order(tmp_path, monkeypatch):
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "1700000000")
     m = resolve_doc_meta(cover={"date": "2026"}, doc_dir=doc)
     assert int(m.date.timestamp()) == 1700000000 and m.date_source == "SOURCE_DATE_EPOCH"
+
+
+def test_v13_date_precision_kept(tmp_path, monkeypatch):
+    """표지 날짜는 입력 정밀도대로 — 해만이면 PDF `D:2026`, 달까지면 `D:202611`(Minor 5)."""
+    from techdoc_core.render.docmeta import resolve_doc_meta
+    from techdoc_core.renderers.pdf_book import pdf_date
+
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    year = resolve_doc_meta(cover={"date": "2026"})
+    month = resolve_doc_meta(cover={"date": "2026. 11"})
+    assert year.precision == "year" and month.precision == "month"
+    assert pdf_date(year.date, year.precision) == "D:2026"
+    assert pdf_date(month.date, month.precision) == "D:202611"
+    assert "해만" in year.line()
+    src = _blank(tmp_path / "a.pdf")
+    meta = _fin(src, tmp_path / "b.pdf", date=year.date, date_precision=year.precision)
+    assert meta["/CreationDate"] == "D:2026"
+
+
+def test_v13_plan_found_from_nested_input(tmp_path, monkeypatch):
+    """`--from-md` 폴더처럼 문서 폴더 아래의 입력에서도 위로 올라가 기획 승인 도장을 찾는다(Minor 7)."""
+    from techdoc_core.render.docmeta import resolve_doc_meta
+
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    doc = tmp_path / "doc"
+    (doc / "plan").mkdir(parents=True)
+    (doc / "plan" / "approval.json").write_text(json.dumps({"at": "2026-10-05T09:00:00+00:00"}),
+                                                encoding="utf-8")
+    nested = doc / "render" / "tree"
+    nested.mkdir(parents=True)
+    m = resolve_doc_meta(doc_dir=nested)
+    assert m.date_source == "plan" and "기획 승인" in m.line()
+
+
+def test_x12_collect_pages_same_bytes_from_different_roots(tmp_path):
+    """다른 출력 폴더 두 곳 → `<a>` 로컬 링크 처리 결과가 같다(X-12 — 폴더 이름이 PDF에 들어가지 않음)."""
+    from techdoc_core.renderers import pdf_book as pb
+
+    bodies = []
+    for name in ("one", "two-다른폴더"):
+        wb = tmp_path / name
+        (wb / "P").mkdir(parents=True)
+        (wb / "P" / "a.html").write_text(
+            '<main class="article" id="main">\n<h1 id="t">제목</h1>'
+            '<p><a href="assets/downloads/x.xlsx">표</a></p>\n</main>', encoding="utf-8")
+        bodies.append(pb.collect_pages(wb, ["P/a.html"])[0].body)
+    assert bodies[0] == bodies[1]
+
+
+def test_v05_docx_reports_dropped_local_links(tmp_path):
+    """DOCX도 로컬 파일 링크를 떼면 글은 남기고 개수를 보고한다(Minor 2 — PDF와 같은 알림)."""
+    from techdoc_core.render import build_ir_from_cards
+    from techdoc_core.renderers.docx_export import DocxExporter
+    from tests.test_docx_from_ir import FakeRaster
+
+    card = _card()
+    card["sections"]["sec1"]["body"] = "[내려받기 표](assets/downloads/x.xlsx)를 본다."
+    cards = _write_cards(tmp_path / "cards", {"1.1": card})
+    build_ir_from_cards(cards, tmp_path / "out")
+    rep = DocxExporter().from_ir(tmp_path / "out" / "render" / "ir", tmp_path / "a.docx",
+                                 rasterizer=FakeRaster())
+    assert rep.dropped_links == ["assets/downloads/x.xlsx"]
+    from docx import Document as Docx
+    assert "내려받기 표" in "\n".join(p.text for p in Docx(str(tmp_path / "a.docx")).paragraphs)
 
 
 def test_v13_docx_no_fake_date(tmp_path, monkeypatch):
