@@ -122,13 +122,13 @@ def _measure(reader: PdfReader) -> tuple[int, int, int]:
     return len(reader.pages), _outline_count(reader.outline), _link_count(reader)
 
 
-def _stamp_bytes(src: Path, org: str) -> bytes:
+def _stamp_bytes(src: Path | bytes, org: str) -> bytes:
     """배포본에만 넣는 기관 워터마크 — 쪽마다 바닥글 한 줄 + 옅은 대각선 글자. 결정론적.
 
     위치는 글자 폭 실측(get_text_length)으로 가운데에 맞추고, 대각선 글자는 쪽 폭에 안 들어가면 줄인다.
     """
     mod = require_pymupdf()
-    doc = mod.open(str(src))
+    doc = mod.open(stream=src, filetype="pdf") if isinstance(src, bytes) else mod.open(str(src))
     try:
         for page in doc:
             w, h = page.rect.width, page.rect.height
@@ -149,12 +149,21 @@ def _stamp_bytes(src: Path, org: str) -> bytes:
         doc.close()
 
 
-def protect(src: Path, dst: Path, *, stamp_org: str = "") -> None:
-    """원본 → 배포본. 권한 암호는 환경 변수에서만 읽는다. 임시 파일에 써서 옮기므로 실패해도 깨진 파일이 없다."""
+def protect(src: Path, dst: Path, *, stamp_org: str = "", title_pdf: Path | None = None) -> None:
+    """원본 → 배포본. 권한 암호는 환경 변수에서만 읽는다. 임시 파일에 써서 옮기므로 실패해도 깨진 파일이 없다.
+
+    title_pdf: 배포본 표제지 한 쪽(「배포본」 표시, `pdf_book.print_title_page`) — 있으면 표제지 쪽 내용을
+    바꿔 끼운 뒤 워터마크·암호(리뷰 C1). 원본 파일은 건드리지 않는다."""
     pw = owner_password()
     require_crypto()
+    data: bytes | None = None
+    if title_pdf is not None:
+        from techdoc_core.renderers.pdf_book import swap_title_page
+        data = swap_title_page(Path(src), title_pdf)
     if stamp_org:
-        writer = PdfWriter(clone_from=io.BytesIO(_stamp_bytes(Path(src), stamp_org)))
+        writer = PdfWriter(clone_from=io.BytesIO(_stamp_bytes(data or Path(src), stamp_org)))
+    elif data is not None:
+        writer = PdfWriter(clone_from=io.BytesIO(data))
     else:
         writer = PdfWriter(clone_from=str(src))
     writer.encrypt(user_password="", owner_password=pw, permissions_flag=ALLOW, algorithm="AES-256")
@@ -331,7 +340,8 @@ def _write_manifest(out_dir: Path, books: dict) -> None:
 
 def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DEFAULT_DIRS,
                   stamp_org: str = "", book: str | None = None, distribution: bool = True,
-                  blocked: list[str] | None = None) -> ReleaseSet:
+                  blocked: list[str] | None = None,
+                  title_pdfs: dict[str, Path] | None = None) -> ReleaseSet:
     """이번 빌드의 PDF 목록으로만 `<out_dir>/<원본>/`·`<배포본>/`에 두 벌씩 만든다(분권이면 권마다).
 
     암호·암호 라이브러리·PyMuPDF·입력 파일을 먼저 확인하고, 작업 폴더에서 전부 만든 뒤에야 옮긴다 —
@@ -345,6 +355,8 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
     배포 막음(검증 V-03): distribution=False(PDF 점검의 막음 지적 `blocked`가 있을 때)이거나 배포본 점검
     (`check_release` — 쪽·책갈피·링크·권한)이 어긋나면 원본만 내놓고 배포본은 내놓지 않는다. 이전 빌드의
     배포본은 지우지 않고 `ReleaseSet.stale`로 알린다(이번 원본과 다른 빌드).
+
+    title_pdfs: PDF 이름 → 「배포본」 표제지 한 쪽(리뷰 C1). 배포본에만 끼우고 원본은 인쇄 바이트 그대로.
     """
     out_dir = Path(out_dir)
     pdfs = [Path(p) for p in pdfs]
@@ -374,8 +386,18 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
             so.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(pdf, so)
             pages, bookmarks, links = _measure(PdfReader(str(so)))
+            swap_err = ""
             if distribution:
-                protect(so, sd, stamp_org=stamp_org)
+                from techdoc_core.renderers.pdf_book import PdfBookError
+                try:
+                    protect(so, sd, stamp_org=stamp_org,
+                            title_pdf=(title_pdfs or {}).get(pdf.name))
+                except PdfBookError as e:  # 「배포본」 표제지를 못 끼움 — 배포본 없이 원본만(리뷰 C1)
+                    swap_err = f"배포본 표제지를 끼우지 못함 — {e}"
+            if swap_err:
+                rep = ReleaseReport(out_dir / dirs[0] / pdf.name, out_dir / dirs[1] / pdf.name,
+                                    pages, bookmarks, links, stamp_org, {}, [swap_err])
+            elif distribution:
                 rep = ReleaseReport(out_dir / dirs[0] / pdf.name, out_dir / dirs[1] / pdf.name,
                                     pages, bookmarks, links, stamp_org, encryption_info(sd),
                                     check_release(so, sd))

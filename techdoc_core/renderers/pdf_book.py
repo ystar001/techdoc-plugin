@@ -1023,6 +1023,63 @@ def _print(html_path: Path, pdf_path: Path, *, channel: str, width_px: float, to
     return overflow, version, figs, fig_measures, tables
 
 
+def print_title_page(tokens: Tokens, title_page: TitlePage, out: Path | str, *,
+                     channel: str = "chromium") -> Path:
+    """표제지 한 쪽만 같은 토큰·CSS로 인쇄한다 — 배포본에 「배포본」 표제지를 끼울 때(리뷰 C1).
+
+    책 인쇄의 표제지 단위와 같은 쪽 이름(앞붙이 맨 쪽)·판면이라, 바꿔 끼워도 쪽 꼴이 같다. 한 쪽이 아니면
+    PdfBookError."""
+    from pypdf import PdfReader
+
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    units = [Unit("u-title", "title", title_page.title, False, True)]
+    html = assemble_html(units, {}, tokens=tokens, title=title_page.title, ir_parts=[], blanks=[],
+                         numbers=None, math=False, title_page=title_page)
+    src = out.with_suffix(".html")
+    src.write_bytes(html.encode("utf-8"))
+    try:
+        _print(src, out, channel=channel, width_px=tokens.px("print.page.text_width"),
+               tol=tokens.px("print.check.width_tolerance"), measure=False)
+    finally:
+        src.unlink(missing_ok=True)
+    n = len(PdfReader(out).pages)
+    if n != 1:
+        raise PdfBookError(f"표제지가 한 쪽이 아니다({n}쪽) — 표제지 글이 너무 길다")
+    return out
+
+
+def swap_title_page(src: Path | str | bytes, title_pdf: Path | str) -> bytes:
+    """책 PDF의 표제지 쪽(이름 목적지 `u-title`) 내용만 `title_pdf` 1쪽으로 바꾼 바이트(리뷰 C1).
+
+    쪽 객체는 그대로 두고 내용·자원만 바꾼다 — 쪽 수·책갈피·이름 목적지·링크가 그대로라 배포본 점검
+    (`check_release`)과 맞는다. 판 크기가 다르거나 표제지 목적지가 없으면 PdfBookError."""
+    import io
+
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import NameObject
+
+    data = src if isinstance(src, bytes) else Path(src).read_bytes()
+    reader = PdfReader(io.BytesIO(data))
+    dest = reader.named_destinations.get("u-title") or reader.named_destinations.get("/u-title")
+    if dest is None:
+        raise PdfBookError("책 PDF에 표제지 목적지(u-title)가 없다")
+    idx = reader.get_destination_page_number(dest)
+    new = PdfReader(str(title_pdf)).pages[0]
+    if [round(float(v), 1) for v in new.mediabox] != [round(float(v), 1)
+                                                       for v in reader.pages[idx].mediabox]:
+        raise PdfBookError("표제지 판 크기가 책과 다르다")
+    w = PdfWriter(clone_from=io.BytesIO(data))
+    added = w.add_page(new)
+    page = w.pages[idx]
+    for key in ("/Contents", "/Resources"):  # 간접 참조 그대로 — 내용 스트림은 직접 객체로 둘 수 없다
+        page[NameObject(key)] = added.raw_get(key)
+    w.remove_page(len(w.pages) - 1)
+    buf = io.BytesIO()
+    w.write(buf)
+    return buf.getvalue()
+
+
 def _dest_pages(pdf: Path) -> dict[str, tuple[int, float | None]]:
     """PDF 이름 목적지 → {이름: (쪽 0부터, 위 좌표)}."""
     from pypdf import PdfReader

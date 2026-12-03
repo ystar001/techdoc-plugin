@@ -132,7 +132,53 @@ def test_v09_render_title_page_merges_cover_and_cli(tmp_path):
                                                  doc_version="", release=True),
                               resolve_doc_meta(cover={}, doc_dir=tmp_path), title="t")
     assert (none.subtitle, none.institutions, none.year) == ("", [], "")
-    assert none.edition == "배포본"
+    assert none.edition == "원본"
+
+
+def test_v09_render_print_is_always_original(tmp_path):
+    """C1(리뷰): 인쇄본(작업 PDF·원본/ 사본·배포가 막힌 빌드의 원본)은 --release여도 「원본」 —
+    「배포본」 표시는 배포본 사본에만(release=True로 따로 찍은 표제지)."""
+    from scripts import render
+
+    args = argparse.Namespace(cover="", subtitle="", institutions="", edition="1판", doc_version="",
+                              release=True)
+    meta = resolve_doc_meta(cover={}, doc_dir=tmp_path)
+    assert render._title_page(args, meta, title="t").edition == "1판 · 원본"
+    assert render._title_page(args, meta, title="t", release=True).edition == "1판 · 배포본"
+
+
+def test_v09_cover_read_once(tmp_path, capsys):
+    """Minor 5(리뷰): 표지 설계는 한 번만 읽는다 — 못 읽으면 경고 한 번, 표제지도 같은 결과."""
+    from scripts import render
+
+    bad = tmp_path / "cover.json"
+    bad.write_text("{not json", encoding="utf-8")
+    args = argparse.Namespace(cover=str(bad), subtitle="", institutions="가상기관", edition="",
+                              doc_version="", release=False)
+    first = render._doc_cover(args, warn=True)
+    second = render._doc_cover(args, warn=True)
+    assert first == second == {"institutions": ["가상기관"]}
+    assert capsys.readouterr().err.count("표지 설계를 읽지 못해") == 1
+
+
+def test_v09_release_title_swap_failure_blocks_distribution_only(tmp_path, monkeypatch):
+    """「배포본」 표제지를 끼우지 못하면(표제지 쪽이 없는 PDF) 원본은 내놓고 배포본만 막는다 — 원본에
+    「배포본」을 찍거나 표제지 없는 배포본을 내지 않는다."""
+    pytest.importorskip("pypdf", reason="pypdf 미설치")
+    from techdoc_core.renderers import pdf_release as pr
+    from tests.test_pdf_release import _sample_pdf
+
+    monkeypatch.setenv(pr.ENV, "S3cret-Owner-PW-9431")
+    try:
+        pr.require_crypto()
+    except pr.CryptoUnavailableError as e:
+        pytest.skip(f"암호 라이브러리 없음 — {e}")
+    src = _sample_pdf(tmp_path / "s.pdf", pages=3)
+    rs = pr.make_releases([src], tmp_path / "rel", title_pdfs={src.name: src})
+    assert (tmp_path / "rel" / "원본" / src.name).read_bytes() == src.read_bytes()
+    assert not (tmp_path / "rel" / "배포본" / src.name).exists()
+    assert rs.editions[0].distribution is None
+    assert any("배포본 표제지" in p for p in rs.problems)
 
 
 # ── 실제 PDF (브라우저 필요) ────────────────────────────────────────
@@ -187,3 +233,48 @@ def test_v09_pdf_page1_text(tmp_path):
         assert v in page
     b = _pdf(tmp_path, "b", tp)
     assert hashlib.sha256(a.read_bytes()).digest() == hashlib.sha256(b.read_bytes()).digest()
+
+
+def _page1(path: Path) -> str:
+    from pypdf import PdfReader
+
+    r = PdfReader(path)
+    if r.is_encrypted:
+        r.decrypt("")
+    return re.sub(r"\s+", "", r.pages[0].extract_text() or "")
+
+
+def test_v09_release_original_copy_says_original(tmp_path, monkeypatch):
+    """C1(리뷰): 원본/ 사본은 인쇄 바이트 그대로 「원본」, 배포본/ 사본만 「배포본」 표제지. 쪽·책갈피·링크는
+    원본과 같고(check_release), 배포가 막힌 빌드의 원본도 「원본」."""
+    from techdoc_core.renderers import pdf_release as pr
+
+    monkeypatch.setenv(pr.ENV, "S3cret-Owner-PW-9431")
+    try:
+        pr.require_crypto()
+    except pr.CryptoUnavailableError as e:
+        pytest.skip(f"암호 라이브러리 없음 — {e}")
+    meta = resolve_doc_meta(cover=_COVER, doc_dir=tmp_path)
+    tp = title_page_info(_COVER, meta, title=_COVER["title"])
+    a = _pdf(tmp_path, "a", tp)
+    rel_tp = title_page_info(_COVER, meta, title=_COVER["title"], release=True)
+    tpdf = pb.print_title_page(load_tokens(theme="light"), rel_tp, tmp_path / "t" / "title.pdf")
+    rs = pr.make_releases([a], tmp_path / "rel", title_pdfs={a.name: tpdf})
+    orig, dist = tmp_path / "rel" / "원본" / a.name, tmp_path / "rel" / "배포본" / a.name
+    assert orig.read_bytes() == a.read_bytes()
+    assert "원본" in _page1(orig) and "배포본" not in _page1(orig)
+    d1 = _page1(dist)
+    assert "배포본" in d1 and "원본" not in d1 and "가상연구소" in d1
+    assert not rs.problems, rs.problems
+    assert rs.distribution_made
+    blocked = pr.make_releases([a], tmp_path / "blk", distribution=False, blocked=["합성 막음"],
+                               title_pdfs={a.name: tpdf})
+    assert blocked.editions[0].distribution is None
+    assert "배포본" not in _page1(tmp_path / "blk" / "원본" / a.name)
+    try:  # 워터마크 경로도 같은 표제지(바꿔 끼운 뒤 덧찍기)
+        pr.require_pymupdf()
+    except pr.StampUnavailableError:
+        return
+    st = pr.make_releases([a], tmp_path / "stamp", stamp_org="가상기관", title_pdfs={a.name: tpdf})
+    assert not st.problems, st.problems
+    assert "배포본" in _page1(tmp_path / "stamp" / "배포본" / a.name)

@@ -133,10 +133,18 @@ def test_v11_math_scrolls_not_scales():
     block = _screen_block(_reader_css())
     m = re.search(r"mjx-container\[display=\"true\"\]\{[^}]*\}", block)
     assert m and "overflow-x:auto" in m.group(0)
-    inline = re.search(r"mjx-container:not\(\[display=\"true\"\]\)\{[^}]*\}", block)
+    # 인라인 수식 상자는 기준선 보정을 아는 브라우저에서만(리뷰 I1) — 모르면 모든 인라인 수식이 뜬다
+    sup = re.search(r"@supports \(baseline-source:first\)\{(.*?)\n  \}", block, re.S)
+    assert sup, "인라인 수식 규칙이 @supports (baseline-source:first) 안에 없다"
+    inline = re.search(r"mjx-container:not\(\[display=\"true\"\]\)\{[^}]*\}", sup.group(1))
     assert inline and "overflow-x:auto" in inline.group(0)
     assert "baseline-source:first" in inline.group(0)  # 글줄 기준선을 지킨다
-    assert ":has(" not in block  # 문단·목록 항목을 가로 이동 상자로 만들지 않는다(목록 표지 잘림)
+    outside = block.replace(sup.group(0), "")
+    assert not re.search(r"mjx-container:not\(\[display=\"true\"\]\)\{", outside)
+    # 모르는 브라우저의 대체 규칙: 수식이 든 문단만 가로 이동 상자(기준선 그대로), 목록 항목은 아님(표지 잘림)
+    fb = re.search(r"@supports not \(baseline-source:first\)\{(.*?)\n  \}", block, re.S)
+    assert fb and "p:has(>mjx-container" in fb.group(1) and "overflow-x:auto" in fb.group(1)
+    assert "li:has(" not in block
     assert not re.search(r"(?<!text-)transform\s*:\s*scale|\bzoom\s*:", block)
     assert not re.search(r"svg\s*\{[^}]*max-width:\s*100%", block)
     assert "overflow-wrap:break-word" in block

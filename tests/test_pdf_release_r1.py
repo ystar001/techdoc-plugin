@@ -449,7 +449,12 @@ def test_cli_release_volumes_use_report_list(tmp_path, monkeypatch, owner_env): 
         def export(self, *a, **k):
             return Rep()
     monkeypatch.setattr(pb, "PdfBookExporter", Fake)
+    # 가짜 권에는 표제지 쪽이 없다 — 「배포본」 표제지는 권마다 찍는지만 본다(V-09 리뷰 C1)
+    asked: list = []
+    monkeypatch.setattr(render, "_release_title_pdfs",
+                        lambda _a, _m, _t, names_titles, _w: asked.extend(names_titles) or {})
     args = argparse.Namespace(project="", pdf_channel="chromium", subtitle="", title="t",
                               release=True, stamp_org="")
     assert render._book_pdf(argparse.ArgumentParser(), args, Exp(), tmp_path) == 0
+    assert [n for n, _t in asked] == ["t_1권.pdf", "t_2권.pdf"]
     assert sorted(p.name for p in (tmp_path / "배포본").iterdir()) == ["t_1권.pdf", "t_2권.pdf"]

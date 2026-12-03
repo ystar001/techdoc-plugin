@@ -13,7 +13,9 @@ v1.12-d4부터 단일파일 기본 경로는 IR(`<출력>/render/ir/`)을 거친
 from __future__ import annotations
 
 import argparse
+import copy
 import re
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -308,7 +310,11 @@ def _doc_meta(args: argparse.Namespace, doc_dir: Path | None):
 
 def _doc_cover(args: argparse.Namespace, *, warn: bool = False) -> dict:
     """표지 설계(`--cover`) 위에 명령줄 값(--subtitle·--institutions·--edition·--doc-version)을 얹는다 —
-    명령줄이 앞선다(웹북 표지와 같은 규칙). 설계를 못 읽으면 명령줄 값만(warn이면 한 번 알림)."""
+    명령줄이 앞선다(웹북 표지와 같은 규칙). 설계를 못 읽으면 명령줄 값만(warn이면 알림).
+    한 번만 읽는다 — 결과를 args에 두고 다음 부름(문서 정보 → 표제지 → 배포본 표제지)은 그 사본을 쓴다."""
+    cached = getattr(args, "_td_cover", None)
+    if cached is not None:
+        return copy.deepcopy(cached)
     cover: dict = {}
     if getattr(args, "cover", ""):
         from techdoc_core.renderers.webbook_cover import CoverSpecError, load_cover_spec
@@ -325,17 +331,31 @@ def _doc_cover(args: argparse.Namespace, *, warn: bool = False) -> dict:
         value = (getattr(args, attr, "") or "").strip()
         if value:
             cover[key] = value
+    args._td_cover = copy.deepcopy(cover)
     return cover
 
 
-def _title_page(args: argparse.Namespace, meta, *, title: str):
+def _title_page(args: argparse.Namespace, meta, *, title: str, release: bool = False):
     """책 PDF 표제지 값(검증 V-09) — 웹북 표지와 같은 입력(표지 설계 + 명령줄)·기획 승인 기록에서만.
-    `--release` 빌드면 판 표시가 「배포본」(원본·배포본 두 벌이 같은 인쇄에서 나온다)."""
+    인쇄본(작업 PDF·`원본/` 사본)은 `--release`여도 「원본」이다. 「배포본」 표제지(release=True)는
+    배포본 사본에만 따로 찍어 바꿔 끼운다(`_release_title_pdfs` — 리뷰 C1)."""
     from techdoc_core.renderers.pdf_book import title_page_info
 
     return title_page_info(_doc_cover(args), meta, title=title,
-                           subtitle=getattr(args, "subtitle", "") or "",
-                           release=bool(getattr(args, "release", False)))
+                           subtitle=getattr(args, "subtitle", "") or "", release=release)
+
+
+def _release_title_pdfs(args: argparse.Namespace, meta, tokens, names_titles: list[tuple[str, str]],
+                        work: Path) -> dict[str, Path]:
+    """배포본에 끼울 「배포본」 표제지 한 쪽 PDF — 권마다(이름 → 표제지 PDF). 원본 인쇄와 같은 토큰·CSS."""
+    from techdoc_core.renderers.pdf_book import print_title_page
+
+    out: dict[str, Path] = {}
+    for i, (name, title) in enumerate(names_titles):
+        tp = _title_page(args, meta, title=title, release=True)
+        out[name] = print_title_page(tokens, tp, work / f"title_{i}.pdf",
+                                     channel=getattr(args, "pdf_channel", "chromium") or "chromium")
+    return out
 
 
 def print_field_report(cards_dir: Path | str) -> dict:
@@ -455,8 +475,23 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
     release_bad = False
     if args.release:  # 원본은 늘 만든다 — 배포본만 「배포 막음」 지적이 있으면 건너뛴다(검증 V-03)
         names = [v["path"] for v in rep.volumes] if rep.volumes else [out.name]
-        release_bad = _release_editions(args, [out.parent / n for n in names], out_dir, cfg,
-                                       out.stem, rep, out.parent / "pdf_report.json")
+        titles = [v.get("title") or book.title for v in rep.volumes] if rep.volumes else [book.title]
+        work = out.parent / ".release_title"
+        try:
+            title_pdfs: dict[str, Path] | None = None
+            extra: list[str] = []
+            blocking = rep.blocking() if hasattr(rep, "blocking") else []
+            if not blocking:  # 배포본을 만들 때만 「배포본」 표제지를 따로 찍는다(리뷰 C1)
+                try:
+                    title_pdfs = _release_title_pdfs(args, meta, tokens, list(zip(names, titles, strict=True)),
+                                                     work)
+                except PdfBookError as e:  # 원본은 그대로 내놓고 배포본만 막는다
+                    extra = [f"배포본 표제지를 찍지 못함 — {e}"]
+            release_bad = _release_editions(args, [out.parent / n for n in names], out_dir, cfg,
+                                           out.stem, rep, out.parent / "pdf_report.json",
+                                           title_pdfs=title_pdfs, extra_blocking=extra)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
     if rep.figure_errors:  # 원문 코드가 PDF에 그대로 찍혔다 — 조용히 넘기지 않는다
         where = ", ".join(f"{f.get('page') or '-'}#{f.get('index', '')}" for f in rep.figure_errors)
         print(f"오류: 못 그린 도표 {len(rep.figure_errors)}건 — PDF에 도표 원문이 그대로 찍혔다 "
@@ -475,7 +510,9 @@ def _book_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, exporter,
 
 
 def _release_editions(args: argparse.Namespace, pdfs: list[Path], out_dir: Path, cfg,
-                      book: str, pdf_rep=None, pdf_report: Path | None = None) -> bool:
+                      book: str, pdf_rep=None, pdf_report: Path | None = None, *,
+                      title_pdfs: dict[str, Path] | None = None,
+                      extra_blocking: list[str] | None = None) -> bool:
     """원본·배포본 두 벌(d2). 배포를 막았거나 배포본 점검이 어긋나면 True. 암호 값은 어디에도 찍지 않는다.
 
     문 규칙(검증 V-03): 원본은 늘 만든다. 배포본은 독자 사본이 틀리는 지적(`PdfReport.blocking()` —
@@ -483,10 +520,13 @@ def _release_editions(args: argparse.Namespace, pdfs: list[Path], out_dir: Path,
     만들지 않는다. 실패(`PdfReport.failures()` — 공개 규칙 Q8-064 그림 글자 하한 미달, 허용 옵션 없이)는
     빌드를 종료 1로 끝내지만 독자 사본이 틀린 것은 아니라 배포본은 만들고 `release_report.json`의
     `failures`에 따로 싣는다. 경고(합성 기울임·Type3·허용된 그림 하한·장 시작 면·제목 메타·넓은 표 칸 안
-    끊기 등)는 `warnings`에 싣는다. PDF 점검 보고·qc 보고 경로도 적는다."""
+    끊기 등)는 `warnings`에 싣는다. PDF 점검 보고·qc 보고 경로도 적는다.
+    title_pdfs: 배포본에만 끼울 「배포본」 표제지(이름 → 한 쪽 PDF, 리뷰 C1). extra_blocking: 그 밖의
+    배포 막음(표제지를 못 찍음 등)."""
     from techdoc_core.renderers import pdf_release as pr
 
-    blocking = pdf_rep.blocking() if hasattr(pdf_rep, "blocking") else []
+    blocking = list(pdf_rep.blocking()) if hasattr(pdf_rep, "blocking") else []
+    blocking += list(extra_blocking or [])
     failures = pdf_rep.failures() if hasattr(pdf_rep, "failures") else []
     warnings = pdf_rep.warnings() if hasattr(pdf_rep, "warnings") else []
     cards = getattr(args, "cards_dir", None)
@@ -499,7 +539,7 @@ def _release_editions(args: argparse.Namespace, pdfs: list[Path], out_dir: Path,
     dirs = cfg.render_release_dirs if cfg is not None else pr.DEFAULT_DIRS
     try:
         rep = pr.make_releases(pdfs, out_dir, dirs=dirs, stamp_org=args.stamp_org, book=book,
-                               distribution=not blocking, blocked=blocking)
+                               distribution=not blocking, blocked=blocking, title_pdfs=title_pdfs)
     except (pr.OwnerPasswordError, pr.StampUnavailableError, pr.CryptoUnavailableError,
             pr.ReleaseInputError) as e:
         print(f"오류: {e}", file=sys.stderr)
