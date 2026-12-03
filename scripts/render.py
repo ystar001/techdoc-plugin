@@ -452,12 +452,15 @@ def _release_editions(args: argparse.Namespace, pdfs: list[Path], out_dir: Path,
 
     문 규칙(검증 V-03): 원본은 늘 만든다. 배포본은 독자 사본이 틀리는 지적(`PdfReport.blocking()` —
     잘린 글·잘린 그림 글·못 그린 도표·쪼개진 그림·로컬 파일 링크, 그리고 `check_release` 어긋남)이 있을 때만
-    만들지 않는다. 경고(합성 기울임·Type3·그림 글자 하한·장 시작 면·제목 메타 등)는 배포본과 함께
-    `release_report.json`의 `warnings`에 싣고, PDF 점검 보고·qc 보고 경로도 적는다."""
+    만들지 않는다. 실패(`PdfReport.failures()` — 공개 규칙 Q8-064 그림 글자 하한 미달, 허용 옵션 없이)는
+    빌드를 종료 1로 끝내지만 독자 사본이 틀린 것은 아니라 배포본은 만들고 `release_report.json`의
+    `failures`에 따로 싣는다. 경고(합성 기울임·Type3·허용된 그림 하한·장 시작 면·제목 메타·넓은 표 칸 안
+    끊기 등)는 `warnings`에 싣는다. PDF 점검 보고·qc 보고 경로도 적는다."""
     from techdoc_core.renderers import pdf_release as pr
 
     blocking = pdf_rep.blocking() if hasattr(pdf_rep, "blocking") else []
-    warnings = (pdf_rep.failures() + pdf_rep.warnings()) if hasattr(pdf_rep, "warnings") else []
+    failures = pdf_rep.failures() if hasattr(pdf_rep, "failures") else []
+    warnings = pdf_rep.warnings() if hasattr(pdf_rep, "warnings") else []
     cards = getattr(args, "cards_dir", None)
     qc = Path(cards).parent / "qc_report.json" if cards else None
     if qc is None or not qc.is_file():
@@ -473,6 +476,7 @@ def _release_editions(args: argparse.Namespace, pdfs: list[Path], out_dir: Path,
             pr.ReleaseInputError) as e:
         print(f"오류: {e}", file=sys.stderr)
         return True
+    rep.failures = failures
     rep.warnings = warnings
     rep.pdf_report = str(pdf_report) if pdf_report else ""
     rep.qc_report = str(qc) if qc else None
@@ -488,8 +492,10 @@ def _release_editions(args: argparse.Namespace, pdfs: list[Path], out_dir: Path,
             print(f"  - {b}", file=sys.stderr)
     for p in rep.problems:
         print(f"오류: 배포본 점검 어긋남(배포본을 내놓지 않음) — {p}", file=sys.stderr)
-    if warnings and rep.distribution_made:
-        print(f"알림: 경고 {len(warnings)}건을 배포본과 함께 release_report.json에 실음", file=sys.stderr)
+    if (failures or warnings) and rep.distribution_made:
+        head = f"실패 {len(failures)}건(Q8-064 — 빌드 종료 1, 배포본은 만듦)·" if failures else ""
+        print(f"알림: {head}경고 {len(warnings)}건을 배포본과 함께 release_report.json에 실음",
+              file=sys.stderr)
     return bool(blocking or rep.problems)
 
 

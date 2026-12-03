@@ -17,10 +17,10 @@ tokens:
     class: readability
     why: 코드·수식 글자는 글자 폭이 같은 글꼴이어야 정렬이 읽힌다
   - name: print.font.symbol
-    value: [Malgun Gothic, Apple SD Gothic Neo, NanumGothic, Segoe UI Symbol, Apple Symbols, Noto Sans Symbols 2, DejaVu Sans]
+    value: ["Malgun Gothic|MalgunGothic", "Apple SD Gothic Neo|AppleSDGothicNeo-Regular", "NanumGothic|NanumGothic", "Segoe UI Symbol|SegoeUISymbol", "Apple Symbols|AppleSymbols", "Noto Sans Symbols 2|NotoSansSymbols2-Regular", "DejaVu Sans|DejaVuSans"]
     unit: font
     class: readability
-    why: 인쇄 PDF에서 기호·단위·한자 글자(화살표·수학 기호·원 숫자·괘선·도형·㎡ 같은 CJK 단위·한자)를 그리는 글꼴 차례. 본문 글꼴이 이 글자를 Type3(글 추출·접근성 저하)로 박거나 대체 글꼴의 굵기를 흉내 내는 것을 막는다 — 설치된 첫 글꼴부터 그 글자 범위에만 쓴다(검증 V-60)
+    why: 인쇄 PDF에서 기호·단위·한자 글자(화살표·수학 기호·원 숫자·괘선·도형·㎡ 같은 CJK 단위·한자)를 그리는 글꼴 차례. 본문 글꼴이 이 글자를 Type3(글 추출·접근성 저하)로 박거나 대체 글꼴의 굵기를 흉내 내는 것을 막는다 — 설치된 첫 글꼴부터 그 글자 범위에만 쓴다(검증 V-60). 항목은 「가족 이름|PostScript 이름」 — CSS local()은 가족 이름이 아니라 전체 이름·PostScript 이름으로 찾으므로 렌더러가 가족 이름·「<가족> Regular」·PostScript 이름(굵은 면은 「<가족> Bold」·「<PS>-Bold」 꼴)을 모두 적는다. Type3 0은 Windows(맑은 고딕·Segoe UI Symbol)에서 실측했고, 다른 OS는 남으면 PDF 보고가 쪽·글자·처방을 낸다
 
   # ── 웹 글자 크기 ──
   - name: web.size.body

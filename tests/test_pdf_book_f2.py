@@ -129,6 +129,19 @@ def test_v01_overflow_names_element(tmp_path):
     assert blocks and any("wide-box" in b and "pg-0" in b for b in blocks)
 
 
+def test_v01_overflow_names_nowrap_inline(tmp_path):
+    """문서가 판면보다 넓을 때 원인이 줄을 못 바꾸는 인라인(긴 코드) 하나면 그 인라인을 지목한다(리뷰 Minor 2 —
+    줄 조각 판정이 진짜 원인을 놓치지 않는지)."""
+    code = "X" * 160
+    body = (f'<h1 id="t">긴 코드</h1><p>{_PARA}</p>'
+            f'<p>설정 값 <code class="nowrap-code" style="white-space:nowrap">{code}</code> 을 쓴다.</p>')
+    _out, rep = _export(tmp_path, body)
+    kinds = {o["kind"] for o in rep.overflow}
+    assert "page" in kinds
+    named = [o for o in rep.overflow if o["kind"] == "wide"]
+    assert any("nowrap-code" in o["selector"] and o["page"] == "pg-0" for o in named), rep.overflow
+
+
 _LONG = "ABCDEFGHIJKLMNOPQRS"  # 줄을 못 바꾸는 긴 낱말(칸 최소 폭이 커진다)
 
 
@@ -162,6 +175,64 @@ def test_v01_wide_table_many_rows_wraps_and_warns(tmp_path):
     assert any("tdtbl-0-1" in w for w in rep.warnings()) and not rep.blocking()
     text = _squash(_text(out))
     assert all(f"{_LONG}{r}{c}" in text for r in (0, 20, 39) for c in range(5))
+
+
+def _cap(s: str) -> str:
+    return f'<p class="caption"><em>{s}</em></p>'
+
+
+def test_wrap_tables_caption_belongs_to_own_table():
+    """캡션은 제 표의 것만 — 「캡션1 표1 캡션2 표2」에서 돌린 표1이 캡션2를 가져가지 않는다(리뷰 I-1).
+    앞 캡션이 그 표의 것이고, 뒤 캡션은 앞 캡션이 없고 다음 표의 앞 캡션이 아닐 때만 그 표의 것."""
+    t1, t2 = _table(2, 1, lambda r, c: "가"), _table(2, 1, lambda r, c: "나")
+    body = _cap("표 1. 첫째") + t1 + _cap("표 2. 둘째") + t2
+    for place in ("rotate90", "wrap", "flow"):
+        out, ids = pb.wrap_tables(body, 0, {"tdtbl-0-1": place})
+        assert ids == ["tdtbl-0-1", "tdtbl-0-2"]
+        if place == "rotate90":
+            assert _rot_box(out, "tdtbl-0-1").count("표 1. 첫째") == 1
+            assert "표 2. 둘째" not in _rot_box(out, "tdtbl-0-1")
+        # 순서 보존 — 글이 빠지거나 자리를 바꾸지 않는다
+        assert out.index("표 1. 첫째") < out.index(">가<") < out.index("표 2. 둘째") < out.index(">나<")
+    # 뒤 캡션 꼴(캡션이 표 아래)은 그 표의 것 — 다음 표의 앞 캡션이 아닐 때
+    body2 = t1 + _cap("표 1. 아래 캡션") + "<p>본문</p>" + t2
+    out2, _ = pb.wrap_tables(body2, 0, {"tdtbl-0-1": "rotate90"})
+    assert "표 1. 아래 캡션" in _rot_box(out2, "tdtbl-0-1")
+    # 표 아래 캡션 뒤에 바로 다음 표가 오면 그 캡션은 다음 표의 앞 캡션
+    body3 = t1 + _cap("표 2. 둘째") + t2
+    out3, _ = pb.wrap_tables(body3, 0, {"tdtbl-0-1": "rotate90"})
+    assert "표 2. 둘째" not in _rot_box(out3, "tdtbl-0-1")
+
+
+def _rot_box(html: str, tid: str) -> str:
+    """돌린 표 상자(바깥 div ~ 그 상자를 닫는 `</div></div>`)의 글."""
+    rest = html.split(f'<div class="td-tbl" id="{tid}"', 1)[1]
+    end = rest.index("</table></div>") + len("</table></div>")
+    tail = rest[end:]
+    return rest[:end + tail.index("</div></div>")]
+
+
+def test_table_caption_height_counts_own_caption_only(tmp_path):
+    """넓은 표 실측(_TABLE_JS)의 돌림 높이에 다음 표의 캡션을 더하지 않는다(리뷰 I-1)."""
+    _require_browser()
+    wide = _table(5, 3, lambda r, c: f"{_LONG}{r}{c}")
+    tall_cap = _cap("표 2. " + "둘째 표의 아주 긴 캡션 " * 60)
+    html = ('<!doctype html><html><head><meta charset="utf-8"><script>window.__tdDone=true;</script>'
+            '</head><body><section class="unit" id="pg-0">'
+            + _cap("표 1. 첫째") + wide.replace('<div class="table-wrap">',
+                                                 '<div class="table-wrap" data-td-tbl="tdtbl-0-1">')
+            + tall_cap + _table(2, 1, lambda r, c: "나").replace(
+                '<div class="table-wrap">', '<div class="table-wrap" data-td-tbl="tdtbl-0-2">')
+            + "</section></body></html>")
+    src = tmp_path / "t.html"
+    src.write_text(html, encoding="utf-8")
+    try:
+        *_r, tblm = pb._print(src, tmp_path / "t.pdf", channel="chromium", width_px=673, tol=0.01,
+                              measure=True, table_box_px=950)
+    except PdfUnavailableError as e:
+        pytest.skip(f"PDF 인쇄 불가 — {e}")
+    m = next(x for x in tblm if x["table"] == "tdtbl-0-1")
+    assert m["rot_h"] < 400, m  # 긴 캡션2(수백 px)를 세지 않음
 
 
 # ── V-02 돌린 순서도 ──────────────────────────────────────────────
@@ -320,6 +391,20 @@ def test_v03_qc_report_path_recorded(tmp_path, monkeypatch):
     assert not any("qc 보고" in w for w in data["warnings"])
 
 
+def test_v03_small_figure_failure_release_cli(tmp_path, monkeypatch, capsys):
+    """Q8-064 실패 + --release: 종료 1·배포본은 만듦·release_report의 failures에만(경고와 섞지 않음) — 리뷰 I-2."""
+    monkeypatch.setenv(pr.ENV, SECRET)
+    small = [{"fig": "tdfig-0-1", "page": 3, "min_pt": 5.0, "floor_pt": 7.0, "best_pt": 6.0,
+              "placement": "flow"}]
+    code = _fake_book_pdf(monkeypatch, tmp_path, _report(figures_below_min=small))
+    assert code == 1
+    assert (tmp_path / "원본" / "t.pdf").is_file() and (tmp_path / "배포본" / "t.pdf").is_file()
+    data = json.loads((tmp_path / "release_report.json").read_text(encoding="utf-8"))
+    assert data["blocking"] == [] and len(data["failures"]) == 1
+    assert "Q8-064" in data["failures"][0] and not any("하한" in w for w in data["warnings"])
+    assert "실패 1건" in capsys.readouterr().err
+
+
 def test_v03_blocking_skips_release_keeps_original(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv(pr.ENV, SECRET)
     rep = _report(figure_errors=[{"page": "pg-0", "index": 1, "kind": "mermaid",
@@ -331,7 +416,9 @@ def test_v03_blocking_skips_release_keeps_original(tmp_path, monkeypatch, capsys
     err = capsys.readouterr().err
     assert "배포본" in err and "못 그린 도표" in err and "pg-0" in err
     data = json.loads((tmp_path / "release_report.json").read_text(encoding="utf-8"))
-    assert data["blocking"] and data["editions"][0]["distribution"] is None
+    ed = data["editions"][0]
+    assert data["blocking"] and ed["distribution"] is None
+    assert ed["algorithm"] is None and ed["permissions"] is None  # 배포본이 있는 것처럼 읽히지 않게
 
 
 def test_v03_check_release_mismatch_blocks_distribution(tmp_path, monkeypatch):
@@ -435,7 +522,31 @@ def test_type3_symbols_embedded_or_named(tmp_path):
     body = (_PARA + "\n\n면적 3,300㎡ · 무게 25㎏ · 정의 ≡ · 표시 ⓟ · 가지 └ · **굵게 ▸ ㎡ ≡**\n\n"
             "한자 병기: 운하(運河) · 제1장(第一章) · 부수 ⾈\n\n" + _PARA)
     _out, rep = _cards_export(tmp_path, body)
-    if rep.type3_fonts:
+    if rep.type3_fonts:  # 어느 OS든 — 남으면 쪽·글자가 보고에 있다
         assert rep.type3_chars and all(x["page"] and x["chars"] for x in rep.type3_chars)
-    if sys.platform == "win32":  # 기본 Windows 글꼴(맑은 고딕·Segoe UI Symbol)로 덮인다
+    if _has_windows_symbol_fonts():  # 맑은 고딕·Segoe UI Symbol이 있을 때만(실측 기준 기계)
         assert rep.type3_fonts == 0, rep.type3_chars
+
+
+def _has_windows_symbol_fonts() -> bool:
+    import os
+
+    fonts = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+    return sys.platform == "win32" and all((fonts / f).is_file()
+                                           for f in ("malgun.ttf", "malgunbd.ttf", "seguisym.ttf"))
+
+
+def test_symbol_font_local_names_cover_full_and_postscript():
+    """기호 글꼴 면의 local()이 가족 이름·「<가족> Regular」·PostScript 이름을 모두 적는다 — 플랫폼 무관
+    (local()은 전체 이름·PS 이름으로 찾는다, 리뷰 I-3). 굵은 면은 굵은 이름 뒤에 보통 꼴로 물러선다."""
+    reg, bold = pb.symbol_local_names("Apple SD Gothic Neo|AppleSDGothicNeo-Regular")
+    assert reg == ["Apple SD Gothic Neo", "Apple SD Gothic Neo Regular", "AppleSDGothicNeo-Regular"]
+    assert bold == ["Apple SD Gothic Neo Bold", "AppleSDGothicNeo-Bold"]
+    css = pb.symbol_font_css(load_tokens())
+    for name in ("Apple SD Gothic Neo", "Apple SD Gothic Neo Regular", "AppleSDGothicNeo-Regular",
+                 "Noto Sans Symbols 2", "NotoSansSymbols2-Regular", "Malgun Gothic", "MalgunGothic"):
+        assert f'local("{name}")' in css, name
+    face = next(r for r in css.splitlines() if "font-weight:550 900" in r and "Malgun" in r)
+    assert face.index('local("Malgun Gothic Bold")') < face.index('local("Malgun Gothic")')
+    for entry in load_tokens().get("print.font.symbol"):
+        assert "|" in entry  # 항목마다 PS 이름을 함께 적는다

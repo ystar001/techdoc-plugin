@@ -546,10 +546,13 @@ _TABLE_JS = """([W, box, tol]) => {
     const r = t.getBoundingClientRect();
     if (!(r.right > W + tol || t.scrollWidth > w.clientWidth + tol)) return;
     const pg = w.closest('[id^="pg-"]');
+    // 제 캡션만(wrap_tables와 같은 규칙) — 앞 캡션, 없으면 다음 표의 앞 캡션이 아닌 뒤 캡션
+    const isCap = c => c && c.classList.contains('caption');
+    const isTbl = c => c && c.classList.contains('table-wrap');
+    const prev = w.previousElementSibling, next = w.nextElementSibling;
     let cap = 0;
-    [w.previousElementSibling, w.nextElementSibling].forEach(c => {
-      if (c && c.classList.contains('caption')) cap += outer(c);
-    });
+    if (isCap(prev)) cap = outer(prev);
+    else if (isCap(next) && !isTbl(next.nextElementSibling)) cap = outer(next);
     const old = w.style.cssText;
     w.style.width = box + 'px';
     const rr = t.getBoundingClientRect();
@@ -638,10 +641,14 @@ _FIG_RE = re.compile(
 # 돌림(rotate90)은 클래스로 박지 않고 `data-td-rot`로 남겨 부트가 그림을 다 그린 뒤에 붙인다(검증 V-02)
 _FIG_CLASS = {"flow": "", "rotate90": "", "own_page": " td-fig-own"}
 _FIG_ROT = {"rotate90": ' data-td-rot="td-fig-rot"'}
-# 표 덩어리 — 앞이나 뒤의 캡션 단락 하나까지(돌린 표는 캡션과 함께 한 쪽에 둔다)
+# 표 덩어리 — 제 캡션 단락 하나까지(돌린 표는 캡션과 함께 한 쪽에 둔다). 캡션 자리 규칙(리뷰 I-1):
+# 앞 캡션이 있으면 그 표의 것이고 뒤 캡션은 보지 않는다. 앞 캡션이 없을 때만 뒤 캡션을 갖되, 그 캡션
+# 바로 뒤에 다음 표가 오면 그것은 다음 표의 앞 캡션이다(「캡션1 표1 캡션2 표2」에서 표1이 캡션2를 가져가지 않음).
 _CAP = r'<p class="caption">(?:(?!</p>).)*</p>'
-_TBL_RE = re.compile(rf'(?P<pre>{_CAP}\s*)?<div class="table-wrap">(?P<tbl>.*?</table></div>)'
-                     rf'(?P<post>\s*{_CAP})?', re.S)
+_TBL_RE = re.compile(
+    rf'(?P<pre>{_CAP}\s*)<div class="table-wrap">(?P<tbl>.*?</table></div>)'
+    rf'|<div class="table-wrap">(?P<tbl2>.*?</table></div>)'
+    rf'(?P<post>\s*{_CAP}(?!\s*<div class="table-wrap">))?', re.S)
 
 
 # 하한 미달 그림을 원고에서 고치는 길 — 보고 줄·render stderr가 함께 쓴다
@@ -692,11 +699,12 @@ def wrap_tables(body: str, page_idx: int, tables: dict[str, str] | None = None
         place = (tables or {}).get(tid, "flow")
         cls = " td-tbl-wrap" if place == "wrap" else ""
         pre, post = m.group("pre") or "", m.group("post") or ""
+        inner = m.group("tbl") if m.group("tbl") is not None else m.group("tbl2")
         if place != "rotate90":
-            return f'{pre}<div class="table-wrap{cls}" id="{tid}" data-td-tbl="{tid}">{m.group("tbl")}{post}'
+            return f'{pre}<div class="table-wrap{cls}" id="{tid}" data-td-tbl="{tid}">{inner}{post}'
         # 돌린 표는 바깥 상자가 id를 갖는다 — 쪽 찾기 목적지는 변환 전 자리라 돌린 상자 안쪽 id는 앞 쪽을 가리킨다
         return (f'<div class="td-tbl" id="{tid}" data-td-rot="td-tbl-rot"><div class="td-fig-in">{pre}'
-                f'<div class="table-wrap" data-td-tbl="{tid}">{m.group("tbl")}{post}</div></div>')
+                f'<div class="table-wrap" data-td-tbl="{tid}">{inner}{post}</div></div>')
 
     return _TBL_RE.sub(sub, body), ids
 
@@ -743,10 +751,31 @@ def norm_family(family: str) -> str:
 # 화살표·수학 기호·기술 기호(2190~23FF) · 원 숫자·괘선·블록·도형·기타 기호·딩뱃(2460~27BF) ·
 # 원 한글·CJK 단위(3200~33FF, ㎡·㎏·㏊) · 한자(부수 2E80~2FDF·확장 A 3400~4DBF·통합 4E00~9FFF·호환 F900~FAFF —
 # 본문 글꼴에 한자가 없으면 대체 글꼴이 Type3로 박는다). 토큰 `print.font.symbol`의 글꼴마다 면 하나 — 설치된
-# 것만 걸리고, 그 글꼴에 없는 글자는 다음 글꼴로 넘어간다.
+# 것만 걸리고, 그 글꼴에 없는 글자는 다음 글꼴로 넘어간다. 인쇄에만 건다 — 웹북은 본문 글꼴 그대로라 이 범위의
+# 글자(화살표·괘선 등)는 웹북과 PDF의 꼴이 조금 다를 수 있다(글자는 같다). 범위를 Type3가 난 글자로만 좁히지
+# 않는 것은 글꼴마다 Type3로 박히는 글자가 달라(실측: Pretendard ≡·ⓟ·└·㎡, Noto Sans KR 전부) 목록을 정할 수 없어서다.
 SYMBOL_FAMILY = "td-sym-"
 _SYMBOL_RANGES = ("U+2190-23FF,U+2460-27BF,U+2E80-2FDF,U+3200-33FF,U+3400-4DBF,U+4E00-9FFF,"
                   "U+F900-FAFF")
+
+
+def symbol_local_names(entry: str) -> tuple[list[str], list[str]]:
+    """토큰 항목 「가족 이름|PostScript 이름|…」 → (보통 꼴 local() 이름들, 굵은 꼴 local() 이름들).
+
+    CSS local()은 가족 이름이 아니라 전체 이름(full name)·PostScript 이름으로 찾는다(리뷰 I-3) — Windows는
+    가족 이름 = 전체 이름이라 맞지만 macOS·Linux 글꼴은 「<가족> Regular」·`<PS>-Regular` 꼴이 많다. 그래서
+    보통 꼴은 가족 이름·「<가족> Regular」·적힌 PS 이름을, 굵은 꼴은 「<가족> Bold」·PS 이름의 굵은 꼴
+    (`-Regular` → `-Bold`, 아니면 `<PS>-Bold`·`<PS>Bold`)을 적는다. 같은 이름은 한 번만."""
+    parts = [p.strip() for p in entry.split("|") if p.strip()]
+    if not parts:
+        return [], []
+    family, ps = parts[0], parts[1:]
+    reg = [family, f"{family} Regular", *ps]
+    bold = [f"{family} Bold"]
+    for p in ps:
+        bold += ([p.replace("-Regular", "-Bold")] if p.endswith("-Regular")
+                 else [f"{p}-Bold", f"{p}Bold"])
+    return list(dict.fromkeys(reg)), list(dict.fromkeys(bold))
 
 
 def symbol_font_css(t: Tokens) -> str:
@@ -764,10 +793,12 @@ def symbol_font_css(t: Tokens) -> str:
     for i, name in enumerate(names, 1):
         fam = f"{SYMBOL_FAMILY}{i}"
         fams.append(fam)
-        reg, bold = _css_str(name), _css_str(f"{name} Bold")
-        rules.append(f"@font-face{{font-family:{fam};src:local({reg});font-weight:100 549;"
+        reg, bold = symbol_local_names(name)
+        src_reg = ",".join(f"local({_css_str(n)})" for n in reg)
+        src_bold = ",".join(f"local({_css_str(n)})" for n in bold + reg)
+        rules.append(f"@font-face{{font-family:{fam};src:{src_reg};font-weight:100 549;"
                      f"unicode-range:{_SYMBOL_RANGES}}}")
-        rules.append(f"@font-face{{font-family:{fam};src:local({bold}),local({reg});"
+        rules.append(f"@font-face{{font-family:{fam};src:{src_bold};"
                      f"font-weight:550 900;unicode-range:{_SYMBOL_RANGES}}}")
     rules.append(f":root{{--tok-font-body:{', '.join(fams)}, {t.css('font.body')}}}")
     return "\n".join(rules) + "\n"
@@ -1681,7 +1712,9 @@ class PdfBookExporter:
 
     def _at_page_top(self, end: int, start: int, dest) -> bool:
         """그림 끝 표지(높이 0)가 바로 다음 쪽 판면 맨 위에 있는가 — 그림이 한 쪽을 꽉 채우면 표지만 다음
-        쪽으로 밀린다. 그 쪽에는 그림의 어떤 부분도 없으니 쪼개짐이 아니다(검증 F2 재렌더에서 확인)."""
+        쪽으로 밀린다. 그 쪽에는 그림의 어떤 부분도 없으니 쪼개짐이 아니다(검증 F2 재렌더에서 확인).
+        한계: 판면 맨 위에서 본문 한 줄(`print.size.body`) 안에 끝나는 꼬리(글 없는 그림 아래 여백 등)는
+        쪼개짐으로 잡지 않는다. 캡션 한 줄(작은 글자 x 줄 간격 + 여백)은 그보다 길어 잡힌다."""
         if end != start + 1 or not dest or dest[1] is None:
             return False
         return dest[1] >= self._text_box()[1] - self.t.pt("print.size.body")

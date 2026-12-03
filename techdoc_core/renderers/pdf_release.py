@@ -215,12 +215,14 @@ class ReleaseReport:
     problems: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
+        made = self.distribution is not None  # 배포본이 없으면 암호·권한 칸은 null(있는 것처럼 읽히지 않게)
         return {"original": str(self.original),
-                "distribution": str(self.distribution) if self.distribution else None,
+                "distribution": str(self.distribution) if made else None,
                 "pages": self.pages, "bookmarks": self.bookmarks, "links": self.links,
-                "stamp_org": self.stamp_org, "algorithm": "AES-256",
-                "encryption": dict(self.encryption),
-                "permissions": {n: ("허용" if w else "막음") for n, _f, w in PERMISSION_TABLE},
+                "stamp_org": self.stamp_org, "algorithm": "AES-256" if made else None,
+                "encryption": dict(self.encryption) if made else None,
+                "permissions": ({n: ("허용" if w else "막음") for n, _f, w in PERMISSION_TABLE}
+                                if made else None),
                 "problems": list(self.problems)}
 
     def lines(self) -> list[str]:
@@ -244,6 +246,8 @@ class ReleaseSet:
     remove_failed: list[str] = field(default_factory=list)  # 지우려다 실패한 옛 산출물
     # 검증 V-03 — 배포를 막은 지적(무엇·어디·고칠 길)·배포본과 함께 싣는 경고·점검 보고 경로
     blocked: list[str] = field(default_factory=list)
+    # 실패(빌드 종료 1이지만 배포본은 만든다 — 공개 규칙 Q8-064 그림 글자 하한 미달). 경고와 섞지 않는다(리뷰 I-2)
+    failures: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     # 배포를 막은 빌드에서 이전 빌드의 배포본이 남아 있음(지우지 않는다 — 이번 원본과 다른 빌드)
     stale: list[str] = field(default_factory=list)
@@ -262,7 +266,8 @@ class ReleaseSet:
         return {"editions": [e.to_dict() for e in self.editions],
                 "pages": sum(e.pages for e in self.editions), "problems": self.problems,
                 "blocking": list(self.blocked) + [f"배포본 점검 — {p}" for p in self.problems],
-                "warnings": list(self.warnings), "stale_distribution": list(self.stale),
+                "failures": list(self.failures), "warnings": list(self.warnings),
+                "stale_distribution": list(self.stale),
                 "pdf_report": self.pdf_report, "qc_report": self.qc_report,
                 "removed": list(self.removed), "skipped_manifest_entries": list(self.skipped),
                 "remove_failed": list(self.remove_failed)}
