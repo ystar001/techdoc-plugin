@@ -106,7 +106,7 @@ model: inherit
 `$OUTPUT_DIR/KeyRef/<index>_<source_short>.md` 형식:
 ```yaml
 ---
-schema_version: "0.1.0"
+schema_version: "0.2.0"
 id: REF-023
 category: 학술
 source: MIT CSAIL

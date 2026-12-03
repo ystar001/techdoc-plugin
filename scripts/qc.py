@@ -28,6 +28,8 @@ from techdoc_core.qc.engine import exit_code, format_report, run_qc, run_selftes
 from techdoc_core.qc.fixers import suggest_fixers
 from techdoc_core.qc.registry import REGISTRY
 
+PLAN_REPORT = "qc_report.plan.json"  # 기획 단계 qc 보고 이름(검증 V-86) — 본 qc는 qc_report.json
+
 
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
@@ -49,6 +51,13 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     from techdoc_core.qc.config import plugin_output_problem
 
+    funcs = dict(REGISTRY)
+    if args.selftest:  # 자기검사는 파일을 쓰지 않는다 — 플러그인 폴더 거부보다 먼저(F3 재검토 사소 4)
+        errors = run_selftests(funcs)
+        for e in errors:
+            print(f"[SELFTEST] {e}")
+        print(f"자기검사 {'실패 ' + str(len(errors)) + '건' if errors else '통과'} — 게이트 {len(funcs)}개")
+        return 3 if errors else 0
     problem = plugin_output_problem(args.root)  # 보고를 플러그인 폴더에 쓰지 않는다(검증 F3 리뷰 I-2)
     if problem:
         print(f"[CONFIG ERROR] {problem} — 종료 코드 4", file=sys.stderr)
@@ -56,13 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.recurring is not None:
         return _recurring(args)
 
-    funcs = dict(REGISTRY)
     errors = run_selftests(funcs)
-    if args.selftest:
-        for e in errors:
-            print(f"[SELFTEST] {e}")
-        print(f"자기검사 {'실패 ' + str(len(errors)) + '건' if errors else '통과'} — 게이트 {len(funcs)}개")
-        return 3 if errors else 0
 
     root = Path(args.root)
     cfg_file = Path(args.config) if args.config else root / "techdoc.project.yaml"
@@ -93,7 +96,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.edition:
         report["edition"] = args.edition
 
-    out = Path(args.json) if args.json else cfg.paths.cards.parent / "qc_report.json"
+    # 기획 단계(원고 없음 — V101~V103만) 보고는 따로 둔다: 뒤의 본 qc가 앞 단계 보고를 덮지 않게(검증 V-86)
+    default_name = PLAN_REPORT if report.get("plan_stage") else "qc_report.json"
+    out = Path(args.json) if args.json else cfg.paths.cards.parent / default_name
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(format_report(report, top=10**9 if args.all else 8))

@@ -22,7 +22,7 @@ researcher subagent는 수집한 각 레퍼런스를 `KeyRef/<index>_<source_sho
 ## 필수 필드 (schema validation 필수)
 
 ```yaml
-schema_version: "0.1.0"
+schema_version: "0.2.0"          # techdoc_core.constants.SCHEMA_VERSION과 같은 값
 id: REF-023                      # REF-xxx 형식, 3자리 숫자
 category: 학술                    # 정부공공|국제기구|학술|기업R&D|전문연구기관|산업시장|뉴스
 source: MIT CSAIL                 # 기관·출판사·사이트

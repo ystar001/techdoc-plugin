@@ -20,7 +20,7 @@ python -m scripts.qc "$PROJECT_ROOT" --gates V8,V68      # 일부만
 python -m scripts.qc "$PROJECT_ROOT" --selftest          # 게이트 자기검사만
 ```
 
-결과는 `<카드 폴더의 부모>/qc_report.json`(기본 `output/qc_report.json`)과 화면 표로 나온다.
+결과는 `<카드 폴더의 부모>/qc_report.json`(기본 `output/qc_report.json`)과 화면 표로 나온다. 원고가 아직 없는 기획 단계(V101~V103만 판정)의 보고는 `output/qc_report.plan.json`에 따로 남는다 — 뒤의 본 qc가 앞 단계 보고를 덮지 않는다(검증 V-86).
 
 > **입력 범위**: self-model 카드(`cards/*_card.json`)·렌더 트리 md·md 직접 저작 원고(`draft/`)를 읽는다. self-model 카드가 없으면 플러그인 기본 **standard 모드 산출물**(카드 폴더의 부모, 기본 `output/`)에서 카드를 읽는다 — `document_final.json`이 읽히고 카드가 1장 이상이면 **final**, 아니면 `document_draft.json`(수정 시각은 선택에 쓰지 않는다 — git·복사·zip에서 달라지므로. draft가 final보다 최신이면 「재승격 필요」 경고만; 카드가 0장이거나 깨진 파일이면 다음 후보로 — 깨진 파일은 건너뛰고 보고), 모두 비면 `sections/section_*.json`의 `tech_cards·project_cards·product_cards`와 별첨(`tech_appendices`·`project_appendices`) 목록을 읽는다(별첨은 `blocks` dict, 또는 최상위에 펼쳐진 블록 필드(옛 꼴: `overview`·`theory`·`chronicle`…) 모두 읽는다; id가 없는 카드는 경고 + 위치 기반 id, blocks는 dict·list·문자열 모두). 카드는 `tech_cards`·`project_cards`·`product_cards`(본문 blocks 7/7/6)와 절 `html_content`(카드 id = 절 id). 카드 id는 카드의 `id`(예: `1.1.1`)이고, 종류가 다른 카드와 번호가 겹치면 `1.1.1~project`처럼 종류를 붙인다. 카드의 `ref_ids`는 작성기가 선언한 목록이라 인용으로 세지 않는다(V8은 본문 블록의 `[REF-…]`만 본다). 산문 게이트는 렌더 트리를 보므로, standard 모드에서 카드만 있으면 산문 게이트 다수가 「대상 없음」으로 나온다(통과가 아니다). 렌더 트리 위치가 기본값과 다르면 `paths.render_tree`로 알려 준다.
 

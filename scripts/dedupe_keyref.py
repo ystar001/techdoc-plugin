@@ -81,13 +81,28 @@ def _num(rid: str) -> int:
     return int(m.group(0)) if m else 0
 
 
+_TRACKING = re.compile(r"^(utm_[a-z]+|fbclid|gclid)$", re.I)
+
+
+def url_key(url: str) -> str:
+    """중복 대조용 URL 키 — 프로토콜·www·끝 슬래시·#은 지우되 쿼리스트링은 남긴다(검증 V-85: 경로만 같고
+    `?id=`가 다른 보도자료 두 건은 다른 문헌). 추적 인자(`utm_*` 등)만 빼고 인자 순서는 정렬."""
+    base = url_canonical(url)
+    if not base:
+        return ""
+    raw = str(url).strip().split("#")[0]
+    query = raw.split("?", 1)[1] if "?" in raw else ""
+    params = sorted(p for p in query.split("&") if p and not _TRACKING.match(p.split("=", 1)[0]))
+    return base + ("?" + "&".join(params) if params else "")
+
+
 def find_candidates(keyref_dir: Path) -> list[dict]:
     """중복 후보 쌍. canonical = 번호가 작은 쪽. 자동 병합하지 않는다."""
     refs = sorted(_index(keyref_dir).items(), key=lambda kv: _num(kv[0]))
     out: list[dict] = []
     for i, (rid_a, (_, fa)) in enumerate(refs):
         for rid_b, (_, fb) in refs[i + 1:]:
-            ua, ub = url_canonical(fa.get("url", "")), url_canonical(fb.get("url", ""))
+            ua, ub = url_key(fa.get("url", "")), url_key(fb.get("url", ""))
             if ua and ua == ub:
                 out.append({"canonical": rid_a, "alias": rid_b, "reason": "url", "score": 100})
                 continue

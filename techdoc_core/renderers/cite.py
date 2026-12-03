@@ -915,7 +915,20 @@ class CiteIndex:
             url = str(self.by_id[rid].get("url") or "").strip()
             line = f"- {self.entry_text(rid)}" + (f" {url}" if url else "")
             lines.append(line + (f" [{rid}]" if with_ids else ""))
+            lines += self._excerpt_md(rid)
         return "\n".join(lines) + "\n"
+
+    def _excerpt_md(self, rid: str) -> list[str]:
+        """항목 아래 「발췌:」 줄 — 웹북·DOCX와 같은 전문(자르지 않음, 검증 V-37). 속의 다른 문헌 번호는
+        웹북 발췌와 같이 독자 표기로. 여러 줄이면 이어지는 줄을 들여 써 같은 항목 안에 둔다."""
+        excerpt = str(self.by_id[rid].get("excerpt") or "").strip()
+        if not excerpt:
+            return []
+        full = self.parent or self
+        masked, tokens = protect_refs(excerpt, full)
+        text = restore_plain(masked, tokens, full)
+        first, *rest = text.splitlines() or [""]
+        return [f"  - 발췌: {first}"] + [f"    {ln}" if ln.strip() else "" for ln in rest]
 
 
 def _suffix_letters(i: int) -> str:

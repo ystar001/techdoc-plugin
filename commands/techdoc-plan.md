@@ -95,7 +95,7 @@ reviewer를 **기획 모드**로 관점마다 부른다(지시문 `prompts/plan_
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate parse  --doc "$OUTPUT_DIR"
-python -m scripts.qc "$PROJECT_ROOT" --gates V101,V102,V103      # 지적 전체 목록(LLM 0회)
+python -m scripts.qc "$PROJECT_ROOT" --gates V101,V102,V103      # 지적 전체 목록(LLM 0회) — 보고는 $OUTPUT_DIR/qc_report.plan.json
 python -m scripts.plan_gate status --doc "$OUTPUT_DIR"           # 승인 전 판정(not_approved = 검사 통과)
 ```
 
