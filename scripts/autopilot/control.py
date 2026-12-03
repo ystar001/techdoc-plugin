@@ -68,7 +68,16 @@ def show_status(out: Path) -> int:
     if not path.is_file():
         print(f"{STATE_FILE} 없음 — autopilot이 시작된 적 없거나 다른 폴더({out.resolve()})", file=sys.stderr)
         return 1
-    state = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:  # 깨진 상태 파일 — 추적 대신 한 줄(리뷰 Minor 5)
+        print(f"{STATE_FILE}을 읽지 못함 — {path.resolve()}: {type(e).__name__} "
+              "(autopilot 상태가 깨짐 — /techdoc-autopilot-resume 또는 /techdoc-resume로 이어받는다)",
+              file=sys.stderr)
+        return 1
+    if not isinstance(state, dict):
+        print(f"{STATE_FILE}이 상태 표(dict)가 아님 — {path.resolve()}", file=sys.stderr)
+        return 1
     for line in status_lines(state, out):
         print(line)
     return 0

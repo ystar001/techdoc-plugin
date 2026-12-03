@@ -95,7 +95,28 @@ def known_card_ids(output_dir: Path) -> list[str]:
             for sec in (state.get("section_states") or {}).values():
                 ids += [str(c.get("id")) for c in sec.get("cards", []) if c.get("id")]
             ids += [str(a.get("id")) for a in state.get("appendices", []) if a.get("id")]
+        else:  # writer_state.json 없는 옛 원고 — 원고 JSON의 카드·별첨 목록에서(리뷰 Minor 2)
+            for name in ("document_final.json", "document_draft.json"):
+                ids = _document_ids(output_dir / name)
+                if ids:
+                    break
     return sorted(set(ids), key=_natural)
+
+
+_DOC_LISTS = ("tech_cards", "project_cards", "product_cards", "tech_appendices", "project_appendices")
+
+
+def _document_ids(path: Path) -> list[str]:
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    return [str(c["id"]) for key in _DOC_LISTS for c in data.get(key) or []
+            if isinstance(c, dict) and c.get("id")]
 
 
 def card_id_problem(output_dir: Path, card_id: str) -> str | None:
@@ -104,8 +125,11 @@ def card_id_problem(output_dir: Path, card_id: str) -> str | None:
     if card_id in ids:
         return None
     if not ids:
-        return (f"카드 {card_id} 없음 — 이 출력 폴더에 카드가 없다({Path(output_dir).resolve()}), "
-                "다음: /techdoc-write")
+        where = Path(output_dir).resolve()
+        if detect_mode(Path(output_dir)) == "standard" and not (Path(output_dir) / "writer_state.json").is_file():
+            return (f"카드 {card_id} 없음 — writer_state.json 없음, document_final·draft.json에서도 카드 id를 "
+                    f"찾지 못함({where}). 다음: 출력 폴더 경로를 확인하거나 /techdoc-write")
+        return f"카드 {card_id} 없음 — 이 출력 폴더에 카드가 없다({where}), 다음: /techdoc-write"
     shown = ", ".join(ids[:SHOW_IDS]) + (f" 외 {len(ids) - SHOW_IDS}개" if len(ids) > SHOW_IDS else "")
     return f"카드 {card_id} 없음 — 있는 id: {shown}, 다음: /techdoc-rewrite {ids[0]}"
 

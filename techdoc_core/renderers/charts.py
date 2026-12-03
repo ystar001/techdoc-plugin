@@ -101,7 +101,7 @@ def _num(v, default=0.0) -> float:
 
 def _fmt(v: float) -> str:
     """축 눈금·값 라벨용 숫자 포매팅. 원고 글자를 지닌 값은 그 글자 그대로(검증 V-59)."""
-    if isinstance(v, _SrcFloat):
+    if isinstance(v, _SrcFloat) and not any(c in v.src for c in "eE"):  # 지수 꼴(1.5e2)은 옛 꼴로(Minor 6)
         return v.src
     if v == int(v):
         return str(int(v))

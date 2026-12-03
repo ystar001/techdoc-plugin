@@ -188,6 +188,12 @@ def assemble_ir_from_document(doc: Document, *, routing_config=None, refs: Path 
     title, front, roman, proj_entries = _project_meta(project)
     entries = [("document.json", json.dumps(doc.to_dict(), ensure_ascii=False, sort_keys=True)
                 .encode("utf-8"))]
+    carried = {cid: {k: rc[k] for k in CARRIED_RAW_FIELDS if rc.get(k)}
+               for cid, rc in _raw_cards(raw).items()}
+    carried = {cid: v for cid, v in carried.items() if v}
+    if carried:  # 모델 밖에서 싣는 칸(결론·핵심요약)도 원천 — 바뀌면 해시가 바뀐다(리뷰 Minor 1)
+        entries.append(("document.carried.json", json.dumps(carried, ensure_ascii=False, sort_keys=True)
+                        .encode("utf-8")))
     entries += _common_inputs(routing_config, refs) + proj_entries
     return _assemble(parts_in, config, title=title or doc.title, front_matter=front,
                      source_hash=_source_hash(entries), forced_roman=roman,

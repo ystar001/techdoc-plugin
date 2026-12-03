@@ -86,6 +86,8 @@ def plan_files(root: Path, *, title: str, kind: str, stop_at: Path | None = None
     problem = plugin_output_problem(root)
     if problem:
         raise NewProjectError(problem)
+    if '"' in title:  # 끝 안내의 `/techdoc-plan "제목"` 줄이 그대로 칠 수 있는 줄이 아니게 된다(리뷰 Minor 3)
+        raise NewProjectError(f"제목에 큰따옴표(\")가 있음 — {title} (「」나 작은따옴표로 바꿔 다시 준다)")
     kinds = known_kinds()
     if kind not in kinds:
         raise NewProjectError(f"모르는 문서 종류 {kind!r} — 플러그인 문서 종류: {', '.join(kinds)}")
@@ -118,6 +120,9 @@ def make_project(root: Path, *, title: str, kind: str = "tech_report", dry_run: 
     """새 프로젝트 폴더를 만든다. 폴더가 이미 있으면 아무것도 쓰지 않고 `existing`에 담아 돌려준다."""
     root = Path(root)
     res = plan_files(root, title=title, kind=kind, stop_at=stop_at)
+    if res.root.is_file():
+        res.existing = ["(같은 이름의 파일이 있음)"]
+        return res
     if res.root.exists():
         entries = sorted(p.relative_to(res.root).as_posix() for p in res.root.rglob("*"))
         res.existing = entries or ["(빈 폴더)"]
@@ -147,6 +152,9 @@ def main(argv: list[str] | None = None) -> int:
     except NewProjectError as e:
         print(f"[거부] {e} — 아무것도 쓰지 않음 (종료 4)", file=sys.stderr)
         return 4
+    if res.root.is_file():
+        print(f"[멈춤] 같은 이름의 파일이 있음 — {res.root}. 아무것도 쓰지 않음(다른 이름을 준다)", file=sys.stderr)
+        return 1
     if res.existing:
         shown = res.existing[:SHOW_EXISTING]
         more = f" 외 {len(res.existing) - SHOW_EXISTING}개" if len(res.existing) > SHOW_EXISTING else ""

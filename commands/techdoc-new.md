@@ -22,9 +22,11 @@ argument-hint: "<상위 폴더>/<프로젝트 이름> [--kind tech_report|method
 
 ## 실행
 
+`$NEW_DIR`·`$KIND`(기본 `tech_report`)·`$TITLE`(사용자가 준 제목 — 안 줬으면 `--title`을 빼서 폴더 이름을 쓴다)을 채운다. 제목에 큰따옴표가 있으면 스크립트가 거부한다(종료 4).
+
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
-python -m scripts.new_project "$NEW_DIR" --kind tech_report --title "제목"   # 받은 인자만 넘긴다
+python -m scripts.new_project "$NEW_DIR" --kind "$KIND" --title "$TITLE"   # 받은 옵션만 넘긴다(--dry-run 포함)
 ```
 
 만드는 것:
