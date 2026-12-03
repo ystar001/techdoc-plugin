@@ -60,7 +60,17 @@ RENDERED_CARD_FIELDS: tuple[str, ...] = (
     "quick_summary.summary", "quick_summary.key_points",
     # 카드 끝 「결론」 절(검증 V-04 — 문자열은 문단, 목록은 항목)
     "conclusion",
+    # 카드 맨 앞 「개요 정보」 절 — 프로젝트·제품·별첨 메타(기관·책임자·기간·예산·자금원·모델·제조사,
+    # 검증 V-62 fix round 1 C1). 옛 standard 경로(`document_ir._meta_section`)와 같은 라벨
+    "meta",
 )
+# 카드 `meta` 키 → 독자 라벨(옛 standard 경로 `document_ir`와 같은 말). 모르는 키는 키 이름 그대로 싣는다
+CARD_META_LABELS: dict[str, str] = {
+    "institution": "수행 기관", "pi": "연구 책임자", "period": "기간", "budget": "예산",
+    "sponsor": "자금원", "model": "모델", "maker": "제조사", "country": "국가",
+    "source_card_id": "본문 카드",
+}
+CARD_META_TITLE = "개요 정보"
 
 # 렌더하지 않는 칸 — 명시 목록(검증 V-04). 둘 밖의 칸에 글이 있으면 렌더 보고가 「실리지 않은 칸」으로 센다.
 # ① 식별·제어·점검 칸: 독자 글이 아니다(세지 않음).
@@ -446,13 +456,44 @@ def _mentions(para: str, number: tuple[str, str]) -> bool:
     return re.search(rx, para.replace("**", "")) is not None
 
 
+def _meta_value(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, (list, tuple)):
+        return "·".join(s for s in (_meta_value(x) for x in v) if s)
+    if isinstance(v, dict):
+        return json.dumps(v, ensure_ascii=False)
+    return str(v).strip()
+
+
+def card_meta_md(card: dict) -> str:
+    """카드 최상위 `meta`(dict) → 「- **라벨**: 값」 목록(검증 V-62 fix round 1 C1). 빈 값은 뺀다.
+
+    옛 standard 경로가 `sections.meta`로 이미 「개요 정보」를 넣은 카드는 겹치지 않게 빈 글을 돌려준다.
+    """
+    meta = card.get("meta")
+    secs = card.get("sections")
+    if not isinstance(meta, dict) or not meta or (isinstance(secs, dict) and "meta" in secs):
+        return ""
+    rows = []
+    for k, v in meta.items():
+        val = _meta_value(v)
+        if val:
+            rows.append(f"- **{CARD_META_LABELS.get(str(k), str(k))}**: {val}")
+    return "\n".join(rows)
+
+
 def _card_body(card: dict) -> tuple[list[tuple[str, str, str]], list[str]]:
     """카드 → ([(키, 절 제목, 본문 md)], 카드 끝 시각 블록).
 
     도표·그림은 캡션 번호가 처음 나오는 문단 바로 뒤에, 언급이 없으면 카드 끝에 둔다(F83①).
     끼울 것이 없는 절의 본문은 `format_paragraphs` 결과 그대로(바이트 불변).
+    카드 최상위 `meta`는 맨 앞 「개요 정보」 절로 싣는다(검증 V-62 fix round 1 C1).
     """
     sections: list[tuple[str, str, str]] = []
+    meta_md = card_meta_md(card)
+    if meta_md:
+        sections.append(("meta", CARD_META_TITLE, meta_md))
     for key, val in card_sections_or_blocks(card):
         sec_title, body = _extract_section(val)
         formatted = format_paragraphs((body or "").strip())

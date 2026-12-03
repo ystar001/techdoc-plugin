@@ -1,7 +1,7 @@
 ---
 description: Step 8 - reviewer subagent가 도메인별(tech/market/policy) 카드·별첨 검토 후 보완 재작성 오케스트레이션
 allowed-tools: Bash, Read, Write, Agent
-argument-hint: "--input FILE --refs FILE [--domain tech|market|policy|consistency|design] [-o OUTPUT]"
+argument-hint: "--input PATH --refs FILE [--domain tech|market|policy|consistency|design] [-o OUTPUT]"
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.

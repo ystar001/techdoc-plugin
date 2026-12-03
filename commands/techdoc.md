@@ -128,6 +128,7 @@ if --no-deep-dive 아니면:
 
   각 별첨에 대해 (3개씩 병렬):
     /techdoc-deepdive <card_id>
+산출: $OUTPUT/cards/A.<번호>.L1_card.json · …L2_card.json (별첨 카드 — Phase 8 렌더가 별첨 부에 싣는다)
 ```
 
 ### Phase 7: 최종 품질 검증

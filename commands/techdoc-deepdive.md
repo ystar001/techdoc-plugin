@@ -42,7 +42,38 @@ researcher·writer를 부르기 전에 메인 세션이 브리프를 조립한�
 
 ## 실행 흐름
 
+별첨도 카드 꼴로 쓴다(검증 V-62) — 산출은 분할 카드 `$OUTPUT_DIR/cards/A.<번호>.L1_card.json`·`…L2_card.json`(꼴은 `prompts/_shared/card_layout_conventions.md` 「별첨 카드」). 렌더(`--cards-dir`)가 `A.<번호>` 한 장으로 합쳐 별첨 부에 싣는다. 병합 단계는 없다.
+
+### 0. 원고 꼴 판별
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+MODE=$(python -c "from scripts.card_layout import detect_mode; from pathlib import Path; print(detect_mode(Path('$OUTPUT_DIR')))")
+```
+
+- `self_model`(카드 꼴, 기본): 아래 1~5단계.
+- `standard`: 아래 「옛 standard 원고 분기」.
+- `unknown`: 「원고(cards/*_card.json)가 없습니다 — /techdoc-write를 먼저 실행하세요」라고 알리고 멈춘다.
+
 ### 1. 카드 타입·메타 확인
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -c "
+import json
+from pathlib import Path
+from scripts.card_layout import load_self_model_card
+out, target = Path('$OUTPUT_DIR'), '$CARD_ID'
+if target[:1].isalpha():  # 별첨 ID(A.3)로 들어오면 첫 조각의 source_card_id로 본문 카드를 찾는다
+    target = load_self_model_card(out, target + '.L1').get('source_card_id', '')
+card = load_self_model_card(out, target)
+print(f'target_card: {target}, type: {card.get(\"type\")}, importance: {card.get(\"importance\")}')
+"
+```
+
+카드 파일이 없으면 `FileNotFoundError`로 멈춘다 — 카드 ID를 확인한다. 제품 카드(product)는 별첨 대상 아님. tech 또는 project만.
+
+옛 standard 원고 분기 — 카드 없이 `document_draft.json`만 있는 기존 폴더는 그 파일에서 카드를 찾는다(아래 블록). 이 분기의 별첨은 옛 흐름대로 `appendices/appendix_<ID>.json`을 써서 `document_draft.json`에 병합한다(4단계 아래 「옛 standard 원고」 블록).
 
 ```bash
 python -c "
@@ -113,12 +144,18 @@ Style: (document metadata에서)
   프로젝트 별첨: 11블록, 20k자 이상 (권장 25k~30k, 길면 하위 절로 나눔 — 줄이지 않음)
   MathJax 수식, Mermaid 다이어그램, matplotlib 차트 포함
   writer_state.appendices 엔트리 업데이트
-  출력: $OUTPUT_DIR/appendices/appendix_<ID>.json
+  출력: $OUTPUT_DIR/cards/${APP_ID}.L1_card.json · ${APP_ID}.L2_card.json
+        (별첨 카드 — 블록 차례대로 L1 sec1~sec6, 남은 블록 L2 sec1부터, parent_id = 별첨 ID,
+         type tech_appendix|project_appendix, source_card_id = 본문 카드 ID, 메타는 L1의 meta)
 ```
 
 소요 시간: **8~15분** (별첨 하나당).
 
-### 4. Document 업데이트
+### 4. 원고 업데이트
+
+카드 꼴: 할 일 없음 — writer가 쓴 별첨 카드를 렌더(`--cards-dir`)가 `A.<번호>` 한 장으로 합쳐 별첨 부에 싣는다. 다시 쓰기면 writer가 같은 파일을 덮기 전에 `$OUTPUT_DIR/cards/_backup/`에 직전 상태를 남긴다.
+
+옛 standard 원고 분기 — writer가 `$OUTPUT_DIR/appendices/appendix_<ID>.json`을 쓰고 아래로 `document_draft.json`에 병합한다:
 
 ```bash
 python -c "
@@ -142,20 +179,22 @@ json.dump(doc, open('$OUTPUT_DIR/document_draft.json', 'w', encoding='utf-8'),
 
 ### 5. 차트·다이어그램 후처리
 
-별첨의 `diagrams` 배열에 ChartGenerator 명세가 있으면:
+별첨의 차트 명세(ChartGenerator)는 writer가 `$OUTPUT_DIR/figures/${APP_ID}_charts.json`에 둔다:
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.generate_chart \
-  --spec "$OUTPUT_DIR/appendices/appendix_${APP_ID}_charts.json" \
+  --spec "$OUTPUT_DIR/figures/${APP_ID}_charts.json" \
   -o "$OUTPUT_DIR/figures/"
 ```
+
+그린 그림은 별첨 카드의 `figures`(`{path, caption}`, 캡션은 「정본 캡션 꼴」 `"그림 A.1-1. 제목"`)로 싣는다.
 
 ## 재작성 (별첨 ID 지정)
 
 `/techdoc-deepdive A.1 --skip-research --instruction "벤치마크 블록에 IEEE 802.11ax 추가"`
 - 기존 research_deepdive_*.json 재사용
 - writer만 appendix 모드로 재호출
-- 해당 별첨만 교체
+- 해당 별첨 카드(`cards/A.1.L*_card.json`)만 교체 — 직전 상태는 `cards/_backup/`
 
 ## 출력 요약
 
@@ -170,6 +209,5 @@ python -m scripts.generate_chart \
 
 파일:
   $OUTPUT_DIR/research_deepdive_1.1.1.json
-  $OUTPUT_DIR/appendices/appendix_A.1.json
-  $OUTPUT_DIR/document_draft.json (업데이트, tech_appendices에 추가)
+  $OUTPUT_DIR/cards/A.1.L1_card.json · A.1.L2_card.json (별첨 카드 — 렌더가 A.1 한 장으로)
 ```

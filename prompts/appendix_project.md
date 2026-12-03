@@ -105,4 +105,4 @@
 - [ ] [REF-xxx] 인용 25건 이상
 
 ## 출력 형식
-JSON with `id`, `source_card_id`, `name`, `name_en`, `meta` (institution/pi/period/budget/sponsor), + 11 block keys (chronicle, structure, phases, experiment, datasets, results_deep, followup, comparison, industry, researchers, references), `ref_ids`, `timeline_chart`, `org_chart`, `diagrams`.
+별첨 카드 둘 `cards/A.<번호>.L1_card.json`·`cards/A.<번호>.L2_card.json`(검증 V-62 — `_shared/card_layout_conventions.md` 「별첨 카드」): 두 조각 모두 최상위 `card_id`(`A.<번호>.L1`·`.L2`)·`parent_id`(`A.<번호>`)·`type: "project_appendix"`·`source_card_id`·`title`(`[프로젝트 심층분석] <이름>`)·`name_en`·`sections`·`ref_ids`·`diagrams`, L1에는 `meta`(`institution`·`pi`·`period`·`budget`·`sponsor` — 렌더가 「개요 정보」로 싣는다). 블록 ①~⑥은 L1 `sections.sec1`~`sec6`, ⑦~⑪은 L2 `sec1`~`sec5`에 차례대로 `{"title": "<블록 이름>", "body": "<마크다운>"}`(⑪ 전문 참고문헌도 절). 조직도·타임라인 차트는 `diagrams`·`figures`(차트 명세는 `figures/<별첨 ID>_charts.json`).

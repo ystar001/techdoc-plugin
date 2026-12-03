@@ -6,7 +6,7 @@
 reviewer subagent가 지적한 보완 지시 또는 quality_checker의 FAIL 섹션·카드를 **수정**한다.
 
 ## 입력
-- **원본 콘텐츠**: 기존 섹션 HTML 또는 카드 JSON
+- **원본 콘텐츠**: 고칠 카드 파일 `cards/<card_id>_card.json`(별첨은 `cards/A.<번호>.L<k>_card.json`)
 - **revision_instruction**: 구체적 지적 사항
 - **매핑된 REF**: 해당 단위에 사용 가능한 KeyRef
 - **context**: 섹션의 analysis_tags, importance, glossary
@@ -28,7 +28,7 @@ reviewer subagent가 지적한 보완 지시 또는 quality_checker의 FAIL 섹�
 
 ### 3. 구조 보완
 - 누락된 블록 추가 (예: 기술 카드에 ⑥ 차별점 블록 비어있음)
-- 카드 메타 헤더 (project_card의 institution/pi/period)
+- 카드 메타 헤더 (카드 최상위 `meta`의 institution/pi/period 등)
 
 ### 4. 용어 통일
 - glossary와 불일치 → 표준 용어로 교체
@@ -39,29 +39,23 @@ reviewer subagent가 지적한 보완 지시 또는 quality_checker의 FAIL 섹�
 
 ## 출력 형식
 
-### 섹션 레벨 수정
-이전 HTML + 수정된 섹션 HTML (diff 아님 — 전체 교체).
-```json
-{
-  "section_id": "1.1",
-  "revised_html": "<section>...",
-  "change_summary": ["기술 카드 1.1.1에 수치 3건 추가", "AI 추정 2곳 제거"]
-}
-```
+고친 결과는 같은 카드 파일(`cards/<card_id>_card.json`)에 카드 꼴 그대로 저장한다(검증 V-62 — `_shared/card_layout_conventions.md`). 지적된 절의 `sections.<secN>.body`(필요하면 `meta`·`references_used`)만 바꾸고 다른 절·다른 카드는 건드리지 않는다. 저장 전 상태는 `cards/_backup/`에 남긴다. 섹션 단위 지적은 그 섹션의 카드 파일(개요·카드·종합 분석)을 하나씩 같은 방법으로 고친다.
 
-### 카드 레벨 수정
-원본 카드 JSON에 변경된 블록만 덮어쓰기.
+고친 카드 예(성능 절만 바뀜):
 ```json
 {
   "card_id": "1.1.1",
+  "parent_id": "",
   "type": "tech",
-  "updated_blocks": {
-    "performance": "<p>정확도 94.3% [REF-023]...",
-    "pros_cons": "..."
+  "title": "LoRa 메시 관수 제어",
+  "sections": {
+    "sec4": {"title": "성능 지표", "body": "정확도 94.3%를 얻었다 [REF-023]."}
   },
-  "change_summary": ["성능 블록 수치 보강", "장단점 블록 구조화"]
+  "ref_ids": ["REF-023"]
 }
 ```
+
+메인 세션에는 바꾼 요약(`change_summary`) 목록만 돌려준다 — 예: 「성능 절 수치 보강」「장단점 절 구조화」.
 
 ## 재시도 정책
 - 카드 단위: 최대 3회 (`writer.attempts`)

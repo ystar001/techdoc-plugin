@@ -17,9 +17,26 @@
 ## Self-model 모드 = 카드 꼴 (작성 산출 정본, v0.2.0 엄격 표준)
 
 `output/cards/<card_id>_card.json` 1파일 = 카드 1개. 카드 = `sections` dict.
-카드 종류별 블록(기술 7·프로젝트 7·제품 6)은 블록 차례대로 `sec1`부터 한 절씩 담고 블록 이름은 절 `title`에
-적는다. 「근거·인용」 블록은 절로 두지 않는다 — 본문 인용 `[REF-xxx]`과 카드 `ref_ids` 목록이 대신하고 참고문헌은
-렌더가 KeyRef에서 만든다. 프로젝트 메타(기관·책임자·기간·예산·지원)는 카드 최상위 `meta`, 카드 종류는 `type`.
+
+### 카드 종류별 블록 → 절 (검증 V-62 — writer가 읽는 지시문은 모두 이 꼴)
+
+카드 종류별 블록은 블록 차례대로 `sec1`부터 한 절씩 담고 블록 이름은 절 `title`에 적는다(위치 기본 헤딩으로 바뀌지 않게). 절 `body`는 마크다운(표·목록·캡션은 「정본 캡션 꼴」).
+
+| 카드 | `type` | 절 (`title` = 블록 이름) | 블록 밖 칸 |
+|---|---|---|---|
+| 기술 | `tech` | sec1 기술 개요·배경 · sec2 작동 원리 · sec3 구성 요소 · sec4 성능 지표 · sec5 기술적 장단점 · sec6 차별점·한계·발전방향 | — |
+| 프로젝트 | `project` | sec1 프로젝트 배경·목적 · sec2 수행 체계 · sec3 연구 방법론 · sec4 핵심 결과 · sec5 시사점·기술 기여 · sec6 후속 연구·파급 효과 | `meta` |
+| 제품 | `product` | sec1 배경·개발 동기 · sec2 핵심 기능·차별점 · sec3 기술 사양 · sec4 실제 도입 사례 · sec5 가격대·시장 위치 | `meta` |
+| 장 개요 | `overview` | sec1 개요 | — |
+| 종합 분석 | `analysis` | sec1부터 비교 매트릭스·타임라인·요약 | — |
+
+- 「근거·인용」 블록은 절로 두지 않는다 — 핵심 출처 REF id는 `references_used`(렌더가 카드 끝 「인용 참고문헌」 줄로 싣는다)와 `ref_ids`에, 각 REF가 무엇을 뒷받침하는지는 그 REF를 인용한 본문 문장에 쓴다. 참고문헌 목록은 렌더가 KeyRef에서 만든다.
+- 메타 헤더는 카드 최상위 `meta`(dict) — 프로젝트 `institution`·`pi`·`period`·`budget`·`sponsor`, 제품 `model`·`maker`·`country`. 렌더가 카드 맨 앞 「개요 정보」 절(「- **수행 기관**: …」 목록)로 모든 형식에 싣는다. 모르는 키도 키 이름 그대로 실린다.
+- 핵심요약 `quick_summary`, 시각 필드 `figures`·`diagrams`, 정형 블록 `formal_blocks`, 결론 `conclusion`도 카드 최상위 칸이다.
+
+### 별첨 카드 (검증 V-62)
+
+별첨은 분할 카드 둘 — `cards/A.<번호>.L1_card.json`·`cards/A.<번호>.L2_card.json`(`parent_id` = `A.<번호>`, `type` = `tech_appendix`|`project_appendix`, `source_card_id` = 본문 카드 ID, `title` = `[기술 심층분석] <이름>`·`[프로젝트 심층분석] <이름>`). 블록(기술 10·프로젝트 11)을 차례대로 L1 `sec1`~`sec6`, 남은 블록을 L2 `sec1`부터 담는다(블록 이름은 절 `title`). 「전문 참고문헌」 블록은 주석이 있는 독자 글이라 절로 둔다. 프로젝트 별첨 메타는 L1의 `meta`. 수식은 본문 `$$…$$`, 도식·차트는 `diagrams`·`figures`. 렌더(`--cards-dir`)가 두 조각을 `A.<번호>` 한 장으로 합쳐 별첨 부에 싣는다.
 구 0.1.0 카드는 `python -m scripts.migrate output/`로 0.2.0 변환 후 사용한다.
 
 ### 카드 식별자 (F13 — 강제)
@@ -37,6 +54,8 @@
 
 - 섹션 키는 **위치만** `sec1`~`sec6`. 서술명·동의 변형(`sec3_trends_international` 등) 금지.
 - 서술 헤딩은 각 섹션의 `title` 필드에 (위치 기본값: sec1 정의·범위 / sec2 원리·구조 / sec3 국내외 동향 / sec4 구성요소·방법론 / sec5 한계·도전 / sec6 전망).
+
+분할 카드 예(별첨처럼 절이 여섯을 넘는 글):
 
 ```json
 {

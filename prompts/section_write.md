@@ -16,20 +16,21 @@ writer subagent가 받는 핵심 프롬프트. 섹션 하나를 **개요 + 카�
 ## 작성 순서 (카드 기반)
 
 ### Step A: 섹션 개요 문단 (100~200자)
-섹션이 다룰 기술·프로젝트·제품의 **지도**를 먼저 제시.
-```html
-<section id="section-1.1">
-  <h2>1.1 관개 자동화 시스템</h2>
-  <p class="section-overview">
-    본 섹션은 정밀농업의 핵심 인프라인 관개 자동화 시스템을 다룬다.
-    LoRa-Mesh 기반 분산 제어, AI 물수요 예측, 태양광 IoT 통합 3가지 핵심 기술과
-    MIT CSAIL의 SMART-IRRI-2024, 농진청 AI관개 실증사업 2개 대표 프로젝트,
-    그리고 상용 제품 AgriLink X2를 순차적으로 살펴본다.
-  </p>
+섹션이 다룰 기술·프로젝트·제품의 **지도**를 먼저 제시. 장 개요 카드 `cards/1.1_card.json`:
+```json
+{
+  "card_id": "1.1",
+  "parent_id": "",
+  "type": "overview",
+  "title": "관개 자동화 시스템",
+  "sections": {
+    "sec1": {"title": "개요", "body": "이 장은 관개 자동화 시스템을 다룬다. 분산 제어·물 수요 예측·전원 통합 세 기술과 대표 프로젝트 둘, 상용 제품 하나를 차례로 살펴본다."}
+  }
+}
 ```
 
 ### Step B: 기술 카드 3~5개 (병렬 작성 가능)
-`prompts/tech_card.md` 템플릿 따라 카드 HTML 생성.
+`prompts/tech_card.md` 템플릿 따라 카드 파일 `cards/<card_id>_card.json`을 쓴다(블록 → 절은 그 지시문 「출력 형식」).
 중요도별 분량 적용 (`prompts/card_length_rules.md`).
 
 ### Step C: 프로젝트 카드 2~3개
@@ -77,7 +78,7 @@ KeyRef의 구조화 데이터를 **그대로 본문에 삽입**:
 ## 출력
 작성 산출 꼴은 카드 하나다(검증 V-62) — `{output}/cards/<card_id>_card.json` 파일 하나에 카드 하나. 섹션을 한 파일로 합치지 않는다.
 - 개요 `<섹션 id>_card.json`(`type: "overview"`) · 카드 `<섹션 id>.<순번>_card.json`(`type: "tech"|"project"|"product"`) · 종합 분석은 섹션의 마지막 순번 카드(`type: "analysis"`)
-- 카드 JSON 꼴: `prompts/_shared/card_layout_conventions.md` 「Self-model 모드 = 카드 꼴」(블록은 `sec1`부터 차례로, 블록 이름은 절 `title`, 「근거·인용」은 `ref_ids`)
+- 카드 JSON 꼴: `prompts/_shared/card_layout_conventions.md` 「카드 종류별 블록 → 절」(블록은 `sections.sec1`부터 차례로, 블록 이름은 절 `title`, 「근거·인용」은 `references_used`, 메타는 `meta`)
 - 캡션: 같은 문서 「정본 캡션 꼴」(`**표 1.1-1.** 제목`, 번호는 카드마다 1부터, 본문에서 번호로 부름)
 
 ## writer_state.json 업데이트
@@ -103,7 +104,7 @@ KeyRef의 구조화 데이터를 **그대로 본문에 삽입**:
 위 내용이 필요하면 `self_check.notes`(writer) 또는 reviewer의 `self_review` 메타로만 기록하고, 본문 텍스트에서는 제거한다.
 
 검증 항목:
-- `blocks_filled` (bool): tech 7 / project 7 / product 6 블록을 모두 채웠는가
+- `blocks_filled` (bool): 블록을 모두 채웠는가 — 절 tech 6 / project 6 / product 5(근거·인용 블록은 절이 아니라 `references_used`) + 프로젝트·제품 `meta`. `sec7` 이상은 만들지 않는다
 - `refs_count` (int): [REF-xxx] 인용 건수 (최소 5건 권장)
 - `min_length_ok` (bool): 카드 사이즈별 최소 분량 충족
 - `ai_inference_below_threshold` (bool): 근거 REF·가정 표지·유도 표기 없는 추정 표현 0 (K-01 — 비율 허용치는 없다, 키 이름은 카드 스키마라 그대로)

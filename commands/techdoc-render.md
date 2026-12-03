@@ -1,5 +1,5 @@
 ---
-description: Step 12 - document_final.json → 웹북 + HTML + PDF + DOCX + MD 렌더링 (카드·별첨 포함, 기획서 3절 형식)
+description: Step 12 - 카드 폴더(cards/, 또는 옛 document_final.json) → 웹북 + HTML + PDF + DOCX + MD 렌더링 (카드·별첨 포함, 기획서 3절 형식)
 allowed-tools: Bash, Read, Write, Glob
 argument-hint: "--input FILE | --cards-dir DIR | --from-md DIR [--refs FILE] [--legacy [--type DESIGN]] [--formats html,pdf,docx,md] [--project ROOT] [--gate on|off] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE] [--refs FILE] [--project ROOT] [--measure] [--pdf [--pdf-channel NAME] [--allow-small-figures]]"
 ---
@@ -102,7 +102,7 @@ python -m scripts.plan_gate check --doc "$SRC_DIR" --stage render ${FORMATS:+--f
 
 ## 완성 원고에서 웹북 → 책 PDF → IR → 덱까지 (순서)
 
-standard 파이프라인이 끝나면(`/techdoc-review` 뒤 `$OUTPUT_DIR/document_final.json`·`$OUTPUT_DIR/cards/`) 아래 차례로 간다. 각 형식은 승인된 기획서 3절에 있어야 한다(없으면 게이트가 막는다 — `/techdoc-plan --revise`로 더한다). 경로는 모두 절대 경로.
+파이프라인이 끝나면(`/techdoc-review` 뒤 카드 폴더 `$OUTPUT_DIR/cards/` — 옛 standard 원고 폴더는 `$OUTPUT_DIR/document_final.json`) 아래 차례로 간다. 각 형식은 승인된 기획서 3절에 있어야 한다(없으면 게이트가 막는다 — `/techdoc-plan --revise`로 더한다). 경로는 모두 절대 경로.
 
 1. **웹북** — 기획서 3절에 `webbook`이 있으면 기본 렌더가 단일 HTML·DOCX·MD와 함께 다쪽 웹북 `$OUTPUT_DIR/render/webbook/index.html`을 만든다(`OK: 웹북 …` 줄). 표지 설계·판본·브랜딩까지 갖춘 웹북은 `--webbook --cards-dir "$OUTPUT_DIR/cards" -o "$OUTPUT_DIR/webbook" --cover …`(위 「책 표지 설계」 먼저).
 2. **책 PDF** — `--pdf --cards-dir "$OUTPUT_DIR/cards" -o "$OUTPUT_DIR/webbook"` → 웹북을 다시 만들고 인쇄해 `$OUTPUT_DIR/webbook/pdf/<제목>.pdf`·`pdf_report.json`. 원본·배포본 두 벌은 `--release`(환경 변수 `TECHDOC_PDF_OWNER_PW`). 기획서 3절에 `pdf`가 있으면 기본 렌더도 `<출력>/<제목>_<시각>.pdf`를 만든다.
@@ -117,7 +117,15 @@ cd "${CLAUDE_PLUGIN_ROOT}"
 # 웹북 (표지 설계 cover.json을 먼저 쓴 뒤)
 python -m scripts.render --webbook --cards-dir "$CARDS_DIR" -o "$OUTPUT_DIR/webbook"   --title "$TITLE" --cover "$DOC_DIR/cover.json" ${THEME:+--theme "$THEME"} ${PROJECT:+--project "$PROJECT"} ${REFS:+--refs "$REFS"}
 
-# 단일 파일 4종 (IR 경로 — v1.12-d4 기본)
+# 단일 파일 4종 (IR 경로 — v1.12-d4 기본). 입력은 카드 폴더(작성 산출 정본, 검증 V-62)
+python -m scripts.render \
+  --cards-dir "$CARDS_DIR" \
+  ${REFS:+--refs "$REFS"} \
+  ${FORMATS:+--formats "$FORMATS"} \
+  ${PROJECT:+--project "$PROJECT"} \
+  -o "$OUTPUT_DIR"
+
+# 옛 standard 원고 폴더(카드 없이 document_final.json만)는 --input으로
 python -m scripts.render \
   --input "$INPUT" \
   ${REFS:+--refs "$REFS"} \
@@ -131,7 +139,7 @@ python -m scripts.render --legacy --input "$INPUT" ${DESIGN:+--type "$DESIGN"} -
 # 예: 프로젝트 설정(techdoc.project.yaml의 design.theme·design.tokens)을 겹쳐 렌더
 # ($PROJECT_DIR = cd 전에 잡은 "${CLAUDE_PROJECT_DIR:-$PWD}" — 위 블록 첫 줄)
 python -m scripts.render --webbook --cards-dir "$PROJECT_DIR/output/cards" -o "$PROJECT_DIR/output/webbook" --project "$PROJECT_DIR"
-python -m scripts.render --input "$PROJECT_DIR/output/document_final.json" --formats html,docx --project "$PROJECT_DIR" -o "$PROJECT_DIR/output"
+python -m scripts.render --cards-dir "$PROJECT_DIR/output/cards" --formats html,docx --project "$PROJECT_DIR" -o "$PROJECT_DIR/output"
 ```
 
 ## 출력

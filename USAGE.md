@@ -96,7 +96,7 @@ v1.12부터 모든 문서는 **기획서를 먼저 쓰고 사용자가 승인한
 
 ## 4. 완성 원고에서 웹북 → 책 PDF → IR → 덱
 
-`/techdoc-review` 뒤 `document_final.json`·`cards/`가 있으면 아래 차례로 간다. 각 형식은 기획서 3절에 있어야 한다.
+`/techdoc-review` 뒤 카드 폴더 `cards/`(옛 standard 원고 폴더는 `document_final.json`)가 있으면 아래 차례로 간다. 각 형식은 기획서 3절에 있어야 한다.
 
 | 차례 | 명령 | 결과 |
 |---|---|---|

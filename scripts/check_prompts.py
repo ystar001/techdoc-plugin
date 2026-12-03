@@ -298,9 +298,10 @@ CAPTION_EXAMPLES = "caption_examples"
 CAPTION_GLOBS = (*TARGET_GLOBS, "prompts/_shared/*.md")
 CAPTION_CANON = "`**표 1.1-1.** 제목`(JSON `\"caption\": \"그림 1.1-1. 제목\"`)"
 _CAP_KIND = r"(?:그림|표|차트|사진|다이어그램)"
-# 종류 + 번호 + (닫는 강조) + 빈칸 + 제목 — 「표 1.1-1에서」(조사)·「표 1.1-1」(제목 없음)은 본문 참조라 예시가 아니다
-_CAP_EXAMPLE = re.compile(r"^\s*(?:\*\*|\*|_)?" + _CAP_KIND + r"\s?[\dA-Za-z][0-9A-Za-z.\-]*"
-                          r"(?:\*\*|\*|_)?\s+\S")
+# 종류 + 번호 + (닫는 강조) + 빈칸 + 제목 — 「표 1.1-1에서」(조사)·「표 1.1-1」(제목 없음)은 본문 참조라 예시가 아니다.
+# 정본 밖 꼴(「[그림 1.2] 제목」·「<표 1> 제목」·「그림 1.1-1: 제목」)도 예시로 잡아 「캡션 줄이 아님」으로 지적한다
+_CAP_EXAMPLE = re.compile(r"^\s*(?:\*\*|\*|_|\[|<|\()?" + _CAP_KIND + r"\s?[\dA-Za-z][0-9A-Za-z.\-]*"
+                          r"(?:\*\*|\*|_|\]|>|\)|:)?\s+\S")
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
 _FENCE_BLOCK = re.compile(r"^```[^\n]*\n(.*?)^```", re.S | re.M)
 _JSON_CAPTION = re.compile(r'"caption"\s*:\s*"([^"\n]*)"')

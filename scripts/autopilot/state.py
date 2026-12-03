@@ -39,7 +39,10 @@ def _empty_state() -> dict:
 _ARTIFACT_STAGES = [
     ("draft_outline.json", "outline"),
     ("reference_list.json", "merge_research"),
-    ("document_final.json", "render"),  # 최종 문서까지 있으면 render도
+    ("document_final.json", "render"),  # 옛 standard 원고 — 최종 문서까지 있으면 render도
+    # 카드 꼴(작성 산출 정본, 검증 V-62)의 렌더 산출 — IR 책·다쪽 웹북
+    ("render/ir/book.json", "render"),
+    ("render/webbook/index.html", "render"),
 ]
 
 

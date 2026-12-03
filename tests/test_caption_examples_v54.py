@@ -47,6 +47,13 @@ def test_v54_check_prompts_flags_md_example_without_period_and_bad_number(tmp_pa
     assert len(problems) == 1 and "표 3-2" in problems[0]
 
 
+def test_v54_off_canon_bracket_and_colon_examples_flagged(tmp_path):
+    """정본 밖 꼴(대괄호·꺾쇠·쌍점)도 예시로 잡혀 지적된다 — fix round 1 Minor 2."""
+    body = "꼴: `[그림 1.2] 관수 흐름` · `<표 1> 관측 항목` · `그림 1.1-1: 관수 흐름`"
+    problems = cp.check_caption_examples(_mini_root(tmp_path, body))
+    assert len(problems) == 3 and all(cp.CAPTION_EXAMPLES in p for p in problems)
+
+
 def test_v54_canonical_examples_pass(tmp_path):
     body = ("정본: `**표 1.1-1.** 관측 항목과 주기` · JSON `\"caption\": \"그림 1.1-1. 관수 제어 흐름\"`\n\n"
             "본문 참조 `표 1.1-1에서 보듯` 은 캡션 예시가 아니다.")
@@ -71,3 +78,5 @@ def test_v77_caption_number_not_range():
     assert _v94_hits(body) == []
     real = "자료는 2019-2021년에 모았다.\n\n분량은 2,500-3,500자로 쓴다.\n"
     assert len(_v94_hits(real)) == 2
+    # 도표 개수 범위(번호 뒤 빈칸 없음)는 진짜 범위다 — fix round 1 Minor 1
+    assert len(_v94_hits("카드마다 그림 2-3개를 둔다.\n\n표 3-5개를 만든다.\n")) == 2

@@ -77,4 +77,4 @@
 - [ ] 최소 분량 충족
 
 ## 출력 형식
-JSON with keys: `id`, `name`, `name_en`, `importance`, `institution`, `pi`, `period`, `budget`, `sponsor`, + 7 block keys (`background`, `organization`, `methodology`, `results`, `implications`, `followup`, `references`), `ref_ids`, `quick_summary`(`{"summary": "…"}`).
+카드 꼴 `cards/<card_id>_card.json` 하나(검증 V-62 — `_shared/card_layout_conventions.md` 「카드 종류별 블록 → 절」): 최상위 `card_id`·`parent_id`(분할 아니면 `""`)·`type: "project"`·`title`·`name_en`·`importance`·`meta`·`sections`·`ref_ids`·`references_used`·`quick_summary`(`{"summary": "…"}`). 메타 헤더는 `meta`(`institution`·`pi`·`period`·`budget`·`sponsor`) — 렌더가 카드 맨 앞 「개요 정보」로 싣는다. 블록 ①~⑥은 `sections.sec1`~`sec6`에 차례대로 `{"title": "<블록 이름>", "body": "<마크다운>"}`, ⑦ 근거·인용은 절이 아니라 `references_used`와 그 REF를 인용한 본문 문장으로.

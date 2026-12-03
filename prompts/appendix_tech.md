@@ -89,4 +89,4 @@
 - [ ] [REF-xxx] 인용 20건 이상
 
 ## 출력 형식
-JSON with `id`, `source_card_id`, `name`, `name_en`, + 10 block keys (overview, theory, algorithms, architecture, benchmark, implementations, timeline, limitations, future, references), `ref_ids`, `equations` (list of MathJax fragments), `diagrams` (list of Mermaid specs).
+별첨 카드 둘 `cards/A.<번호>.L1_card.json`·`cards/A.<번호>.L2_card.json`(검증 V-62 — `_shared/card_layout_conventions.md` 「별첨 카드」): 두 조각 모두 최상위 `card_id`(`A.<번호>.L1`·`.L2`)·`parent_id`(`A.<번호>`)·`type: "tech_appendix"`·`source_card_id`·`title`(`[기술 심층분석] <이름>`)·`name_en`·`sections`·`ref_ids`·`diagrams`. 블록 ①~⑥은 L1 `sections.sec1`~`sec6`, ⑦~⑩은 L2 `sec1`~`sec4`에 차례대로 `{"title": "<블록 이름>", "body": "<마크다운>"}`(⑩ 전문 참고문헌도 절 — 주석이 독자 글). 수식은 해당 절 본문에 `$$…$$`, Mermaid는 `diagrams`, 차트 명세는 `figures/<별첨 ID>_charts.json` → 그린 그림을 `figures`로.

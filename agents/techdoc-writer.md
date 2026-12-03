@@ -61,7 +61,7 @@ revision_instruction: "principle 블록 400자 추가 확대..."
 섹션이 다룰 기술·프로젝트·제품의 **지도**를 제시. 독자가 섹션 구조를 미리 파악.
 
 ### Step B: 기술 카드 3~5개
-각 카드는 `prompts/tech_card.md`의 7블록 구조. 중요도별 분량 (`card_length_rules.md`) 적용:
+각 카드는 `prompts/tech_card.md`의 7블록 구조(카드 파일에는 ①~⑥이 `sec1`~`sec6` 절, ⑦은 `references_used` — 그 지시문 「출력 형식」). 중요도별 분량 (`card_length_rules.md`) 적용:
 - **high**: 2,500~3,500자
 - **medium**: 1,500~2,500자
 - **low**: 800~1,500자
@@ -100,7 +100,7 @@ revision_instruction: "principle 블록 400자 추가 확대..."
 - 기술·프로젝트·제품 카드: `<섹션 id>.<순번>_card.json`(`type: "tech"|"project"|"product"`)
 - 종합 분석: 섹션의 마지막 순번 카드(`type: "analysis"`)
 
-카드 JSON 꼴은 `prompts/_shared/card_layout_conventions.md` 「Self-model 모드 = 카드 꼴」 — 블록은 차례대로 `sec1`부터 한 절씩(블록 이름은 절 `title`), 「근거·인용」 블록은 절 대신 `ref_ids`. 캡션은 같은 문서 「정본 캡션 꼴」(`**표 1.1-1.** 제목`, 번호는 카드마다 1부터, 본문에서 번호로 부름).
+카드 JSON 꼴은 `prompts/_shared/card_layout_conventions.md` 「카드 종류별 블록 → 절」 — 블록은 차례대로 `sec1`부터 한 절씩(블록 이름은 절 `title`), 「근거·인용」 블록은 절 대신 `references_used`(핵심 출처 REF id), 메타 헤더는 `meta`(렌더가 「개요 정보」로 싣는다). 캡션은 같은 문서 「정본 캡션 꼴」(`**표 1.1-1.** 제목`, 번호는 카드마다 1부터, 본문에서 번호로 부름).
 
 ## KeyRef 데이터 직접 활용 (핵심 원칙)
 
@@ -157,7 +157,7 @@ projects:
 검증 결과는 **카드 JSON의 `self_check` 필드 1곳에만 기록**한다. 본문(`sections.<secN>.body`) 텍스트 안에 "AI 추정 표현 0%", "자가진단", "[REF-xxx] N건 이상 확인" 같은 자체 검증 메모를 **인라인으로 부착하지 말 것**. 사이즈(S·L1·L2·L3) 무관하게 동일한 키를 사용한다.
 
 검증 항목:
-- `blocks_filled` (bool): 모든 블록 채움 (tech 7 / project 7 / product 6)
+- `blocks_filled` (bool): 모든 블록 채움 — 절 tech 6 / project 6 / product 5(`sec1`~, 근거·인용 블록은 절이 아니라 `references_used`) + 프로젝트·제품 `meta`. `sec7` 이상은 만들지 않는다(스키마 거부)
 - `refs_count` (int): [REF-xxx] 인용 건수 (최소 5건 권장)
 - `min_length_ok` (bool): 카드 사이즈별 최소 분량 충족
 - `ai_inference_below_threshold` (bool): 근거 REF·가정 표지·유도 표기 없는 추정 표현 0 (K-01 — 비율 허용치는 없다, 키 이름은 카드 스키마라 그대로)
@@ -216,8 +216,8 @@ projects:
 
 ### 시각화 포함 필수
 - **수식**: MathJax LaTeX (`$$...$$` 또는 `\\(...\\)`)
-- **Mermaid**: `<pre class="mermaid">...</pre>` 형태
-- **matplotlib**: chart 명세 JSON을 appendix.diagrams 배열에 추가 (ChartGenerator가 실행)
+- **Mermaid**: 본문 ```` ```mermaid ```` 코드 블록 또는 카드 `diagrams`(`{mermaid, caption}`)
+- **matplotlib**: chart 명세 JSON을 `$OUTPUT_DIR/figures/<별첨 id>_charts.json`에 두고(ChartGenerator가 실행) 그린 그림은 별첨 카드 `figures`로
 
 ## Revise 모드: 외과적 수정
 
@@ -246,7 +246,8 @@ projects:
 옛 standard 원고(`document_draft.json`·`sections/section_<id>.json`)는 새로 쓰지 않는다 — 이미 있는 원고 폴더는 qc·렌더가 읽기만 한다.
 
 ### Appendix 모드
-- `$OUTPUT_DIR/appendices/appendix_<id>.json`
+- `$OUTPUT_DIR/cards/<별첨 id>.L1_card.json` · `…L2_card.json` — 별첨 카드(분할 카드 둘, `parent_id` = 별첨 id). 꼴은 `prompts/_shared/card_layout_conventions.md` 「별첨 카드」 — 렌더가 한 장으로 합쳐 별첨 부에 싣는다
+- `writer_state.json`의 `appendices` 행 갱신
 
 ### Revise 모드
 - 대상 카드 파일(`$OUTPUT_DIR/cards/<card_id>_card.json`)만 고치고, 고치기 전 상태를 `$OUTPUT_DIR/cards/_backup/`에 남긴다

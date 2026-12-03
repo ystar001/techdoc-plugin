@@ -68,8 +68,8 @@
 - [ ] 최소 분량 (중요도별) 충족
 
 ## 출력 형식
-JSON with keys: `id`, `name`, `name_en`, `importance`, `overview`, `principle`, `components`, `performance`, `pros_cons`, `differentiation`, `references`, `ref_ids`, `quick_summary`(`{"summary": "…"}`).
+카드 꼴 `cards/<card_id>_card.json` 하나(검증 V-62 — `_shared/card_layout_conventions.md` 「카드 종류별 블록 → 절」): 최상위 `card_id`·`parent_id`(분할 아니면 `""`)·`type: "tech"`·`title`·`name_en`·`importance`·`sections`·`ref_ids`·`references_used`·`quick_summary`(`{"summary": "…"}`). 블록 ①~⑥은 `sections.sec1`~`sec6`에 차례대로 `{"title": "<블록 이름>", "body": "<마크다운>"}`, ⑦ 근거·인용은 절이 아니라 `references_used`(핵심 출처 REF id)와 그 REF를 인용한 본문 문장으로.
 
-각 블록은 HTML fragment (h4·p·ul·table 사용 가능).
+절 `body`는 마크다운(문단·목록·표, 캡션은 「정본 캡션 꼴」 `**표 1.1-1.** 제목`).
 
 구조 데이터(매핑·비교·규약·계층)는 표/리스트로, 코드블록은 진짜 의사코드·함수·JSON에만, 병렬 열거는 불릿 리스트로 작성한다 — `_shared/card_layout_conventions.md` "구조 데이터 표현 (F41)".
