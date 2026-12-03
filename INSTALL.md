@@ -1,76 +1,83 @@
 # TechDoc Plugin 설치 가이드
 
-> **v1.0.0** — Claude Code 플러그인 설치
+> **v1.12.0** — Claude Code 플러그인 · 슬래시 명령 24종 · Python 3.10 이상 · 사용법은 [USAGE.md](USAGE.md)
 
 ---
 
-## 배포 파일 종류 (2종)
+## 배포 파일
 
-| 파일 | 구조 | 용도 |
-|---|---|---|
-| **`techdoc-plugin-v1.0.0.zip`** (flat, 권장) | 해제 시 plugin root가 직접 노출 (`.claude-plugin/`, `commands/`, ... 가 최상위로) | `/plugin marketplace add` 표준 |
-| `techdoc-plugin-v1.0.0-wrapped.zip` | 해제 시 `techdoc-plugin/` 폴더 생성 | 수동 배치용 |
+GitHub Release(`ystar001/techdoc-plugin`, 태그 `v1.12.0`)에는 아래 두 파일이 실린다.
 
-**대부분의 경우 flat 버전을 사용하세요.**
+| 파일 | 내용 |
+|---|---|
+| **`techdoc-plugin-v1.12.0.zip`** | flat ZIP — 풀면 `.claude-plugin/`·`commands/`·`scripts/`…가 바로 최상위에 놓인다(래퍼 폴더 없음) |
+| `techdoc-plugin-v1.12.0.zip.sha256` | 무결성 확인용 해시 |
+
+래퍼 폴더가 든 ZIP(`-wrapped`)은 Release에 싣지 않는다. 풀 폴더를 먼저 만들고 그 안에 푼다.
 
 ---
 
-## 방법 1: `/plugin marketplace add` (권장)
+## 방법 1: ZIP + 로컬 마켓플레이스 (권장)
 
-### 1단계: ZIP 압축 해제
+### 1단계: 압축 해제
 
 **Windows (PowerShell)**:
 ```powershell
-mkdir $HOME\.claude\plugins\techdoc-plugin
-Expand-Archive techdoc-plugin-v1.0.0.zip -DestinationPath $HOME\.claude\plugins\techdoc-plugin
+New-Item -ItemType Directory -Force $HOME\.claude\plugins\techdoc-plugin
+Expand-Archive techdoc-plugin-v1.12.0.zip -DestinationPath $HOME\.claude\plugins\techdoc-plugin
 ```
 
 **macOS / Linux**:
 ```bash
 mkdir -p ~/.claude/plugins/techdoc-plugin
-unzip techdoc-plugin-v1.0.0.zip -d ~/.claude/plugins/techdoc-plugin
+unzip techdoc-plugin-v1.12.0.zip -d ~/.claude/plugins/techdoc-plugin
 ```
 
-압축 해제 후 구조:
+풀린 구조:
 ```
 ~/.claude/plugins/techdoc-plugin/
-├── .claude-plugin/
-│   ├── plugin.json
-│   └── marketplace.json
-├── agents/
-├── commands/
-├── prompts/
-├── scripts/
-├── techdoc_core/
-├── pyproject.toml
-└── ...
+├── .claude-plugin/        plugin.json · marketplace.json
+├── agents/                researcher · writer · reviewer
+├── commands/              슬래시 명령 24종
+├── prompts/               지시문 (+ _shared · briefs)
+├── scripts/               결정론적 Python 도구 (LLM 호출 0회)
+├── techdoc_core/          렌더러·품질 게이트·기획 게이트
+├── bundles/               규칙·게이트 묶음 (core · kinds)
+├── tests/fixtures/demo/   /techdoc-demo 자료
+└── pyproject.toml
 ```
 
-### 2단계: SHA-256 검증 (선택)
+### 2단계: SHA-256 확인 (선택)
 
 ```bash
-shasum -a 256 -c techdoc-plugin-v1.0.0.zip.sha256
-# 또는 Windows PowerShell
-Get-FileHash techdoc-plugin-v1.0.0.zip -Algorithm SHA256
+shasum -a 256 -c techdoc-plugin-v1.12.0.zip.sha256
+# Windows PowerShell — 출력 해시를 .sha256 파일 내용과 비교
+Get-FileHash techdoc-plugin-v1.12.0.zip -Algorithm SHA256
 ```
 
-### 3단계: Claude Code에 등록
+### 3단계: Python 의존성
+
+```bash
+cd ~/.claude/plugins/techdoc-plugin
+pip install -e ".[pdf,docx,deck]"     # 또는 ".[all]" — 같은 묶음
+playwright install chromium           # 책 PDF·그림 실측·DOCX 그림 변환 (Chromium 131 이상)
+```
+
+| 묶음 | 들어가는 것 | 쓰는 곳 |
+|---|---|---|
+| (기본) | pydantic·pyyaml·jinja2·markdown·matplotlib·httpx 등 | 기획·조사 정리·IR·HTML·MD·qc |
+| `pdf` | playwright · pypdf[crypto] | 책 조판 PDF · 원본/배포본 두 벌 |
+| `docx` | python-docx | DOCX |
+| `deck` | python-pptx · Pillow · (Windows) pywin32 | 발표자료 PPTX · PowerPoint 넘침 검사 |
+
+`pip install`은 `techdoc_core`만 설치하고 `scripts`는 설치하지 않는다. 슬래시 명령은 플러그인 폴더(`${CLAUDE_PLUGIN_ROOT}`)에서 `python -m scripts.*`를 부르므로 따로 할 일은 없다. 터미널에서 직접 스크립트를 부를 때만 플러그인 폴더로 `cd`한다.
+
+### 4단계: Claude Code에 등록
 
 ```
 /plugin marketplace add ~/.claude/plugins/techdoc-plugin
 /plugin install techdoc-plugin@techdoc-marketplace
 /reload-plugins
-```
-
-### 4단계: Python 의존성 설치
-
-```bash
-cd ~/.claude/plugins/techdoc-plugin
-pip install -e .
-
-# PDF/DOCX 필요 시
-pip install -e ".[pdf,docx]"
-playwright install chromium
 ```
 
 ### 5단계: 환경 진단
@@ -79,90 +86,77 @@ playwright install chromium
 /techdoc-doctor
 ```
 
-21개 항목 모두 `[OK]`이면 설치 완료(덱 항목은 선택 — 발표자료를 만들지 않으면 [WARN]이어도 된다).
+21개 항목을 검사한다. **`FAIL: 0`이면 설치 완료**다. `WARN`은 해당 기능을 쓸 때만 필요한 것이다.
+
+| 흔한 WARN | 뜻 | 필요할 때 |
+|---|---|---|
+| `body font (token)` — Pretendard 미설치 | 대체 글꼴(Noto Sans KR 등)로 렌더 | 디자인 토큰 글꼴 그대로 찍으려면 Pretendard 설치 |
+| `TECHDOC_PDF_OWNER_PW` 없음 | 배포본 PDF 암호가 없음 | `/techdoc-render --pdf --release`를 쓸 때만 |
+| `deck (pptx·Pillow·fonts)` | 덱 의존성·글꼴 | 발표자료(`/techdoc-deck`)를 만들 때만 |
+| `fitz` 없음 | PyMuPDF 미설치 | 참고자료 PDF 읽기·배포본 워터마크 |
 
 ---
 
-## 방법 2: wrapped ZIP (수동 배치)
-
-ZIP에 `techdoc-plugin/` 래퍼가 포함되어 있어 아무 곳에 해제하면 자동으로 폴더 생성:
-
-```bash
-unzip techdoc-plugin-v1.0.0-wrapped.zip -d ~/.claude/plugins/
-# → ~/.claude/plugins/techdoc-plugin/ 자동 생성
-```
-
-이후 방법 1의 3~5단계 동일.
-
----
-
-## 방법 3: 개발자 모드 (임시 실행)
-
-```bash
-claude --plugin-dir /path/to/techdoc-plugin
-```
-
-세션 종료 시 자동 언로드. 설치 영속 아님.
-
----
-
-## 방법 4: Git 저장소 (팀 공유)
-
-조직 Git 저장소에 publish한 경우:
+## 방법 2: GitHub 마켓플레이스
 
 ```
-/plugin marketplace add github.com/<org>/techdoc-plugin
+/plugin marketplace add github.com/ystar001/techdoc-plugin
 /plugin install techdoc-plugin@techdoc-marketplace
+/reload-plugins
 ```
 
-또는 `.claude/settings.json`:
-```json
-{
-  "extraKnownMarketplaces": {
-    "techdoc-team": {
-      "source": {"source": "github", "repo": "<org>/techdoc-plugin"}
-    }
-  }
-}
-```
+설치된 폴더(`~/.claude/plugins/installed_plugins.json`의 `installPath`)에서 3단계(Python 의존성)와 5단계(진단)를 한다.
 
 ---
 
-## 설치 후 검증
+## 방법 3: 개발자 모드 (세션 한정)
 
-### 슬래시 커맨드 인식
+```bash
+git clone https://github.com/ystar001/techdoc-plugin.git
+cd techdoc-plugin && pip install -e ".[pdf,docx,deck]"
+claude --plugin-dir .
 ```
-/help
-```
-목록에 `/techdoc`, `/techdoc-doctor`, `/techdoc-outline` 등 11개가 보이면 OK.
 
-### 환경 진단
-```
-/techdoc-doctor
-```
-기대 결과: 21개 항목 `[OK]`.
+세션이 끝나면 언로드된다.
 
-### 3분 smoke test
+---
+
+## 설치 후 확인
+
+### 1. 명령 24종
+
+`/help` 목록에 `/techdoc`·`/techdoc-plan`·`/techdoc-deck`·`/techdoc-qc` 등 **24개**가 보이면 된다.
+`/techdoc-plan-approve`·`/techdoc-deck-approve`는 **사용자만 입력하는 승인 명령**이다(`disable-model-invocation`) — Claude·autopilot·서브에이전트는 이 둘을 부르지 않는다.
+
+### 2. 3분 점검
+
 ```
 /techdoc-demo
 ```
+
+동봉된 승인 기획서 fixture로 미니 보고서(HTML·MD)를 `<프로젝트>/demo_output/`에 렌더한다. 이 폴더는 시험용이다 — 실제 문서는 새 폴더에서 `/techdoc-plan "제목"`으로 시작한다.
+
+---
+
+## 산출물이 생기는 곳
+
+- 출력 폴더 기본값은 **지금 연 프로젝트 폴더의 `output/`**(`$CLAUDE_PROJECT_DIR/output`)이다. `-o`·`--doc`에 상대 경로를 주면 프로젝트 폴더 기준으로 풀린다.
+- 플러그인 폴더에는 아무것도 쓰지 않는다. 플러그인 폴더는 `/techdoc-update`가 통째로 바꾸므로 그 안에 둔 파일은 사라질 수 있다.
+- v1.11 이하 판으로 만든 산출물이 플러그인 폴더 안 `output/`에 있으면 프로젝트 폴더로 옮긴 뒤 쓴다.
 
 ---
 
 ## 업데이트
 
-### 새 ZIP 받은 경우
-```bash
-/plugin uninstall techdoc-plugin
-rm -rf ~/.claude/plugins/techdoc-plugin
-# 방법 1의 1~5단계 재실행
+```
+/techdoc-update --check     # 새 판이 있는지만
+/techdoc-update             # [y/N] 확인 뒤 설치 (SHA-256 확인)
+/reload-plugins
 ```
 
-### Git 기반
-```
-/plugin marketplace update techdoc-marketplace
-/plugin install techdoc-plugin@techdoc-marketplace
-```
+- 새 판은 `installed_plugins.json`의 `installPath`가 가리키는 폴더에 설치된다.
+- 새 판에서 의존성이 바뀌었으면 새 폴더에서 `pip install -e ".[pdf,docx,deck]"` 뒤 `/techdoc-doctor`.
+- 수동으로 바꿀 때: `/plugin uninstall techdoc-plugin` → 폴더 삭제 → 방법 1을 처음부터.
 
 ---
 
@@ -172,8 +166,9 @@ rm -rf ~/.claude/plugins/techdoc-plugin
 /plugin uninstall techdoc-plugin
 /plugin marketplace remove techdoc-marketplace
 pip uninstall techdoc-plugin
-rm -rf ~/.claude/plugins/techdoc-plugin
 ```
+
+그 뒤 플러그인 폴더(`~/.claude/plugins/techdoc-plugin`)를 지운다. 프로젝트 폴더의 `output/`은 남는다.
 
 ---
 
@@ -181,21 +176,20 @@ rm -rf ~/.claude/plugins/techdoc-plugin
 
 | 증상 | 원인 | 조치 |
 |---|---|---|
-| `/plugin` 명령 인식 안 됨 | Claude Code 구버전 | `claude --version` 확인 후 최신 업그레이드 |
-| `plugin validation fail` | `plugin.json` 스키마 문제 | 본 v1.0.0은 공식 스키마 준수 — 다시 다운로드 |
-| `techdoc_core: [FAIL]` (doctor) | Python 의존성 누락 | `cd <plugin-path> && pip install -e .` |
-| `Korean font: [WARN]` | matplotlib 한글 폰트 없음 | Pretendard 또는 NanumGothic 설치 |
-| PDF 생성 실패 | playwright 없음 | `pip install -e ".[pdf]" && playwright install chromium` |
-| 슬래시 커맨드 안 보임 | 등록 누락 | `/reload-plugins` |
+| `/plugin` 명령 인식 안 됨 | Claude Code 구버전 | `claude --version` 확인 후 최신으로 |
+| 슬래시 명령이 안 보임 | 등록 누락 | `/reload-plugins` |
+| `No module named scripts.…` | 플러그인 폴더 밖에서 `python -m scripts.*`를 부름(v1.11 이하 명령 문서) | `/techdoc-update`로 v1.12 이상. 터미널에서는 플러그인 폴더로 `cd`한 뒤 실행 |
+| `UnicodeEncodeError: 'cp949'` | Windows 한국어 콘솔(v1.11 이하) | v1.12 이상으로 갱신. 옛 판에서는 `PYTHONIOENCODING=utf-8` |
+| `techdoc_core [FAIL]` (doctor) | Python 의존성 누락 | 플러그인 폴더에서 `pip install -e .` |
+| `No module named 'markdown'` | 기본 의존성 누락(v1.12부터 필요) | `pip install -e ".[pdf,docx,deck]"` |
+| PDF가 종료 2로 끝남 | playwright 없음 · Chromium 131 미만 | `pip install -e ".[pdf]" && playwright install chromium` 뒤 `/techdoc-doctor` |
+| 한글 폰트 경고 | matplotlib 한글 글꼴 없음 | Pretendard 또는 Noto Sans KR · NanumGothic 설치 |
+| 산출물이 플러그인 폴더 안에 있음 | v1.11 이하 명령 문서의 상대 경로 | 프로젝트 폴더로 옮기고 v1.12 이상으로 갱신 |
 
 ---
 
-## 상세 사용법
+## 더 보기
 
-설치 완료 후 실제 보고서 생성 흐름은 [USAGE.md](USAGE.md) 참조.
-
-## 추가 정보
-
-- 전체 기능 소개: [README.md](README.md)
+- 사용법(기획 → 승인 → 보고서 → 웹북·PDF·덱): [USAGE.md](USAGE.md)
+- 전체 기능·구조: [README.md](README.md)
 - 변경 이력: [CHANGELOG.md](CHANGELOG.md)
-- 요구사항 ↔ 구현 매핑: [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md)

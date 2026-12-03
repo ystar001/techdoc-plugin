@@ -1,6 +1,6 @@
 # TechDoc Plugin
 
-> **AI 기술보고서 자동 생성 Claude Code 플러그인** — v1.3.0 (2026-05-13)
+> **AI 기술보고서 자동 생성 Claude Code 플러그인** — v1.12.0 (기획 우선 · 책·발표자료)
 > 레퍼런스 100% 기반 · 카드 중첩식 섹션 · 별첨 논문 수준 심층분석 · LLM Wiki 통합 · Claude Code 네이티브
 
 [![Version](https://img.shields.io/badge/version-1.12.0-green)]()
@@ -128,14 +128,15 @@ playwright install chromium
 /plugin marketplace add ~/.claude/plugins/techdoc-plugin
 /plugin install techdoc-plugin@techdoc-marketplace
 /reload-plugins
-/techdoc-doctor                       # 21개 항목 모두 [OK] 확인
+/techdoc-doctor                       # 21개 항목 — FAIL 0이면 설치 완료(WARN은 쓸 때만 필요한 기능)
 ```
 
 ### B. 기획서 쓰고 승인하기 (v1.12부터 첫 단계)
 
 ```
 /techdoc-plan "5G 네트워크 기술 동향 보고서" -o ./output   # 인터뷰 → 기획서 초안 → 다관점 검토 → 승인 안내에서 멈춤
-/techdoc-plan-approve                                       # 사용자가 직접 입력 — 기획서 요약과 승인 토큰을 보고 승인
+/techdoc-plan-approve --doc "<출력 폴더 절대 경로>"          # 사용자가 직접 — 멈춤 안내의 「다음:」 줄 그대로. 요약·승인 토큰과 그대로 칠 한 줄이 나온다
+/techdoc-plan-approve 1a2b3c4d --doc "<출력 폴더 절대 경로>" # 위에서 나온 그 줄을 그대로 입력해 승인
 ```
 
 → 승인되면 `plan_gate outline`이 기획서 6절에서 `output/draft_outline.json`을 만든다. 승인 전에는 조사·작성·렌더가 시작되지 않는다. 환경만 먼저 보려면 `/techdoc-demo`(동봉 승인 fixture로 3분 안에 렌더).
@@ -762,8 +763,8 @@ name: 점적관개
    → Phase 2 기획: 인터뷰(모르는 것은 묻는다) · 예비 조사(공개 주제어만) · 기획서 초안
      · 다관점 검토(독자·분야 전문가·편집자·디자이너) · 완전성 검사 V101~V103
    → 승인 안내에서 멈춤 — --auto·a(모두 자동)도 이 멈춤을 건너뛰지 못한다
-/techdoc-plan-approve                       # 사용자가 직접 — 기획서 요약과 승인 토큰을 본다
-/techdoc-plan-approve <승인 토큰> 이대로 진행해 주세요
+/techdoc-plan-approve --doc "C:\…\output"            # 사용자가 직접 — 기획서 요약·승인 토큰·그대로 칠 한 줄
+/techdoc-plan-approve 1a2b3c4d --doc "C:\…\output" 이대로 진행해 주세요   # 나온 줄 그대로(+ 승인 문구)
 /techdoc "사내 문서 검색 시스템 기술보고서" --toc ./toc.txt
    → 0단계 게이트 통과 → 목차 파생(plan_gate outline) → 조사 → 작성 → 검토 → 별첨 → 렌더
 /techdoc-qc ./                              # 사후 대조 V104 — 기획 장·계획 시각 수·덱 흐름·판 수준
@@ -783,7 +784,8 @@ name: 점적관개
 /techdoc-deck --doc ./output --formats web,pptx
    → ⓪ 기획 게이트 → ① 덱 뼈대(deck_outline) → ② 콘티(storyboard_<장>.md)
    → ②′ 콘티 표 전체를 보이고 멈춤 — 흐름에 없는 메시지·빠진 칸은 막음
-/techdoc-deck-approve <승인 토큰> 이 콘티대로 진행해 주세요      # 사용자가 직접
+/techdoc-deck-approve --doc "C:\…\output"            # 사용자가 직접 — 콘티 표·승인 토큰·그대로 칠 한 줄
+/techdoc-deck-approve 5c1e09ad --doc "C:\…\output" 이 콘티대로 진행해 주세요
 /techdoc-deck --doc ./output
    → ③ 시안 5~10장(웹 덱·PPTX)을 보이고 멈춤 → 사용자가 테마·밀도 확인
 /techdoc-deck --doc ./output --step spec      # ④ 설계 YAML → ⑤ 빌드 → ⑥ qc → ⑦ 디자인·내용 검토
@@ -1063,7 +1065,7 @@ techdoc_auto: true
 | **재실행** | `/techdoc-resume` | 단계 단위 | 가변 |
 | | `/techdoc-rewrite` | **카드 단위** ⭐ | 2~3분 |
 | | `/techdoc-enrich` | **서식 소급 개선** (내용 보존, F25) ⭐ | 1~2분 |
-| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 107종(가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104·덱 V96~V98 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함) (v1.11.0) | 수 초~1분 |
+| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물 — 프로젝트 루트든 출력 폴더 자신이든, 설정 `paths:`가 없으면 `<루트>/output` → 루트 → 바로 아래 원고 폴더 하나를 찾음, 검증 F3 V-19), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 107종(가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104·덱 V96~V98 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함) (v1.11.0) | 수 초~1분 |
 | | `/techdoc-deepdive` | **별첨 개별** ⭐ | 10~15분 |
 | **Wiki** ⭐ | `/techdoc-export-wiki` | LLM Wiki 변환·누적 | 1~2분 |
 | **Notion** ⭐ | `/techdoc-export-notion` (v1.2.0) | TechDoc 보고서 → Notion publish (페이지 계층 + KeyRef DB) | 30초~3분 |
@@ -1129,7 +1131,7 @@ techdoc_auto: true
 | `/techdoc-render --pdf-channel` | `chromium` | 브라우저 이름 | `--pdf` 인쇄 브라우저(예: `msedge`). `@page` 여백 상자를 지원하지 않는 판(Chromium 131 미만)이면 다른 길로 가지 않고 실패 (v1.12-d1) |
 | `/techdoc-render --allow-small-figures` | 꺼짐 | 플래그 | `--pdf` 그림 실측 배치(F91): 1회차 인쇄에서 그림(mermaid·차트)마다 인쇄된 가장 작은 글자 pt를 재서 흐름(판면 안)에서 하한 `print.size.min`(7pt)을 지키면 흐름, 아니면 한 쪽(세로 판면 전체)·90° 돌림(눕힌 한 쪽) 가운데 지키는 자리(둘 다 되면 바로 선 한 쪽)에 둔다(쪼개지 않음). `print.size.small` 미만 그림은 `figures_below_small` 목록(측정). 어디서도 못 지키면 줄여 맞추지 않고 그대로 찍은 채 `pdf_report.json` `figures_below_min`에 **실패**로 남기고 종료 1 — 이 플래그는 그것만 경고로 낮춘다. 실패 문구는 원고에서 고치는 길(방향 바꾸기·두 그림으로 나누기·글 줄이기)을 알린다. mermaid 설정은 웹북·PDF 공용(`assets/mermaid-config.js` — 간트·시퀀스·파이 등 도표 종류별 키까지), 그림 글자 글꼴은 본문 글꼴 토큰(`font.body`) 그대로이고 다르면 `figure_fonts_off` 지적, 두 쪽에 걸친 그림은 `figures_split` 지적 (v1.12-d3) |
 | `/techdoc-render --release` | 꺼짐 | 플래그 | `--pdf` 결과를 `<출력>/원본/`(d1 PDF 그대로)·`<출력>/배포본/`(pypdf AES-256 권한 암호 — 인쇄·고품질 인쇄·접근성 추출만 허용, 편집·글 복사·주석·양식·쪽 조립 막음, 열기 암호 없음) 두 벌로 낸다(분권이면 권마다, 전부 성공해야만 내놓고 이번 빌드 산출물만 쓴다 — 낡은 파일은 쓰지 않고, 이 도구가 이전에 낸 옛 권만 매니페스트 `.techdoc_release.json` 출처 확인으로 치우며 목록은 `release_report.json`의 `removed`에 남긴다. 매니페스트 항목은 폴더 안 순수 `.pdf` 이름일 때만 따르고 아니면 건너뛰고 `skipped_manifest_entries`로 알린다. 이번 산출물과 이름이 정확히 같은 기존 파일은 덮어쓴다(실행 중 백업, 복원 실패 시 백업 위치를 stderr로 알림). 이번 실행이 만든 파일은 대소문자·8.3 짧은 이름 별칭으로 가리켜도 지우지 않는다. `원본/`·`배포본/` 자체가 junction/심볼릭 링크이면 정리는 그 대상 폴더 안에서 일어난다). 폴더 이름은 설정 `render.release_dirs`(`original`·`distribution`). 권한 암호는 **환경 변수 `TECHDOC_PDF_OWNER_PW`(12자 이상)로만** 받고 없으면 빌드 전에 종료 1(값은 어디에도 찍지 않음). 점검 `release_report.json`(쪽·책갈피·링크 같음·권한 표). **원본은 늘 만든다** — PDF 점검의 배포 막음 지적이나 배포본 점검 어긋남이 있으면 배포본만 만들지 않고 종료 1(지적마다 무엇·어디·고칠 길), 경고만이면 두 벌을 만들고 `release_report.json`의 `warnings`(Q8-064 그림 하한 실패는 두 벌을 만들되 종료 1, `failures` 칸에 따로)·`pdf_report`·`qc_report`(없으면 「qc 보고 없음」 경고)에 싣고 종료 0. 막힌 빌드에서 남은 이전 배포본은 지우지 않고 `stale_distribution`으로 알린다(검증 V-03). AES 난수 때문에 배포본 바이트는 실행마다 다르다 (v1.12-d2) |
-| `/techdoc-render` 단일파일 기본 경로 (v1.12-d4) | IR 경로 | `-i document_final.json` · `--cards-dir` · `--from-md` 중 하나 + `--formats` (생략하면 승인된 기획서 3절 매체에 맞는 형식 — webbook → html·docx·md, pdf → pdf·docx·md. 기획서 없는 원고는 `html,pdf,docx,md`. 3절에 없는 형식을 직접 주면 기획 게이트가 막음, v1.12 최종 리뷰) | 입력을 먼저 IR(`<출력>/render/ir/`)로 만들고 네 형식이 모두 IR을 읽는다(설계 Q6·F93). **HTML** = 혼자 서는 한 파일(웹북 CSS·토큰, 인용 저자-연도 + 같은 파일 끝 참고문헌, 도표·수식은 빌드 때 인라인 SVG, 그림은 data URI — 스크립트·외부 경로 0, 브라우저가 없을 때만 `assets/vendor/` 폴백), **PDF** = IR 웹북(`<출력>/render/webbook/`)을 인쇄한 책 조판 PDF(책갈피 3단·쪽 표지, `--pdf`와 같은 점검·종료 1, 못 만들면 종료 2 — 「Chromium 131+ 또는 `--legacy`」, 색은 `light` 고정), **DOCX** = IR md 구조 그대로(제목 단계·표 머리 행 반복·병합 칸·중첩 목록·번호 목록 1부터·인용·코드·상자·캡션·그림·수식 그림(대체 글 = LaTeX), Word 차례 필드, 바닥글 쪽 번호(앞붙이 로마·본문 1부터), 저자-연도 인용 → 참고문헌 책갈피 링크 + 참고문헌 절, F84①). IR은 장 md 기준으로 찾은 그림을 `render/ir/figs/`에 품는다. 그림은 차트 SVG·mermaid를 Playwright로 PNG — 못 그리면 버리지 않고 오류 표지 + 원문 코드 + 캡션을 남기고 stderr로 알림. **MD** = IR 장 md 그대로(인용만 독자 표기 평문 + 참고문헌 절). 글꼴·크기·색은 토큰(`--project` 설정 층, 테마는 `--theme` → 설정 `design.theme` → `light`, F92), `design_templates/`는 쓰지 않는다. DOCX·MD는 같은 IR이면 같은 바이트(zip 시각·core properties = 입력에서 온 문서 날짜 — 없으면 시각 칸 없음·zip 1980-01-01, 검증 V-13). `--type`은 `--legacy`에서만 |
+| `/techdoc-render` 단일파일 기본 경로 (v1.12-d4) | IR 경로 | `-i document_final.json` · `--cards-dir` · `--from-md` 중 하나 + `--formats` (생략하면 승인된 기획서 3절 매체에 맞는 형식 — webbook → 다쪽 웹북 `<출력>/render/webbook/`·html·docx·md(검증 F3 V-18), pdf → pdf·docx·md. 기획서 없는 원고는 `html,pdf,docx,md`. 3절에 없는 형식을 직접 주면 기획 게이트가 막음, v1.12 최종 리뷰. 이 렌더가 만들지 않는 형식(pptx·web_deck)은 까닭을 알리고 건너뜀. 입력 파일·폴더가 없으면 한 줄 안내 + 종료 2, V-17) | 입력을 먼저 IR(`<출력>/render/ir/`)로 만들고 네 형식이 모두 IR을 읽는다(설계 Q6·F93). **HTML** = 혼자 서는 한 파일(웹북 CSS·토큰, 인용 저자-연도 + 같은 파일 끝 참고문헌, 도표·수식은 빌드 때 인라인 SVG, 그림은 data URI — 스크립트·외부 경로 0, 브라우저가 없을 때만 `assets/vendor/` 폴백), **PDF** = IR 웹북(`<출력>/render/webbook/`)을 인쇄한 책 조판 PDF(책갈피 3단·쪽 표지, `--pdf`와 같은 점검·종료 1, 못 만들면 종료 2 — 「Chromium 131+ 또는 `--legacy`」, 색은 `light` 고정), **DOCX** = IR md 구조 그대로(제목 단계·표 머리 행 반복·병합 칸·중첩 목록·번호 목록 1부터·인용·코드·상자·캡션·그림·수식 그림(대체 글 = LaTeX), Word 차례 필드, 바닥글 쪽 번호(앞붙이 로마·본문 1부터), 저자-연도 인용 → 참고문헌 책갈피 링크 + 참고문헌 절, F84①). IR은 장 md 기준으로 찾은 그림을 `render/ir/figs/`에 품는다. 그림은 차트 SVG·mermaid를 Playwright로 PNG — 못 그리면 버리지 않고 오류 표지 + 원문 코드 + 캡션을 남기고 stderr로 알림. **MD** = IR 장 md 그대로(인용만 독자 표기 평문 + 참고문헌 절). 글꼴·크기·색은 토큰(`--project` 설정 층, 테마는 `--theme` → 설정 `design.theme` → `light`, F92), `design_templates/`는 쓰지 않는다. DOCX·MD는 같은 IR이면 같은 바이트(zip 시각·core properties = 입력에서 온 문서 날짜 — 없으면 시각 칸 없음·zip 1980-01-01, 검증 V-13). `--type`은 `--legacy`에서만 |
 | `/techdoc-render --legacy` | 꺼짐 | 플래그 (`-i document_final.json`만) | 옛 단일파일 경로 — `document_final.json` → `design_templates` HTML → PDF(`pdf_export`)·DOCX(HTML 평문)·MD. v1.12에서 남기고 **v2.0에서 없앤다**(설계 Q6). 옮김: 플래그만 빼면 같은 명령이 IR 경로로 돈다(파일 이름 규칙 같음, `<출력>/render/ir/`·`render/webbook/`이 더 생김) |
 | `/techdoc-render --stamp-org NAME` | — | 기관 이름 | `--release` 배포본에만 기관 워터마크(바닥글+옅은 대각선). PyMuPDF 필요(core 의존) — 없으면 `pip install pymupdf` 안내와 함께 종료 1 (v1.12-d2) |
 | `/techdoc-render --webbook` 본문 쪽 (v1.12) | 켜짐 | (옵션 없음) | IR(`render/ir`)에서 렌더. **전문 검색**: 쪽마다 `{u, t, h: [소제목], x: 쪽 전문}`(글자 상한 없음), `assets/search/manifest.js` + 쪽 경계 조각 `NN.js`를 검색창을 처음 쓸 때 불러옴, 결과는 제목·소제목·문맥 한 줄, 누르면 그 쪽의 첫 자리 표시(`/`·Ctrl+K) · **경로** 부 › 장 › 절(장은 routing `chapters` 라벨이 있을 때) · 오른쪽 **「이 페이지」** 레일(h2·h3, 현재 절 표시·인쇄 단추) · **상자 5종** `!!! 정의|주의|수식|핵심|예시 "제목"` → class `definition`·`caution`·`formula`·`key`·`example`(영문 이름도 받음, 모르는 종류는 기본 상자) · **글자 단계** 본문(`web.size.body`) > 표 = 캡션 = 그림(`web.size.small`), 그림·표 옆 `*캡션*` 줄은 `p.caption` · mermaid·MathJax는 **동봉본**을 그 쪽에 필요할 때만 실음(CDN 없음, 오프라인·인쇄). 같은 입력 → 같은 바이트 (F93 부분 대응) |
@@ -1209,19 +1211,18 @@ pip install -e ".[pdf,docx,deck]"
 claude --plugin-dir .
 ```
 
-### ④ 수동 배포 (wrapped ZIP)
+### ④ 수동 배포 (래퍼 폴더 ZIP)
 
-```bash
-# 래퍼 폴더 포함 ZIP — 아무 곳에 해제해도 techdoc-plugin/ 폴더 자동 생성
-unzip techdoc-plugin-v1.12.0-wrapped.zip -d ~/.claude/plugins/
-```
+Release에는 flat ZIP 하나만 싣는다. 래퍼 폴더(`techdoc-plugin/`)가 든 ZIP이 필요하면 저장소에서 `python -m scripts.build_release --wrapped`로 직접 만든다. 설치 단계는 [INSTALL.md](INSTALL.md).
 
 ### 검증
 
 ```bash
 /techdoc-doctor
-# → 21개 항목 [OK] 확인 (Python·의존성·디자인·한글폰트·playwright·덱)
+# → 21개 항목, FAIL 0이면 설치 완료 (WARN — 본문 글꼴·배포본 암호·덱은 그 기능을 쓸 때만)
 ```
+
+산출물은 프로젝트 폴더의 `output/`(`$CLAUDE_PROJECT_DIR/output`)에 생긴다. 명령은 플러그인 폴더에서 스크립트를 돌리되 사용자 경로는 프로젝트 기준 절대 경로로 넘긴다(검증 F3 V-06) — 플러그인 폴더에는 쓰지 않는다.
 
 ## 26. 자체 업데이트 (v1.1.0 신규)
 
