@@ -68,7 +68,7 @@ slides:
 | `col: 번호`(1부터) | T4 | `emphasis: {col: 2, tone: 주의}` — 「맞지 않으면」 열 |
 | `lead: true` | T1·T4·T11 | `emphasis: {lead: true, tone: 주의}` — 「확인한 자료에 없다」 |
 | `card: 번호` | T3 | `emphasis: {card: 3}` — 회색 카드 가운데 결론 값(뜻 없이 굵은 테두리) |
-| `takeaway: true` | 본문 장 | `emphasis: {takeaway: true, tone: 제안}` — 점검 요청 띠(tone 필수 — 띠는 기본이 회색 장식) |
+| `takeaway: true` | 본문 장 | `emphasis: {takeaway: true, tone: 제안}` — 점검 요청 띠(띠는 기본이 회색 장식이라 뜻 색을 칠하려면 tone을 적는다 — 없으면 회색 띠 그대로) |
 
 강조 칸을 쓴 자리에는 `**…**`를 따로 달지 않는다(생성기가 굵게 그린다 — 굵게까지 달면 강조가 둘로 세어진다). 차트 막대를 회색으로 두고 글머리를 강조하려면 차트에 `tone: 중립`. 번호가 범위를 벗어나거나 그 장에 없는 자리면 생성기가 설계 오류로 멈춘다.
 

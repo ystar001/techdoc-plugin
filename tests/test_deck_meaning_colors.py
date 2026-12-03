@@ -486,12 +486,32 @@ def test_v58_accent_slot_warns(tmp_path):
         load_spec(tmp_path / "s.yaml")
 
 
-def test_v58_takeaway_emphasis_needs_tone(tmp_path):
-    from techdoc_core.deck.spec import DeckSpecError
+def test_v58_takeaway_emphasis_without_tone_builds(tmp_path):
+    """tone 없는 띠 강조(F4 첫 커밋 꼴로 이미 쓴 설계 파일)는 오류 없이 중립 장식색 띠로 그린다(fix 2 — 호환)."""
+    import warnings as _w
 
-    with pytest.raises(DeckSpecError, match="tone"):
-        _load(_spec(tmp_path, "  - {id: x, type: T1, headline: 가, bullets: [가], takeaway: 띠, "
-                              "emphasis: {takeaway: true}}\n"))
+    from techdoc_core.deck.html_deck import HtmlDeckExporter
+
+    with _w.catch_warnings():
+        _w.simplefilter("error")  # 경고도 내지 않는다
+        config, ir, t = _load(_spec(tmp_path, "  - {id: x, type: T1, headline: 가, bullets: [가], takeaway: 띠, "
+                                              "emphasis: {takeaway: true}}\n"))
+    html = HtmlDeckExporter(t, base_dir=config.base_dir, date=DATE).export(ir, tmp_path).read_text(encoding="utf-8")
+    assert 'class="sl-takeaway"' in _section(html, "x")
+    pytest.importorskip("pptx")
+    from pptx import Presentation
+
+    from techdoc_core.deck.measure import FontMissingError
+    from techdoc_core.deck.pptx_builder import PptxDeckBuilder
+
+    try:
+        PptxDeckBuilder(t, base_dir=config.base_dir, date=DATE).build(ir, tmp_path / "d.pptx")
+    except FontMissingError as e:
+        pytest.skip(f"덱 글꼴 없음: {e}")
+    sl = Presentation(str(tmp_path / "d.pptx")).slides[0]
+    fills = {_hex(sh.fill.fore_color.rgb) for sh in sl.shapes if sh.shape_type == 1 and sh.fill.type == 1}
+    assert t.get("deck.color.ornament").lower() in fills
+    assert not fills & {t.get(f"deck.meaning.{m}").lower() for m in HOT}
 
 
 # ── deck.yaml meaning_colors — 기획서가 다른 색을 정하면 ──

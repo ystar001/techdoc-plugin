@@ -227,8 +227,7 @@ def _check_emphasis(sp: SlideSpec) -> None:
         have = b.get("lead") if slot == "lead" else sp.takeaway
         if v is not True or not have:
             raise ValueError(f"emphasis {slot}: true — 그 장에 {slot} 글이 있어야 함")
-        if slot == "takeaway" and not em.get("tone"):  # 띠는 이미 눈에 띈다 — 뜻 색이 없으면 화면 변화가 없다
-            raise ValueError("emphasis takeaway — 시사점 띠 강조는 tone(뜻)이 필요")
+        # 띠 강조에 tone이 없으면 오류가 아니라 중립 장식색 띠 그대로 그린다(이미 쓴 설계 파일 호환 — fix 2)
         return
     if isinstance(v, bool) or not isinstance(v, int):
         raise ValueError(f"emphasis {slot}: 1부터 세는 번호여야 함 ({v!r})")
