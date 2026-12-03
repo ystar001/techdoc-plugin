@@ -106,9 +106,13 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
                   and not downstream_artifacts(out_dir, cfg.paths.cards))
     if model.is_empty() or (not model.has_manuscript() and not plan_stage):
         report["input_empty"] = True
+        searched = ""
+        if cfg.output_searched:  # 설정 paths 없이 찾아본 곳(검증 F3 V-19)
+            searched = (" (찾아본 출력 폴더: " + " · ".join(str(d) for d in cfg.output_searched)
+                        + " — 출력 폴더나 그 부모를 주거나 techdoc.project.yaml의 paths:로 정한다)")
         report["warnings"].insert(0, "입력 없음 — 카드·렌더 트리를 찾지 못함: "
                                      f"{cfg.paths.cards} · {out_dir / 'document_draft.json'} · "
-                                     f"{cfg.paths.render_tree}")
+                                     f"{cfg.paths.render_tree}{searched}")
         if (out_dir / "writer_state.json").exists():
             report["warnings"].insert(1, "standard 모드 산출물(writer_state.json)이지만 카드가 "
                                          "없다 — document_draft.json·document_final.json·"

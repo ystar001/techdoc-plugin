@@ -134,10 +134,46 @@ class ProjectConfig:
     # `narration` — 서술 형식 서술형(기본)·개조식(CLAUDE.md 「택1」). 개조식이면 명사형 종결 문체 규칙을 끈다
     narration: str = "서술형"
     warnings: list[str] = field(default_factory=list)
+    # 설정에 paths가 없을 때 출력 폴더를 찾아본 곳(차례대로) — 「입력 없음」 안내에 싣는다(검증 F3 V-19)
+    output_searched: list[Path] = field(default_factory=list)
 
 
-def _default_paths(root: Path) -> Paths:
-    out = root / "output"
+# 출력 폴더 표지 — 이 가운데 하나라도 있으면 그 폴더를 원고 출력 폴더로 본다(이름 `output`과 상관없이, V-19)
+_OUTPUT_SIGNS = ("plan/기획서.md", "writer_state.json", "document_draft.json", "document_final.json",
+                 "final_outline.json", "draft_outline.json", "render/tree")
+
+
+def _looks_like_output(d: Path) -> bool:
+    if any((d / s).exists() for s in _OUTPUT_SIGNS):
+        return True
+    cards = d / "cards"
+    return cards.is_dir() and any(cards.glob("*_card.json"))
+
+
+def find_output_dir(root: Path) -> tuple[Path, list[Path], list[Path]]:
+    """(출력 폴더, 찾아본 곳, 후보가 여럿일 때 그 목록). 차례: `<root>/output` → `<root>` 자신 →
+    `<root>` 바로 아래 폴더 가운데 표지가 있는 것 하나. 못 찾거나 여럿이면 `<root>/output`(옛 기본)."""
+    root = Path(root)
+    default = root / "output"
+    tried = [default, root]
+    for d in (default, root):
+        if d.is_dir() and _looks_like_output(d):
+            return d, tried, []
+    subs: list[Path] = []
+    if root.is_dir():
+        for d in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")):
+            if d == default:
+                continue
+            tried.append(d)
+            if _looks_like_output(d):
+                subs.append(d)
+    if len(subs) == 1:
+        return subs[0], tried, []
+    return default, tried, subs
+
+
+def _default_paths(root: Path, out: Path | None = None) -> Paths:
+    out = out if out is not None else root / "output"
     return Paths(cards=out / "cards", render_tree=out / "render" / "tree",
                  references=out / "reference_list.json", draft=out / "draft",
                  outline=out / "final_outline.json",
@@ -146,8 +182,9 @@ def _default_paths(root: Path) -> Paths:
 
 
 def default_config(root: Path) -> ProjectConfig:
-    """본체 기본만 — 문서 종류 묶음을 겹치지 않은 설정(겹친 것은 load_config)."""
-    return ProjectConfig(root=Path(root), paths=_default_paths(Path(root)))
+    """본체 기본만 — 문서 종류 묶음을 겹치지 않은 설정(겹친 것은 load_config). 출력 폴더는 find_output_dir."""
+    out, tried, _ = find_output_dir(Path(root))
+    return ProjectConfig(root=Path(root), paths=_default_paths(Path(root), out), output_searched=tried)
 
 
 def _opt_path(root: Path, value) -> Path | None:
@@ -299,6 +336,13 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
     for key in ("cards", "render_tree", "references", "draft", "outline", "image_license", "webbook"):
         if paths.get(key):
             setattr(cfg.paths, key, _opt_path(root, paths[key]))
+    if not paths.get("cards"):
+        _, _, many = find_output_dir(root)
+        if many:
+            cfg.warnings.append("출력 폴더 후보가 여럿 — " + " · ".join(str(d) for d in many)
+                                + f" — 하나를 직접 주거나 {CONFIG_NAME}의 paths:로 정한다")
+    else:
+        cfg.output_searched = []
 
     if cfg.kind not in KNOWN_KINDS and cfg.kind_dir is None:
         cfg.warnings.append(f"모르는 문서 종류 kind: {cfg.kind} (알려진 것: {', '.join(KNOWN_KINDS)})")
