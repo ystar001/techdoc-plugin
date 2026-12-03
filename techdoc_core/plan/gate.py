@@ -604,10 +604,13 @@ def plan_media_for(fmt: str) -> tuple[str, ...] | None:
 
 # 형식을 주지 않은 렌더의 후보 — 기획서 없는(legacy·외부) 원고는 이 넷을 그대로 쓴다(v1.11 기본값)
 DEFAULT_RENDER_FORMATS = ("html", "pdf", "docx", "md")
+# 기획서 3절에서 형식을 정할 때의 후보 — 3절에 webbook이 있으면 다쪽 웹북도 만든다(검증 F3 V-18,
+# 예전에는 단일 HTML만 만들고 웹북은 조용히 건너뜀). 기획서 없는 원고의 기본값은 DEFAULT_RENDER_FORMATS 그대로.
+PLAN_RENDER_CANDIDATES = ("webbook", *DEFAULT_RENDER_FORMATS)
 
 
 def plan_render_formats(out_dir, project=None,
-                        candidates: tuple[str, ...] = DEFAULT_RENDER_FORMATS
+                        candidates: tuple[str, ...] = PLAN_RENDER_CANDIDATES
                         ) -> tuple[str, ...] | None:
     """형식을 주지 않은 렌더가 만들 형식 — 사슬에서 찾은 기획서 3절 매체에 맞는 후보만(후보 순서 유지).
 

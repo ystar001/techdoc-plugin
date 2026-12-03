@@ -1,18 +1,21 @@
 ---
-description: Step 12 - document_final.json → HTML + PDF + DOCX + MD 렌더링 (카드·별첨 포함)
+description: Step 12 - document_final.json → 웹북 + HTML + PDF + DOCX + MD 렌더링 (카드·별첨 포함, 기획서 3절 형식)
 allowed-tools: Bash, Read, Write, Glob
 argument-hint: "--input FILE | --cards-dir DIR | --from-md DIR [--refs FILE] [--legacy [--type DESIGN]] [--formats html,pdf,docx,md] [--project ROOT] [--gate on|off] [-o OUTPUT] | --tree --cards-dir DIR [--routing-config FILE] [--with-series-index] | --webbook --cards-dir DIR [--routing-config FILE] [--title TEXT] [--cover FILE] [--refs FILE] [--project ROOT] [--measure] [--pdf [--pdf-channel NAME] [--allow-small-figures]]"
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-render — 4종 출력 생성
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 
-TechDoc 출력 폴더의 원고를 렌더하려면 승인된 최신 기획서가 있고, 만들 형식이 기획서 3절(산출 형식)에 있어야 한다. `$SRC_DIR` = `--cards-dir`·`--from-md` 폴더 또는 `--input` 파일이 있는 폴더, `$FORMATS` = 만들 형식(`--webbook` → `webbook`, `--pdf` → `webbook,pdf`, `--tree`·`--ir` → `md`, 그 밖에는 사용자가 준 `--formats` 값). 단일파일 렌더에서 사용자가 `--formats`를 주지 않았으면 `$FORMATS`를 비워 둔다. 그러면 게이트가 기획서 3절 매체에 맞는 형식(`html,pdf,docx,md` 가운데)을 정해 `렌더 형식(기획서 3절에서): …` 줄로 알린다. 렌더에도 `--formats`를 넘기지 않으면 `render.py`가 같은 형식을 만든다.
+TechDoc 출력 폴더의 원고를 렌더하려면 승인된 최신 기획서가 있고, 만들 형식이 기획서 3절(산출 형식)에 있어야 한다. `$SRC_DIR` = `--cards-dir`·`--from-md` 폴더 또는 `--input` 파일이 있는 폴더, `$FORMATS` = 만들 형식(`--webbook` → `webbook`, `--pdf` → `webbook,pdf`, `--tree`·`--ir` → `md`, 그 밖에는 사용자가 준 `--formats` 값). 단일파일 렌더에서 사용자가 `--formats`를 주지 않았으면 `$FORMATS`를 비워 둔다. 그러면 게이트가 기획서 3절 매체에 맞는 형식(`webbook,html,pdf,docx,md` 가운데)을 정해 `렌더 형식(기획서 3절에서): …` 줄로 알린다. 렌더에도 `--formats`를 넘기지 않으면 `render.py`가 같은 형식을 만든다.
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$SRC_DIR" --stage render ${FORMATS:+--formats "$FORMATS"}
 ```
 
@@ -37,8 +40,9 @@ python -m scripts.plan_gate check --doc "$SRC_DIR" --stage render ${FORMATS:+--f
 - `--legacy` (옵션) — 옛 단일파일 경로(`--input`만). v1.12에서 남기고 v2.0에서 없앤다
 - `--type DESIGN` — 디자인 템플릿 이름. `--legacy`에서만 쓰인다(기본 경로에서는 경고 한 줄)
 - `--refs FILE` (옵션, 참고문헌·각주 생성용)
-- `--formats LIST` — 생략하면 승인된 기획서 3절 매체에 맞는 형식만 만든다(후보 `html,pdf,docx,md`: webbook → html·docx·md, pdf → pdf·docx·md). 기획서가 없는 원고(legacy·외부)는 `html,pdf,docx,md` 그대로. 직접 준 형식이 3절에 없으면 게이트가 막는다(종료 5)
-- `-o DIR` (기본: `./output`)
+- `--formats LIST` — 생략하면 승인된 기획서 3절 매체에 맞는 형식만 만든다(후보 `webbook,html,pdf,docx,md`: webbook → **다쪽 웹북**(`<출력>/render/webbook/index.html`)·html·docx·md, pdf → pdf·docx·md). 기획서가 없는 원고(legacy·외부)는 `html,pdf,docx,md` 그대로(웹북은 `--formats webbook`을 주면). 직접 준 형식이 3절에 없으면 게이트가 막는다(종료 5). 이 렌더가 만들지 않는 형식(`pptx`·`web_deck`)은 건너뛰되 stderr로 까닭(덱은 `/techdoc-deck`)을 알린다
+- `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
+- 입력 파일·폴더가 없거나 TechDoc 원고 JSON이 아니면 아무것도 만들지 않고 한 줄(`오류: 입력 파일 없음 — <절대 경로> (…)`)로 알린 뒤 종료 2. 그 줄을 그대로 전한다
 - `--gate on|off` (기본 on, v1.12-c2 F89·F80①) — 웹북·HTML·PDF·DOCX를 만들기 전에 **서지 게이트 V68·V8·V13·V45·V92**를 돈다. **v1.12부터 기본으로 켜져 있다 — 막히면 원고를 고치거나 `--gate off`**(이전 판에서 렌더되던 원고도 수식 속 인용 번호·범위/발췌 속 목록 밖 번호·`[REF-n](…)`가 있으면 막힐 수 있다). 막음 수준 지적이 있으면 렌더하지 않고 종료 1 + 지적 표, 경고는 표만 내고 진행한다. 수준은 `/techdoc-qc`와 같은 설정(`--project`의 `techdoc.project.yaml` — 문서 종류·시리즈가 V68을 막음으로 올릴 수 있다)을 따른다. 목록에만 있고 안 쓰인 문헌(V8 고아 REF)은 참고문헌 쪽이 쓰인 문헌만 싣기에 렌더에 영향이 없어 뺀다. V92는 `[REF-n](…)` 뒤 괄호·수식 속 번호·범위/발췌 속 목록 밖 번호를 잡는다. 참고문헌 목록이 없으면 건너뛰고, `md`만 낼 때와 `--tree`·`--ir`에는 돌지 않는다. `off`는 이 점검만 끈다
 - `--measure` (`--webbook` 전용, v1.12-c4 F91) — 웹북을 만든 뒤 실제 브라우저(Playwright)로 도표(mermaid)·차트 SVG의 가장 작은 글자 크기를 화면 400·1280px에서 재어 `<출력>/figure_report.json`에 쓴다(게이트 `PLG-FIG-web_min_text`). `web.size.diagram_min`(11px) 미달은 글자를 줄이거나 숨기지 않고 실패(종료 1)로 보고하며, 브라우저가 없으면 종료 2. 좁은 화면의 그림은 줄이지 않고 좌우로 밀어 본다.
 - `--pdf` (v1.12-d1 F90) — 웹북(`--cards-dir`·`--from-md`)을 만든 뒤 그 HTML을 IR 순서로 이어 **책 조판 PDF** `<출력>/pdf/<제목>.pdf`를 찍는다(`--webbook`을 함께 적지 않아도 웹북을 먼저 만든다). 판면·글자(본문 10.5pt·표·캡션 9.5pt·주 8.5pt·최소 7pt·A4 거울 여백·글 폭 178mm·양끝 맞춤)는 토큰, 쪽 구성은 `--project` 설정 `kind`의 프로필 `bundles/kinds/<kind>/pdf_profile.yaml` — 기본 `tech_report`는 빈 쪽·간지 없음, `methodology`는 부·간지 홀수(오른쪽) 시작·반표제지(장은 아무 쪽, `recto_level: chapter`로 장 층까지). 분권(`<제목>_<n>권.pdf`, 글은 자르지 않음) 쪽 수는 분야·시리즈 층 프로필이 준다. 장 첫 쪽엔 머리글 없음. 못 그린 도표는 stderr로 알리고 종료 1. 책갈피 3단(부·장·절)·앞붙이 로마 숫자 쪽 표지·`TwoPageRight`·제목 메타가 붙고, 조립 뒤 다시 잰 `pdf/pdf_report.json`(본문 pt·Type3 글자의 쪽·글자·장 시작 면·잘린 글자·합성 기울임 등)을 보고한다. 종료 코드(검증 V-03): **배포 막음**(잘린 글·판면보다 넓은 요소 — 쪽·선택자·폭·잘린 그림 글·못 그린 도표·두 쪽에 걸친 그림·로컬 파일 링크)이나 **실패**(그림 하한 미달 Q8-064)면 1, **경고**(합성 기울임·Type3·장 시작 면·제목 메타·넓은 표 칸 안 끊기)만이면 0, 브라우저 없음·Chromium 131 미만은 종료 2. 판면보다 넓은 표는 그 표만 90° 돌린 한 쪽, 안 되면 그 표만 칸 안 끊기(경고) — 책 전체를 줄이지 않는다(V-01). Type3 글자가 남으면 보고의 처방(글꼴 설치·토큰 `print.font.symbol`, 안 되면 원고에서 ㎡ → m²)을 사용자에게 전한다(V-60). 색은 웹북 테마와 무관하게 중립 light. 원본·배포본 두 벌은 `--release`(아래).
@@ -96,9 +100,19 @@ python -m scripts.plan_gate check --doc "$SRC_DIR" --stage render ${FORMATS:+--f
 
 **md 왕복 편집(F51)**: `render --tree`로 편집 가능한 md 트리를 산출 → 사용자가 md 편집 → `render --webbook --from-md <md트리>`로 최종 웹북 재렌더. md는 중간 편집물, 웹북은 최종 산출물.
 
+## 완성 원고에서 웹북 → 책 PDF → IR → 덱까지 (순서)
+
+standard 파이프라인이 끝나면(`/techdoc-review` 뒤 `$OUTPUT_DIR/document_final.json`·`$OUTPUT_DIR/cards/`) 아래 차례로 간다. 각 형식은 승인된 기획서 3절에 있어야 한다(없으면 게이트가 막는다 — `/techdoc-plan --revise`로 더한다). 경로는 모두 절대 경로.
+
+1. **웹북** — 기획서 3절에 `webbook`이 있으면 기본 렌더가 단일 HTML·DOCX·MD와 함께 다쪽 웹북 `$OUTPUT_DIR/render/webbook/index.html`을 만든다(`OK: 웹북 …` 줄). 표지 설계·판본·브랜딩까지 갖춘 웹북은 `--webbook --cards-dir "$OUTPUT_DIR/cards" -o "$OUTPUT_DIR/webbook" --cover …`(위 「책 표지 설계」 먼저).
+2. **책 PDF** — `--pdf --cards-dir "$OUTPUT_DIR/cards" -o "$OUTPUT_DIR/webbook"` → 웹북을 다시 만들고 인쇄해 `$OUTPUT_DIR/webbook/pdf/<제목>.pdf`·`pdf_report.json`. 원본·배포본 두 벌은 `--release`(환경 변수 `TECHDOC_PDF_OWNER_PW`). 기획서 3절에 `pdf`가 있으면 기본 렌더도 `<출력>/<제목>_<시각>.pdf`를 만든다.
+3. **IR** — `--ir --cards-dir "$OUTPUT_DIR/cards" -o "$OUTPUT_DIR"` → 덱이 읽는 `$OUTPUT_DIR/render/ir/`(1의 기본 렌더도 같은 자리에 만든다 — 카드를 고쳤으면 다시).
+4. **덱** — `/techdoc-deck --doc "$OUTPUT_DIR"`(기획서 14절 덱 절 → 콘티 → 사용자 콘티 승인 → 빌드).
+
 ## 실행
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 # 웹북 (표지 설계 cover.json을 먼저 쓴 뒤)
 python -m scripts.render --webbook --cards-dir "$CARDS_DIR" -o "$OUTPUT_DIR/webbook"   --title "$TITLE" --cover "$DOC_DIR/cover.json" ${THEME:+--theme "$THEME"} ${PROJECT:+--project "$PROJECT"} ${REFS:+--refs "$REFS"}
 
@@ -114,8 +128,8 @@ python -m scripts.render \
 python -m scripts.render --legacy --input "$INPUT" ${DESIGN:+--type "$DESIGN"} --formats "$FORMATS" -o "$OUTPUT_DIR"
 
 # 예: 프로젝트 설정(techdoc.project.yaml의 design.theme·design.tokens)을 겹쳐 렌더
-python -m scripts.render --webbook --cards-dir ./cards -o ./out/webbook --project .
-python -m scripts.render --input ./output/document_final.json --formats html,docx --project . -o ./out
+python -m scripts.render --webbook --cards-dir "$CLAUDE_PROJECT_DIR/output/cards" -o "$CLAUDE_PROJECT_DIR/output/webbook" --project "$CLAUDE_PROJECT_DIR"
+python -m scripts.render --input "$CLAUDE_PROJECT_DIR/output/document_final.json" --formats html,docx --project "$CLAUDE_PROJECT_DIR" -o "$CLAUDE_PROJECT_DIR/output"
 ```
 
 ## 출력
@@ -127,7 +141,7 @@ python -m scripts.render --input ./output/document_final.json --formats html,doc
 - `스마트시티기술보고서_202604231430.pdf` (책 조판, 점검 보고 `pdf_report.json`)
 - `스마트시티기술보고서_202604231430.docx`
 - `스마트시티기술보고서_202604231430.md`
-- `render/ir/` (중간 표현 — 네 형식의 공통 입력) · `render/webbook/` (PDF가 인쇄한 웹북, pdf 형식일 때)
+- `render/ir/` (중간 표현 — 네 형식의 공통 입력) · `render/webbook/` (다쪽 웹북 — webbook 형식일 때, PDF가 인쇄하는 것도 여기)
 
 ## 의존성 선택적
 

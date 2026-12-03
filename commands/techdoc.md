@@ -5,6 +5,8 @@ argument-hint: "<제목> [--toc FILE] [--mode exact|enhance] [--outline FILE] [-
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc — 전체 파이프라인 통합 실행
 
@@ -12,9 +14,10 @@ argument-hint: "<제목> [--toc FILE] [--mode exact|enhance] [--outline FILE] [-
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 
-승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(기본 `./output`).
+승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR`(= 아래 `$OUTPUT`) = `-o` 출력 폴더의 절대 경로(기본 `$CLAUDE_PROJECT_DIR/output`).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage research
 ```
 
@@ -47,7 +50,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage research
 - `--deep-dive-ids "1.1.1,2.3.2"` — 카드 ID로 별첨 지정
 - `--deep-dive-auto N` — 자동 선정 개수
 - `--no-deep-dive` — 별첨 생략
-- `-o DIR` — 출력 디렉토리 (기본: `./output`)
+- `-o DIR` — 출력 디렉토리 (기본: `$CLAUDE_PROJECT_DIR/output`, 상대 경로는 프로젝트 폴더 기준)
 - `--export-wiki <vault>` — 렌더링 완료 후 vault에 LLM Wiki 자동 export (D 하이브리드: 옵시디언·MkDocs·표준 마크다운 호환). `/techdoc-export-wiki --doc <output> --vault <vault> --create-vault`를 마지막 Step으로 자동 호출.
 - `--push-notion <parent_page_id>` — 렌더링 완료 후 Notion 워크스페이스로 자동 publish. `NOTION_TOKEN` 환경 변수 필수. `/techdoc-export-notion --parent-page <id>`를 마지막 Step으로 자동 호출.
 
@@ -64,6 +67,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage research
 
 ### Phase 1: 환경 진단 (선택, 처음 실행 시 권장)
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.doctor
 # FAIL 있으면 중단, 사용자에게 수정 안내
 ```
@@ -81,12 +85,12 @@ python -m scripts.doctor
 0단계 이유가 stale:
   /techdoc-plan --revise --why "<사용자가 말한 사유>" -o $OUTPUT   (⑤~⑦ — 역시 승인 안내에서 멈춤)
 0단계 통과(ok — 사용자가 이미 승인함):
-  python -m scripts.plan_gate outline --doc $OUTPUT   → draft_outline.json(기획서 6절에서 파생)
+  cd "${CLAUDE_PLUGIN_ROOT}" && python -m scripts.plan_gate outline --doc "$OUTPUT"   → draft_outline.json(기획서 6절에서 파생)
   outline_path = $OUTPUT/draft_outline.json  → Phase 3
 ```
 
 - **승인에서 항상 멈춘다.** `--auto`·`a`(모두 자동)도 이 멈춤을 건너뛰지 못한다 — 기획 승인은 「단계 간 확인」이 아니라 사용자의 결정이다. 다음 단계를 자동으로 이어 가지 않고, 승인 명령을 대신 실행하거나 승인 토큰을 셈하지 않는다(P0-14).
-- 멈출 때 보고: `python -m scripts.plan_gate status --doc $OUTPUT` 출력 그대로 + 한 줄 안내 「기획서를 읽고, 이대로 진행하려면 `/techdoc-plan-approve`를 직접 입력한 뒤 같은 `/techdoc` 명령을 다시 부르세요」. 사용자가 승인하고 다시 부르면 0단계가 통과해 위 「통과」 갈래로 이어 간다.
+- 멈출 때 보고: `python -m scripts.plan_gate status --doc $OUTPUT` 출력 그대로(`다음:` 줄 = `/techdoc-plan-approve --doc "<절대 경로>"`, 바꾸지 않음) + 한 줄 안내 「기획서를 읽고, 이대로 진행하려면 위 「다음:」 줄을 직접 입력해 승인한 뒤 같은 `/techdoc` 명령을 다시 부르세요」. 사용자가 승인하고 다시 부르면 0단계가 통과해 위 「통과」 갈래로 이어 간다.
 - `--outline FILE`(기존 목차 JSON)은 기획서를 대신하지 못한다 — 승인된 프로젝트는 기획서에서 파생한 `draft_outline.json`만 읽는다(`plan_gate check --outline`이 다른 목차를 거부). 기존 목차는 `--toc`처럼 기획서 6절 초안의 재료로만 쓴다.
 - 목차를 바꾸려면 `draft_outline.json`이 아니라 기획서를 개정한다(손으로 고친 목차 = 낡음).
 
@@ -126,6 +130,7 @@ if --no-deep-dive 아니면:
 
 ### Phase 7: 최종 품질 검증
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.check_quality \
   --input "$OUTPUT/document_draft.json" \
   --refs "$OUTPUT/reference_list.json" \
@@ -140,7 +145,13 @@ document_draft.json → document_final.json 승격 (rename/copy)
 /techdoc-render --input document_final.json --refs ...
 ```
 
-`--formats`를 넘기지 않는다 — 렌더 게이트와 `render.py`가 승인된 기획서 3절 매체에 맞는 형식만 만든다(웹북만 기획했으면 html·docx·md). 사용자가 `/techdoc` 인자로 형식을 따로 주었을 때만 넘기며, 3절에 없는 형식이면 렌더 게이트가 막는다.
+`--formats`를 넘기지 않는다 — 렌더 게이트와 `render.py`가 승인된 기획서 3절 매체에 맞는 형식만 만든다(웹북만 기획했으면 다쪽 웹북 `$OUTPUT/render/webbook/`·html·docx·md). 사용자가 `/techdoc` 인자로 형식을 따로 주었을 때만 넘기며, 3절에 없는 형식이면 렌더 게이트가 막는다.
+
+**완성 원고에서 웹북·책 PDF·덱까지** — 이 통합 명령은 Phase 8에서 멈춘다. 그다음은 사용자가 고르며 차례는 `/techdoc-render` 「완성 원고에서 웹북 → 책 PDF → IR → 덱까지」와 같다:
+1. 웹북 — Phase 8 결과의 `$OUTPUT/render/webbook/index.html`(3절 webbook), 표지 설계까지는 `/techdoc-render --webbook --cards-dir "$OUTPUT/cards" -o "$OUTPUT/webbook"`
+2. 책 PDF — `/techdoc-render --pdf --cards-dir "$OUTPUT/cards" -o "$OUTPUT/webbook"`(배포본은 `--release`)
+3. IR — `/techdoc-render --ir --cards-dir "$OUTPUT/cards" -o "$OUTPUT"` → `$OUTPUT/render/ir/`
+4. 덱 — `/techdoc-deck --doc "$OUTPUT"`(콘티 승인은 사용자가 직접)
 
 ### Phase 9: Wiki export (선택, `--export-wiki <vault>` 제공 시)
 
@@ -153,6 +164,7 @@ document_draft.json → document_final.json 승격 (rename/copy)
 `--push-notion <parent_page_id>` 인자가 있으면 보고서 생성 완료 후 자동으로:
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.export_notion --doc "$OUTPUT_DIR" --parent-page "$NOTION_PARENT_PAGE"
 ```
 

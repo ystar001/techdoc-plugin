@@ -413,13 +413,14 @@ def test_r_plan_render_default_formats_from_plan_i2(tmp_path, capsys, approved_p
     approved_plan(out, outline=True, text=_plan_without(("| pdf | expert | 원본, 배포본 |\n",)))
     ns = _render_ns(input=str(out / "document_final.json"))
     assert render._plan_gate(argparse.ArgumentParser(), ns) is None
-    assert ns.formats == "html,docx,md"
+    # 3절 webbook → 다쪽 웹북도(검증 F3 V-18 — 예전에는 단일 HTML만 만들고 웹북은 조용히 건너뜀)
+    assert ns.formats == "webbook,html,docx,md"
     printed = capsys.readouterr().out.splitlines()
     assert printed[0].startswith("plan: approved")  # 보고 첫 줄은 그대로 기획 상태
-    assert "렌더 형식(기획서 3절에서): html,docx,md" in printed
+    assert "렌더 형식(기획서 3절에서): webbook,html,docx,md" in printed
     # 기획서 CLI도 같은 형식으로 판정한다(명령 문서 0단계 — 형식을 비워 둔 경우)
     assert cli.main(["check", "--doc", str(out), "--stage", "render"]) == 0
-    assert "렌더 형식(기획서 3절에서): html,docx,md" in capsys.readouterr().out
+    assert "렌더 형식(기획서 3절에서): webbook,html,docx,md" in capsys.readouterr().out
 
 
 def test_r_plan_render_explicit_format_outside_plan_still_refused_i2(tmp_path, capsys,

@@ -34,6 +34,9 @@ from techdoc_core.renderers.card_renderer import (
 from techdoc_core.renderers.html_renderer import HTMLRenderer
 from techdoc_core.schemas import format_error
 
+# 단일파일 기본 경로(-i·--cards-dir·--from-md, 폴더 모드 아님)가 만드는 형식 — 웹북은 <출력>/render/webbook/
+SINGLE_FORMATS = ("webbook", "html", "pdf", "docx", "md")
+
 
 def inject_cards_into_sections(document: Document) -> None:
     """섹션 html_content 끝에 해당 섹션의 카드 HTML을 추가."""
@@ -558,6 +561,10 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             ap.error(f"--project 설정을 읽지 못함 — {e}")
     tokens = _single_tokens(ap, args, cfg)
     formats = [f.strip() for f in args.formats.split(",") if f.strip()]
+    other = [f for f in formats if f not in SINGLE_FORMATS]
+    if other:  # 조용히 건너뛰지 않는다(검증 F3 V-18)
+        print(f"경고: 단일파일 렌더가 만들지 않는 형식 — {', '.join(other)} (덱 pptx·web_deck은 /techdoc-deck, "
+              f"이 렌더는 {', '.join(SINGLE_FORMATS)}만)", file=sys.stderr)
     if args.input:
         src = Path(args.input).resolve()
         src_dir = src.parent
@@ -569,7 +576,7 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         assets = [src]
         cards, draft = (None, src) if args.from_md else (src, None)
     cite, refs_path = _webbook_citation(ap, args, src_dir, strict=False)
-    if {"html", "pdf", "docx"} & set(formats):  # md 출력은 이 앞 게이트 대상 밖(웹북·HTML·PDF·DOCX)
+    if {"webbook", "html", "pdf", "docx"} & set(formats):  # md 출력은 이 앞 게이트 대상 밖(웹북·HTML·PDF·DOCX)
         stop = _pregate(ap, args, cards=cards, refs=refs_path, draft_dir=draft,
                         anchor=src_dir if args.input else src_dir.parent)
         if stop is not None:
@@ -587,8 +594,9 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         else:
             book = build_ir_from_md(src, out_dir, routing_config=routing, refs=refs_path,
                                     project=cfg)
-    except ValueError as e:
-        print(f"오류: {e}", file=sys.stderr)
+    except ValueError as e:  # JSON 꼴 틀림·Document 칸 틀림 포함 — 한 줄로(검증 F3 V-17)
+        print(f"오류: 입력을 읽지 못함 — {src}: {' '.join(str(e).split())[:300]} "
+              "(파일이 TechDoc 원고 JSON인지 확인한다)", file=sys.stderr)
         return 2
     if not book.title and args.title:
         book.title = args.title
@@ -616,6 +624,16 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             print(f"경고: 단일 HTML — {stats['vendor_fallback']}", file=sys.stderr)
         for m in stats.get("missing_images", []):
             print(f"경고: 단일 HTML 그림 파일 없음 — {m}", file=sys.stderr)
+    if "webbook" in formats:  # 다쪽 웹북 — 책 PDF가 인쇄하는 것과 같은 자리(검증 F3 V-18)
+        from techdoc_core.renderers.webbook import WebbookExporter
+        from techdoc_core.routing_config import DEFAULT_ROUTING
+
+        wb_dir = out_dir / "render" / "webbook"
+        stats = WebbookExporter(routing or DEFAULT_ROUTING).export_ir(
+            book, wb_dir, title=book.title or args.title, theme=tokens.theme, tokens=tokens,
+            attr_list=attr_list, refs=cite)
+        pages = stats.get("pages", stats.get("chapters", "")) if isinstance(stats, dict) else ""
+        print(f"OK: 웹북 {wb_dir / 'index.html'}" + (f" ({pages} 쪽)" if pages != "" else ""))
     if "pdf" in formats:
         code = max(code, _single_pdf(ap, args, book, cite, attr_list, out_dir / f"{base}.pdf",
                                      meta=meta))
@@ -748,6 +766,21 @@ def _plan_gate(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int | N
     return None
 
 
+def _missing_input(args: argparse.Namespace) -> int | None:
+    """입력 경로가 없으면 한 줄(경로·다음 할 일)로 알리고 종료 2 — 파이썬 추적을 보이지 않는다(검증 F3 V-17)."""
+    checks = ((args.input, "입력 파일", Path.is_file,
+               "경로를 확인한다 — 원고가 아직 없으면 /techdoc-write·/techdoc-review로 document_final.json을 먼저 만든다"),
+              (args.cards_dir, "입력 카드 폴더", Path.is_dir,
+               "경로를 확인한다 — 카드는 출력 폴더의 cards/ (/techdoc-write가 만든다)"),
+              (args.from_md, "입력 md 폴더", Path.is_dir,
+               "경로를 확인한다 — md 폴더는 /techdoc-render --tree 결과나 편집한 md 폴더"))
+    for value, what, ok, nxt in checks:
+        if value and not ok(Path(value)):
+            print(f"오류: {what} 없음 — {Path(value).resolve()} ({nxt})", file=sys.stderr)
+            return 2
+    return None
+
+
 def main() -> int:
     ensure_utf8_streams()  # Windows cp949 콘솔에서 「—」·한글 메시지로 죽지 않게 (G14)
     ap = argparse.ArgumentParser(description="Render Document to HTML/PDF/DOCX/MD")
@@ -833,6 +866,9 @@ def main() -> int:
     if args.exclude_config and not (args.webbook and args.cards_dir and not args.from_md):
         # 제외 규칙이 조용히 무시되면 전문가판이 '일반용'으로 나갈 수 있다 — 막는다 (F62)
         ap.error("--exclude-config는 --webbook --cards-dir(--from-md 아님)에서만 쓸 수 있다")
+    stop = _missing_input(args)  # 게이트보다 먼저 — 없는 경로를 「외부 원고」로 통과시키지 않는다(V-17)
+    if stop is not None:
+        return stop
     stop = _plan_gate(ap, args)  # 아무것도 만들기 전에 — 막히면 출력 폴더도 생기지 않는다
     if stop is not None:
         return stop
@@ -997,6 +1033,9 @@ def main() -> int:
     base = f"{title_clean}_{timestamp}"
 
     formats = [f.strip() for f in args.formats.split(",") if f.strip()]
+    if "webbook" in formats:  # 조용히 건너뛰지 않는다(검증 F3 V-18)
+        print("경고: --legacy 경로는 웹북을 만들지 않는다 — 웹북은 --legacy 없이(기본 경로) 다시 렌더한다",
+              file=sys.stderr)
     if {"html", "pdf", "docx"} & set(formats):  # md 출력은 이 앞 게이트 대상 밖(웹북·HTML·PDF·DOCX)
         in_dir = Path(args.input).resolve().parent
         stop = _pregate(ap, args, cards=in_dir / "cards",
