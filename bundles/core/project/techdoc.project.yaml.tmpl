@@ -1,0 +1,9 @@
+# TechDoc 프로젝트 설정 — /techdoc-new가 만든 새 프로젝트 기본값.
+# 겹침: 플러그인 본체 → 문서 종류 묶음(bundles/kinds/${kind}) → 이 파일(뒤가 이김).
+# 더 적을 수 있는 칸(번호 꼴·게이트 수준·분야 묶음 등)은 /techdoc-qc 명령 문서의 설정 예를 본다.
+schema: techdoc-project/1
+kind: ${kind}
+paths:
+  cards: output/cards
+  render_tree: output/render/tree
+  references: output/reference_list.json

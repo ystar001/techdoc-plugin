@@ -22,8 +22,8 @@ FENCE = re.compile(r"```(\w*)\n(.*?)```", re.S)
 PATHS_MARK = "<!-- techdoc:paths -->"
 
 
-def test_v06_all_24_commands_scanned():
-    assert len(DOCS) == 24
+def test_v06_all_commands_scanned():
+    assert len(DOCS) == 25  # v1.12.1 /techdoc-new 더함(24 → 25)
 
 
 @pytest.mark.parametrize("doc", DOCS, ids=lambda p: p.name)

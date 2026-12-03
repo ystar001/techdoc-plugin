@@ -44,6 +44,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **KeyRef 스키마 예시 판이 상수와 다름(검증 V-87 일부)** — `prompts/keyref_schema.md`·researcher 에이전트 KeyRef 예시의 `schema_version`을 `SCHEMA_VERSION`(0.2.0)과 같게. 연도 미상 원문 자리는 v1.13.
 - **F3 재검토 사소 넷** — ① `/techdoc-autopilot-stop`·`-status`가 새 `python -m scripts.autopilot.control stop|status --doc 출력폴더`를 부른다: 출력 폴더가 플러그인 설치 폴더 안이면 아무것도 쓰지 않고 종료 4(`plugin_output_problem`), 출력 폴더 없음은 종료 1(셸 `touch`·`$PWD` 대체값 없앰) ② `parse_approve_args`가 `--doc` 값의 역슬래시를 글자 그대로 둔다(Windows·UNC 경로, `shlex` 대신 따옴표 덩이 읽기) ③ `render.py` 웹북 주석을 사실대로(pdf와 함께면 PDF는 `webbook_print/`) ④ `qc --selftest`는 플러그인 폴더 거부보다 먼저(파일을 쓰지 않으므로). 시험 `tests/test_v1121_usability.py`.
 
+### Fixed (v1.12.1 — 작은 다듬기 ㄴ: 덱·차트·렌더)
+
+연대표 눈금이 정수 연도이고 값 라벨이 원고 자릿수 그대로며, 덱 설계 표 칸 수가 틀리면 어느 장·몇 행인지 알리고, 본문 「그림·표 N-N」이 그 도표로 가는 링크가 된다.
+
+- **연대표 소수 연도 눈금·값 라벨 자릿수 바뀜(검증 V-59)** — `timeline` 차트는 행의 시작·끝이 모두 정수이고 저자 `ticks`가 없으면 정수 간격 눈금(1·2·5×10ⁿ, 구간 5등분 대신 — `charts._int_ticks`). 값 라벨은 ```chart 펜스 JSON에 적힌 글자 그대로(`112.0`·`98.50` — 실수를 원고 글자와 함께 읽는 `_SrcFloat`, 눈금 등 셈한 값은 옛 꼴). 덱(설계 YAML) 차트는 그대로. 차트 해시 고정 시험은 `timeline` 하나만 바뀜(0~3 축 눈금이 0·1·2·3으로).
+- **덱 표 행 칸 수가 머리와 다르면 IndexError로 죽음(검증 V-61)** — 설계 읽기(`deck.spec.load_spec`)가 T4 `table`과 시각 요소 `kind: table`의 행마다 칸 수를 머리와 대조해 `DeckSpecError("<파일> [장 <id>] 표 <n>행 칸 <k> ≠ 머리 <m> — …")`, `deck_build`는 그 한 줄과 설계 파일 오류 종료 4(문서의 종료 코드 규약 그대로). 새 `spec.table_shape_problem`.
+- **덱 시안 숫자를 qc가 안 봄(검증 V-78)** — `qc --deck-draft <render/deck/draft/deck.json 또는 그 폴더>`면 V96~V98이 정식 덱 대신 시안을 본다(보고 경고 줄 「덱 대상: 시안 …」). 시안이 없으면 종료 4.
+- **본문 도표 참조가 링크가 아님, 참고문헌에서 돌아갈 길 없음(검증 V-79)** — 웹북에서 캡션(`p.caption`·차트 `figcaption`)에 앵커 id(`fig-1.1-1`·`tbl-1.1-1` — 캡션 판정 `caption_head`와 같은 번호)를 달고, 본문의 「그림 1.1-1」「표 1.1-1」을 같은 쪽·다른 쪽 그 캡션으로 잇는다(`<a class="figref">` — 캡션이 없는 번호·링크·코드·제목·캡션·mermaid 속 글은 그대로, 「지표 1-1」 같은 낱말 속 「표」는 아님). 문헌마다 책에서 처음 인용한 링크에 `id="cite-<문헌 앵커>"`를 달고 참고문헌 항목에 「본문으로」(`a.cite-back`, 인쇄 CSS에서는 숨김). 새 `webbook_md2html.caption_key`·`anchor_captions`·`link_figure_refs`, `CiteIndex.references_html(back=)`. 단일 HTML·DOCX는 그대로.
+- **틀이 요구한 목록 블록에 목록 비율 경고(검증 V-77 일부 — 목록 비율)** — `PLG-FG-high_list_ratio`(와 `check_quality` 서식 게이트)가 절 제목에 「장단점」「근거·인용」「근거 목록」「인용 목록」이 든 블록을 셈에서 뺀다(`format_metrics.LIST_REQUIRED_BLOCKS`·`list_required_keys`, `measure_format(list_exempt=)`). 설명형 블록의 목록 과다는 그대로 잡는다.
+- **웹 덱 강조 막대가 막대 두 종류에서만(F4 재검토 사소 ①)** — `highlight`를 누적(`stacked`·`stacked_bar`)·선(`line`, 첫 계열 점 표지)에서도 PPTX와 같은 점에 칠한다. 도넛은 PPTX도 조각마다 범주색이라 둘 다 칠하지 않는다.
+- **qc가 로마 숫자 장 `I.1`을 별첨으로 셈** — `card_id.parse_card_id_parts`가 번호 꼴 설정이 없어도 렌더 라우팅 기본 규칙과 같은 판정(`routing_config.roman_chapter` — I·V·X 머리 + 점 + 숫자)이면 본문으로. `C.1`·`D1.L2`·`I-1`은 별첨 그대로.
+- **`render -i document_final.json`이 결론·핵심요약을 빠뜨림** — standard 경로(Document → IR)도 원고 JSON의 카드 `conclusion`·`quick_summary`(한 줄 정리·요점 포함)를 카드 경로와 같게 싣고, 렌더에 실리지 않는 칸(모델이 읽지 않는 최상위 칸·`quick_summary` 하위·별첨 `org_chart` 등)을 「경고: 렌더에 실리지 않은 칸」으로 알린다(F1 V-04와 같은 규칙). 새 `document_ir.document_field_report`, `document_cards(raw=)`·`build_ir_from_document(raw=)`. 시험 `tests/test_v1121_deck_chart.py`.
+
+### Added (v1.12.1 — 새 프로젝트 만들기)
+
+새 프로젝트가 처음부터 플러그인 규약(설정·기획서·공통 규율 참조)을 갖추고, 사용자는 명령 하나 뒤 `/techdoc-plan`으로 시작한다.
+
+- **`/techdoc-new <상위 폴더>/<이름> [--kind tech_report|methodology] [--title "제목"] [--dry-run]`** (사용자 요청 2026-12-03, 결정 E40) — 새 `scripts/new_project.py`(Layer 4, LLM 0회)가 `CLAUDE.md`(제목·문서 종류 설명·「프로젝트 고유 사항」 자리·가장 가까운 상위 `CLAUDE.md`의 상대 경로 참조 한 줄 — 없으면 줄 없음)·`techdoc.project.yaml`(`schema`·`kind`·`paths` — qc `find_output_dir`가 바로 찾음)·`output/plan/기획서.md`(기획서 틀, 제목만 채움)를 만든다. 틀 `bundles/core/project/`(`CLAUDE.md.tmpl`·`techdoc.project.yaml.tmpl`), 문서 종류는 `bundles/kinds/`에 있는 것만. 절대 경로만, 플러그인 설치 폴더 안은 거부(종료 4), 폴더가 이미 있으면 무엇이 있는지 알리고 아무것도 쓰지 않음(종료 1). 끝 안내 — 그 폴더의 새 세션에서 칠 `/techdoc-plan "제목" -o "…/output"`, 상위에 `plugin_findings.md`가 있으면 그 경로. 일일로그·findings는 쓰지 않는다. 슬래시 명령 24 → 25종. 시험 `tests/test_new_project.py`(임시 폴더만).
+
 ## [1.12.0] — 2026-12-02
 
 이 판의 줄기: **기획 우선 게이트**(`/techdoc-plan` → 사용자 `/techdoc-plan-approve` 뒤에만 조사·작성·렌더) · **발표자료**(`/techdoc-deck`·콘티 승인 `/techdoc-deck-approve`, 웹 덱·PPTX) · **중간 표현 IR 렌더**(웹북·단일파일 HTML·책 조판 PDF·DOCX·MD가 같은 IR에서, 저자-연도 인용) · **디자인 토큰**(값은 토큰 파일에만) · **원칙 주입·P0 최우선 규칙** · **규칙 기록 꼴과 헌장** · 게이트 90 → 107종. 슬래시 명령 20 → 24종(`/techdoc-plan`·`/techdoc-plan-approve`·`/techdoc-deck`·`/techdoc-deck-approve`). 수준별 판(일반용·요약본)은 **다음 판에서 제공 예정** — 이 판은 원본(전문가용)만 만든다.

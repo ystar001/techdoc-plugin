@@ -1,0 +1,18 @@
+# ${title}
+
+TechDoc 플러그인으로 만드는 문서 프로젝트 — 문서 종류 `${kind}`: ${kind_desc}
+
+## 프로젝트 고유 사항
+
+> 이 프로젝트에만 해당하는 것만 적는다(범위·독자·자료 위치·약속). 공통 규율은 상위 문서를 따른다.
+
+- 범위:
+- 독자:
+- 자료 위치:
+
+## 진행
+
+- 기획서: `output/plan/기획서.md` — `/techdoc-plan`이 인터뷰로 채우고, 승인은 사용자가 `/techdoc-plan-approve`를 직접 입력한다.
+- 설정: `techdoc.project.yaml` (문서 종류 `${kind}`, 출력 폴더 `output/`).
+- 작성·검토·렌더·qc는 플러그인 명령으로 한다(`/techdoc-write`·`/techdoc-review`·`/techdoc-render`·`/techdoc-qc`).
+${parent_ref}

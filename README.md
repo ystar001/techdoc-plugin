@@ -39,7 +39,7 @@
   - [21. 자주 하는 작업 패턴 6종](#21-자주-하는-작업-패턴-6종)
   - [22. 핵심 파일 예시](#22-핵심-파일-예시)
 - [PART Ⅴ. 명령·옵션 레퍼런스](#part-ⅴ-명령옵션-레퍼런스)
-  - [23. 슬래시 명령 전체 (24종)](#23-슬래시-명령-전체-24종)
+  - [23. 슬래시 명령 전체 (25종)](#23-슬래시-명령-전체-25종)
   - [24. 주요 옵션 상세](#24-주요-옵션-상세)
 - [PART Ⅵ. 운영·배포](#part-ⅵ-운영배포)
   - [25. 설치 경로 4종](#25-설치-경로-4종)
@@ -67,7 +67,7 @@ TechDoc은 **AI 기술보고서 자동 생성 + LLM Wiki 누적을 지원하는 
 - ⭐ **LLM Wiki 누적** (D 하이브리드: 옵시디언·MkDocs·표준 마크다운 호환)
 - ⭐ **자체 업데이트** (`/techdoc-update`로 새 버전 자동 갱신)
 
-하도록 설계된 **24종 슬래시 명령 + 3종 Subagent + 34종 프롬프트(+공통 8종·지시문 틀 8종) + 160+ Python 모듈**의 종합 도구입니다. v1.12부터는 **기획서를 먼저 쓰고 사용자가 승인한 뒤에만** 조사·작성·렌더가 진행되고(`/techdoc-plan` → `/techdoc-plan-approve`), 같은 원고로 발표자료(`/techdoc-deck`, 웹 덱·PPTX)를 만듭니다. 수준별 판(일반용·요약본)은 다음 판에서 제공 예정입니다.
+하도록 설계된 **25종 슬래시 명령 + 3종 Subagent + 34종 프롬프트(+공통 8종·지시문 틀 8종) + 160+ Python 모듈**의 종합 도구입니다. v1.12부터는 **기획서를 먼저 쓰고 사용자가 승인한 뒤에만** 조사·작성·렌더가 진행되고(`/techdoc-plan` → `/techdoc-plan-approve`), 같은 원고로 발표자료(`/techdoc-deck`, 웹 덱·PPTX)를 만듭니다. 수준별 판(일반용·요약본)은 다음 판에서 제공 예정입니다.
 
 ## 2. 대상 사용자
 
@@ -169,7 +169,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── plugin.json                              # 이름·버전·설명
 │   └── marketplace.json                         # 자체 마켓플레이스
 │
-├── commands/                                    # 24종 슬래시 명령
+├── commands/                                    # 25종 슬래시 명령
 │   ├── techdoc.md            techdoc-outline.md
 │   ├── techdoc-research.md   techdoc-write.md
 │   ├── techdoc-review.md     techdoc-render.md
@@ -180,6 +180,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── techdoc-enrich.md                                 # ⭐ v1.9.x (서식 소급 개선, F25)
 │   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 107종 (F85·F86·F75·F82·F71)
 │   ├── techdoc-demo.md       techdoc-update.md          # ⭐ v1.1.0
+│   ├── techdoc-new.md                                   # v1.12.1 새 프로젝트 만들기(폴더·CLAUDE.md·설정·기획서 틀)
 │   ├── techdoc-export-wiki.md                           # ⭐ v1.1.0
 │   ├── techdoc-export-notion.md                         # ⭐ v1.2.0
 │   ├── techdoc-autopilot.md                             # ⭐ v1.3.0
@@ -227,6 +228,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
 │   ├── render.py          monitor.py     doctor.py
 │   ├── build_release.py
+│   ├── new_project.py                                   # v1.12.1 /techdoc-new — 새 프로젝트 폴더(틀 bundles/core/project/)
 │   ├── update_plugin.py                                 # ⭐ v1.1.0 (v1.12.1 마켓 위치도 새 판으로, V-89)
 │   ├── export_wiki.py                                   # ⭐ v1.1.0
 │   └── wiki/                                            # ⭐ v1.1.0 신규
@@ -248,6 +250,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   │             style.yaml · terms.schema.yaml           # v1.12 문체 금지 목록(번역투·명사 나열, R5)·용어 대장 형식 (D6)
 │   │             principles.yaml                          # v1.12 P0 최우선 규칙(반드시 하지 말 것·반드시 할 것, R1-1·F103)
 │   │             plan/ (plan_template.md · sections.yaml)  # v1.12 기획서 틀·절 정의 techdoc-plan/1 (결정 E24)
+│   │             project/ (CLAUDE.md.tmpl · techdoc.project.yaml.tmpl)  # v1.12.1 /techdoc-new 새 프로젝트 틀
 │   │             deck/ (usages.yaml)                      # v1.12 덱 쓰임새 4종 기본 틀 — 안내만, 상한 아님 (결정 E25)
 │   │             deck/ (principles.yaml · roles.yaml)     # v1.12 덱 디자인 방법 — 출처 있는 원칙 19개(DP-NN)·장 역할 패턴 15종·의미색 이름·검토 다섯 물음 (결정 E25·요구 R4)
 │   │             dicts/deck_plan_words.json               # v1.12 덱 화면 기획 낱말 사전(「기획은 무대 뒤에」, h4 V98이 읽음)
@@ -380,6 +383,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   plan_gate.py (기획 CLI — 승인·목차 파생·이전, v1.12)   │
 │   deck_shell.py (발표 스킬 껍데기 진입점, v1.12-h6)      │
 │   install_deck_shell.py (껍데기 설치·백업·되돌리기, h6)  │
+│   new_project.py (/techdoc-new 새 프로젝트, v1.12.1)     │
 ├─────────────────────────────────────────────────────────┤
 │ Layer 3  품질·진단·마이그레이션                          │
 │   check_quality.py (Phase A 23지표)                      │
@@ -1049,13 +1053,14 @@ techdoc_auto: true
 
 # PART Ⅴ. 명령·옵션 레퍼런스
 
-## 23. 슬래시 명령 전체 (24종)
+## 23. 슬래시 명령 전체 (25종)
 
 | 그룹 | 명령 | 핵심 역할 | 소요 |
 |---|---|---|---|
 | **유틸** | `/techdoc-doctor` | 환경 진단 (22개 항목 — v1.12-h5 덱: python-pptx·Pillow·덱 글꼴, PowerPoint 선택) | 5초 |
 | | `/techdoc-demo` | 3분 smoke test — v1.12부터 승인된 기획서 fixture를 동봉해 전체 기획 게이트로 렌더(`plan: approved`) | 3분 |
 | | `/techdoc-update` ⭐ | plugin 자체 자동 갱신 | 30초 |
+| | `/techdoc-new` (v1.12.1) | 새 프로젝트 만들기 — `<상위 폴더>/<이름>`에 `CLAUDE.md`(상위 공통 규율 참조 줄)·`techdoc.project.yaml`(`--kind`)·`output/plan/기획서.md` 틀을 만들고(있는 폴더는 덮어쓰지 않음, 종료 1) 새 세션에서 칠 `/techdoc-plan` 줄을 알린다. `--dry-run`·`--title` | 즉시 |
 | **기획** (v1.12) | `/techdoc-plan` | S0 기획 — 인터뷰(추정 금지)·예비 조사(공개 주제어)·기획서 초안·다관점 검토(독자·분야 전문가·편집자·디자이너·청중)·완전성 검사 V101~V103 → 승인 안내에서 멈춤 (결정 E24) | 10~30분(사용자 답 포함) |
 | | `/techdoc-plan-approve` | 기획서 승인 도장 — 사용자가 승인 토큰을 직접 입력할 때만(모델 호출 금지), 성공 뒤 목차 파생 `plan_gate outline` | 즉시 |
 | **파이프라인** | `/techdoc-outline` | Step 1 구조 설계 — v1.12부터 S0 기획 안의 도구(장 구성 초안). 승인 뒤 목차는 `python -m scripts.plan_gate outline`이 기획서에서 만든다 | 30초~2분 |
@@ -1138,7 +1143,8 @@ techdoc_auto: true
 | `/techdoc-render --webbook` 본문 쪽 (v1.12) | 켜짐 | (옵션 없음) | IR(`render/ir`)에서 렌더. **전문 검색**: 쪽마다 `{u, t, h: [소제목], x: 쪽 전문}`(글자 상한 없음), `assets/search/manifest.js` + 쪽 경계 조각 `NN.js`를 검색창을 처음 쓸 때 불러옴, 결과는 제목·소제목·문맥 한 줄, 누르면 그 쪽의 첫 자리 표시(`/`·Ctrl+K) · **경로** 부 › 장 › 절(장은 routing `chapters` 라벨이 있을 때) · 오른쪽 **「이 페이지」** 레일(h2·h3, 현재 절 표시·인쇄 단추) · **상자 5종** `!!! 정의|주의|수식|핵심|예시 "제목"` → class `definition`·`caution`·`formula`·`key`·`example`(영문 이름도 받음, 모르는 종류는 기본 상자) · **글자 단계** 본문(`web.size.body`) > 표 = 캡션 = 그림(`web.size.small`), 그림·표 옆 `*캡션*` 줄은 `p.caption` · mermaid·MathJax는 **동봉본**을 그 쪽에 필요할 때만 실음(CDN 없음, 오프라인·인쇄). 같은 입력 → 같은 바이트 (F93 부분 대응) |
 | `/techdoc-qc <root> --config` | `<root>/techdoc.project.yaml` | 파일 경로 | 층·번호 꼴·문서 종류(`kind`)·끄기·면제·수준·`extra` 설정 |
 | `/techdoc-qc --gates` | (전부) | `V8,V68,…` | 지정한 게이트만 실행 |
-| `/techdoc-qc --json` | 카드 폴더의 부모/`qc_report.json` | 파일 경로 | 결과 JSON 위치 |
+| `/techdoc-qc --json` | 카드 폴더의 부모/`qc_report.json` | 파일 경로 | 결과 JSON 위치. 원고 없는 기획 단계 보고는 기본 `qc_report.plan.json`(본 qc가 덮지 않음, v1.12.1 V-86) |
+| `/techdoc-qc --deck-draft` (v1.12.1) | (정식 덱) | 시안 `render/deck/draft/deck.json` 또는 그 폴더 | 덱 게이트(V96~V98)가 정식 덱 대신 **시안**을 본다 — 시안 숫자도 원고와 대조(V-78). 없으면 종료 4 |
 | `/techdoc-qc --selftest` · `--all` | — | — | 게이트 자기검사만 · 지적을 게이트마다 전부 출력 |
 | `/techdoc-qc` 교정기 제안 | — | — | fail 게이트마다 맞는 본체 교정기를 `[교정기 제안]` 줄·`qc_report.json` `fix_suggestions`로 — 실행하지 않음 (v1.12-f2-2) |
 | `/techdoc-qc <root> --recurring [qc_report.json …]` | (끔) | 보고 경로들(없으면 root 아래 `qc_report*.json`) | **반복 실수 후보**(요구 R1-3) — 게이트를 돌리지 않고 보고 여럿에서 같은 규칙이 서로 다른 문서 `extra.recurring.min_docs`(기본 3) 이상 또는 한 문서의 판·회차 `min_editions`(기본 2) 이상 지적되면 후보로 `recurring_report.json`·`.md`에. 분량 게이트(명세 `measure: size`)는 「분량 게이트 — P0 승격 대상 아님」, 이미 P0인 규칙은 「이미 P0 — 그래도 되풀이됨」으로 따로. 판 이름(`--edition`) 없는 보고는 문서마다 한 판. P0 초안·보기 자리·교정기를 싣고 **보고만**(principles.yaml은 사람이 고친 뒤 `check_prompts --sync-p0`). `--doc`·`--edition`은 보통 실행 때 보고에 문서·판 이름을 적는다 (v1.12-f2-3) |

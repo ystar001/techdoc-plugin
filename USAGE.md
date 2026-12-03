@@ -1,6 +1,6 @@
 # TechDoc Plugin 사용법
 
-> **v1.12.0** | 설치: [INSTALL.md](INSTALL.md) | 명령 24종
+> **v1.12.0** | 설치: [INSTALL.md](INSTALL.md) | 명령 25종
 
 v1.12부터 모든 문서는 **기획서를 먼저 쓰고 사용자가 승인한 뒤에만** 조사·작성·렌더·덱이 열린다. 순서는 **기획 → 사용자 승인 → 조사·작성·검토 → 렌더(웹북·책 PDF) → 덱**이다.
 
@@ -247,13 +247,17 @@ Anthropic API 키는 필요 없다 — Claude Code 세션 자격증명을 쓴다
 
 ---
 
-## 14. 명령 24종
+## 14. 명령 25종
 
 ```
 # 진단·점검
 /techdoc-doctor                                         환경 진단 22항목
 /techdoc-demo [--output DIR]                            3분 점검
 /techdoc-update [--check|--force]                       최신 판으로 갱신
+
+# 새 프로젝트 (v1.12.1)
+/techdoc-new 상위폴더/이름 [--kind tech_report|methodology] [--title "제목"] [--dry-run]
+                                                        폴더·CLAUDE.md·설정·기획서 틀 → 그 폴더 새 세션에서 /techdoc-plan
 
 # 기획 (v1.12 — 가장 먼저)
 /techdoc-plan "제목" [--toc FILE] [--kind …] [--formats …] [-o DIR]

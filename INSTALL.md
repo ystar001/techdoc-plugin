@@ -1,6 +1,6 @@
 # TechDoc Plugin 설치 가이드
 
-> **v1.12.0** — Claude Code 플러그인 · 슬래시 명령 24종 · Python 3.10 이상 · 사용법은 [USAGE.md](USAGE.md)
+> **v1.12.0** — Claude Code 플러그인 · 슬래시 명령 25종 · Python 3.10 이상 · 사용법은 [USAGE.md](USAGE.md)
 
 ---
 
@@ -38,7 +38,7 @@ unzip techdoc-plugin-v1.12.0.zip -d ~/.claude/plugins/techdoc-plugin
 ~/.claude/plugins/techdoc-plugin/
 ├── .claude-plugin/        plugin.json · marketplace.json
 ├── agents/                researcher · writer · reviewer
-├── commands/              슬래시 명령 24종
+├── commands/              슬래시 명령 25종
 ├── prompts/               지시문 (+ _shared · briefs)
 ├── scripts/               결정론적 Python 도구 (LLM 호출 0회)
 ├── techdoc_core/          렌더러·품질 게이트·기획 게이트
@@ -126,9 +126,9 @@ claude --plugin-dir .
 
 ## 설치 후 확인
 
-### 1. 명령 24종
+### 1. 명령 25종
 
-`/help` 목록에 `/techdoc`·`/techdoc-plan`·`/techdoc-deck`·`/techdoc-qc` 등 **24개**가 보이면 된다.
+`/help` 목록에 `/techdoc`·`/techdoc-new`·`/techdoc-plan`·`/techdoc-deck`·`/techdoc-qc` 등 **25개**가 보이면 된다.
 `/techdoc-plan-approve`·`/techdoc-deck-approve`는 **사용자만 입력하는 승인 명령**이다(`disable-model-invocation`) — Claude·autopilot·서브에이전트는 이 둘을 부르지 않는다.
 
 ### 2. 3분 점검
