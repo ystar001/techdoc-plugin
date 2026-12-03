@@ -64,11 +64,10 @@
 - 카드 단위 재작성 후 필수 교정 1회
 
 ## 출력 형식
-문단별 교정 적용 후 HTML fragment 반환. 변경 요약도 함께:
+문단별 교정을 카드 파일(`cards/<card_id>_card.json`)의 절 `sections.<secN>.body`에 적용해 같은 파일에 카드 꼴 그대로 저장한다(검증 V-62, 저장 전 상태는 `cards/_backup/`). 변경 요약을 함께 돌려준다:
 ```json
 {
-  "section_id": "1.1",
-  "edited_html": "<section>...",
+  "card_id": "1.1.1",
   "corrections": 12,
   "categories": {
     "맞춤법": 3,

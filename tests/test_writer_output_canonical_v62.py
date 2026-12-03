@@ -158,9 +158,13 @@ def test_v62_card_meta_rendered_in_card_md():
     _t, md = mt.render_group_md("1.1", [card])
     assert "## 개요 정보" in md and md.index("## 개요 정보") < md.index("## 배경")
     assert "- **수행 기관**: 합성 연구소" in md and "- **연구 책임자**: 합성 책임자" in md
-    assert "- **partner**: 합성 협력처" in md  # 모르는 키도 버리지 않는다
+    # 모르는 키는 독자 글에 싣지 않고 렌더 보고가 알린다(fix round 2 N2 — 작성용 키가 새지 않게)
+    assert "partner" not in md and "합성 협력처" not in md
     assert "meta" in mt.RENDERED_CARD_FIELDS
-    assert mt.card_field_report([card])["unknown"] == {}
+    rep = mt.card_field_report([card])
+    assert rep["unknown"] == {} and rep["meta_unknown"] == {"meta.partner": 1}
+    assert any("실리지 않은 meta 키 1개" in ln and "meta.partner" in ln
+               for ln in mt.card_field_report_lines(rep))
     # 옛 standard 경로(document_ir)가 sections에 넣은 「개요 정보」와 겹치지 않는다
     legacy = {"card_id": "1.1", "title": "합성", "meta": PROJECT_META,
               "sections": {"meta": {"title": "개요 정보", "body": "- **수행 기관**: 합성 연구소"},
@@ -169,6 +173,29 @@ def test_v62_card_meta_rendered_in_card_md():
     # meta가 없거나 비면 렌더는 그대로
     base = mt.render_group_md("1.1", [{**card, "meta": None}])[1]
     assert mt.render_group_md("1.1", [{**card, "meta": {}}])[1] == base
+
+
+def test_v62_split_card_meta_once(tmp_path):
+    """분할 조각 여럿에 meta가 있어도 「개요 정보」는 한 번(첫 조각 것), 다르면 렌더 보고가 알린다(N3)."""
+    from techdoc_core.renderers import markdown_tree as mt
+
+    def piece(k: int, meta: dict) -> dict:
+        return {"card_id": f"A.1.L{k}", "parent_id": "A.1", "title": "[프로젝트 심층분석] 합성",
+                "meta": meta, "sections": {"sec1": {"title": f"블록 {k}", "body": "글."}}}
+
+    same = [piece(1, PROJECT_META), piece(2, PROJECT_META)]
+    _t, md = mt.render_group_md("A.1", same)
+    assert md.count("## 개요 정보") == 1
+    assert mt.card_field_report(same)["meta_split"] == {}
+    diff = [piece(1, PROJECT_META), piece(2, {**PROJECT_META, "budget": "2억 원"})]
+    _t, md = mt.render_group_md("A.1", diff)
+    assert md.count("## 개요 정보") == 1 and "1억 원" in md and "2억 원" not in md
+    rep = mt.card_field_report(diff)
+    assert rep["meta_split"] == {"A.1": 1}
+    assert any("첫 조각 것만" in ln for ln in mt.card_field_report_lines(rep))
+    # 첫 조각에 meta가 없으면 meta가 있는 다음 조각 것이 실린다(잃지 않음)
+    late = [piece(1, {}), piece(2, PROJECT_META)]
+    assert mt.render_group_md("A.1", late)[1].count("합성 연구소") == 1
 
 
 def test_v62_card_meta_in_all_formats(tmp_path):
@@ -265,9 +292,10 @@ def test_v62_deepdive_writes_card_form():
 # ── fix round 1 I1: writer가 읽는 지시문이 모두 같은 카드 꼴을 말한다 ──────────────────────────
 CARD_PROMPTS = ("prompts/tech_card.md", "prompts/project_card.md", "prompts/product_card.md",
                 "prompts/appendix_tech.md", "prompts/appendix_project.md",
-                "prompts/section_write.md", "prompts/section_revise.md")
+                "prompts/section_write.md", "prompts/section_revise.md",
+                "prompts/section_analysis.md", "prompts/edit_rules.md")  # fix round 2 N1
 OLD_OUTPUT_MARKS = ("JSON with", "block keys", "updated_blocks", "revised_html", "HTML fragment",
-                    "카드 HTML", "섹션 HTML", "overview_html")
+                    "카드 HTML", "섹션 HTML", "overview_html", "edited_html")
 
 
 def _output_section(text: str) -> str:
@@ -290,12 +318,14 @@ def test_v62_prompt_card_examples_match_schema():
 
     files = [*(ROOT / "prompts").glob("*.md"), *(ROOT / "prompts" / "_shared").glob("*.md"),
              *(ROOT / "agents").glob("*.md")]
-    seen = 0
+    seen: set[str] = set()
     for p in files:
         for block in re.findall(r"```json\n(.*?)```", p.read_text(encoding="utf-8"), re.S):
             if '"card_id"' not in block or '"sections"' not in block:
                 continue
             data = json.loads(block)  # 카드 예시는 그대로 읽히는 JSON이어야 한다
             SelfModelCardSchema.model_validate(data)
-            seen += 1
-    assert seen >= 3
+            seen.add(p.name)
+    # 종합 분석 지시문도 검사 대상(fix round 2 N1)
+    assert {"section_write.md", "section_revise.md", "section_analysis.md",
+            "card_layout_conventions.md", "techdoc-writer.md"} <= seen

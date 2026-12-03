@@ -64,7 +64,8 @@ RENDERED_CARD_FIELDS: tuple[str, ...] = (
     # 검증 V-62 fix round 1 C1). 옛 standard 경로(`document_ir._meta_section`)와 같은 라벨
     "meta",
 )
-# 카드 `meta` 키 → 독자 라벨(옛 standard 경로 `document_ir`와 같은 말). 모르는 키는 키 이름 그대로 싣는다
+# 카드 `meta` 키 → 독자 라벨(옛 standard 경로 `document_ir`와 같은 말). 모르는 키는 독자 글에
+# 싣지 않고(작성용 키가 새지 않게) 렌더 보고가 「실리지 않은 meta 키」로 알린다(card_field_report)
 CARD_META_LABELS: dict[str, str] = {
     "institution": "수행 기관", "pi": "연구 책임자", "period": "기간", "budget": "예산",
     "sponsor": "자금원", "model": "모델", "maker": "제조사", "country": "국가",
@@ -191,8 +192,22 @@ def card_field_report(cards) -> dict[str, dict[str, int]]:
     known = rendered | set(CARD_META_FIELDS) | set(CARD_NOTE_FIELDS) | {"quick_summary"}
     notes: dict[str, int] = {}
     unknown: dict[str, int] = {}
+    meta_unknown: dict[str, int] = {}
+    first_meta: dict[str, dict] = {}  # 분할 묶음(parent_id)별 meta가 있는 첫 조각의 meta
+    meta_split: dict[str, int] = {}
     for src in cards:
         card = load_card(src)
+        meta = card.get("meta")
+        if isinstance(meta, dict) and meta:
+            for k, v in meta.items():  # 「개요 정보」에 싣지 않는 키(검증 V-62 fix round 2 N2)
+                if str(k) not in CARD_META_LABELS and _present(v):
+                    meta_unknown[f"meta.{k}"] = meta_unknown.get(f"meta.{k}", 0) + 1
+            parent = str(card.get("parent_id") or "").strip()
+            if parent:  # 분할 조각 — 「개요 정보」는 첫 조각 것만 실린다(N3)
+                if parent not in first_meta:
+                    first_meta[parent] = meta
+                elif meta != first_meta[parent]:
+                    meta_split[parent] = meta_split.get(parent, 0) + 1
         for key, val in card.items():
             if not _present(val):
                 continue
@@ -212,7 +227,9 @@ def card_field_report(cards) -> dict[str, dict[str, int]]:
                 if k in _BLOCKS_META_KEYS and _present(v):
                     name = f"blocks.{k}"
                     notes[name] = notes.get(name, 0) + 1
-    return {"notes": dict(sorted(notes.items())), "unknown": dict(sorted(unknown.items()))}
+    return {"notes": dict(sorted(notes.items())), "unknown": dict(sorted(unknown.items())),
+            "meta_unknown": dict(sorted(meta_unknown.items())),
+            "meta_split": dict(sorted(meta_split.items()))}
 
 
 def card_field_report_lines(report: dict[str, dict[str, int]]) -> list[str]:
@@ -225,6 +242,13 @@ def card_field_report_lines(report: dict[str, dict[str, int]]) -> list[str]:
         out.append(f"경고: 렌더에 실리지 않은 칸 {len(report['unknown'])}종 — "
                    + " · ".join(f"{k} {n}장" for k, n in report["unknown"].items())
                    + " (독자 글이면 실리는 칸으로 옮기거나 렌더러에 칸을 더할 것)")
+    if report.get("meta_unknown"):
+        out.append(f"알림: 렌더에 실리지 않은 meta 키 {len(report['meta_unknown'])}개 — "
+                   + " · ".join(f"{k} {n}장" for k, n in report["meta_unknown"].items())
+                   + " (「개요 정보」는 markdown_tree.CARD_META_LABELS 키만 싣는다 — 독자 글이면 본문 절로)")
+    if report.get("meta_split"):
+        out.append("알림: 분할 카드 뒤 조각의 meta가 첫 조각과 다름 — 「개요 정보」는 첫 조각 것만 실림: "
+                   + " · ".join(f"{k} {n}장" for k, n in report["meta_split"].items()))
     return out
 
 _BLOCKS_META_KEYS = {
@@ -476,10 +500,11 @@ def card_meta_md(card: dict) -> str:
     if not isinstance(meta, dict) or not meta or (isinstance(secs, dict) and "meta" in secs):
         return ""
     rows = []
-    for k, v in meta.items():
+    for k, v in meta.items():  # 알려진 키만 한국어 이름으로 — 모르는 키는 싣지 않고 렌더 보고가 알린다
+        label = CARD_META_LABELS.get(str(k))
         val = _meta_value(v)
-        if val:
-            rows.append(f"- **{CARD_META_LABELS.get(str(k), str(k))}**: {val}")
+        if label and val:
+            rows.append(f"- **{label}**: {val}")
     return "\n".join(rows)
 
 
@@ -576,8 +601,14 @@ def render_merged_md(parent_id: str, cards: list[dict | Path], heading_level: in
     out = [f"{h1} {parent_id} — {parent_title}".rstrip(" —"), ""]
 
     all_refs: list[str] = []
+    meta_shown = False
     for c in cards:
         card = load_card(c)
+        # 「개요 정보」는 분할 묶음에 한 번 — meta가 있는 첫 조각 것만(다른 조각 meta가 다르면 렌더 보고가 알림)
+        if card_meta_md(card):
+            if meta_shown:
+                card = {**card, "meta": None}
+            meta_shown = True
         box = quick_summary_box(card)  # 분할 조각마다 제 요약을 그 조각 앞에
         if box:
             out += [box.rstrip("\n"), ""]

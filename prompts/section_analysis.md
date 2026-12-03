@@ -48,4 +48,19 @@
 - [ ] 섹션 요약 (section-summary 컴포넌트)
 
 ## 출력 형식
-HTML fragment. 순서대로 매트릭스 → 타임라인 → 차트 placeholder → 요약. 각 구성 요소 앞에 짧은 도입 문단(1~2문장).
+종합 분석 카드 하나 `cards/<섹션 id>.<마지막 순번>_card.json`(검증 V-62 — `_shared/card_layout_conventions.md` 「카드 종류별 블록 → 절」의 종합 분석 행): 최상위 `card_id`·`parent_id`(`""`)·`type: "analysis"`·`title`·`sections`·`ref_ids`. 구성 요소를 차례대로 `sections.sec1`부터 `{"title": "<구성 요소 이름>", "body": "<마크다운>"}` — 비교 매트릭스(마크다운 표 + 정본 캡션 `**표 1.1.5-1.** 제목`) → 타임라인(표 또는 목록) → 섹션 요약. 각 구성 요소 앞에 짧은 도입 문단(1~2문장). 차트는 명세를 `figures/<카드 id>_charts.json`에 두고 그린 그림을 카드 `figures`로(캡션 `"그림 1.1.5-1. 제목"`), 도식은 `diagrams`.
+
+```json
+{
+  "card_id": "1.1.5",
+  "parent_id": "",
+  "type": "analysis",
+  "title": "종합 분석",
+  "sections": {
+    "sec1": {"title": "비교 매트릭스", "body": "**표 1.1.5-1.** 기술별 평가 축\n\n| 기술 | 비용 | 성숙도 |\n|---|---|---|\n| 가 | 중 | 상 |"},
+    "sec2": {"title": "타임라인", "body": "- 2021년: 첫 실증 [REF-001]."},
+    "sec3": {"title": "섹션 요약", "body": "표 1.1.5-1에서 보듯 …"}
+  },
+  "ref_ids": ["REF-001"]
+}
+```
