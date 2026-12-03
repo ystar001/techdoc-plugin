@@ -227,7 +227,6 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── check_quality.py   format_gate.py             # v1.11.0부터 qc 측정 코드를 부르는 래퍼(계약 불변)
 │   ├── render.py          monitor.py     doctor.py
 │   ├── build_release.py
-│   ├── build_body_fonts.py                       # v1.12.1 동봉 본문 글꼴 만들기 — 정적 TTF → WOFF2(글자 그대로), sha256 출력 (V-90)
 │   ├── update_plugin.py                                 # ⭐ v1.1.0 (v1.12.1 마켓 위치도 새 판으로, V-89)
 │   ├── export_wiki.py                                   # ⭐ v1.1.0
 │   └── wiki/                                            # ⭐ v1.1.0 신규
@@ -376,7 +375,6 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   render.py (전체 렌더링 플로)                           │
 │   deck_build.py (설계 YAML → PPTX 덱, v1.12-h2 E23)      │
 │   build_release.py (배포 ZIP 빌드)                       │
-│   build_body_fonts.py (동봉 본문 글꼴 WOFF2, v1.12.1)    │
 │   update_plugin.py (자체 갱신, v1.1.0)                   │
 │   export_wiki.py (wiki 통합, v1.1.0)                     │
 │   plan_gate.py (기획 CLI — 승인·목차 파생·이전, v1.12)   │
@@ -1297,7 +1295,7 @@ Python 3.10+, pydantic, rapidfuzz, matplotlib, pyyaml, jinja2, rich, pymupdf, ht
 
 웹북 동봉 라이브러리(v1.12, 브라우저용 — 파이썬 의존성 아님): mermaid 11.4.1 (MIT, 2.57 MB)·MathJax 3.2.2 `tex-svg-full.js` (Apache-2.0, 2.28 MB, 모든 TeX 확장·글꼴 내장 한 파일). `techdoc_core/renderers/assets/vendor/`에 LICENSE·판(README)·무결성 목록 `MANIFEST.sha256`과 함께 들어 있어 **배포 ZIP이 약 4.9 MB(압축 약 1.5 MB) 커진다**. 공개 경계 검사·발행 앞단 점검은 목록과 맞는 동봉 파일만 건너뛰고 목록 밖·해시 다름은 막는다. 웹북 출력에는 쓰는 쪽이 있을 때만 `assets/vendor/`로 복사된다.
 
-본문 글꼴 동봉(Pretendard, OFL — v1.12.1, 검증 V-90): Pretendard 1.201 정적 굵기 400·600·700·800을 글자 하나 빼지 않고 WOFF2로 담은 4파일(약 3.1 MB, 이미 압축된 꼴이라 **배포 ZIP도 약 3.1 MB 커진다**)과 `OFL.txt`(저작권 표시·SIL OFL 1.1)가 `assets/vendor/pretendard/`에 무결성 목록과 함께 있다. 책 PDF는 시스템 글꼴을 찾지 않고 이 파일로 본문을 찍는다(Pretendard가 없는 PC에서도 본문이 내장 글꼴, Type3 아님). 웹북은 설치된 Pretendard를 먼저 쓰고 없으면 출력 `assets/vendor/pretendard/`의 파일을 싣는다(웹북 출력 약 3.1 MB 증가). 토큰 `font.body` 첫 글꼴을 다른 글꼴로 바꾼 프로젝트에는 면을 걸지 않는다. 다시 만들기는 `python -m scripts.build_body_fonts --src <정적 TTF 폴더>`(fontTools·brotli).
+본문 글꼴 동봉(Pretendard, OFL — v1.12.1, 검증 V-90): 공식 배포본 Pretendard 1.3.9의 정적 WOFF2(`dist/web/static/woff2/`, 전체 글자 — 부분집합 판 아님) 굵기 400·600·700·800 4파일을 **고치지 않고**(약 3.1 MB, 이미 압축된 꼴이라 **배포 ZIP도 약 3.1 MB 커진다**) 공식 `LICENSE`(저작권·예약 글꼴 이름 Pretendard·SIL OFL 1.1 원문 그대로)와 함께 `assets/vendor/pretendard/`에 무결성 목록과 함께 있다. 책 PDF는 시스템 글꼴을 찾지 않고 이 파일로 본문을 찍는다(Pretendard가 없는 PC에서도 본문이 내장 글꼴, Type3 아님). 웹북은 설치된 Pretendard를 먼저 쓰고 없으면 출력 `assets/vendor/pretendard/`의 파일을 싣는다(웹북 출력 약 3.1 MB 증가). 토큰 `font.body` 첫 글꼴을 다른 글꼴로 바꾼 프로젝트에는 면을 걸지 않는다. 예약 글꼴 이름 때문에 변환·부분집합본으로 바꿔 넣지 않는다(판을 올릴 때도 공식 정적 WOFF2를 그대로).
 
 ## 28. FAQ·트러블슈팅
 

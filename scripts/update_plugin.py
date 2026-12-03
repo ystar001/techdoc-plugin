@@ -667,7 +667,11 @@ def _marketplace_target(loc: str, moves: dict[Path, Path]) -> Path | None:
 
 def record_marketplaces(mp_json: Path, moves: dict[Path, Path], now=None,
                         changed: list[str] | None = None) -> Path | None:
-    """마켓 기록의 installLocation을 새 판 폴더로 — 옛 installPath를 가리키던 항목만(검증 V-89).
+    """마켓 기록의 installLocation을 새 판 폴더로 (검증 V-89).
+
+    바꾸는 항목은 둘뿐: ① 옛 installPath(`moves`의 키)를 가리키던 항목 ② 끊긴 기록 — 가리키는 폴더가
+    **존재하지 않고**, 이름이 판 꼴(`VERSION_RE`)이며, 부모가 옮기는 키의 부모(`<캐시>/<마켓>/techdoc-plugin/`)와
+    같은 항목(이전 갱신이 남긴 V-89 상태; 인터페이스 확장). 있는 폴더·판 꼴이 아닌 이름·다른 부모는 그대로.
 
     `moves` = {옛 installPath(정규 경로): 새 installPath}. 바꾼 항목의 `installLocation`·`lastUpdated`만
     고치고(다른 칸·다른 마켓·순서는 그대로) 백업 `known_marketplaces.json.bak-<UTC 시각>` 경로를 돌려준다.

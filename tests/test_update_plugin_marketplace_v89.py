@@ -108,6 +108,22 @@ def test_v89_dangling_location_in_same_cache_repaired(home):
     assert Path(_mp(home["mp"])["official"]["installLocation"]).is_dir()
 
 
+@pytest.mark.parametrize("case", ["existing_sibling", "gone_not_version"])
+def test_v89_dangling_repair_is_narrow(home, case):
+    """V-89 — 끊긴 기록 복구의 반대쪽: 같은 부모 아래 **있는** 형제 판 폴더, 판 꼴이 아닌 사라진 폴더는
+    바꾸지 않고 None(파일 무변경)."""
+    if case == "existing_sibling":
+        target = _write_plugin(home["cache"] / "1.11.0", "1.11.0")
+    else:
+        target = home["cache"] / "dev-copy"          # 없는 폴더, 판 꼴 아님
+    data = _mp(home["mp"])
+    data["techdoc-marketplace"]["installLocation"] = str(target)
+    home["mp"].write_text(json.dumps(data, indent=2), encoding="utf-8")
+    raw = home["mp"].read_bytes()
+    assert record_marketplaces(home["mp"], {home["old"].resolve(): home["cache"] / "1.12.1"}) is None
+    assert home["mp"].read_bytes() == raw
+
+
 def test_v89_rollback_restores_both_jsons(home, monkeypatch, capsys):
     """V-89 — ④단계(두 json 기록) 뒤 예외를 주입하면 두 json이 시작 바이트로 돌아오고 .bak도 남지 않는다."""
     real = update_plugin.record_marketplaces

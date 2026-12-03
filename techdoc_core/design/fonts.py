@@ -1,8 +1,10 @@
 """동봉 본문 글꼴 — Pretendard 정적 굵기 파일과 그 @font-face (검증 V-90).
 
 본문 글꼴(토큰 `font.body` 첫 이름)이 시스템에 없는 PC에서도 책 PDF 본문이 내장 글꼴(Type3 아님)로 찍히고
-웹북도 같은 글꼴로 보이도록 플러그인 안에 둔다(`renderers/assets/vendor/pretendard/`, OFL 1.1 — `OFL.txt`).
-**가변(Variable) 글꼴이 아니라 정적 굵기 파일**만 — 굵기는 인쇄·웹 CSS가 실제로 쓰는 값을 세어 정했다
+웹북도 같은 글꼴로 보이도록 플러그인 안에 둔다(`renderers/assets/vendor/pretendard/`). 파일은 공식 배포본
+(Pretendard 1.3.9 `dist/web/static/woff2/` — 전체 글자, 부분집합 판 아님)을 **고치지 않고** 그대로 두고, 공식
+`LICENSE`(SIL OFL 1.1, 예약 글꼴 이름 Pretendard)를 같이 둔다 — 예약 이름 때문에 변환·부분집합본은 이 이름으로
+동봉하지 않는다. **가변(Variable) 글꼴이 아니라 정적 굵기 파일**만 — 굵기는 인쇄·웹 CSS가 실제로 쓰는 값을 세어 정했다
 (400·600·700·800, 사이 값은 CSS 굵기 맞춤 규칙이 가까운 면을 고른다).
 
 - 인쇄(`print`): `url()`만 — 시스템 글꼴을 먼저 찾지 않는다. 시스템에 가변 글꼴이 깔려 있으면 Chromium이
@@ -19,8 +21,8 @@ from typing import Literal
 
 FAMILY = "Pretendard"
 FONT_DIR = Path(__file__).resolve().parent.parent / "renderers" / "assets" / "vendor" / "pretendard"
-LICENSE_FILE = "OFL.txt"
-# (굵기, 파일 이름, 굵기 이름) — 파일 이름은 원 배포본의 정적 파일 이름 꼴
+LICENSE_FILE = "LICENSE"   # 공식 배포본 원문 그대로(저작권·예약 글꼴 이름·OFL 1.1)
+# (굵기, 파일 이름, 굵기 이름) — 파일 이름은 공식 배포본의 정적 파일 이름 그대로
 FILES: tuple[tuple[int, str, str], ...] = (
     (400, "Pretendard-Regular.woff2", "Regular"),
     (600, "Pretendard-SemiBold.woff2", "SemiBold"),

@@ -21,7 +21,7 @@ premium(다크 에디토리얼)·slate(다크) 4종. 디자인 값(색·치수·
   ├── assets/{webbook.css, webbook-reader.css, webbook.js, search.js}
   ├── assets/search/{manifest.js, NN.js}   (전문 색인 — 검색창을 처음 쓸 때 불러온다)
   ├── assets/vendor/{mermaid,mathjax}/      (쓰는 쪽이 있을 때만, LICENSE 포함)
-  ├── assets/vendor/pretendard/             (동봉 본문 글꼴 woff2 + OFL.txt — 토큰 첫 글꼴일 때, V-90)
+  ├── assets/vendor/pretendard/             (동봉 본문 글꼴 woff2 + LICENSE — 토큰 첫 글꼴일 때, V-90)
   └── <Part-dir>/<card_id>.html  (Part별 카드/병합 페이지)
 
 단일 파일 render(`scripts.render`)와 독립 — opt-in 경로.
@@ -614,7 +614,7 @@ class WebbookExporter:
 
     @staticmethod
     def _copy_fonts(assets: Path, t: Tokens) -> str:
-        """동봉 본문 글꼴(V-90)을 `assets/vendor/pretendard/`로 복사(바이트 그대로, `OFL.txt` 포함)하고
+        """동봉 본문 글꼴(V-90)을 `assets/vendor/pretendard/`로 복사(바이트 그대로, 공식 `LICENSE` 포함)하고
         webbook.css에 덧붙일 웹 면(@font-face, local() 뒤 상대 url())을 돌려준다.
 
         토큰 `font.body` 첫 이름이 동봉 가족이 아니면 복사하지 않고 빈 문자열. 다시 렌더하면 이 폴더는

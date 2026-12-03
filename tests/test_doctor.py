@@ -150,6 +150,10 @@ def test_v20_detail_not_truncated(capsys):
     assert j > i   # 다음 줄로 이어진다
     joined = "".join(ln[45:] if k > i else ln for k, ln in enumerate(lines[i:j + 1], start=i))
     assert re.sub(r"\s+", "", detail) in re.sub(r"\s+", "", joined)
+    # 표시 폭(한글 2칸) 기준으로 줄을 나눈다 — 이름·상태 칸 45 + 상세 칸 폭을 넘지 않는다(리뷰 M4)
+    for ln in lines[i:j + 1]:
+        assert doctor._cols(ln) <= 45 + doctor.DETAIL_WIDTH, ln
+    assert doctor.wrap_columns("가" * 30, 10) == ["가" * 5] * 6
 
 
 def _mp_home(tmp_path, loc) -> Path:

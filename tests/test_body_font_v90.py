@@ -36,7 +36,7 @@ def _manifest() -> dict[str, str]:
 
 
 def test_v90_bundled_fonts_present_and_hashed():
-    """V-90 — 동봉 파일마다 MANIFEST.sha256 값과 같고, OFL.txt(저작권 표시 포함)가 있다."""
+    """V-90 — 동봉 파일마다 MANIFEST.sha256 값과 같고, 공식 LICENSE(저작권·예약 글꼴 이름·OFL)가 있다."""
     fonts = bundled_body_fonts()
     assert fonts and all(isinstance(f, BundledFont) and f.family == FAMILY for f in fonts)
     assert [f.weight for f in fonts] == sorted({f.weight for f in fonts})
@@ -50,6 +50,7 @@ def test_v90_bundled_fonts_present_and_hashed():
     assert lic.is_file() and f"{FONT_DIR.name}/{LICENSE_FILE}" in listed
     text = lic.read_text(encoding="utf-8")
     assert "SIL OPEN FONT LICENSE Version 1.1" in text and "Copyright" in text
+    assert "Reserved Font Name Pretendard" in text   # 공식 원문 그대로(재구성본 아님)
 
 
 def test_v90_bundled_fonts_static_not_variable():
@@ -131,6 +132,39 @@ def test_v90_pdf_body_embedded_not_type3(tmp_path):
     pre = [r for r in rows if FAMILY in r[0]]
     assert pre and all(emb for _n, _s, emb in pre), rows
     assert any("Bold" in n for n, _s, _e in pre), rows   # 굵은 글은 굵은 면(흉내 굵기 아님)
+
+
+def test_v90_pdf_uses_bundled_url_not_system(tmp_path):
+    """V-90 — 동봉 면의 url()만으로 찍힌다: 시스템에 있을 수 없는 별칭 가족에 동봉 url()을 걸고 본문을 그
+    별칭으로만 찍으면 PDF에 Pretendard(보통·굵은 면)가 내장 Type0으로 들어간다. 동봉 파일·경로가 깨지면
+    대체 글꼴(serif)이 나와 실패한다 — 시스템에 Pretendard가 깔린 PC에서도 url() 경로를 증명한다."""
+    pytest.importorskip("pypdf")
+    from tests.test_pdf_book_f2 import _require_browser
+
+    _require_browser()
+    from playwright.sync_api import sync_playwright
+
+    alias = "TdBundledProbeZz"
+    css = body_font_face_css("print", FONT_DIR.as_uri() + "/").replace(f'"{FAMILY}"', f'"{alias}"')
+    assert css.count(alias) == len(bundled_body_fonts()) and "local(" not in css
+    html = tmp_path / "probe.html"
+    html.write_text(f'<!doctype html><meta charset="utf-8"><style>{css}'
+                    f'body{{font-family:"{alias}",serif}}</style>'
+                    "<p>관측 체계는 현장의 값을 모아 판단으로 넘긴다.</p><p><b>굵은 글로 강조한다.</b></p>",
+                    encoding="utf-8")
+    pdf = tmp_path / "probe.pdf"
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(html.as_uri(), wait_until="load")
+        page.evaluate("document.fonts.ready.then(() => true)")
+        page.pdf(path=str(pdf))
+        browser.close()
+    rows = _font_names(pdf)
+    pre = [r for r in rows if FAMILY in r[0]]
+    assert pre and all(s == "/Type0" and emb for _n, s, emb in pre), rows
+    assert any("Bold" in n for n, _s, _e in pre) and any("Regular" in n for n, _s, _e in pre), rows
+    assert not [r for r in rows if FAMILY not in r[0]], rows   # 대체 글꼴로 빠진 글자 없음
 
 
 def test_v90_webbook_copies_font_assets(tmp_path):

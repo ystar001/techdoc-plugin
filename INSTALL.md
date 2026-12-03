@@ -88,7 +88,7 @@ playwright install chromium           # 책 PDF·그림 실측·DOCX 그림 변�
 
 22개 항목을 검사한다. **`FAIL: 0`이면 설치 완료**다. `WARN`은 해당 기능을 쓸 때만 필요한 것이다.
 
-**본문 글꼴**: 플러그인에 Pretendard 정적 굵기 파일(400·600·700·800, WOFF2, SIL OFL 1.1 — `techdoc_core/renderers/assets/vendor/pretendard/OFL.txt`)이 들어 있다. 책 PDF는 시스템 글꼴을 찾지 않고 이 파일로 본문을 찍어 Pretendard가 없는 PC에서도 본문이 내장 글꼴(Type3 아님)로 들어가고, 웹북은 설치된 Pretendard를 먼저 쓰고 없으면 이 파일을 싣는다. 따로 설치하지 않아도 된다(matplotlib 그림 글자까지 맞추려면 시스템 설치). doctor는 시스템 글꼴 폴더와 사용자별 글꼴 폴더(Windows `%LOCALAPPDATA%\Microsoft\Windows\Fonts`, macOS `~/Library/Fonts`, Linux `~/.local/share/fonts`)를 모두 본다.
+**본문 글꼴**: 플러그인에 공식 배포본 Pretendard 1.3.9 정적 굵기 파일(400·600·700·800, WOFF2 무수정, SIL OFL 1.1 — `techdoc_core/renderers/assets/vendor/pretendard/LICENSE`)이 들어 있다. 책 PDF는 시스템 글꼴을 찾지 않고 이 파일로 본문을 찍어 Pretendard가 없는 PC에서도 본문이 내장 글꼴(Type3 아님)로 들어가고, 웹북은 설치된 Pretendard를 먼저 쓰고 없으면 이 파일을 싣는다. 따로 설치하지 않아도 된다(matplotlib 그림 글자까지 맞추려면 시스템 설치). doctor는 시스템 글꼴 폴더와 사용자별 글꼴 폴더(Windows `%LOCALAPPDATA%\Microsoft\Windows\Fonts`, macOS `~/Library/Fonts`, Linux `~/.local/share/fonts`)를 모두 본다.
 
 | 흔한 WARN | 뜻 | 필요할 때 |
 |---|---|---|

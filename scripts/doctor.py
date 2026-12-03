@@ -21,10 +21,38 @@ from __future__ import annotations
 import argparse
 import importlib
 import sys
-import textwrap
+import unicodedata
 from pathlib import Path
 
-DETAIL_WIDTH = 48   # 상세 칸 한 줄 글자 수 — 넘으면 다음 줄에 같은 들여쓰기로 이어 찍는다
+DETAIL_WIDTH = 48   # 상세 칸 한 줄 표시 폭(칸, 한글 등 전각은 2칸) — 넘으면 다음 줄에 같은 들여쓰기로 이어 찍는다
+
+
+def _cols(s: str) -> int:
+    """화면 표시 폭 — 전각·넓은 글자(한글 등)는 2칸."""
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in s)
+
+
+def wrap_columns(text: str, width: int) -> list[str]:
+    """표시 폭 기준 줄바꿈(검증 V-20·리뷰 M4) — 띄어쓰기에서 나누고, 한 낱말이 폭을 넘으면 글자 단위로.
+    글자를 버리지 않는다(이은 줄의 띄어쓰기만 줄 끝에서 빠진다)."""
+    lines: list[str] = []
+    cur = ""
+    for word in text.split():
+        cand = f"{cur} {word}" if cur else word
+        if _cols(cand) <= width:
+            cur = cand
+            continue
+        if cur:
+            lines.append(cur)
+        cur = ""
+        for ch in word:
+            if _cols(cur + ch) > width:
+                lines.append(cur)
+                cur = ""
+            cur += ch
+    if cur:
+        lines.append(cur)
+    return lines
 
 
 class DoctorResult:
@@ -50,7 +78,7 @@ class DoctorResult:
         for c in self.checks:
             mark = {"OK": "[OK]", "WARN": "[WARN]", "FAIL": "[FAIL]"}.get(c["status"], c["status"])
             # 상세는 자르지 않고 다음 줄로 이어 찍는다(검증 V-20 — 처방에 필요한 이름이 잘리던 문제)
-            lines = textwrap.wrap(c["detail"] or "", width=DETAIL_WIDTH, break_on_hyphens=False) or [""]
+            lines = wrap_columns(c["detail"] or "", DETAIL_WIDTH) or [""]
             print(f"{c['name']:<35}{mark:<10}{lines[0]}")
             for more in lines[1:]:
                 print(" " * 45 + more)
@@ -224,15 +252,13 @@ def check_body_font(r: DoctorResult, available: set[str] | None = None,
 
         bundled = bundled_body_fonts()
     bundled = [f for f in bundled if getattr(f, "family", "").lower() == first.lower()]
+    if bundled:   # 판정이 이미 OK — 시스템 글꼴 파일을 모두 여는 탐색(수 초)은 하지 않는다(리뷰 M3)
+        weights = "·".join(str(f.weight) for f in bundled)
+        r.add(name, "OK", detail=f"{first} — 동봉 글꼴 사용(PDF·웹북 본문, 굵기 {weights})")
+        return
     if available is None:
         available = installed_font_families()
-    on_system = first in available
-    if bundled:
-        weights = "·".join(str(f.weight) for f in bundled)
-        r.add(name, "OK", detail=f"{first} — 동봉 글꼴 사용(PDF·웹북 본문, 굵기 {weights})"
-              + (" · 시스템에도 설치됨" if on_system else ""))
-        return
-    if on_system:
+    if first in available:
         r.add(name, "OK", detail=f"{first} — 시스템 글꼴")
         return
     used = next((f for f in families[1:] if f in available), "시스템 기본 글꼴")
