@@ -186,6 +186,36 @@ def test_v79_reference_backlink(tmp_path):
     assert "본문으로" in refs_page
 
 
+def test_v79_backlink_skips_reference_list_page(tmp_path):
+    """V-79 「본문으로」는 본문 쪽의 첫 인용으로 — 원고 트리의 참고문헌 md 쪽(이름에 「참고문헌」, qc 어댑터와
+    같은 규칙)은 읽는 순서가 앞이어도 건너뛴다. 본문에 인용이 없는 문헌에는 링크를 달지 않는다(M3 회귀)."""
+    from techdoc_core.renderers.cite import CiteIndex
+    from techdoc_core.renderers.webbook import WebbookExporter
+    from techdoc_core.routing_config import DEFAULT_ROUTING
+
+    refs = [{"id": f"REF-00{i}", "authors": [a], "year": 2020 + i, "title": t, "source": "J"}
+            for i, a, t in ((1, "Kim, C.", "Soil"), (2, "Lee, D.", "Water"), (3, "Park, E.", "Air"))]
+    tree = tmp_path / "tree"
+    (tree / "제1부_가").mkdir(parents=True)
+    (tree / "참고문헌.md").write_text(
+        "# 참고문헌\n\n- Kim (2021). Soil. [REF-001]\n- Lee (2022). Water. [REF-002]\n"
+        "- Park (2023). Air. [REF-003]\n", encoding="utf-8")
+    (tree / "제1부_가" / "1.1. 가.md").write_text("# 1.1 — 가\n\n토양을 잰다 [REF-001].\n", encoding="utf-8")
+    (tree / "제1부_가" / "1.2. 나.md").write_text("# 1.2 — 나\n\n물을 잰다 [REF-002]. 또 [REF-001].\n",
+                                                encoding="utf-8")
+    out = tmp_path / "wb"
+    WebbookExporter(DEFAULT_ROUTING).export_md_dir(tree, out, title="책", refs=CiteIndex(refs))
+    refs_page = (out / "references.html").read_text(encoding="utf-8")
+    back = dict(re.findall(r'<li class="ref-entry" id="(ref-\d+)">(?:(?!</li>).)*?'
+                           r'<a class="cite-back" href="([^"]+)"', refs_page, re.S))
+    assert back.get("ref-001", "").endswith("1.1.%20가.html#cite-ref-001") or \
+        back.get("ref-001", "").endswith("1.1. 가.html#cite-ref-001"), back
+    assert "1.2" in back.get("ref-002", "") and back["ref-002"].endswith("#cite-ref-002"), back
+    assert "ref-003" not in back, back  # 본문 인용 없음 — 지어낸 링크 금지
+    assert not any("참고문헌" in h for h in back.values()), back
+    assert 'id="cite-' not in (out / "참고문헌.html").read_text(encoding="utf-8")
+
+
 # ── V-77 ──
 
 def test_v77_required_list_blocks_not_counted():

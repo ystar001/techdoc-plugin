@@ -354,11 +354,21 @@ def _link_figures(records: list[dict]) -> None:
 _CITE_A = re.compile(r'<a class="ref cite" data-ref="([^"]+)"')
 
 
+def _is_reference_list_page(url: str) -> bool:
+    """참고문헌 목록 쪽인가 — 이 렌더러의 참고문헌 쪽이거나, 원고 트리의 참고문헌 md에서 온 쪽(파일 이름에
+    「참고문헌」, qc 어댑터 `_load_tree`의 reference_md 판정과 같은 규칙)."""
+    return url == REFERENCES_PAGE or "참고문헌" in posixpath.basename(url)
+
+
 def _mark_first_cites(records: list[dict]) -> dict[str, str]:
     """문헌마다 책에서 처음 인용한 링크에 앵커 `cite-<문헌 앵커>`를 달고 {문헌 id: 참고문헌 쪽에서 그 자리로
-    가는 주소}를 돌려준다(검증 V-79 「본문으로」). 참고문헌 쪽은 웹북 맨 위 폴더에 있다."""
+    가는 주소}를 돌려준다(검증 V-79 「본문으로」). 참고문헌 쪽은 웹북 맨 위 폴더에 있다.
+    참고문헌 목록 쪽(원고 트리의 참고문헌 md)은 건너뛰고 본문 쪽에서만 찾는다 — 본문에 인용이 없는 문헌은
+    링크를 달지 않는다(v1.12.1 M3 회귀)."""
     back: dict[str, str] = {}
     for r in records:
+        if _is_reference_list_page(r["url"]):
+            continue
         def repl(m: re.Match, url=r["url"]) -> str:
             rid = m.group(1)
             if rid in back:
