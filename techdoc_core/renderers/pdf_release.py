@@ -158,8 +158,13 @@ def protect(src: Path, dst: Path, *, stamp_org: str = "", title_pdf: Path | None
     require_crypto()
     data: bytes | None = None
     if title_pdf is not None:
-        from techdoc_core.renderers.pdf_book import swap_title_page
-        data = swap_title_page(Path(src), title_pdf)
+        from techdoc_core.renderers import pdf_book
+        try:
+            data = pdf_book.swap_title_page(Path(src), title_pdf)
+        except pdf_book.PdfBookError:
+            raise
+        except Exception as e:  # pypdf 내부 오류 등 — 같은 「끼우지 못함」으로(재검토 N-2)
+            raise pdf_book.PdfBookError(f"{type(e).__name__}: {e}") from e
     if stamp_org:
         writer = PdfWriter(clone_from=io.BytesIO(_stamp_bytes(data or Path(src), stamp_org)))
     elif data is not None:
@@ -387,7 +392,11 @@ def make_releases(pdfs: list[Path], out_dir: Path, *, dirs: tuple[str, str] = DE
             shutil.copyfile(pdf, so)
             pages, bookmarks, links = _measure(PdfReader(str(so)))
             swap_err = ""
-            if distribution:
+            if distribution and title_pdfs is not None and pdf.name not in title_pdfs:
+                # 표제지 목록이 주어졌는데 이 권이 없다 — 「원본」 표제지 배포본을 내지 않는다(재검토 N-2)
+                swap_err = (f"배포본 표제지 없음 — 표제지 목록에 {pdf.name}이 없다 "
+                            f"(목록: {', '.join(sorted(title_pdfs)) or '비어 있음'})")
+            elif distribution:
                 from techdoc_core.renderers.pdf_book import PdfBookError
                 try:
                     protect(so, sd, stamp_org=stamp_org,

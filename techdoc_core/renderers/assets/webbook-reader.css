@@ -134,7 +134,8 @@
    수식은 줄이지 않고 그 수식만 가로로 민다(모양 그대로). 인라인 수식 상자는 가로 이동 상자가 되면
    기준선이 상자 아래 끝으로 내려가 글줄에서 떠오르므로 첫 줄 기준선을 쓴다(baseline-source). 그 속성을
    모르는 브라우저에서는 모든 인라인 수식이 뜨므로 지원할 때만 건다. 모르는 브라우저는 수식이 든 문단만
-   가로 이동 상자로 한다(기준선 그대로). 목록 항목은 가로 이동 상자로 만들지 않는다 — 목록 표지가 잘린다.
+   가로 이동 상자로 한다(기준선 그대로). 가로가 auto면 세로 visible은 auto로 계산돼 세로 막대가 생길 수
+   있어 세로는 hidden으로 두고, 수식 글자가 줄 상자 밖으로 삐져나온 몫은 위아래 안쪽 여백으로 받는다. 목록 항목은 가로 이동 상자로 만들지 않는다 — 목록 표지가 잘린다.
    화면에만 건다 — 책 PDF는 이 층을 같이 싣는데 인쇄에서 가로 이동 상자는 잘림이 된다.
    표는 이미 상자 안 가로 이동이라 건드리지 않는다. ── */
 @media screen{
@@ -145,7 +146,8 @@
       overflow-y:hidden;baseline-source:first}
   }
   @supports not (baseline-source:first){
-    .article p:has(>mjx-container:not([display="true"])){overflow-x:auto}
+    .article p:has(>mjx-container:not([display="true"])){overflow-x:auto;overflow-y:hidden;
+      padding-block:.25em}
   }
 }
 

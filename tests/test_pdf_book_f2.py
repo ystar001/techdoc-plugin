@@ -362,7 +362,8 @@ def _fake_book_pdf(monkeypatch, tmp_path, rep, *, args_extra=None):
             return rep
     monkeypatch.setattr(pb, "PdfBookExporter", Fake)
     # 가짜 책에는 표제지 쪽이 없다 — 「배포본」 표제지 끼우기(V-09 리뷰 C1)는 test_pdf_title_page_v09가 본다
-    monkeypatch.setattr(render, "_release_title_pdfs", lambda *a, **k: {})
+    # (None = 끼우기 없음. 빈 목록 {}은 「권이 빠짐」이라 배포본을 막는다 — 재검토 N-2)
+    monkeypatch.setattr(render, "_release_title_pdfs", lambda *a, **k: None)
     ns = {"project": "", "pdf_channel": "chromium", "subtitle": "", "title": "t",
           "release": True, "stamp_org": "", "cards_dir": str(tmp_path / "cards")}
     ns.update(args_extra or {})

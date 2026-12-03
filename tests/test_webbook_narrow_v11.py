@@ -145,6 +145,10 @@ def test_v11_math_scrolls_not_scales():
     fb = re.search(r"@supports not \(baseline-source:first\)\{(.*?)\n  \}", block, re.S)
     assert fb and "p:has(>mjx-container" in fb.group(1) and "overflow-x:auto" in fb.group(1)
     assert "li:has(" not in block
+    # N-4(재검토): overflow-x:auto만 주면 overflow-y가 auto로 계산돼 세로 막대가 생길 수 있다 — 세로는
+    # 막대 없이(hidden) 두고 수식 글자가 상자 밖으로 삐져나온 몫은 위아래 안쪽 여백으로 받는다
+    assert "overflow-y:hidden" in fb.group(1)
+    assert re.search(r"padding-block:[^;}]+", fb.group(1))
     assert not re.search(r"(?<!text-)transform\s*:\s*scale|\bzoom\s*:", block)
     assert not re.search(r"svg\s*\{[^}]*max-width:\s*100%", block)
     assert "overflow-wrap:break-word" in block

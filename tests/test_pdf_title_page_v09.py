@@ -181,6 +181,48 @@ def test_v09_release_title_swap_failure_blocks_distribution_only(tmp_path, monke
     assert any("배포본 표제지" in p for p in rs.problems)
 
 
+def _release_env(tmp_path, monkeypatch):
+    pytest.importorskip("pypdf", reason="pypdf 미설치")
+    from techdoc_core.renderers import pdf_release as pr
+    from tests.test_pdf_release import _sample_pdf
+
+    monkeypatch.setenv(pr.ENV, "S3cret-Owner-PW-9431")
+    try:
+        pr.require_crypto()
+    except pr.CryptoUnavailableError as e:
+        pytest.skip(f"암호 라이브러리 없음 — {e}")
+    return pr, _sample_pdf
+
+
+def test_v09_release_missing_volume_title_blocks_that_distribution(tmp_path, monkeypatch):
+    """N-2(재검토): 표제지 목록이 주어졌는데 어떤 권이 빠졌으면(이름 어긋남) 「원본」 표제지 배포본을
+    조용히 내지 않는다 — 배포본을 막고 까닭을 문제로 올린다. 원본은 낸다."""
+    pr, sample = _release_env(tmp_path, monkeypatch)
+    a, b = sample(tmp_path / "t_1권.pdf", pages=3), sample(tmp_path / "t_2권.pdf", pages=3)
+    called: list = []
+    monkeypatch.setattr(pb, "swap_title_page", lambda src, t: called.append(t) or Path(src).read_bytes())
+    rs = pr.make_releases([a, b], tmp_path / "rel", title_pdfs={"다른이름.pdf": a})
+    assert (tmp_path / "rel" / "원본" / a.name).is_file() and (tmp_path / "rel" / "원본" / b.name).is_file()
+    assert not (tmp_path / "rel" / "배포본").exists()
+    assert any("표제지" in p and a.name in p for p in rs.problems)
+    assert called == []
+
+
+def test_v09_release_unexpected_swap_error_keeps_original(tmp_path, monkeypatch):
+    """N-2(재검토): 끼우기가 PdfBookError 밖 예외(pypdf 내부·KeyError)를 내도 트레이스백으로 끝나지 않고
+    원본은 내며 배포본만 막는다."""
+    pr, sample = _release_env(tmp_path, monkeypatch)
+    a = sample(tmp_path / "t.pdf", pages=3)
+
+    def boom(src, t):
+        raise KeyError("/Resources")
+    monkeypatch.setattr(pb, "swap_title_page", boom)
+    rs = pr.make_releases([a], tmp_path / "rel", title_pdfs={a.name: a})
+    assert (tmp_path / "rel" / "원본" / a.name).read_bytes() == a.read_bytes()
+    assert not (tmp_path / "rel" / "배포본" / a.name).exists()
+    assert any("배포본 표제지" in p and "KeyError" in p for p in rs.problems)
+
+
 # ── 실제 PDF (브라우저 필요) ────────────────────────────────────────
 def _require_browser() -> None:
     try:
@@ -267,6 +309,19 @@ def test_v09_release_original_copy_says_original(tmp_path, monkeypatch):
     assert "배포본" in d1 and "원본" not in d1 and "가상연구소" in d1
     assert not rs.problems, rs.problems
     assert rs.distribution_made
+    # N-1(재검토): 배포본 본문 = 원본 본문 — 2쪽 이후 쪽별 글·이름 목적지 쪽 번호·쪽 이름표가 같다
+    from pypdf import PdfReader
+
+    ro, rd = PdfReader(orig), PdfReader(dist)
+    rd.decrypt("")
+    assert len(ro.pages) == len(rd.pages) >= 2
+    for i in range(1, len(ro.pages)):
+        assert ro.pages[i].extract_text() == rd.pages[i].extract_text(), f"{i + 1}쪽 글이 다르다"
+
+    def dests(r):
+        return {str(k): r.get_destination_page_number(v) for k, v in r.named_destinations.items()}
+    assert dests(ro) == dests(rd) and "u-title" in {k.lstrip("/") for k in dests(ro)}
+    assert list(ro.page_labels) == list(rd.page_labels)
     blocked = pr.make_releases([a], tmp_path / "blk", distribution=False, blocked=["합성 막음"],
                                title_pdfs={a.name: tpdf})
     assert blocked.editions[0].distribution is None
