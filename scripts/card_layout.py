@@ -17,6 +17,7 @@ plugin은 두 가지 카드 레이아웃을 읽는다:
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -68,3 +69,65 @@ def load_standard_card_state(output_dir: Path, card_id: str) -> dict:
             if card.get("id") == card_id:
                 return card
     raise KeyError(f"card_id {card_id}가 writer_state.json에 없습니다")
+
+
+SHOW_IDS = 10  # 틀린 id 알림에 보이는 있는 id 수(앞에서부터)
+
+
+def _natural(cid: str) -> tuple:
+    return tuple((0, int(t)) if t.isdigit() else (1, t) for t in re.split(r"(\d+)", cid) if t)
+
+
+def known_card_ids(output_dir: Path) -> list[str]:
+    """출력 폴더에 있는 카드·별첨 id(자연 순서). 카드 꼴은 `cards/*_card.json` 이름, 옛 standard 원고는
+    `writer_state.json`의 섹션 카드와 별첨."""
+    output_dir = Path(output_dir)
+    ids: list[str] = []
+    if detect_mode(output_dir) == "self_model":
+        ids = [p.name[: -len("_card.json")] for p in (output_dir / "cards").glob("*_card.json")]
+    else:
+        state_path = output_dir / "writer_state.json"
+        if state_path.is_file():
+            try:
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                state = {}
+            for sec in (state.get("section_states") or {}).values():
+                ids += [str(c.get("id")) for c in sec.get("cards", []) if c.get("id")]
+            ids += [str(a.get("id")) for a in state.get("appendices", []) if a.get("id")]
+    return sorted(set(ids), key=_natural)
+
+
+def card_id_problem(output_dir: Path, card_id: str) -> str | None:
+    """`card_id`가 없으면 한 줄 알림(있는 id 앞 10개와 다음에 칠 명령, 검증 V-21), 있으면 None."""
+    ids = known_card_ids(output_dir)
+    if card_id in ids:
+        return None
+    if not ids:
+        return (f"카드 {card_id} 없음 — 이 출력 폴더에 카드가 없다({Path(output_dir).resolve()}), "
+                "다음: /techdoc-write")
+    shown = ", ".join(ids[:SHOW_IDS]) + (f" 외 {len(ids) - SHOW_IDS}개" if len(ids) > SHOW_IDS else "")
+    return f"카드 {card_id} 없음 — 있는 id: {shown}, 다음: /techdoc-rewrite {ids[0]}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    """`python -m scripts.card_layout check-id --doc 출력폴더 카드id` — 0 있음 · 1 없음(알림은 stderr)."""
+    import argparse
+    import sys
+
+    ap = argparse.ArgumentParser(prog="card_layout")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("check-id", help="카드 id가 출력 폴더에 있는지")
+    p.add_argument("--doc", required=True, help="출력 폴더(절대 경로)")
+    p.add_argument("card_id")
+    args = ap.parse_args(argv)
+    problem = card_id_problem(Path(args.doc), args.card_id)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
+    print(f"카드 {args.card_id} 있음 ({detect_mode(Path(args.doc))})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

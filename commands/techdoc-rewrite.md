@@ -66,6 +66,15 @@ echo "Detected card layout mode: $MODE"
 원래 작성 단계(/techdoc-write·/techdoc 등)를 먼저 실행했는지 확인하세요.
 ```
 
+### 0-1. 카드 id 확인 (검증 V-21 — 두 갈래 공통)
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.card_layout check-id --doc "$OUTPUT_DIR" "$CARD_ID"
+```
+
+종료 1이면 아래 단계를 실행하지 않고 stderr 한 줄(「카드 … 없음 — 있는 id: …(앞 10개), 다음: …」)을 그대로 사용자에게 전하고 멈춘다.
+
 ### 카드 꼴 흐름 (mode == "self_model")
 
 #### S1. 단일 카드 파일 로드
@@ -104,6 +113,7 @@ python -m scripts.check_quality -i "$OUTPUT_DIR" -o "$OUTPUT_DIR/quality_report_
 
 `writer_state.json`에서 대상 카드 존재 여부 검증:
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -c "
 import json, sys
 state = json.load(open('$OUTPUT_DIR/writer_state.json', encoding='utf-8'))
@@ -121,7 +131,9 @@ for a in state.get('appendices', []):
         print(f'Found appendix: source={a[\"source_card_id\"]}')
         found = True
 if not found:
-    print(f'ERROR: {target} not found', file=sys.stderr)
+    from pathlib import Path
+    from scripts.card_layout import card_id_problem
+    print(card_id_problem(Path('$OUTPUT_DIR'), target) or f'카드 {target} 없음', file=sys.stderr)
     sys.exit(1)
 "
 ```

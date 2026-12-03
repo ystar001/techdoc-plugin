@@ -159,6 +159,8 @@ _LABEL = re.compile(rf"^([^:{_FW_COLON}|]{{1,40}}?)\s*[:{_FW_COLON}]\s*(.*)$")
 _SEP_ROW = re.compile(r"^\|?[\s:|-]+\|?$")
 _NUM_PREFIX = re.compile(r"^\d+\s*[.)]\s*")
 _EMPTY = {"", "-", "—", _EN_DASH}
+# 인터뷰 지시문이 칸 끝·표 아래에 붙이라는 출처 표지 줄 — 「사용자 답(2026-12-03)」(+ 「— 명령 인자」·「: 「인용」」)
+_USER_ANSWER_LINE = re.compile(r"^(?:[-*+]\s+)?\(?사용자 답\(\d{4}-\d{2}-\d{2}\)")
 _LIST_SEP = re.compile(rf"[,{_FW_COMMA}、·;]")
 _ID_SEP = re.compile(rf"[,{_FW_COMMA}、·;\s]+")
 
@@ -180,8 +182,8 @@ def _body(lines: list[tuple[int, str]]) -> _Body:
     while i < len(lines):
         no, s = lines[i]
         st = s.strip()
-        if not st or st.startswith(">"):
-            i += 1
+        if not st or st.startswith(">") or _USER_ANSWER_LINE.match(st):
+            i += 1  # 안내 줄·인터뷰 답 출처 표지(「사용자 답(YYYY-MM-DD)」 줄, 검증 V-28)는 값이 아니다
             continue
         if st.startswith("|"):
             block = []

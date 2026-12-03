@@ -100,6 +100,12 @@ def _show(out: Path, folder: Path, *, token: bool) -> int:
     있는 상태(승인 없음·낡음·이미 승인)에서만 승인 토큰을 덧붙인다 — 막힌 콘티(기획 게이트·콘티 막음)에는 토큰
     대신 막힌 까닭만 보이고 종료 코드로 알린다(리뷰 1차 M5). `show`(모델이 부르는 `/techdoc-deck`)는 토큰을
     싣지 않는다(리뷰 1차 I1)."""
+    first = check_storyboard(out, folder=folder)
+    if first.reason == "plan":  # 기획이 막혔으면 콘티 유무보다 먼저 — 까닭과 다음 명령(검증 V-25)
+        print(f"기획 승인이 먼저 — {first.detail}", file=sys.stderr)
+        for line in next_lines(first.next_command):
+            print(line, file=sys.stderr)
+        return _exit(first)
     if not storyboard_files(folder):
         print(f"콘티 없음 — {folder}", file=sys.stderr)
         return 2

@@ -109,17 +109,18 @@ def approve_ready_lines(kind: str, token: str, doc) -> list[str]:
             f"{cmd} {token} --doc {_quoted_abs(doc)}"]
 
 
+_ARG_WORD = re.compile(r'"([^"]*)"|\'([^\']*)\'|(\S+)')
+
+
 def parse_approve_args(arguments: str) -> tuple[str | None, str | None, str]:
     """승인 명령(`/techdoc-plan-approve`·`/techdoc-deck-approve`) 인자 읽기 규칙 — 명령 문서 「입력 분석」과 같다.
 
     `--doc DIR`(따옴표 경로 가능)을 뺀 첫 낱말이 토큰 후보다. 반환 (토큰 또는 None, --doc 값 또는 None, 원문).
     토큰 후보가 `^[0-9a-f]{8}$`가 아니면 None — 옵션만 있으면 「토큰이 없을 때」. 승인 문구 = 원문 그대로."""
-    import shlex
-
-    try:
-        words = shlex.split(arguments, posix=True)
-    except ValueError:
-        words = arguments.split()
+    # 따옴표(" ')로 묶은 덩이 또는 빈칸 없는 덩이 — 역슬래시는 글자 그대로(Windows·UNC 경로, F3 재검토 사소 2).
+    # shlex(posix)는 `\\`를 줄이고 따옴표 끝 `\"`를 이스케이프로 읽는다.
+    words = [m.group(1) if m.group(1) is not None else m.group(2) if m.group(2) is not None
+             else m.group(3) for m in _ARG_WORD.finditer(arguments or "")]
     doc = None
     rest: list[str] = []
     i = 0

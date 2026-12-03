@@ -72,14 +72,34 @@ def v8_ref_integrity(model: DocModel) -> GateOutput:
         return GateOutput(0, [])
     have = {str(r.get("id")) for r in model.references if r.get("id")}
     used: set[str] = set()
-    for card in model.cards.values():
+    where: dict[str, list[str]] = {}  # REF → 부른 자리(카드·원고 파일) — 지적 줄에 위치를 싣는다(검증 V-24)
+
+    def note(refs: set[str], loc: str) -> None:
+        for r in refs:
+            if loc not in where.setdefault(r, []):
+                where[r].append(loc)
+
+    for cid, card in model.cards.items():
         probe = {k: v for k, v in card.items() if k != "self_check"}
         for s in _walk_strings(probe):
-            used |= cited_refs(s)
+            hits = cited_refs(s)
+            used |= hits
+            note(hits, f"카드 {cid}")
     for tf in model.draft:
-        used |= cited_refs(tf.text)
-    out = [Finding(r, f"인용됐으나 목록에 없음: {r}") for r in sorted(used - have)]
-    out += [Finding(r, f"고아 REF(어디서도 인용 안 함): {r}", kind="orphan") for r in sorted(have - used)]
+        hits = cited_refs(tf.text)
+        used |= hits
+        note(hits, f"원고 {tf.rel}")
+
+    def at(r: str) -> str:
+        locs = where.get(r, [])
+        more = f" 외 {len(locs) - 3}곳" if len(locs) > 3 else ""
+        return ", ".join(locs[:3]) + more
+
+    # 위치 키(loc)는 REF id 그대로 — 면제 설정이 이 키를 쓴다. 자리·고칠 길은 글에
+    out = [Finding(r, f"인용됐으나 목록에 없음: {r} ({at(r)}) — 고칠 길: KeyRef에 {r}를 더하거나"
+                      " 본문 인용을 목록에 있는 번호로 고친다") for r in sorted(used - have)]
+    out += [Finding(r, f"고아 REF(어디서도 인용 안 함): {r} — 고칠 길: 본문에서 인용하거나 참고문헌 목록에서 뺀다",
+                    kind="orphan") for r in sorted(have - used)]
     return GateOutput(len(model.references), out)
 
 

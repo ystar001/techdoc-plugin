@@ -443,12 +443,21 @@ def measure_document(
     metrics["project_card_block_fill_avg"] = round(sum(proj_fill) / max(1, len(proj_fill)), 3)
 
     if metrics["tech_card_block_fill_avg"] < 0.85 and document.tech_cards:
+        # 빈 블록이 있는 카드(위치) — 앞 10장과 빈 블록 이름(검증 V-24)
+        tech_fields = ("overview", "principle", "components", "performance",
+                       "pros_cons", "differentiation", "references")
+        holes = [(c.id, [f for f in tech_fields if not getattr(c, f, "").strip()])
+                 for c in document.tech_cards]
+        holes = [(cid, miss) for cid, miss in holes if miss]
+        where = "; ".join(f"{cid}({', '.join(miss)})" for cid, miss in holes[:10])
+        more = f" 외 {len(holes) - 10}장" if len(holes) > 10 else ""
         issues.append(QualityIssueSchema(
             metric="tech_card_block_fill",
             severity="FAIL",
+            card_id=",".join(cid for cid, _ in holes[:10]),
             expected=">=0.85",
             actual=str(metrics["tech_card_block_fill_avg"]),
-            action="기술 카드 7블록 보완",
+            action="기술 카드 7블록 보완" + (f" — 빈 블록 있는 카드: {where}{more}" if where else ""),
         ))
 
     # 카드 최소 길이

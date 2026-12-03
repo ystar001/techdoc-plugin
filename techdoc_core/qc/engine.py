@@ -220,7 +220,9 @@ def format_report(report: dict, top: int = 8) -> str:
               for g, n in sorted(report.get("duplicates", {}).items(), key=lambda x: _natural(x[0]))]
     lines += [f"  [순번] {r['gate']} {r['renumbered']}건 — 같은 자리 같은 결손 되풀이(건수에 듦)"
               for r in report["results"] if r.get("renumbered")]
-    lines.append(f"{'ID':<8}{'검사':<34}{'대상':>6}{'건수':>7}  상태")
+    # ID 칸 폭 = 가장 긴 게이트 id + 2(긴 id가 검사 이름과 붙지 않게, 검증 V-24) — 짧으면 옛 폭 8
+    w = max([8] + [len(r["gate"]) + 2 for r in report["results"]])
+    lines.append(f"{'ID':<{w}}{'검사':<34}{'대상':>6}{'건수':>7}  상태")
     # 기획 단계면 원고 게이트 「끔」 행 100여 개를 한 줄로 접는다(리뷰 1차 M3) — JSON 결과는 그대로
     folded = [r for r in report["results"]
               if r["verdict"] == "skip" and r["reason"] == PLAN_STAGE_REASON]
@@ -232,7 +234,7 @@ def format_report(report: dict, top: int = 8) -> str:
         mark = _FAIL_MARK[r["level"]] if r["verdict"] == "fail" else _MARK[r["verdict"]]
         if r["reason"]:
             mark += f" ({r['reason']})"
-        lines.append(f"{r['gate']:<8}{r['title'][:32]:<34}{r['targets_read']:>6}"
+        lines.append(f"{r['gate']:<{w}}{r['title'][:32]:<34}{r['targets_read']:>6}"
                      f"{r['count']:>7}  {mark}")
     s = report["summary"]
     lines.append(f"막음 {s['blocking_total']} · 경고 {s['warning_total']} · "

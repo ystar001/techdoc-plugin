@@ -689,7 +689,7 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             print(f"경고: 단일 HTML — {stats['vendor_fallback']}", file=sys.stderr)
         for m in stats.get("missing_images", []):
             print(f"경고: 단일 HTML 그림 파일 없음 — {m}", file=sys.stderr)
-    if "webbook" in formats:  # 다쪽 웹북 — 책 PDF가 인쇄하는 것과 같은 자리(검증 F3 V-18)
+    if "webbook" in formats:  # 다쪽 웹북(검증 F3 V-18) — 화면용. pdf와 함께 만들면 PDF는 webbook_print/를 인쇄
         from techdoc_core.renderers.webbook import WebbookExporter
         from techdoc_core.routing_config import DEFAULT_ROUTING
 
