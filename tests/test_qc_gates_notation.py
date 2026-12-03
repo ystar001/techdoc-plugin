@@ -197,7 +197,7 @@ def test_v64_off_without_rule_sentence():
     assert not r.findings and r.targets_read == 0
 
 
-def test_v64_off_by_default_plugin():
+def test_v64_generic_rule_by_default_plugin():
     """플러그인 기본에는 규약 문장이 없다 — 약어표 판정은 시리즈 층 설정이 켠다. v1.12.1(검증 V-56)부터
     설정이 없으면 범용 규칙(알림 지적): 약어표 행·표 칸은 보지 않고, 장 첫 산문 등장에 괄호 풀이가 없는 것만."""
     r = _v64(_V64_T, terms=None)

@@ -67,6 +67,25 @@ def test_v55_clean_sample_passes():
         assert _v95(TABLE + CAP + s + "\n") == [], s
 
 
+YEARS_TABLE = "| 해 | 수량 |\n|---|---|\n| 2023 | 4.52 |\n| 2024 | 5.10 |\n\n"
+
+
+def test_v55_judgement_sentence_passes():
+    """리뷰 1차 I1 — 도표에 없는 판단(원인·효과·뜻·시사·조건·가능성)을 담은 문장은 값이 있어도, 「~다는 결과」
+    꼴이어도 지적하지 않는다."""
+    for s in ("수량은 4.52에서 5.10으로 늘었는데, 이는 품종 교체의 효과로 본다.",
+              "수량이 4.52에서 5.10으로 는 것은 품종 교체 덕이다.",
+              "4.52에서 5.10으로 는 폭은 관수 일정을 바꾼 결과로 풀이된다.",
+              "4.52와 5.10의 차이는 물을 덜 줘도 수량이 준다는 뜻이다.",
+              "4.52에서 5.10으로 늘어 품종 교체를 먼저 검토할 수 있다.",
+              "비가 적은 해라면 4.52와 5.10의 차이는 더 벌어진다.",
+              "그림 3은 관수량을 줄여도 수량이 유지된다는 결과다.",
+              "표 2.1-1은 새 품종이 가뭄에 강하다는 사례다."):
+        assert _v95(YEARS_TABLE + CAP + s + "\n") == [], s
+    # 판단 없이 값만 늘어놓으면 여전히 지적
+    assert len(_v95(YEARS_TABLE + CAP + "수량은 4.52에서 5.10이 되었다.\n")) == 1
+
+
 def test_v55_echo_needs_only_figure_values():
     """도표 밖 값을 더한 문장(도표에 없는 정보)·연도만 겹치는 문장·한 자리 수는 값 옮김이 아니다."""
     assert _v95(TABLE + CAP + "점적 97%와 살수 78%는 둘 다 다른 밭의 평균 65%를 넘는다.\n") == []
@@ -183,6 +202,21 @@ def test_v57_on_card_only_draft():
                                                           "body": "토양 수분을 잰다."}}}}
     out = REGISTRY["V87"](sample_model(cards=cards)).findings
     assert sorted(f.msg.split(":", 1)[0] for f in out) == ["card_word", "id_title"]
+
+
+def test_v57_card_body_findings_advisory():
+    """리뷰 1차 M1 — 카드 꼴 원고의 본문은 이번에 처음 읽는 자리라 옛 꼴(「이 카드」·호출 번호)도 알림 지적."""
+    cards = {"3.2": {"sections": {"s1": {"title": "원리",
+                                         "body": "이 카드는 원리를 본다. 계산은 3.2.L2에 있다."}}}}
+    out = REGISTRY["V87"](sample_model(cards=cards)).findings
+    assert len(out) == 2 and all(f.kind == ADVISORY_KIND for f in out)
+
+
+def test_v57_numeric_section_title_not_id():
+    """리뷰 1차 M2 — 숫자만인 절 번호 제목은 독자에게 보이는 정상 번호라 내부 id 제목이 아니다."""
+    assert _v87_tree("## 3.4 종합 분석\n\n본문.\n") == []
+    assert _v87_tree("## 3 종합 분석\n\n본문.\n") == []
+    assert len(_v87_tree("## A2.3 종합 분석\n\n본문.\n")) == 1
 
 
 def test_v57_clean_sample_passes():

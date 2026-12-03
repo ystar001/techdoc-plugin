@@ -98,7 +98,9 @@ CARD_DETERMINERS = frozenset((
     "이후", "이번", "본", "어느", "어떤", "나머지"))
 _CARD_ID = re.compile(r"[A-Z]+\d+(?:\.\d+)*|\d+(?:\.\d+)+")
 # 내부 id 제목(검증 V-57) — 「C1 종합 분석」처럼 카드 id를 이름으로 쓴 제목. 렌더러가 붙이는 「<id> — 」 머리는 뺀다
-ID_TITLE = re.compile(r"^[A-Z]?\d+(?:\.\d+)*\s+종합\s*분석$")
+# 머리가 영문 대문자인 id만(「C1」「A2.3」) — 숫자만인 「3.4 종합 분석」은 독자에게 보이는 정상 절 번호인 문서가 많다
+# (리뷰 1차 M2, 브리프 꼴 `[A-Z]?`에서 좁힘)
+ID_TITLE = re.compile(r"^[A-Z]+\d+(?:\.\d+)*\s+종합\s*분석$")
 _RENDER_HEAD_PREFIX = re.compile(r"^\S+\s+—\s+")
 
 
@@ -310,11 +312,12 @@ def v87_writing_trace(model: DocModel) -> GateOutput:
                       if k not in fields and model.field_rendered(k) and b.strip()]
         body_units += [(k, b) for k, _t, b in sections_of(card) if b.strip()]
         n_fields += len(body_units)
-        out += [Finding(f"{cid}|-: 카드 제목", msg, _kind(msg))
+        # 카드 본문·제목은 v1.12.1에 처음 읽는 자리 — 꼴과 무관하게 알림 지적(넓힌 검출은 경고로 시작, 리뷰 1차 M1)
+        out += [Finding(f"{cid}|-: 카드 제목", msg, ADVISORY_KIND)
                 for msg in number_repeats(_card_title_traces(card, model), "그 카드")]
         for key, body in body_units:
             for i, line in visible_lines(body):
-                out += [Finding(f"{cid}|{key}:{i}", msg, _kind(msg))
+                out += [Finding(f"{cid}|{key}:{i}", msg, ADVISORY_KIND)
                         for msg in number_repeats(scan(line, model))]
         for key in fields:
             val = card.get(key)

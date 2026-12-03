@@ -881,11 +881,17 @@ def _v95_words(layers: tuple = ()) -> tuple[re.Pattern | None, re.Pattern | None
 
 
 @lru_cache(maxsize=16)
-def _v95_template(layers: tuple = ()) -> re.Pattern | None:
-    """안내 틀 문장 표지(검증 V-55) — 사전 `template` 목록. 층이 목록을 빼면 문장 판정이 꺼진다."""
+def _v95_sentence_rules(layers: tuple = ()) -> tuple[re.Pattern | None, re.Pattern | None]:
+    """문장 판정 표지(검증 V-55) — (안내 틀 `template`, 판단 표지 `judgement`). 층이 template을 빼면 안내 틀
+    판정이 꺼진다. judgement(원인·효과·뜻·시사·가능성·당위·조건)가 든 문장은 도표에 없는 판단이라 문장 판정에서
+    빼고, 묶음 판정(`interpretive`)에는 쓰지 않는다(리뷰 1차 I1)."""
     d = load_dict("caption_layout_words.json", list(layers)) or {}
-    items = [str(x) for x in (d.get("template") or []) if str(x)] if isinstance(d, dict) else []
-    return re.compile("|".join(f"(?:{x})" for x in items)) if items else None
+
+    def comp(key: str) -> re.Pattern | None:
+        items = [str(x) for x in (d.get(key) or []) if str(x)] if isinstance(d, dict) else []
+        return re.compile("|".join(f"(?:{x})" for x in items)) if items else None
+
+    return comp("template"), comp("judgement")
 
 
 # 값 옮김 판정(검증 V-55) — 문장의 수치가 둘 이상 도표 안 값과 같고, 도표에 없는 값을 하나도 더하지 않으며,
@@ -918,18 +924,20 @@ def _v95_figs(seq: list[tuple[str, str]], i: int) -> str:
     return "\n".join(out)
 
 
-def _v95_sentence_hits(group: list[str], figs: str, tmpl: re.Pattern | None,
+def _v95_sentence_hits(group: list[str], figs: str, rules: tuple,
                        interp: re.Pattern | None) -> list[tuple[str, str]]:
-    """설명 문장 하나하나 — [(종류, 그 문장의 지적 글)]. 종류 template(안내 틀)·echo(값 옮김)."""
+    """설명 문장 하나하나 — [(종류, 그 문장)]. 종류 template(안내 틀)·echo(값 옮김). 결론 연결어(`interp`)나
+    판단 표지(`rules[1]`)가 든 문장은 도표에 없는 판단을 담았으므로 어느 쪽으로도 잡지 않는다."""
+    tmpl, judge = rules
     fig_vals = _v95_values(figs) if figs else set()
     out: list[tuple[str, str]] = []
     for s in (s.strip() for p in group[1:] for s in _V95_SENT.split(p)):
-        if not s:
+        if not s or any(rx is not None and rx.search(s) for rx in (interp, judge)):
             continue
         if tmpl is not None and tmpl.search(s):
             out.append(("template", s))
             continue
-        if fig_vals and not (interp is not None and interp.search(s)):
+        if fig_vals:
             vals = _v95_values(s)
             if len(vals & fig_vals) >= 2 and vals <= fig_vals:
                 out.append(("echo", s))
@@ -1052,7 +1060,7 @@ def _v95_sent_msg(where: str, cap: str, kind: str, sent: str) -> str:
 
 
 def _v95_check(seq: list[tuple[str, str]], i: int, where: str, layout, interp,
-               tmpl: re.Pattern | None) -> list[str]:
+               rules: tuple) -> list[str]:
     """캡션 i의 지적 글 — 묶음 판정(설명 문장이 모두 배치 문장)이면 하나, 아니면 문장 판정(안내 틀·값 옮김,
     검증 V-55)에 걸린 문장마다 하나."""
     group = _v95_group(seq, i)
@@ -1061,11 +1069,11 @@ def _v95_check(seq: list[tuple[str, str]], i: int, where: str, layout, interp,
     if hit:
         return [_v95_msg(where, cap, hit)]
     return [_v95_sent_msg(where, cap, k, s)
-            for k, s in _v95_sentence_hits(group, _v95_figs(seq, i), tmpl, interp)]
+            for k, s in _v95_sentence_hits(group, _v95_figs(seq, i), rules, interp)]
 
 
 def _v95_manuscript(model: DocModel, layout, interp, seen: set,
-                    tmpl: re.Pattern | None = None) -> tuple[int, list[Finding]]:
+                    rules: tuple = (None, None)) -> tuple[int, list[Finding]]:
     out: list[Finding] = []
     caps = 0
     if model.cards:
@@ -1083,7 +1091,7 @@ def _v95_manuscript(model: DocModel, layout, interp, seen: set,
             seen.add(_v95_norm(txt))
             tail = f": 그림 설명 {line}" if model.cards else f":{line}"
             out += [Finding(f"{loc}{tail}", msg)
-                    for msg in _v95_check(seq, i, where, layout, interp, tmpl)]
+                    for msg in _v95_check(seq, i, where, layout, interp, rules)]
     return caps, out
 
 
@@ -1092,7 +1100,7 @@ _V95_HTML_FIG = re.compile(r"<(table|pre|svg)\b.*?</\1\s*>", re.S | re.I)
 
 
 def _v95_output(out_model: OutputModel | None, layout, interp, seen: set,
-                tmpl: re.Pattern | None = None) -> tuple[int, list[Finding]]:
+                rules: tuple = (None, None)) -> tuple[int, list[Finding]]:
     out: list[Finding] = []
     caps = 0
     if out_model is None:
@@ -1120,7 +1128,7 @@ def _v95_output(out_model: OutputModel | None, layout, interp, seen: set,
                 continue
             caps += 1
             out += [Finding(f"{page.url}#캡션{i + 1}", msg)
-                    for msg in _v95_check(seq, i, page.url, layout, interp, tmpl)]
+                    for msg in _v95_check(seq, i, page.url, layout, interp, rules)]
     return caps, out
 
 
@@ -1149,10 +1157,10 @@ def v95_layout_only_description(model: DocModel) -> GateOutput:
     layout, interp = _v95_words(key)
     if layout is None:
         return GateOutput(0, [])
-    tmpl = _v95_template(key)
+    rules = _v95_sentence_rules(key)
     seen: set = set()
-    n1, f1 = _v95_manuscript(model, layout, interp, seen, tmpl)
-    n2, f2 = _v95_output(model.output, layout, interp, seen, tmpl)
+    n1, f1 = _v95_manuscript(model, layout, interp, seen, rules)
+    n2, f2 = _v95_output(model.output, layout, interp, seen, rules)
     n3, f3 = _v95_deck(model.output, layout, interp)
     return GateOutput(n1 + n2 + n3, f1 + f2 + f3)
 
