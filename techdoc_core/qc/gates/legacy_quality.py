@@ -35,7 +35,7 @@ from techdoc_core.qc.legacy.doc_metrics import (
     self_model_size_issues,
     visual_caption_text,
 )
-from techdoc_core.qc.legacy.format_metrics import measure_format
+from techdoc_core.qc.legacy.format_metrics import list_required_keys, measure_format
 from techdoc_core.qc.model import DocModel
 from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
 
@@ -95,7 +95,8 @@ def _sm_rows(model: DocModel) -> list[tuple[str, list[dict], dict, str]]:
         for cid, card in _sm_cards(model).items():
             _size, _chars, issues = self_model_size_issues(card, cid, table)
             sec = self_model_section_text(card)
-            rows.append((cid, issues, measure_format(sec), "\n".join(sec.values())))
+            rows.append((cid, issues, measure_format(sec, list_exempt=list_required_keys(card)),
+                         "\n".join(sec.values())))
         return rows
 
     return _memo(model, "sm_rows", build)

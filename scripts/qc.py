@@ -45,6 +45,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--doc", help="보고에 적을 문서 이름 — --recurring이 문서를 가른다(기본: 루트 끝 이름)")
     ap.add_argument("--edition", help="보고에 적을 판 이름(expert·general·summary·회차) — "
                                       "--recurring이 같은 문서의 판으로 묶는다")
+    ap.add_argument("--deck-draft", metavar="DRAFT",
+                    help="덱 시안(`<out>/render/deck/draft/deck.json` 또는 그 폴더)을 덱 게이트(V96~V98) 대상으로"
+                         " — 정식 덱 대신 시안을 본다(검증 V-78)")
     ap.add_argument("--recurring", nargs="*", metavar="QC_REPORT",
                     help="게이트를 돌리지 않고 qc_report.json 여럿에서 반복 실수 후보를 모은다"
                          "(경로가 없으면 root 아래 qc_report*.json). 보고만 — principles.yaml은 사람이 고친다")
@@ -79,6 +82,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[CONFIG ERROR] {head}{' '.join(str(exc).split())} — 종료 코드 4")
         return 4
     validate_gate_ids(cfg, specs)
+    if args.deck_draft:
+        draft = _deck_draft_dir(Path(args.deck_draft))
+        if draft is None:
+            print(f"[CONFIG ERROR] --deck-draft: 시안 덱 IR이 없음 — {Path(args.deck_draft).resolve()} "
+                  "(/techdoc-deck ③ 시안 빌드가 만든 render/deck/draft/deck.json을 준다) — 종료 코드 4")
+            return 4
+        deck_opt = dict((cfg.extra or {}).get("deck") or {})
+        deck_opt["dir"] = str(draft.resolve())  # 덱 게이트가 이 폴더의 deck.json·넘침 보고를 읽는다
+        cfg.extra = {**(cfg.extra or {}), "deck": deck_opt}
+        cfg.warnings.append(f"덱 대상: 시안 {draft.resolve()} (--deck-draft — 정식 덱 대신)")
     if args.gates:
         wanted = [g.strip() for g in args.gates.split(",") if g.strip()]
         unknown = [g for g in wanted if g not in specs]
@@ -107,6 +120,18 @@ def main(argv: list[str] | None = None) -> int:
               f"python -m scripts.qc_fix {root} --fixers {','.join(sug['fixers'])} (기본 dry-run)")
     print(f"→ {out}")
     return exit_code(report)
+
+
+def _deck_draft_dir(p: Path) -> Path | None:
+    """`--deck-draft` 값(시안 덱 IR 파일 또는 그 폴더) → 덱 IR이 있는 폴더, 없으면 None."""
+    from techdoc_core.plan.trace import DECK_IR
+
+    name = Path(DECK_IR).name
+    if p.is_file() and p.name == name:
+        return p.parent
+    if p.is_dir() and (p / name).is_file():
+        return p
+    return None
 
 
 def _recurring(args) -> int:

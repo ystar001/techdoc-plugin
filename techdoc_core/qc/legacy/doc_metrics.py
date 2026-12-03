@@ -701,7 +701,10 @@ def _check_self_model_card(card_path: Path, baseline_path=None, strict=False, to
             except (OSError, json.JSONDecodeError):
                 issues.append({"severity": "WARNING", "metric": "baseline",
                                "msg": f"baseline 파싱 실패: {bp}"})
-    fmt = measure_format(sec_text, base_text, strict=strict, tolerance=tolerance)
+    from techdoc_core.qc.legacy.format_metrics import list_required_keys
+
+    fmt = measure_format(sec_text, base_text, strict=strict, tolerance=tolerance,
+                         list_exempt=list_required_keys(data))  # 틀이 목록을 요구한 블록 제외(V-77)
     issues.extend(fmt["issues"])
 
     status = (

@@ -204,8 +204,9 @@ def test_type_scale_body_gt_table_eq_caption_eq_fig(tmp_path):
         assert sizes[sel] == small_var, sel
     page = _pages(out)["Part-본문/1.1.html"]
     # 그림·표 바로 옆 기울임 한 줄은 캡션 class를 단다
-    assert '<p class="caption"><em>표 1. 값 비교</em></p>' in page
-    assert '<p class="caption"><em>그림 1. 흐름</em></p>' in page
+    # v1.12.1 V-79부터 캡션에 앵커 id(`tbl-1`·`fig-1`)가 붙는다 — 본문 「표 1」 참조가 그리로 간다
+    assert re.search(r'<p class="caption"[^>]*><em>표 1\. 값 비교</em></p>', page)
+    assert re.search(r'<p class="caption"[^>]*><em>그림 1\. 흐름</em></p>', page)
 
 
 # ── 동봉 mermaid·MathJax (D-3) ────────────────────────────────────
@@ -505,4 +506,5 @@ def test_variant_exclusion_before_ir_and_visual_position(tmp_path):
     page = pages["Part-본문/1.1.html"]
     _, md = render_group_md("1.1", [json.loads((cards / "1.1_card.json").read_text("utf-8"))])
     assert md.index("그림 1에서") < md.index("```mermaid") < md.index("둘째 문단")
-    assert page.index("그림 1에서") < page.index('class="mermaid"') < page.index("둘째 문단")
+    # 「그림 1」은 v1.12.1 V-79부터 캡션 링크(`<a class="figref">그림 1</a>에서`) — 뒤 낱말로 자리를 본다
+    assert page.index("에서 보듯이") < page.index('class="mermaid"') < page.index("둘째 문단")

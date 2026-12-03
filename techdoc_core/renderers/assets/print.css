@@ -86,6 +86,7 @@ mjx-container svg text{font-style:normal;font-family:var(--tok-font-body)}
 .article .ref-excerpt{font-size:var(--tok-print-size-note);color:var(--tok-color-print-grey)}
 .article .ref-excerpt>summary{list-style:none}
 .article ul.references{font-size:var(--tok-print-size-small)}
+.article .cite-back{display:none} /* 화면의 「본문으로」 되돌아가기 — 종이에는 싣지 않는다(검증 V-79) */
 .article sup,.article .fn{font-size:var(--tok-print-size-note)}
 .article .diagram-error,.article .chart-error{border-radius:0;font-size:var(--tok-print-size-small)}
 

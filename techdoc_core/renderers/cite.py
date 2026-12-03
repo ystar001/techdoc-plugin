@@ -856,12 +856,14 @@ class CiteIndex:
         used = set(used_ids)
         return [r for r in self._order if r in used]
 
-    def references_html(self, used_ids) -> str:
+    def references_html(self, used_ids, *, back: dict[str, str] | None = None) -> str:
         """참고문헌 쪽 본문 — 쓰인 문헌만, APA 순서(영문 → 국문), 앵커 `#ref-<번호>`.
 
         항목 끝에 REF 번호를 찍지 않는다(ref_number 꼴만 항목 앞에 번호 한 번). 발췌는 접은
         상자 안에 전문을 싣는다 — 화면에서 접힐 뿐 글은 자르지 않는다.
+        back: {문헌 id: 첫 인용 자리 주소} — 주면 항목에 「본문으로」 링크(검증 V-79, 인쇄에서는 숨김).
         """
+        back = back or {}
         ids = self.ordered(used_ids)
         en = [r for r in ids if not self._is_ko_entry(r)]
         ko = [r for r in ids if self._is_ko_entry(r)]
@@ -872,17 +874,19 @@ class CiteIndex:
                 continue
             out.append(f'<h2 id="{hid}">{heading}</h2>')
             out.append('<ul class="references">')
-            out += [self._entry_li(r) for r in group]
+            out += [self._entry_li(r, back.get(r)) for r in group]
             out.append("</ul>")
         return "\n".join(out)
 
-    def _entry_li(self, rid: str) -> str:
+    def _entry_li(self, rid: str, to_body: str | None = None) -> str:
         r = self.by_id[rid]
         tag = f"[{rid}] " if self.style == "ref_number" else ""
         body = f'<span class="ref-text">{_esc(tag + self.entry_text(rid))}</span>'
         url = str(r.get("url") or "").strip()
         if url:
             body += f' <a class="url" href="{_attr(url)}">{_esc(url)}</a>'
+        if to_body:
+            body += f' <a class="cite-back" href="{_attr(to_body)}">본문으로</a>'
         excerpt = str(r.get("excerpt") or "").strip()
         if excerpt:
             body += ('<details class="ref-excerpt"><summary>발췌</summary>'

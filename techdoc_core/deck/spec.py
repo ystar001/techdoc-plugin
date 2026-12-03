@@ -658,6 +658,28 @@ def _has_accent(v: Any) -> bool:
 USER_TYPE_ANY = "*"  # 사용자 장 유형 이름을 모를 때(모듈을 실행하지 않는 읽기 — qc·수치 대조) 「모르는 유형 = 사용자 유형」
 
 
+def _tables(v: Any):
+    """장 몸체 속 표 — `{header, rows}` 꼴(T4 `table`·시각 요소 `kind: table`)을 모두."""
+    if isinstance(v, dict):
+        if isinstance(v.get("header"), list) and isinstance(v.get("rows"), list):
+            yield v
+        for x in v.values():
+            yield from _tables(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from _tables(x)
+
+
+def table_shape_problem(body: dict) -> str | None:
+    """표 행의 칸 수가 머리 칸 수와 다른 첫 자리 「표 <n>행 칸 <k> ≠ 머리 <m>」, 없으면 None(검증 V-61)."""
+    for tb in _tables(body):
+        m = len(tb["header"])
+        for n, row in enumerate(tb["rows"], 1):
+            if isinstance(row, list) and len(row) != m:
+                return f"표 {n}행 칸 {len(row)} ≠ 머리 {m}"
+    return None
+
+
 def load_spec(path: str | Path, user_types: dict[str, str] | str | None = None) -> list[SlideSpec]:
     """설계 파일 하나 → 장 목록. 모르는 필드·상한 넘음은 경고, 필수 필드 없음·모양 틀림은 `DeckSpecError`.
 
@@ -709,6 +731,9 @@ def load_spec(path: str | Path, user_types: dict[str, str] | str | None = None) 
             spec = SlideSpec(**common, body=body)
         except ValidationError as e:
             raise DeckSpecError(f"{path.name} [{sid}] {stype}: {e}") from e
+        bad = table_shape_problem(body)
+        if bad:  # 빌더가 칸 폭을 머리 칸 수로 잡아 IndexError로 죽기 전에 — 어느 장·몇 행(검증 V-61)
+            raise DeckSpecError(f"{path.name} [장 {sid}] {bad} — 행마다 칸 수를 머리와 같게 맞춘다")
         for msg in check_limits(spec):
             _warn(f"{path.name} {msg}", DeckLimitWarning)
         if _has_accent(spec.body) or _has_accent(spec.emphasis):

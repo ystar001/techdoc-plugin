@@ -528,7 +528,10 @@ def test_html_deck_uses_tokens_only(tmp_path):
 _OLD_CHART_SHA = {
     "bar": "f7cab072beb02b93", "box": "11c1093b3cf5d4c5", "heatmap": "48a1818bf7ae1ee9",
     "line": "7bd914e0a2c8b954", "paired_bar": "89539d5a4f6de54f", "radar": "d35e537716cc6edf",
-    "scatter": "c5f3a725a4c07928", "stacked_bar": "6fff7cac3188cbe7", "timeline": "d1d56ac09a50c6d1",
+    "scatter": "c5f3a725a4c07928", "stacked_bar": "6fff7cac3188cbe7",
+    # timeline만 바뀜(v1.12.1 검증 V-59): 양 끝이 정수(0~3)인 축의 눈금이 0·0.6·1.2…(구간 5등분)에서 0·1·2·3
+    # (정수 간격)으로. 옛 값 d1d56ac09a50c6d1
+    "timeline": "67d7256e72b28334",
 }
 
 

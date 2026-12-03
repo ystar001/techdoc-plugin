@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import html as _html
 import json
+import posixpath
 import re
 import shutil
 from pathlib import Path
@@ -41,7 +42,13 @@ from techdoc_core.design.tokens import Tokens, load_tokens, themes_dir
 from techdoc_core.localize import localize_terms
 from techdoc_core.render.ir import IRBook, assemble_ir_from_cards, assemble_ir_from_md
 from techdoc_core.render.variant import ExcludeConfig, apply_variant
-from techdoc_core.renderers.cite import DEFAULT_CITATION, REFERENCES_PAGE, CiteIndex, cited_ids
+from techdoc_core.renderers.cite import (
+    DEFAULT_CITATION,
+    REFERENCES_PAGE,
+    CiteIndex,
+    anchor,
+    cited_ids,
+)
 from techdoc_core.renderers.markdown_tree import (
     RENDERED_CARD_FIELDS,  # noqa: F401 — 웹북 장 md는 트리 렌더러가 만든다: 실리는 카드 칸이 같다(F117)
     MarkdownTreeExporter,
@@ -57,7 +64,12 @@ from techdoc_core.renderers.webbook_cover import (
     render_cover_page,
     resolve_cover,
 )
-from techdoc_core.renderers.webbook_md2html import has_math, md_to_html
+from techdoc_core.renderers.webbook_md2html import (
+    anchor_captions,
+    has_math,
+    link_figure_refs,
+    md_to_html,
+)
 from techdoc_core.routing_config import DEFAULT_ROUTING, chapter_label
 
 # ── 테마(색 팔레트) — 값은 토큰 테마 파일(bundles/core/themes/)에서만 (v1.12-a3, F92) ──
@@ -319,6 +331,43 @@ _CAPTION_BEFORE = re.compile(
 def _mark_captions(body: str) -> str:
     body = _CAPTION_AFTER.sub(r'\1\2<p class="caption"><em>\3</em></p>', body)
     return _CAPTION_BEFORE.sub(r'<p class="caption"><em>\1</em></p>\2\3', body)
+
+
+def _rel(src_url: str, dst_url: str) -> str:
+    """웹북 쪽 `src_url`에서 `dst_url`로 가는 상대 주소(둘 다 웹북 폴더 기준 POSIX 경로)."""
+    return posixpath.relpath(dst_url, posixpath.dirname(src_url) or ".")
+
+
+def _link_figures(records: list[dict]) -> None:
+    """쪽마다 캡션에 앵커를 달고(쪽 안 같은 번호는 첫 것만, 책 안 같은 번호는 먼저 나온 쪽), 본문의
+    「그림 N-N」「표 N-N」을 그 앵커로 잇는다(검증 V-79). 캡션 번호가 없는 참조는 글 그대로."""
+    where: dict[str, str] = {}
+    for r in records:
+        r["body"], keys = anchor_captions(r["body"])
+        for k in keys:
+            where.setdefault(k, r["url"])
+    for r in records:
+        targets = {k: (f"#{k}" if u == r["url"] else f"{_rel(r['url'], u)}#{k}") for k, u in where.items()}
+        r["body"] = link_figure_refs(r["body"], targets)
+
+
+_CITE_A = re.compile(r'<a class="ref cite" data-ref="([^"]+)"')
+
+
+def _mark_first_cites(records: list[dict]) -> dict[str, str]:
+    """문헌마다 책에서 처음 인용한 링크에 앵커 `cite-<문헌 앵커>`를 달고 {문헌 id: 참고문헌 쪽에서 그 자리로
+    가는 주소}를 돌려준다(검증 V-79 「본문으로」). 참고문헌 쪽은 웹북 맨 위 폴더에 있다."""
+    back: dict[str, str] = {}
+    for r in records:
+        def repl(m: re.Match, url=r["url"]) -> str:
+            rid = m.group(1)
+            if rid in back:
+                return m.group(0)
+            back[rid] = f"{_rel(REFERENCES_PAGE, url)}#cite-{anchor(rid)}"
+            return f'<a class="ref cite" data-ref="{rid}" id="cite-{anchor(rid)}"'  # class를 앞에 둔 꼴 그대로
+
+        r["body"] = _CITE_A.sub(repl, r["body"])
+    return back
 
 
 def _headings(body: str) -> list[tuple[int, str, str]]:
@@ -730,9 +779,11 @@ class WebbookExporter:
         # 책 조판 PDF(v1.12-d1 `pdf_book`)가 같은 IR·쪽 주소로 웹북 쪽을 잇는다 — 출력은 바꾸지 않음
         self.last_book = book
         self.last_page_urls = [r["url"] for r in records]
+        _link_figures(records)  # 본문 「그림·표 N-N」 → 그 캡션(같은 쪽·다른 쪽, 검증 V-79)
+        back = _mark_first_cites(records)  # 문헌마다 첫 인용 자리 앵커 → 참고문헌 「본문으로」(V-79)
         if cite is not None and cite.by_id:
             # 참고문헌 쪽 — 쓰인 문헌만, APA 순서, 앵커 `#ref-<번호>`(F89). 사이드바·검색에도 실린다
-            body = cite.references_html(cite.by_id)
+            body = cite.references_html(cite.by_id, back=back)
             records.append({
                 "url": REFERENCES_PAGE, "title": "참고문헌", "body": body,
                 "heads": _headings(body), "needs": (False, False),

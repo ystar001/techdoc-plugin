@@ -67,8 +67,58 @@ def _equations_md(equations: list) -> str:
     return "\n\n".join(out)
 
 
-def document_cards(doc: Document) -> dict[str, dict]:
-    """Document → {카드 id: 카드 dict}(카드 JSON과 같은 꼴 — `sections`·`figures`·`diagrams`)."""
+# 원고 JSON 카드에 있어도 Document 모델이 읽지 않는 칸 가운데 카드 경로처럼 싣는 것(F1 V-04와 같은 규칙)
+CARRIED_RAW_FIELDS = ("conclusion", "quick_summary")
+_CARD_LISTS = ("tech_cards", "project_cards", "product_cards", "tech_appendices", "project_appendices")
+# 렌더가 쓰는 칸(블록·메타·그림) + 식별·점검 칸 — 보고에서 「안 실은 칸」으로 세지 않는다. 모델이 읽어도
+# 렌더가 쓰지 않는 칸(별첨 `org_chart`·`timeline_chart` 등)은 센다(조용한 누락 금지)
+_MODEL_FIELDS = {"id", "name", "name_en", "importance", "blocks", "ref_ids", "self_check", "figures",
+                 "diagrams", "meta", "source_card_id", "model", "maker", "country", "equations", "type",
+                 *CARRIED_RAW_FIELDS}
+
+
+def _raw_cards(raw: dict | None) -> dict[str, dict]:
+    """원고 JSON(document_final·draft) → {카드 id: 원래 카드 dict}."""
+    out: dict[str, dict] = {}
+    for key in _CARD_LISTS:
+        for c in (raw or {}).get(key) or []:
+            if isinstance(c, dict) and c.get("id"):
+                out[str(c["id"])] = c
+    return out
+
+
+def document_field_report(raw: dict) -> dict[str, dict[str, int]]:
+    """standard 원고 JSON에서 렌더에 실리지 않는 카드 칸 집계 — 카드 경로 `card_field_report`와 같은 꼴
+    (`unknown`: 칸 → 카드 수, `quick_summary.*` 하위 포함). 렌더 보고가 「경고: 렌더에 실리지 않은 칸」으로 낸다."""
+    from techdoc_core.renderers.markdown_tree import RENDERED_CARD_FIELDS, _present
+
+    unknown: dict[str, int] = {}
+    for c in _raw_cards(raw).values():
+        for k, v in c.items():
+            if k not in _MODEL_FIELDS and _present(v):
+                unknown[k] = unknown.get(k, 0) + 1
+        q = c.get("quick_summary")
+        if isinstance(q, dict):
+            for k, v in q.items():
+                name = f"quick_summary.{k}"
+                if name not in RENDERED_CARD_FIELDS and _present(v):
+                    unknown[name] = unknown.get(name, 0) + 1
+    return {"notes": {}, "unknown": dict(sorted(unknown.items())), "meta_unknown": {}, "meta_split": {}}
+
+
+def document_cards(doc: Document, raw: dict | None = None) -> dict[str, dict]:
+    """Document → {카드 id: 카드 dict}(카드 JSON과 같은 꼴 — `sections`·`figures`·`diagrams`).
+
+    raw: 같은 원고의 JSON(dict). 주면 모델이 읽지 않는 `conclusion`·`quick_summary`(한 줄 정리·요점 등)를
+    카드 경로와 같게 싣는다(검증 V-04 규칙을 standard 경로에도). 없으면 옛 결과 그대로."""
+    cards = _document_cards(doc)
+    for cid, rc in _raw_cards(raw).items():
+        if cid in cards:
+            cards[cid].update({k: rc[k] for k in CARRIED_RAW_FIELDS if rc.get(k)})
+    return cards
+
+
+def _document_cards(doc: Document) -> dict[str, dict]:
     cards: dict[str, dict] = {}
     for c in doc.tech_cards:
         cards[c.id] = {"card_id": c.id, "title": c.name, "sections": _blocks(c, BLOCK_LABELS_TECH),
@@ -110,10 +160,11 @@ def _section_md(sid: str, title: str, html: str) -> str:
 
 def assemble_ir_from_document(doc: Document, *, routing_config=None, refs: Path | None = None,
                               project: ProjectConfig | None = None,
-                              base_dirs: list[Path] | None = None) -> IRBook:
-    """Document → IRBook (디스크에 쓰지 않음). 제목은 설정 개요 → Document 제목 순."""
+                              base_dirs: list[Path] | None = None, raw: dict | None = None) -> IRBook:
+    """Document → IRBook (디스크에 쓰지 않음). 제목은 설정 개요 → Document 제목 순.
+    raw: 원고 JSON — 주면 결론·핵심요약 칸도 싣는다(`document_cards`)."""
     config = routing_config or DEFAULT_ROUTING
-    cards = document_cards(doc)
+    cards = document_cards(doc, raw)
     parts_in: dict[str, dict[str, str]] = {}
     groups: dict[tuple[str, str], list[tuple[tuple, dict]]] = {}
     for cid, card in cards.items():
@@ -145,11 +196,12 @@ def assemble_ir_from_document(doc: Document, *, routing_config=None, refs: Path 
 
 def build_ir_from_document(doc: Document, out_dir: Path, *, routing_config=None,
                            refs: Path | None = None, project: ProjectConfig | None = None,
-                           base_dirs: list[Path] | None = None) -> IRBook:
+                           base_dirs: list[Path] | None = None, raw: dict | None = None) -> IRBook:
     """Document → IR. `<out_dir>/render/ir/`에 쓰고 IRBook을 돌려준다.
 
-    base_dirs: 블록·카드 그림 상대 경로를 찾을 폴더(입력 폴더·`cards/` 등) — 찾은 그림은 IR `figs/`로."""
+    base_dirs: 블록·카드 그림 상대 경로를 찾을 폴더(입력 폴더·`cards/` 등) — 찾은 그림은 IR `figs/`로.
+    raw: 원고 JSON(결론·핵심요약 칸을 싣는다)."""
     book = assemble_ir_from_document(doc, routing_config=routing_config, refs=refs,
-                                     project=project, base_dirs=base_dirs)
+                                     project=project, base_dirs=base_dirs, raw=raw)
     book.write(out_dir)
     return book

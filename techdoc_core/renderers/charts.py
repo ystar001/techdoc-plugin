@@ -76,7 +76,21 @@ def _esc(s) -> str:
     return _html.escape(str(s).replace("\n", " "), quote=True)
 
 
+class _SrcFloat(float):
+    """```chart 펜스 JSON에 적힌 실수 — 값은 float, 원고 글자(`112.0`·`98.50`)를 함께 지닌다(검증 V-59).
+    값 라벨은 이 글자 그대로 찍는다(유효 자릿수를 바꾸지 않음). 셈한 값(눈금·합)은 보통 float가 된다."""
+
+    src: str
+
+    def __new__(cls, text: str):
+        obj = super().__new__(cls, text)
+        obj.src = text
+        return obj
+
+
 def _num(v, default=0.0) -> float:
+    if isinstance(v, _SrcFloat):
+        return v
     try:
         if isinstance(v, str):
             v = v.strip().replace('%', '')
@@ -86,10 +100,25 @@ def _num(v, default=0.0) -> float:
 
 
 def _fmt(v: float) -> str:
-    """축 눈금·값 라벨용 숫자 포매팅."""
+    """축 눈금·값 라벨용 숫자 포매팅. 원고 글자를 지닌 값은 그 글자 그대로(검증 V-59)."""
+    if isinstance(v, _SrcFloat):
+        return v.src
     if v == int(v):
         return str(int(v))
     return f'{v:.2f}'.rstrip('0').rstrip('.')
+
+
+def _int_ticks(lo: float, hi: float, n: int = 5) -> list[float]:
+    """정수 축(연·월·주) 눈금 — 정수 간격(1·2·5 × 10ⁿ)으로 lo~hi 안, 눈금 수 n+1 이하(검증 V-59)."""
+    span = max(hi - lo, 1)
+    k = 0
+    while True:
+        step = next((m * 10 ** k for m in (1, 2, 5) if span / (m * 10 ** k) <= n), None)
+        if step is not None:
+            break
+        k += 1
+    first = math.ceil(lo / step) * step
+    return [float(t) for t in range(int(first), math.floor(hi) + 1, int(step))]
 
 
 def _nice_max(vmax: float) -> float:
@@ -796,7 +825,10 @@ def _timeline(spec: dict) -> str:
     X = lambda v: ml + pw * (v - xmin) / span          # noqa: E731
 
     parts = [_svg_open(W, H, 'chart-timeline', spec.get('title', ''))]
-    ticks = spec.get('ticks') or [xmin + span * i / 5 for i in range(6)]
+    ticks = spec.get('ticks')
+    if not ticks:  # 양 끝이 모두 정수인 축(연·월·주)은 정수 간격, 아니면 구간 5등분(검증 V-59)
+        whole = all(float(r[k]).is_integer() for r in norm for k in ('s', 'e'))
+        ticks = (_int_ticks(xmin, xmax) if whole else []) or [xmin + span * i / 5 for i in range(6)]
     for t in ticks:
         tv = _num(t)
         x = X(tv)
@@ -1401,7 +1433,7 @@ def render_chart_block(spec_json: str, tokens: Tokens, errors: list[str] | None 
         (목록에 없으면 「[출처 미확인]」), 캡션 속 인용은 `refs_href` 링크로 바꾼다(c7 P5·P4).
     명세의 `caption`은 SVG 아래 `<figcaption>`으로 싣는다 — 그리지 못한 차트도 캡션은 남는다(c7 P4)."""
     try:
-        spec = json.loads(spec_json)
+        spec = json.loads(spec_json, parse_float=_SrcFloat)  # 실수는 원고 글자를 지닌 채로(V-59)
     except json.JSONDecodeError as e:
         msg = f'JSON 파싱 실패({e.msg})'
         if errors is not None:

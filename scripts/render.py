@@ -607,10 +607,17 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     DOCX는 IR md 구조 그대로(표·목록·그림·차례 필드, F84①), MD는 IR md 그대로. 디자인 값은 토큰만
     (`design_templates/`는 `--legacy`에서만, F92). 인용은 저자-연도 + 참고문헌 절(F89).
     """
+    import json
+
     from techdoc_core.models import Document
     from techdoc_core.render import build_ir_from_cards, build_ir_from_md
-    from techdoc_core.render.document_ir import build_ir_from_document
+    from techdoc_core.render.document_ir import build_ir_from_document, document_field_report
+    from techdoc_core.renderers.markdown_tree import card_field_report_lines
     from techdoc_core.routing_config import load_routing_config
+
+    def _print_report_lines(rep: dict) -> None:
+        for line in card_field_report_lines(rep):
+            print(line, file=sys.stderr if line.startswith("경고") else sys.stdout)
 
     if sum(bool(x) for x in (args.input, args.cards_dir, args.from_md)) != 1:
         ap.error("-i/--input·--cards-dir·--from-md 중 하나만 필수 (또는 --tree·--webbook·--ir)")
@@ -651,8 +658,10 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     routing = load_routing_config(args.routing_config) if args.routing_config else None
     try:
         if args.input:
-            book = build_ir_from_document(Document.load(src), out_dir, routing_config=routing,
-                                          refs=refs_path, project=cfg, base_dirs=assets)
+            raw = json.loads(src.read_text(encoding="utf-8"))
+            book = build_ir_from_document(Document.from_dict(raw), out_dir, routing_config=routing,
+                                          refs=refs_path, project=cfg, base_dirs=assets, raw=raw)
+            _print_report_lines(document_field_report(raw))  # 안 실은 칸 — 카드 경로와 같은 보고
         elif args.cards_dir:
             book = build_ir_from_cards(src, out_dir, routing_config=routing, refs=refs_path,
                                        project=cfg)

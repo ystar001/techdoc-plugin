@@ -74,7 +74,10 @@ _CHART = {"column": "column", "bar": "hbar", "line": "line", "stacked": "stacked
           "stacked_bar": "stacked_hbar", "doughnut": "doughnut"}
 _CRUMB_SEP = f" {chr(0x203A)} "
 # 차트 계열색 = PPTX 차트 계열색 차례(덱 색, `spec.tone_seqs`) — 웹북 차트 팔레트를 덱 토큰으로 덮는다
-_HL_BAR = re.compile(r'(<rect\b[^>]*class="ch-s0 ch-bar"[^>]*?)\sfill="[^"]*"')
+_HL_BAR = re.compile(r'(<(?:rect|circle)\b[^>]*class="ch-s0 ch-(?:bar|dot)"[^>]*?)\sfill="[^"]*"')
+# 강조(highlight)를 칠하는 차트 — PPTX(`chart`)가 첫 계열 점을 칠하는 종류와 같다(F4 재검토 사소 ①). 도넛은 PPTX도
+# 조각마다 범주색이라 칠하지 않는다. 누적은 첫 계열 조각, 선은 첫 계열 점 표지.
+_HL_KINDS = ("column", "hbar", "stacked", "stacked_hbar", "line")
 _CHART_THEME = {"fg": "text", "mut": "muted", "line": "border", "sheet": "bg", "heading": "heading"}
 
 
@@ -220,7 +223,7 @@ class HtmlDeckExporter:
         svg = render_chart(spec, tok, self.chart_seen[key])
         if svg.startswith('<div class="chart-error"'):
             self.warn("chart", re.sub(r"<[^>]+>", "", _html.unescape(svg)).strip())
-        elif isinstance(hl, int) and not isinstance(hl, bool) and kind in ("column", "hbar"):
+        elif isinstance(hl, int) and not isinstance(hl, bool) and kind in _HL_KINDS:
             svg = self._highlight(svg, hl, len(spec["categories"]), v.get("tone"))
         return f'<div class="vchart">{svg}</div>'
 

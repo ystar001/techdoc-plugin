@@ -32,7 +32,7 @@ from techdoc_core.renderers.cite import (
     restore_plain,
     restore_refs,
 )
-from techdoc_core.text.caption import is_caption_line
+from techdoc_core.text.caption import caption_head, is_caption_line
 from techdoc_core.text.currency import is_currency
 from techdoc_core.text.tables import ROW as TABLE_ROW
 from techdoc_core.text.tables import SEP as TABLE_SEP
@@ -335,6 +335,77 @@ def _tag_captions(html: str) -> str:
         return f'<p class="caption">{inner}</p>' if is_caption_line(inner) else m.group(0)
 
     return _PLAIN_P.sub(repl, html)
+
+
+# ── 도표 참조 링크 (검증 V-79) ── 캡션에 앵커(`fig-1.1-1`·`tbl-1.1-1`)를 달고, 본문의 「그림 1.1-1」「표 1.1-1」을
+# 그 앵커 링크로. 캡션 번호와 같은 꼴만 — 캡션이 없는 번호는 글 그대로(지어낸 링크 없음).
+_KIND_ID = {"그림": "fig", "표": "tbl", "차트": "chart", "사진": "photo", "다이어그램": "diag"}
+_CAPTION_EL = re.compile(r'<(p|figcaption) class="(caption|chart-caption)"((?:\s[^>]*)?)>(.*?)</\1>', re.S)
+_FIG_REF = re.compile(r"(?<![가-힣A-Za-z0-9])(그림|표|차트|사진|다이어그램)(\s?)"
+                      r"([0-9A-Za-z]+(?:[.\-][0-9A-Za-z]+)*)")
+_VOID = {"br", "img", "hr", "input", "meta", "link", "source", "col", "wbr", "area", "base", "embed",
+         "param", "track"}
+_NO_LINK = {"a", "code", "pre", "script", "style", "svg", "figcaption", "textarea", "title",
+            "h1", "h2", "h3", "h4", "h5", "h6"}
+
+
+def caption_key(inner_html: str) -> str | None:
+    """캡션 요소 속 HTML → 앵커 id(`fig-1.1-1`), 캡션이 아니면 None. 판정은 `is_caption_line`과 같은 함수."""
+    text = _html.unescape(re.sub(r"<(?!/?(?:strong|em)\b)[^>]+>", "", inner_html))
+    head = caption_head(text)
+    return f"{_KIND_ID[head[0]]}-{head[1]}" if head else None
+
+
+def anchor_captions(body: str) -> tuple[str, list[str]]:
+    """캡션 요소(`p.caption`·`figcaption.chart-caption`)에 앵커 id — 쪽 안 같은 번호는 첫 것만. (본문, 단 id 목록)."""
+    keys: list[str] = []
+
+    def repl(m: re.Match) -> str:
+        key = caption_key(m.group(4))
+        if not key or key in keys or " id=" in m.group(3):
+            return m.group(0)
+        keys.append(key)
+        return f'<{m.group(1)} class="{m.group(2)}" id="{key}"{m.group(3)}>{m.group(4)}</{m.group(1)}>'
+
+    return _CAPTION_EL.sub(repl, body), keys
+
+
+def link_figure_refs(body: str, targets: dict[str, str]) -> str:
+    """본문 글의 「그림 N-N」「표 N-N」 → `<a class="figref" href=…>` (targets: 앵커 id → href). 링크·코드·
+    제목·캡션·mermaid·수식 속 글은 그대로 둔다."""
+    if not targets:
+        return body
+    out: list[str] = []
+    stack: list[tuple[str, bool]] = []
+    for tok in re.split(r"(<[^>]+>)", body):
+        if tok.startswith("<"):
+            m = re.match(r"<(/?)([A-Za-z][\w:-]*)", tok)
+            if m:
+                name = m.group(2).lower()
+                if m.group(1):
+                    while stack:
+                        if stack.pop()[0] == name:
+                            break
+                elif name not in _VOID and not tok.endswith("/>"):
+                    cls = re.search(r'\sclass="([^"]*)"', tok)
+                    classes = cls.group(1).split() if cls else []
+                    skip = (name in _NO_LINK or "caption" in classes or "mermaid" in classes
+                            or name.startswith("mjx"))
+                    stack.append((name, skip))
+            out.append(tok)
+            continue
+        if not tok or any(s for _n, s in stack):
+            out.append(tok)
+            continue
+
+        def repl(m: re.Match) -> str:
+            href = targets.get(f"{_KIND_ID[m.group(1)]}-{m.group(3)}")
+            if href is None:
+                return m.group(0)
+            return f'<a class="figref" href="{_html.escape(href, quote=True)}">{m.group(0)}</a>'
+
+        out.append(_FIG_REF.sub(repl, tok))
+    return "".join(out)
 
 
 def md_to_html(

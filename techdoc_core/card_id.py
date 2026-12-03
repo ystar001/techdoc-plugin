@@ -10,6 +10,8 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from techdoc_core.routing_config import roman_chapter
+
 Kind = Literal["front", "body", "appendix", "unknown"]
 
 _SPLIT_RE = re.compile(r"^(?:L|XL)\d+$")
@@ -44,7 +46,10 @@ def parse_card_id_parts(stem: str, numbering: dict | None = None) -> CardId:
     seg_t = tuple(segs)
     if head == "0" and rest and all(x.isdigit() for x in rest):
         return CardId("front", split, seg_t)
-    roman_body = (numbering or {}).get("section") == "roman" and _ROMAN_RE.match(head)
+    # 로마 숫자 장 — 설정이 roman이면 첫 마디 로마 숫자 전부, 아니어도 렌더 라우팅 기본 규칙과 같은 판정
+    # (`routing_config.roman_chapter` — I·V·X 장 머리 + 점 + 숫자, 검증 V-07)이면 본문(qc·렌더 같은 분류)
+    roman_body = (((numbering or {}).get("section") == "roman" and _ROMAN_RE.match(head))
+                  or (roman_chapter(s) and all(x.isdigit() for x in rest)))
     if (head.isdigit() or roman_body) and all(_BODY_SEG_RE.match(x) for x in rest):
         return CardId("body", split, seg_t)
     if _APPENDIX_HEAD_RE.match(head) and all(x.isdigit() for x in rest):

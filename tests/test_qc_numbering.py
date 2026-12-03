@@ -38,4 +38,7 @@ def test_appendix_letters_default_and_config():
 def test_card_id_roman_body():
     cid = parse_card_id_parts("II.6.L2", {"section": "roman"})
     assert cid.kind == "body" and size_id(cid) == "L2"
-    assert parse_card_id_parts("II.6.L2").kind == "appendix"  # 기본값은 지금과 같다
+    # 기본 번호 꼴에서도 렌더 라우팅(V-07)과 같은 로마 숫자 장 판정 — 본문(v1.12.1, qc 로마 숫자 장).
+    # 장 머리가 I·V·X가 아닌 것(별첨 글자 꼴 C.1·D1.L2)은 기본값에서 별첨 그대로
+    assert parse_card_id_parts("II.6.L2").kind == "body"
+    assert parse_card_id_parts("C.1").kind == "appendix"

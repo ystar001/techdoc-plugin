@@ -131,10 +131,26 @@ def count_visual_elements(text: str) -> int:
     return tables + mermaid + images
 
 
-def list_ratio_by_section(sections: dict[str, str]) -> dict[str, int]:
-    """섹션별 불릿 줄 비율이 50% 초과인 섹션만 {키: 퍼센트(정수)}."""
+# 카드 틀(`prompts/*_card.md`)이 목록으로 쓰라고 정한 블록 — 장단점(장점·단점 각 3~5개)·근거·인용 목록.
+# 이 블록의 목록은 틀대로 쓴 것이라 목록 비율 셈에서 뺀다(검증 V-77). 절 제목에 이 낱말이 들면 해당.
+LIST_REQUIRED_BLOCKS = ("장단점", "근거·인용", "근거 목록", "인용 목록")
+
+
+def list_required_keys(card: dict) -> frozenset[str]:
+    """카드 `sections`에서 틀이 목록을 요구하는 블록의 절 키."""
+    secs = card.get("sections") if isinstance(card, dict) else None
+    if not isinstance(secs, dict):
+        return frozenset()
+    return frozenset(k for k, v in secs.items()
+                     if isinstance(v, dict) and any(w in str(v.get("title") or "") for w in LIST_REQUIRED_BLOCKS))
+
+
+def list_ratio_by_section(sections: dict[str, str], exempt: frozenset[str] = frozenset()) -> dict[str, int]:
+    """섹션별 불릿 줄 비율이 50% 초과인 섹션만 {키: 퍼센트(정수)}. `exempt` 키(틀이 목록을 요구한 블록)는 뺀다."""
     out: dict[str, int] = {}
     for k, v in sections.items():
+        if k in exempt:
+            continue
         lines = [ln for ln in v.split("\n") if ln.strip()]
         bullets = [ln for ln in lines if re.match(r"^ *[-*] ", ln)]
         if lines and len(bullets) / len(lines) > 0.5:
@@ -171,8 +187,10 @@ def measure_format(
     baseline: dict[str, str] | None = None,
     strict: bool = False,
     tolerance: float = 0.15,
+    list_exempt: frozenset[str] = frozenset(),
 ) -> dict:
-    """서식 지표 측정 + issue 목록 생성. 전부 WARNING 기본, strict 시 구조 결함 FAIL."""
+    """서식 지표 측정 + issue 목록 생성. 전부 WARNING 기본, strict 시 구조 결함 FAIL.
+    `list_exempt`: 목록 비율 셈에서 뺄 섹션 키(`list_required_keys` — 틀이 목록을 요구한 블록, V-77)."""
     alltext = "\n".join(sections.values())
     metrics: dict = {}
     issues: list[dict] = []
@@ -203,7 +221,7 @@ def measure_format(
     if bad:
         emit("flatten_risk_indent", f"4배수 아닌 들여쓰기(평탄화 위험) {bad}건 — 2·3칸→4칸")
 
-    ratio = list_ratio_by_section(sections)
+    ratio = list_ratio_by_section(sections, list_exempt)
     metrics["high_list_ratio"] = ratio
     if ratio:
         emit(
