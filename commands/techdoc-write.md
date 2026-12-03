@@ -5,6 +5,8 @@ argument-hint: "--outline FILE --refs FILE [--style 서술형|개조식] [-o OUT
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-write — 섹션 작성 (카드 기반)
 
@@ -15,6 +17,7 @@ argument-hint: "--outline FILE --refs FILE [--style 서술형|개조식] [-o OUT
 승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(없으면 `--outline` 파일이 있는 폴더).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage write --outline "$OUTLINE_FILE"
 ```
 
@@ -29,7 +32,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage write --outline "$
 - `--outline FILE` (필수, final_outline.json 경로)
 - `--refs FILE` (필수, reference_list.json 경로)
 - `--style 서술형|개조식` (기본: 서술형)
-- `-o DIR` (기본: `./output`)
+- `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
 
 ## 사전 점검
 
@@ -64,6 +67,7 @@ print('writer_state.json initialized')
 
 ### 3. 디자인 CSS 준비
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.select_design --title "$(python -c "import json; print(json.load(open('$OUTLINE_FILE', encoding='utf-8'))['title'])")" --css > "$OUTPUT_DIR/design.css"
 ```
 
@@ -91,11 +95,11 @@ writer를 부르기 전에 메인 세션이 브리프를 조립한다. 빼먹으
 모드: section
 섹션 그룹: A
 섹션 ID 목록: ["1.1", "1.2", "1.3", "1.4"]
-Outline: ./output/final_outline.json (draft_outline.json 없으면 그것)
-ReferenceList: ./output/reference_list.json
+Outline: $OUTPUT_DIR/final_outline.json (draft_outline.json 없으면 그것 — 경로는 모두 절대 경로)
+ReferenceList: $OUTPUT_DIR/reference_list.json
 Style: 서술형
 Glossary: {outline.glossary}
-출력 디렉토리: ./output/
+출력 디렉토리: $OUTPUT_DIR/
 
 참조 프롬프트: prompts/section_write.md, tech_card.md, project_card.md, product_card.md,
               section_analysis.md, card_length_rules.md, tech_depth.md,
@@ -105,7 +109,7 @@ Glossary: {outline.glossary}
   각 섹션마다 개요 + 기술 카드 3~5 + 프로젝트 카드 2~3 + 제품 카드 1~2 + 종합분석 블록 작성.
   writer_state.json에 카드 단위 이벤트 실시간 기록.
   각 카드 자체 검증 후 미달 시 재작성 (최대 3회).
-  출력: ./output/sections/section_<id>.json 파일들
+  출력: $OUTPUT_DIR/sections/section_<id>.json 파일들
 ```
 
 ## 완료 후 병합

@@ -5,6 +5,8 @@ argument-hint: "\"<제목>\" [--kind book|deck|book+deck] [--formats webbook,pdf
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-plan — 기획 (S0, 결정 E24)
 
@@ -22,7 +24,7 @@ argument-hint: "\"<제목>\" [--kind book|deck|book+deck] [--formats webbook,pdf
 - `--toc FILE` — 사용자 목차 → 6절 장 제목 초안(장 제목만 옮김, 메시지·근거·시각은 묻는다)
 - `--from-existing` — 기존 출력 폴더의 기획서 골격(`python -m scripts.plan_gate migrate --doc <out>`이 만든 것)을 이어서 채움
 - `--revise --why TEXT` — 승인된 기획서의 개정판(아래 「개정」)
-- `-o DIR` (기본 `./output`) → `$OUTPUT_DIR`
+- `-o DIR` (기본 `$CLAUDE_PROJECT_DIR/output`) → `$OUTPUT_DIR`(절대 경로 — 상대 경로는 `$CLAUDE_PROJECT_DIR` 기준으로 바꾼다. ① 틀 복사와 ④ parse가 같은 폴더를 봐야 한다)
 
 명령 인자로 받은 값은 기획서에 옮기고 「사용자 답(날짜) — 명령 인자」로 표시한다. 인자에 없는 것은 짐작하지 않는다.
 
@@ -44,6 +46,7 @@ argument-hint: "\"<제목>\" [--kind book|deck|book+deck] [--formats webbook,pdf
 - `--from-existing`(기획서 없는 기존 출력 폴더 — 이전 경로, 노트 6.4): `plan/기획서.md`가 없으면 먼저 골격을 만든다.
 
   ```bash
+  cd "${CLAUDE_PLUGIN_ROOT}"
   python -m scripts.plan_gate migrate --doc "$OUTPUT_DIR"
   ```
 
@@ -73,7 +76,7 @@ argument-hint: "\"<제목>\" [--kind book|deck|book+deck] [--formats webbook,pdf
 `prompts/plan_draft.md`를 따라 답과 예비 조사를 기획서로 엮는다 — 메시지 ↔ 장 ↔ 근거 ↔ 조사 질문 ↔ 시각 계획 연결, 덱 절·판 절, 개정 이력 판 1. 새 사실을 만들지 않는다.
 
 ```bash
-cd ${CLAUDE_PLUGIN_ROOT}
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate parse --doc "$OUTPUT_DIR"     # plan/plan.json + 파서 알림
 ```
 
@@ -90,7 +93,7 @@ reviewer를 **기획 모드**로 관점마다 부른다(지시문 `prompts/plan_
 ### ⑥ 완전성 검사
 
 ```bash
-cd ${CLAUDE_PLUGIN_ROOT}
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate parse  --doc "$OUTPUT_DIR"
 python -m scripts.qc "$PROJECT_ROOT" --gates V101,V102,V103      # 지적 전체 목록(LLM 0회)
 python -m scripts.plan_gate status --doc "$OUTPUT_DIR"           # 승인 전 판정(not_approved = 검사 통과)
@@ -103,7 +106,7 @@ python -m scripts.plan_gate status --doc "$OUTPUT_DIR"           # 승인 전 �
 ### ⑦ 승인 안내 — 여기서 멈춘다
 
 ```bash
-cd ${CLAUDE_PLUGIN_ROOT}
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate status --doc "$OUTPUT_DIR"
 ```
 

@@ -5,6 +5,8 @@ argument-hint: "<card-id> [--instruction \"지시문\"] [--refs REF_IDS] [-o OUT
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-rewrite — 카드 단위 재실행
 
@@ -12,9 +14,10 @@ argument-hint: "<card-id> [--instruction \"지시문\"] [--refs REF_IDS] [-o OUT
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 
-승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(기본 `./output`).
+승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(절대 경로, 기본 `$CLAUDE_PROJECT_DIR/output`).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage rewrite
 ```
 
@@ -26,7 +29,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage rewrite
 `$ARGUMENTS` 첫 번째 인자: 카드 ID (예: `1.1.1`) 또는 별첨 ID (예: `A.1`)
 - `--instruction "..."` (옵션, 추가 지시)
 - `--refs REF-023,REF-041` (옵션, 참조 REF 교체·추가)
-- `-o DIR` (기본: `./output`)
+- `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
 
 ## 서브에이전트 브리프 조립 (원칙 주입, F103·요구 R1-1)
 
@@ -133,8 +136,8 @@ import json, shutil
 대상 ID: $CARD_ID
 revision_instruction: "${INSTRUCTION:-사용자가 지정한 카드를 완전히 새로 작성}"
 참조 REF: ${REFS:-기존 ref_ids 그대로}
-기존 Document: ./output/document_draft.json
-ReferenceList: ./output/reference_list.json
+기존 Document: $OUTPUT_DIR/document_draft.json   (절대 경로)
+ReferenceList: $OUTPUT_DIR/reference_list.json
 
 참조 프롬프트: prompts/section_revise.md + 카드 타입별 템플릿
 
@@ -171,6 +174,7 @@ json.dump(doc, open('$OUTPUT_DIR/document_draft.json', 'w', encoding='utf-8'),
 ### 5. 품질 재검증 (선택)
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.check_quality \
   --input "$OUTPUT_DIR/document_draft.json" \
   --refs "$OUTPUT_DIR/reference_list.json" \

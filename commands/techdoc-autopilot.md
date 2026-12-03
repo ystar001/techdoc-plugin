@@ -5,14 +5,17 @@ argument-hint: "\"<title>\" [--toc FILE(기획 단계 재료일 뿐 — 장 구�
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-autopilot — 자율 보고서 생성
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 
-승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(기본 `./output`).
+승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(절대 경로, 기본 `$CLAUDE_PROJECT_DIR/output`).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 ```
 
@@ -65,7 +68,7 @@ chunk 파이프라인은 `outline → research_{A,B,C} → merge_research → wr
 | `--deep-dive-auto N`·`--deep-dive ...`·`--no-deep-dive` | — | 별첨 제어 |
 | `--depth quick\|standard\|deep` | `standard` | 조사 깊이 |
 | `--ref file:...\|url:...\|site:...` | — | 사용자 참고자료 |
-| `-o DIR` | `./output` | 출력 디렉토리 |
+| `-o DIR` | `$CLAUDE_PROJECT_DIR/output` | 출력 디렉토리(상대 경로는 프로젝트 폴더 기준) |
 | `--max-wall-clock 4h` | `4h` | 최대 실행 시간 (h/m/s 또는 숫자) |
 | `--max-warnings 10` | `10` | quality WARN 임계 (초과 시 halt) |
 | `--notify anomalies_only\|each-wake-up` | `anomalies_only` | 알림 모드 |

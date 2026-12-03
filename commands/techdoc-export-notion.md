@@ -5,6 +5,8 @@ argument-hint: "--parent-page <id> [--doc <dir>] [--dry-run] [--force] [--archiv
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-export-notion — Notion publish
 
@@ -12,9 +14,10 @@ TechDoc 보고서 산출물을 Notion 워크스페이스로 push. mode 자동 �
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 
-승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$DOC_DIR` = `--doc` 출력 폴더(기본 `./output`).
+승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$DOC_DIR` = `--doc` 출력 폴더(절대 경로, 기본 `$CLAUDE_PROJECT_DIR/output`).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$DOC_DIR" --stage export_notion
 ```
 
@@ -38,7 +41,7 @@ export NOTION_TOKEN=secret_xxx
 /techdoc-export-notion --parent-page 2f1a9b8c4d5e6f7a8b9c0d1e2f3a4b5c
 ```
 
-내부적으로 `python -m scripts.export_notion --doc ./output --parent-page <id>` 호출.
+내부적으로 `cd "${CLAUDE_PLUGIN_ROOT}" && python -m scripts.export_notion --doc "$DOC_DIR" --parent-page <id>` 호출(`$DOC_DIR`은 절대 경로).
 
 > **데이터 외부 반출 금지(P0)** — Notion은 외부 서비스다. 사용자가 이 명령을 직접 실행하라고 명시한 경우에만 보낸다. Claude가 스스로 실행하지 않는다. 규칙: `prompts/_shared/data_boundary.md`.
 
@@ -47,7 +50,7 @@ export NOTION_TOKEN=secret_xxx
 | 인자 | 기본값 | 효과 |
 |---|---|---|
 | `--parent-page <id>` | 필수 | Notion 부모 페이지 UUID. |
-| `--doc <dir>` | `./output` | 보고서 디렉토리 (mode 자동 판별). |
+| `--doc <dir>` | `$CLAUDE_PROJECT_DIR/output` | 보고서 디렉토리 (mode 자동 판별, 상대 경로는 프로젝트 폴더 기준). |
 | `--dry-run` | off | 실제 API 호출 없이 변경 예정 항목 수만 출력. |
 | `--force` | off | hash 비교 skip, 모든 페이지 강제 update. |
 | `--archive-stale` | on | 이전 state에 있던 stale 항목 archive. `--no-archive-stale`로 해제. |

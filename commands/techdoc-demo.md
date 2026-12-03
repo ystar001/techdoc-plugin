@@ -5,6 +5,8 @@ argument-hint: "[--output DIR]"
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`(이 데모는 `$CLAUDE_PROJECT_DIR/demo_output`), 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-demo — 3분 smoke test
 
@@ -34,7 +36,9 @@ fixture 파일을 손으로 고치지 않는다 — 고치면 해시가 어긋�
 ### 1. 출력 디렉토리 준비 + fixture 복사
 
 ```bash
-OUTPUT_DIR="$(cd "${1:-./demo_output}" 2>/dev/null && pwd || (mkdir -p "${1:-./demo_output}" && cd "${1:-./demo_output}" && pwd))"
+D="${1:-demo_output}"
+case "$D" in /*|[A-Za-z]:[\\/]*) ;; *) D="${CLAUDE_PROJECT_DIR:-$PWD}/$D" ;; esac   # 상대 경로는 프로젝트 폴더 기준
+mkdir -p "$D" && OUTPUT_DIR="$(cd "$D" && pwd)"
 if [ -e "$OUTPUT_DIR/plan" ]; then
   echo "중단: $OUTPUT_DIR/plan 이 이미 있음 — 빈 폴더를 지정하세요(기존 기획서를 덮어쓰지 않음)"; exit 1
 fi
@@ -45,6 +49,7 @@ cd "${CLAUDE_PLUGIN_ROOT}"
 ### 2. 기획 게이트 (전체 게이트 — 승인된 기획서)
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage render --formats html,md
 ```
 
@@ -53,6 +58,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage render --formats h
 ### 3. 품질 검증 (결정론적)
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.check_quality \
   --input "$OUTPUT_DIR/document_final.json" \
   --refs "$OUTPUT_DIR/reference_list.json" \
@@ -62,6 +68,7 @@ python -m scripts.check_quality \
 ### 4. 렌더링 (HTML + MD, PDF/DOCX는 선택)
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.render \
   --input "$OUTPUT_DIR/document_final.json" \
   --refs "$OUTPUT_DIR/reference_list.json" \

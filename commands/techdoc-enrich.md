@@ -5,14 +5,17 @@ argument-hint: "<card-id> [--all] [-o OUTPUT]"
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-enrich — 기존 카드 서식 소급 개선 (F25)
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 
-승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(기본 `./output`).
+승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(절대 경로, 기본 `$CLAUDE_PROJECT_DIR/output`).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage enrich
 ```
 
@@ -30,7 +33,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage enrich
 
 ## 입력 분석
 `$ARGUMENTS` 첫 번째 인자: 카드 ID (예: `1.1` / `A-14.1`). `--all` 지정 시 전체 카드 순회.
-- `-o DIR` (기본: `./output`)
+- `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
 
 ## 서브에이전트 브리프 조립 (원칙 주입, F103·요구 R1-1)
 
@@ -81,6 +84,7 @@ cp "$OUTPUT_DIR/cards/${CARD_ID}_card.json" "$OUTPUT_DIR/cards/_backup/${CARD_ID
 ### 3. 서식 게이트 재검증
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.check_quality -i "$OUTPUT_DIR" -o "$OUTPUT_DIR/quality_report_after_enrich.json" 2>&1 | tail -20
 # format_gate: inline_enumeration·visual_density WARNING이 줄었는지 확인
 # (-i는 output 폴더 — cards/를 자동 판별한다. 게이트 전체로 보려면 /techdoc-qc <project_root>)

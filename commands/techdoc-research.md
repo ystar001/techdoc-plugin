@@ -5,6 +5,8 @@ argument-hint: "--outline FILE [--type 기술보고서|연구보고서|사업계
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-research — 자료 조사 (5라운드)
 
@@ -15,6 +17,7 @@ argument-hint: "--outline FILE [--type 기술보고서|연구보고서|사업계
 승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(없으면 `--outline` 파일이 있는 폴더).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage research --outline "$OUTLINE_FILE"
 ```
 
@@ -30,7 +33,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage research --outline
 - `--type <문서유형>` (기본: 기술보고서)
 - `--depth quick|standard|deep` (기본: standard)
 - `--ref file:path | url:URL | site:URL` (옵션, 사용자 참고자료)
-- `-o DIR` (기본: `./output`)
+- `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
 
 ## 섹션 범위 분할 규칙
 
@@ -72,6 +75,7 @@ print(f'sections={len(d[\"sections\"])}, type={d.get(\"document_type\", \"기술
 researcher subagent 호출 전에 `output/` 디렉토리에 실제 쓸 수 있는지 확인:
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.preflight "$OUTPUT_DIR"
 ```
 
@@ -102,7 +106,7 @@ python -m scripts.preflight "$OUTPUT_DIR"
 섹션 그룹: A
 담당 섹션: [{id: "1.1", title: "...", subtopics: [...], analysis_tags: [...]}, ... 섹션 1~4]
 문서 유형: 기술보고서
-출력: ./output/research_round_A.json
+출력: $OUTPUT_DIR/research_round_A.json   (절대 경로)
 모드: body
 ```
 
@@ -111,6 +115,7 @@ python -m scripts.preflight "$OUTPUT_DIR"
 ### 4. 병합
 3개 `research_round_{A,B,C}.json` 완료 후:
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.merge_research -i "$OUTPUT_DIR" -o "$OUTPUT_DIR/merged_research.json" \
   --keyref "$OUTPUT_DIR/KeyRef"
 ```
@@ -119,12 +124,14 @@ python -m scripts.merge_research -i "$OUTPUT_DIR" -o "$OUTPUT_DIR/merged_researc
 
 ### 4-1. (선택) KeyRef 중복 정리
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.dedupe_keyref "$OUTPUT_DIR/KeyRef" --report
 ```
 병렬 researcher가 같은 출처를 다른 REF로 만든 **후보만** 표로 낸다. URL이 같아도 다른 문헌(기관 랜딩 페이지)일 수 있으므로 자동 병합하지 않는다. 확인한 쌍을 `pairs.json`(`[{"canonical": "REF-012", "alias": "REF-207"}]`)으로 적어 `--apply --pairs pairs.json --cards "$OUTPUT_DIR/cards"`로 병합한다. `key_numbers`는 합집합으로 이월되고 정본별 이월 건수가 출력된다. 범위 꼴 인용(`REF-205~208`)에 걸린 별칭은 `[MANUAL]`로 보고되니 손으로 고친다. 병합 뒤 `--check`로 고아 수치가 없는지 확인한다.
 
 ### 4-2. (선택) 긴 발췌를 본문으로 — `keyref_tidy` (F106)
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.keyref_tidy "$OUTPUT_DIR/KeyRef"            # 후보 보고(dry-run, 기본)
 python -m scripts.keyref_tidy "$OUTPUT_DIR/KeyRef" --apply    # 옮김
 ```
@@ -132,6 +139,7 @@ frontmatter `excerpt`가 2,000자를 넘는 KeyRef는 발췌를 본문 맨 앞 `
 
 ### 5. Reference List 생성
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.build_reflist \
   --keyref "$OUTPUT_DIR/KeyRef" \
   --type "$DOC_TYPE" \

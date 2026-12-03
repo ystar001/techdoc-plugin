@@ -5,6 +5,8 @@ argument-hint: "--input FILE --refs FILE [--domain tech|market|policy|consistenc
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-review — 도메인 전문가 검토 + 보완
 
@@ -15,6 +17,7 @@ reviewer subagent가 판단하고 writer subagent가 외과적으로 수정합�
 승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(없으면 `--input` 파일이 있는 폴더).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage review
 ```
 
@@ -26,7 +29,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage review
 - `--input FILE` (필수, document_draft.json 또는 document_final.json)
 - `--refs FILE` (필수, reference_list.json)
 - `--domain tech|market|policy|consistency|design` (기본: tech — design은 디자인 검토 캡처·qc 실측을 입력으로, `prompts/design_review.md`)
-- `-o DIR` (기본: `./output`)
+- `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
 
 ## 서브에이전트 브리프 조립 (원칙 주입, F103·요구 R1-1)
 
@@ -44,6 +47,7 @@ reviewer(와 보완 재작성 writer)를 부르기 전에 메인 세션이 브�
 domain reviewer 호출 전에 `scripts.check_quality`로 23지표 자동 측정. self-model 카드 레이아웃도 자동 감지(F5+F8 연계).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.check_quality -i "$OUTPUT_DIR" -o "$OUTPUT_DIR/quality_report.json"
 ```
 
@@ -55,6 +59,7 @@ exit 2면 FAIL 우선 해소(Phase B 진입 전 `/techdoc-rewrite`로 카드 보
 규칙 묶음에서 사람이 집행하는(`enforce: review`) 규칙을 이 도메인의 관점으로 골라 reviewer 지시문의 `<!-- techdoc:review-rules -->` 자리에 넣는다. 층 겹침은 qc와 같다(본체 → 문서 종류 → 분야 → 시리즈 → 프로젝트).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.review_rules --perspective "$DOMAIN" --project "$PROJECT_ROOT" > "$OUTPUT_DIR/review_rules_$DOMAIN.md"
 python -m scripts.review_rules --unassigned --project "$PROJECT_ROOT"   # 문장·현장 — 아직 reviewer 없음
 ```
@@ -66,6 +71,7 @@ python -m scripts.review_rules --unassigned --project "$PROJECT_ROOT"   # 문장
 검토할 장(또는 카드)마다 승인된 기획서에서 그 장의 메시지·주장·근거·시각 계획을 뽑아 reviewer 지시문의 `<!-- techdoc:plan-brief -->` 자리에 넣는다. 메시지가 원고에서 실제로 말해졌는지는 qc가 판정하지 않으므로(V104는 장·시각 수만 센다) reviewer가 이 발췌로 판정하고, 어긋나면 `nature: 답` 지적을 낸다.
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.review_rules --plan-brief "$CHAPTER_ID" --doc "$OUTPUT_DIR" > "$OUTPUT_DIR/plan_brief_$CHAPTER_ID.md"
 ```
 
@@ -76,14 +82,14 @@ python -m scripts.review_rules --plan-brief "$CHAPTER_ID" --doc "$OUTPUT_DIR" > 
 ```
 [reviewer]
 도메인: tech
-Document: ./output/document_draft.json
-ReferenceList: ./output/reference_list.json
+Document: $OUTPUT_DIR/document_draft.json   (절대 경로 — 아래 모두 같음)
+ReferenceList: $OUTPUT_DIR/reference_list.json
 검토 범위: all (섹션·카드·별첨)
-출력: ./output/domain_review.json
+출력: $OUTPUT_DIR/domain_review.json
 
 참조 프롬프트: prompts/review_tech.md, tech_depth.md, _shared/no_ai_inference.md, _shared/data_boundary.md
-검토 규칙: ./output/review_rules_tech.md 내용을 지시문의 <!-- techdoc:review-rules --> 자리에 넣음
-기획 발췌: ./output/plan_brief_<장 id>.md 내용을 지시문의 <!-- techdoc:plan-brief --> 자리에 넣음
+검토 규칙: $OUTPUT_DIR/review_rules_tech.md 내용을 지시문의 <!-- techdoc:review-rules --> 자리에 넣음
+기획 발췌: $OUTPUT_DIR/plan_brief_<장 id>.md 내용을 지시문의 <!-- techdoc:plan-brief --> 자리에 넣음
 
 작업:
   각 섹션·카드·별첨을 도메인 관점에서 평가 (overall_depth_score 0~10).
@@ -110,6 +116,7 @@ print(f'High severity: {s[\"severity_counts\"].get(\"high\", 0)}건')
 사실 추가 검사(QD-107·K-02, v1.12-k6) — 원고에 없는 사실을 더하라는 지적(`adds_fact: true`)이 원문·초록 확인(`checked`)·위치(`locator`)·인용 REF를 갖췄고 더하는 수치가 그 REF 발췌에 있는지 본다:
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.review_rules --check-facts "$OUTPUT_DIR/domain_review.json" --doc "$OUTPUT_DIR" --stage review
 ```
 
@@ -128,8 +135,8 @@ high severity 카드 수에 따라 writer 1~3개 호출:
 모드: revise
 대상 ID: "1.1.1" (카드 ID) 또는 "A.2" (별첨 ID)
 revision_instruction: "principle 블록 400자 추가..."
-기존 Document: ./output/document_draft.json
-ReferenceList: ./output/reference_list.json
+기존 Document: $OUTPUT_DIR/document_draft.json
+ReferenceList: $OUTPUT_DIR/reference_list.json
 
 참조 프롬프트: prompts/section_revise.md, tech_card.md (또는 해당 타입)
 

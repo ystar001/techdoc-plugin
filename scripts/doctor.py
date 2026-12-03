@@ -326,12 +326,23 @@ def check_output_dir(r: DoctorResult, output_dir: str = "./output") -> None:
               fix=f"권한 확인 후 재시도 (POSIX: chmod +w {output_dir})")
 
 
+def default_output_dir() -> str:
+    """점검할 출력 폴더 기본값 — 사용자 프로젝트(`CLAUDE_PROJECT_DIR`)의 output. 없으면 지금 폴더의 output.
+
+    명령은 플러그인 폴더에서 돌므로 `./output`이면 플러그인 폴더 안에 폴더를 만든다(검증 F3 V-06)."""
+    import os
+
+    project = os.environ.get("CLAUDE_PROJECT_DIR")
+    return str(Path(project) / "output") if project else str(Path.cwd() / "output")
+
+
 def main() -> int:
     from scripts._cli_utf8 import ensure_utf8_streams
 
     ensure_utf8_streams()  # cp949 콘솔에서 상세의 「—」·한글로 진단 전체가 멈추지 않게 (G14)
     ap = argparse.ArgumentParser(description="TechDoc environment doctor")
-    ap.add_argument("--output", default="./output", help="output 디렉토리 (확인용)")
+    ap.add_argument("--output", default=None,
+                    help="output 디렉토리 (확인용, 기본: $CLAUDE_PROJECT_DIR/output — 없으면 지금 폴더의 output)")
     args = ap.parse_args()
 
     r = DoctorResult()
@@ -358,7 +369,7 @@ def main() -> int:
     check_import(r, "docx", required=False,
                  fix_hint="pip install techdoc-plugin[docx] — DOCX 생성 시")
     check_deck(r)
-    check_output_dir(r, args.output)
+    check_output_dir(r, args.output or default_output_dir())
 
     r.print_summary()
     return 0 if r.fatal == 0 else 1

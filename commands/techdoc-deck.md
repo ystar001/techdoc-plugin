@@ -5,6 +5,8 @@ argument-hint: "--doc OUTPUT [--step outline|storyboard|spec|build|check|review]
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-deck — 한 장 한 메시지 발표자료
 
@@ -15,7 +17,7 @@ argument-hint: "--doc OUTPUT [--step outline|storyboard|spec|build|check|review]
 ## 입력 분석
 
 `$ARGUMENTS`에서:
-- `--doc DIR` (필수) → `$OUTPUT_DIR` — TechDoc 출력 폴더. 덱 폴더 `$DECK_DIR` = `$OUTPUT_DIR/render/deck`(뼈대·콘티·도장·설계·덱 IR·출력이 모두 여기)
+- `--doc DIR` (필수) → `$OUTPUT_DIR` — TechDoc 출력 폴더(절대 경로 — 상대 경로는 `$CLAUDE_PROJECT_DIR` 기준으로 바꾼다). 덱 폴더 `$DECK_DIR` = `$OUTPUT_DIR/render/deck`(뼈대·콘티·도장·설계·덱 IR·출력이 모두 여기)
 - 덱은 원본(전문가용) 책 IR에서 만든다. 수준별 판(일반용·요약본)과 그 판에서 덱 만들기는 **다음 판에서 제공 예정**이다. 사용자가 일반용·요약본 덱을 청하면 그렇게 알리고, 원본에서 덱을 만들지 물어본다
 - `--step outline|storyboard|spec|build|check|review` (선택) — 그 단계만. 없으면 ①부터 차례로, 관문(②′·③)에서 멈춘다. 다시 부르면 끝난 단계를 건너뛴다(뼈대 있음 → ① 건너뜀, `deck_storyboard check` 통과 → ②·②′ 건너뜀, 설계 파일 있음 → ④ 건너뜀)
 - `--formats web,pptx` (기본 `web,pptx`) → `$FORMATS` — 기획서 3절 매체(`web_deck`·`pptx`)에 있어야 한다
@@ -26,7 +28,7 @@ argument-hint: "--doc OUTPUT [--step outline|storyboard|spec|build|check|review]
 ## ⓪ 기획 게이트 (결정 E24, 가장 먼저)
 
 ```bash
-cd ${CLAUDE_PLUGIN_ROOT}
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage deck --formats "$FORMATS"
 ```
 
@@ -38,6 +40,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage deck --formats "$F
 ## ① 진단 — 덱 뼈대 (`--step outline`, 결정적)
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.deck_outline --doc "$OUTPUT_DIR"   # → $DECK_DIR/deck_outline.json
 ```
 
@@ -60,12 +63,14 @@ writer를 부르기 전에 메인 세션이 브리프를 조립한다.
 ## ②′ 콘티 승인 관문 (결정 E25) — 사용자 확인 뒤에만 ④·⑤
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.deck_storyboard check --doc "$OUTPUT_DIR"
 ```
 
 - 종료 0(승인된 최신 콘티)이면 ③으로. 종료 1(`not_approved`·`stale`·`incomplete`)이면 콘티 표 전체(장 번호·헤드라인·역할·시선 순서·강조 요소·드러내는 순서·시각·근거·발표 시간 — 기획서 ④ 칸을 장 단위로 구체화한 것)를 사람이 보는 화면으로 보이고 **멈춘다**:
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.deck_storyboard show --doc "$OUTPUT_DIR"     # 콘티 표 전체 + 상태 (승인 토큰은 싣지 않음)
 ```
 
@@ -79,6 +84,7 @@ python -m scripts.deck_storyboard show --doc "$OUTPUT_DIR"     # 콘티 표 전�
 - 승인된 콘티에서 쓰인 유형마다 한 장, 모두 5~10장을 골라 `prompts/deck_spec.md` + 본보기 `bundles/core/deck/samples.yaml`로 `$DECK_DIR/spec_시안.yaml`을 쓴다(`deck.yaml`의 `specs`에는 넣지 않음).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.deck_build --doc "$OUTPUT_DIR" --config "$DECK_DIR/deck.yaml" "$DECK_DIR/spec_시안.yaml" --formats "$FORMATS" $THEME_ARGS --draft
 ```
 
@@ -88,6 +94,7 @@ python -m scripts.deck_build --doc "$OUTPUT_DIR" --config "$DECK_DIR/deck.yaml" 
 ## ④ 설계 YAML (`--step spec`, LLM)
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.deck_storyboard check --doc "$OUTPUT_DIR"     # 종료 0이 아니면 ④를 시작하지 않는다(②′로)
 ```
 
@@ -98,6 +105,7 @@ python -m scripts.deck_storyboard check --doc "$OUTPUT_DIR"     # 종료 0이 �
 ## ⑤ 빌드 (`--step build`, 결정적)
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.deck_build --doc "$OUTPUT_DIR" --config "$DECK_DIR/deck.yaml" --formats "$FORMATS" $THEME_ARGS
 ```
 
@@ -107,6 +115,7 @@ python -m scripts.deck_build --doc "$OUTPUT_DIR" --config "$DECK_DIR/deck.yaml" 
 ## ⑥ 검사 (`--step check`, 결정적)
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.qc "$PROJECT_ROOT" --gates V96,V97,V98,V93,V94,V95
 python -m scripts.deck_render_check "$DECK_DIR/<제목>.pptx" --png --sheet --report-dir "$DECK_DIR"   # 선택 — Windows·PowerPoint
 python -m scripts.deck_render_check --web "$DECK_DIR/web/index.html" --report-dir "$DECK_DIR"      # 선택 — Playwright
@@ -120,6 +129,7 @@ python -m scripts.deck_render_check --web "$DECK_DIR/web/index.html" --report-di
 
 1. **캡처** — 디자인 검토 캡처 `qc_capture`(v1.12-h7)로 표지·간지·유형마다 첫 장을 찍는다:
    ```bash
+   cd "${CLAUDE_PLUGIN_ROOT}"
    python -m scripts.qc_capture --deck "$DECK_DIR/deck.json" --out "$DECK_DIR/capture"
    ```
    `$DECK_DIR/capture/`에 장 PNG·흑백 한 벌·모아 보기 `sheet.png`·`manifest.json`이 생긴다. 캡처가 실패하면 manifest에 실패 항목으로 남고 종료 1이다 — 조용히 넘기지 말고 원인(웹 덱 없음·브라우저 없음)을 해결하거나 ⑥의 `deck_render_check --png --sheet` 모아 보기로 같은 자리를 직접 본다.

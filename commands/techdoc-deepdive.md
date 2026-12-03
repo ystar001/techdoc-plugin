@@ -5,6 +5,8 @@ argument-hint: "<card-id> [--instruction \"지시\"] [--skip-research] [-o OUTPU
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-deepdive — 별첨 심층분석 개별 작성
 
@@ -12,9 +14,10 @@ argument-hint: "<card-id> [--instruction \"지시\"] [--skip-research] [-o OUTPU
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 
-승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(기본 `./output`).
+승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(절대 경로, 기본 `$CLAUDE_PROJECT_DIR/output`).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage deepdive
 ```
 
@@ -26,7 +29,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage deepdive
 `$ARGUMENTS` 첫 인자: 원본 카드 ID (예: `1.1.1`) 또는 별첨 ID (예: `A.3`)
 - `--instruction "..."` (옵션)
 - `--skip-research` (옵션, 기존 research_deepdive_*.json 재사용)
-- `-o DIR` (기본: `./output`)
+- `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
 
 ## 서브에이전트 브리프 조립 (원칙 주입, F103·요구 R1-1)
 
@@ -77,7 +80,7 @@ else:
 별첨 카드 ID: $CARD_ID
 문서 유형: (document metadata에서)
 기존 본문 REF: $OUTPUT_DIR/reference_list.json 에서 해당 카드 ref_ids
-출력: ./output/research_deepdive_$CARD_ID.json + KeyRef 추가
+출력: $OUTPUT_DIR/research_deepdive_$CARD_ID.json + KeyRef 추가
 
 참조 프롬프트: prompts/research_deepdive.md
 
@@ -99,7 +102,7 @@ else:
 [writer-appendix]
 모드: appendix
 별첨 대상: {"id": "A.X", "source_card_id": "$CARD_ID", "type": "tech|project", "name": "..."}
-별첨 REF: ./output/research_deepdive_$CARD_ID.json + reference_list.json
+별첨 REF: $OUTPUT_DIR/research_deepdive_$CARD_ID.json + reference_list.json
 Style: (document metadata에서)
 
 참조 프롬프트: prompts/appendix_tech.md 또는 appendix_project.md
@@ -110,7 +113,7 @@ Style: (document metadata에서)
   프로젝트 별첨: 11블록, 20k자 이상 (권장 25k~30k, 길면 하위 절로 나눔 — 줄이지 않음)
   MathJax 수식, Mermaid 다이어그램, matplotlib 차트 포함
   writer_state.appendices 엔트리 업데이트
-  출력: ./output/appendices/appendix_<ID>.json
+  출력: $OUTPUT_DIR/appendices/appendix_<ID>.json
 ```
 
 소요 시간: **8~15분** (별첨 하나당).
@@ -141,6 +144,7 @@ json.dump(doc, open('$OUTPUT_DIR/document_draft.json', 'w', encoding='utf-8'),
 
 별첨의 `diagrams` 배열에 ChartGenerator 명세가 있으면:
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.generate_chart \
   --spec "$OUTPUT_DIR/appendices/appendix_${APP_ID}_charts.json" \
   -o "$OUTPUT_DIR/figures/"

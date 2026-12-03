@@ -6,6 +6,8 @@ disable-model-invocation: true
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-plan-approve — 기획서 승인 (사용자 전용, 결정 E24)
 
@@ -16,14 +18,14 @@ disable-model-invocation: true
 `$ARGUMENTS`에서:
 - **승인 토큰** — 첫 낱말. 사용자가 이번 메시지에서 직접 친 값이고 `^[0-9a-f]{8}$`(소문자 16진 8자)이어야 한다. 이 꼴이 아니면 아무것도 실행하지 않고 형식을 알린 뒤 멈춘다. 인자에 없으면 아래 「토큰이 없을 때」.
 - `[승인 문구…]` — 토큰 뒤에 사용자가 쓴 말(예: `/techdoc-plan-approve 3f9ac21b 이 기획대로 진행해 주세요`).
-- `--doc DIR` (기본 `./output`) → `$OUTPUT_DIR`
+- `--doc DIR` (기본 `$CLAUDE_PROJECT_DIR/output`, 상대 경로는 프로젝트 폴더 기준 절대 경로로) → `$OUTPUT_DIR`
 
 승인 문구(`quote`)는 **`$ARGUMENTS` 원문 그대로**다(토큰·문구 모두, 바꾸거나 줄이지 않음). 도장에 남아 사후에 누가 무엇을 승인했는지 확인하는 기록이 된다. 문구를 셸 인자에 넣지 않는다 — `$()`·백틱·`$VAR`·따옴표가 펼쳐지지 않게 아래처럼 따옴표 heredoc으로 표준 입력에 넘긴다.
 
 ## 토큰이 없을 때 — 요약을 보이고 멈춘다
 
 ```bash
-cd ${CLAUDE_PLUGIN_ROOT}
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate show-token --doc "$OUTPUT_DIR"     # 사람이 읽는 기획서 요약 + 승인 토큰
 ```
 
@@ -32,7 +34,7 @@ python -m scripts.plan_gate show-token --doc "$OUTPUT_DIR"     # 사람이 읽�
 ## 승인
 
 ```bash
-cd ${CLAUDE_PLUGIN_ROOT}
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate approve --doc "$OUTPUT_DIR" --typed <사용자가 친 토큰> --quote-stdin <<'TECHDOC_QUOTE'
 $ARGUMENTS
 TECHDOC_QUOTE
@@ -46,7 +48,7 @@ TECHDOC_QUOTE
 ## 승인 뒤 — 목차 파생
 
 ```bash
-cd ${CLAUDE_PLUGIN_ROOT}
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate outline --doc "$OUTPUT_DIR"     # 승인된 기획서 6절 → draft_outline.json + plan/derived.json
 ```
 

@@ -5,6 +5,8 @@ argument-hint: "[--output DIR]"
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-doctor — 환경 진단
 
@@ -15,14 +17,10 @@ argument-hint: "[--output DIR]"
 `scripts/doctor.py`를 실행해 환경 상태를 보고하세요:
 
 ```bash
-cd "$CLAUDE_PROJECT_DIR" && python -m scripts.doctor $ARGUMENTS
+cd "${CLAUDE_PLUGIN_ROOT}" && python -m scripts.doctor --output "$CLAUDE_PROJECT_DIR/output" $ARGUMENTS
 ```
 
-또는 techdoc-plugin 디렉토리가 별도 경로인 경우:
-
-```bash
-cd <plugin-install-dir> && python -m scripts.doctor $ARGUMENTS
-```
+`scripts`는 `pip install`로 깔리지 않는다 — 반드시 플러그인 폴더(`${CLAUDE_PLUGIN_ROOT}`, 설치 경로는 `installed_plugins.json`의 `installPath`)에서 돈다. 출력 폴더 점검은 사용자 프로젝트의 `output/`(플러그인 폴더 안에 만들지 않는다). 사용자가 `--output`을 주면 그 값을 `$CLAUDE_PROJECT_DIR` 기준 절대 경로로 바꿔 넘긴다.
 
 ## 해석 가이드
 

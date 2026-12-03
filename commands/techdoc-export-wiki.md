@@ -5,14 +5,17 @@ argument-hint: "--vault <경로> [--doc <output>] [--create-vault] [--lint] [--n
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-export-wiki — Obsidian/MkDocs LLM Wiki 변환
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 
-승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$DOC_DIR` = `--doc` 출력 폴더(기본 `./output`).
+승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$DOC_DIR` = `--doc` 출력 폴더(절대 경로, 기본 `$CLAUDE_PROJECT_DIR/output`).
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.plan_gate check --doc "$DOC_DIR" --stage export_wiki
 ```
 
@@ -29,7 +32,7 @@ python -m scripts.plan_gate check --doc "$DOC_DIR" --stage export_wiki
 ## 옵션
 
 - `--vault <경로>` (필수) — vault 디렉토리.
-- `--doc <output>` (선택) — 보고서 출력 디렉토리. 기본값: 현재 디렉토리.
+- `--doc <output>` (선택) — 보고서 출력 디렉토리. 기본값: `$CLAUDE_PROJECT_DIR/output`.
 - `--create-vault` (선택) — vault가 없으면 신규 생성.
 - `--lint` (선택) — vault 점검만 수행 (충돌 callout 잔존·끊어진 링크).
 - `--enhance` / `--no-enhance` (선택, 기본 on) — 카드 .md 후처리: "학술" 과잉 수식어 정리·메타 표시(`(확장)`·`(보강)`) 제거·긴 문단 분리·영문 slug 부분 한국어화·문서 안내 섹션. `[REF-xxx]`·수치·고유명사는 보존. AI 마커 영역만 적용(사용자 메모 무손상). `--no-enhance`로 비활성 (F18).
@@ -37,8 +40,10 @@ python -m scripts.plan_gate check --doc "$DOC_DIR" --stage export_wiki
 ## 실행
 
 ```bash
-cd "$CLAUDE_PROJECT_DIR" && python -m scripts.export_wiki $ARGUMENTS
+cd "${CLAUDE_PLUGIN_ROOT}" && python -m scripts.export_wiki --doc "$DOC_DIR" --vault "$VAULT" $OTHER_ARGS
 ```
+
+`$DOC_DIR`·`$VAULT`는 사용자가 준 `--doc`·`--vault`를 `$CLAUDE_PROJECT_DIR` 기준 절대 경로로 바꾼 값, `$OTHER_ARGS`는 나머지 옵션(`--create-vault`·`--lint`·`--mkdocs`·`--no-enhance`) 그대로.
 
 ## 산출
 

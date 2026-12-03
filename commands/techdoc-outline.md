@@ -5,6 +5,8 @@ argument-hint: "<문서 제목> [--toc FILE] [--mode exact|enhance] [--domain te
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-outline — 문서 구조 설계
 
@@ -24,7 +26,7 @@ argument-hint: "<문서 제목> [--toc FILE] [--mode exact|enhance] [--domain te
 - `--mode exact|enhance` (기본: exact — TOC 그대로 / enhance — AI 보완)
 - `--domain tech|market|policy` (옵션)
 - `--style 서술형|개조식` (기본: 서술형)
-- `-o DIR` (기본: `./output`)
+- `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
 
 ## 브리프 조립 (원칙 주입, F103·요구 R1-1)
 
@@ -41,6 +43,7 @@ argument-hint: "<문서 제목> [--toc FILE] [--mode exact|enhance] [--domain te
 1. `prompts/outline_draft.md` + `prompts/_shared/analysis_tags.md` 로드
 2. 문서 유형 자동 판별 (제목 키워드):
    ```bash
+   cd "${CLAUDE_PLUGIN_ROOT}"
    python -m scripts.select_design --title "제목"
    ```
 3. Claude가 10개 섹션 구조 직접 생성 (JSON)
@@ -49,6 +52,7 @@ argument-hint: "<문서 제목> [--toc FILE] [--mode exact|enhance] [--domain te
 ### Case 2: `--toc` + `--mode enhance` (AI 보완)
 1. `parse_toc.py`로 1차 파싱:
    ```bash
+   cd "${CLAUDE_PLUGIN_ROOT}"
    python -m scripts.parse_toc --toc "$TOC_FILE" --title "제목" -o "$OUTPUT_DIR"
    ```
 2. 결과 JSON 로드
@@ -59,6 +63,7 @@ argument-hint: "<문서 제목> [--toc FILE] [--mode exact|enhance] [--domain te
 ### Case 3: `--toc` + `--mode exact` (기본, TOC 그대로)
 1. `parse_toc.py`로 파싱 후 그대로 사용:
    ```bash
+   cd "${CLAUDE_PLUGIN_ROOT}"
    python -m scripts.parse_toc --toc "$TOC_FILE" --title "제목" -o "$OUTPUT_DIR"
    ```
 2. AI 개입 없음

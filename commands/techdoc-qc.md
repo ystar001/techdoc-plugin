@@ -4,13 +4,17 @@ argument-hint: <project_root> [--config techdoc.project.yaml] [--gates V8,V13] [
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`. 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-qc — 품질 게이트 (v1.11)
 
 문서 프로젝트 폴더 하나를 받아 본체·문서 종류·분야·시리즈 묶음의 게이트를 돌린다. LLM 호출은 0회이고 결정론적이다. 같은 입력이면 같은 결과가 나온다.
 
+`$PROJECT_ROOT`는 사용자가 준 폴더의 절대 경로(기본 `$CLAUDE_PROJECT_DIR`). 프로젝트 루트(`techdoc.project.yaml`이 있는 곳)든 출력 폴더 자신이든 된다 — 설정 `paths:`가 없으면 `<루트>/output` → 루트 자신 → 루트 바로 아래 폴더 가운데 원고 표지(`plan/기획서.md`·`cards/*_card.json`·`writer_state.json`·`document_*.json` 등)가 있는 것 하나를 출력 폴더로 쓴다(이름이 `output`이 아니어도 된다). 못 찾으면 「입력 없음」에 찾아본 폴더를 모두 적고 종료 2 — 그 줄을 그대로 전하고, 출력 폴더를 직접 주거나 설정 `paths:`로 정하라고 안내한다. 후보가 여럿이면 경고로 알린다.
+
 ```bash
-cd ${CLAUDE_PLUGIN_ROOT}
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.qc "$PROJECT_ROOT"                     # 전부
 python -m scripts.qc "$PROJECT_ROOT" --gates V8,V68      # 일부만
 python -m scripts.qc "$PROJECT_ROOT" --selftest          # 게이트 자기검사만
@@ -361,6 +365,7 @@ fail 게이트의 규칙 id(규칙이 없는 신규 게이트는 게이트 id)�
 인용·코드·수식·인용 표지·링크·굵게 쓴 이름은 건드리지 않고, 바꾸기 전 카드는 `<이름>.bak`으로 남는다.
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.qc_fix "$PROJECT_ROOT" --fixers FX-figure_call            # dry-run
 python -m scripts.qc_fix "$PROJECT_ROOT" --fixers FX-figure_call --apply    # 적용
 ```
@@ -372,6 +377,7 @@ python -m scripts.qc_fix "$PROJECT_ROOT" --fixers FX-figure_call --apply    # �
 `principles.yaml`은 쓰지 않는다. LLM 호출 0회, 입력 순서와 무관하게 같은 보고.
 
 ```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.qc "$DOC_ROOT" --edition expert            # 판마다 보고에 판 이름을 적어 둔다(선택)
 python -m scripts.qc "$WORK_ROOT" --recurring                 # WORK_ROOT 아래 qc_report*.json 모두
 python -m scripts.qc "$WORK_ROOT" --recurring a/output/qc_report.json b/output/qc_report.json

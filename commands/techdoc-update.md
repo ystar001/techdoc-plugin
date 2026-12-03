@@ -5,6 +5,8 @@ argument-hint: "[--check] [--force] [--yes] [--scope user|project|local] [--inst
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
+<!-- techdoc:paths -->
+> **경로 규약**: `python -m scripts.*`는 플러그인 폴더에서만 돈다 — bash 블록마다 먼저 `cd "${CLAUDE_PLUGIN_ROOT}"`(이 갱신 명령만 예외 — 옛 판 폴더를 잡지 않게 `PYTHONPATH="${CLAUDE_PLUGIN_ROOT}"`). 사용자 파일 경로는 그 전에 프로젝트 폴더 기준 **절대 경로**로 채운다 — 출력 폴더 기본값은 `$CLAUDE_PROJECT_DIR/output`, 사용자가 준 상대 경로(`-o`·`--doc`·`--input`·`--cards-dir`·`--toc` 등)는 `$CLAUDE_PROJECT_DIR/<경로>`로 바꿔 넘긴다. 상대 경로를 그대로 넘기면 플러그인 폴더 안을 보게 되고, 그 폴더는 플러그인 갱신 때 통째로 바뀐다.
 
 # /techdoc-update — TechDoc Plugin 온라인 업데이트
 
@@ -35,14 +37,10 @@ GitHub Releases(`ystar001/techdoc-plugin`, public)에서 최신 zip을 받아 pl
 `scripts/update_plugin.py`를 모듈로 호출하세요:
 
 ```bash
-cd "$CLAUDE_PROJECT_DIR" && python -m scripts.update_plugin $ARGUMENTS
+PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python -m scripts.update_plugin $ARGUMENTS
 ```
 
-또는 plugin이 별도 경로에 설치된 경우:
-
-```bash
-cd <plugin-install-dir> && python -m scripts.update_plugin $ARGUMENTS
-```
+`scripts`는 `pip install`로 깔리지 않으므로 플러그인 폴더를 `PYTHONPATH`로 준다. 갱신은 옛 판 폴더를 치우므로 그 폴더로 `cd`하지 않는다(작업 폴더로 잡혀 있으면 옛 폴더를 그대로 두고 경고한다 — 아래). `PYTHONPATH` 없이 프로젝트 폴더에서 `python -m scripts.update_plugin`을 부르면 `No module named scripts`로 실패한다.
 
 ## 출력
 
@@ -90,7 +88,7 @@ installed_plugins.json 갱신 (백업: ~/.claude/plugins/installed_plugins.json.
 
 ## 트러블슈팅
 
-- **`plugin.json을 찾을 수 없습니다`**: plugin 설치 디렉토리에서 실행하지 않은 경우. 해당 디렉토리로 cd 후 재실행.
+- **`plugin.json을 찾을 수 없습니다`**: 다른 폴더의 `scripts`가 잡힌 경우. `PYTHONPATH="${CLAUDE_PLUGIN_ROOT}"`가 플러그인 설치 폴더(`installed_plugins.json`의 `installPath`)를 가리키는지 확인 후 재실행.
 - **`installPath 폴더에 플러그인이 없습니다`**: json이 가리키는 폴더가 지워졌거나 비어 있음. `/plugin`으로 다시 설치하거나 json의 installPath를 확인.
 - **갱신했는데 옛 판이 돈다**: v1.11 이전 `update_plugin`은 실행한 폴더만 바꿨다(F108). 지금 판으로 한 번 더 실행하면 installPath 폴더가 갱신된다.
 - **갱신 뒤 렌더가 `No module named 'markdown'`으로 멈춤**: 새 판 폴더에서 `pip install -e ".[pdf,docx,deck]"`(또는 `pip install markdown`) 뒤 `/techdoc-doctor`.
