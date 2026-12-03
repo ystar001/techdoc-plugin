@@ -207,6 +207,18 @@ def test_v02_clip_check_reports(tmp_path):
     assert any("잘린 그림 글" in b and "tdfig-3-1" in b and "7쪽" in b for b in rep.blocking())
 
 
+def test_split_check_ignores_end_marker_at_next_page_top():
+    """그림이 한 쪽을 꽉 채워 끝 표지(높이 0)만 다음 쪽 맨 위로 밀리면 쪼개짐이 아니다(실문서 재렌더에서 본
+    오탐 — 책 축소가 사라져 그림이 쪽을 꽉 채우게 됨). 다음 쪽 중간에 끝나면 쪼개짐."""
+    ex = PdfBookExporter(load_tokens(), load_pdf_profile("tech_report"))
+    top = ex._text_box()[1]
+    assert ex._at_page_top(5, 4, (5, 841.92))
+    assert ex._at_page_top(5, 4, (5, top))
+    assert not ex._at_page_top(5, 4, (5, top - 40))  # 다음 쪽에 그림 일부(캡션 줄)가 있다
+    assert not ex._at_page_top(6, 4, (6, 841.92))  # 두 쪽 넘게 걸침
+    assert not ex._at_page_top(5, 4, (5, None))
+
+
 # ── V-03 배포 막음 · 경고 ─────────────────────────────────────────
 def _report(**kw) -> pb.PdfReport:
     base = {"path": "o.pdf", "kind": "tech_report", "pages": 3, "body_pt_mode": 10.5,

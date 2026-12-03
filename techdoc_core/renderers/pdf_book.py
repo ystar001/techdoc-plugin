@@ -1668,7 +1668,8 @@ class PdfBookExporter:
                    "flow_min_pt": p1.get("min_pt", f["min_pt"]), "fonts": list(f["fonts"]),
                    "text_pt": list(f.get("text_pt") or [])}
             rows.append(row)
-            if start is not None and end is not None and end != start:
+            if start is not None and end is not None and end != start \
+                    and not self._at_page_top(end, start, dests.get(f"{fid}-end")):
                 split.append(fid)
             bad = [x for x in f["fonts"] if norm_family(x) != body]
             if bad:
@@ -1677,6 +1678,13 @@ class PdfBookExporter:
                 clipped.append({"fig": fid, "page": row["page"], "text": c.get("text", ""),
                                 "need_w": c.get("need_w"), "box_w": c.get("box_w")})
         return rows, split, off, clipped
+
+    def _at_page_top(self, end: int, start: int, dest) -> bool:
+        """그림 끝 표지(높이 0)가 바로 다음 쪽 판면 맨 위에 있는가 — 그림이 한 쪽을 꽉 채우면 표지만 다음
+        쪽으로 밀린다. 그 쪽에는 그림의 어떤 부분도 없으니 쪼개짐이 아니다(검증 F2 재렌더에서 확인)."""
+        if end != start + 1 or not dest or dest[1] is None:
+            return False
+        return dest[1] >= self._text_box()[1] - self.t.pt("print.size.body")
 
     def _outline(self, units: list[Unit], ctx: dict, dests: dict) -> list[OutlineItem]:
         """책갈피 3단 — 부(1) · 장(2) · 절(3), 앞붙이 차례·뒷붙이는 1단. 순서·이름은 IR에서."""
