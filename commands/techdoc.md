@@ -62,14 +62,14 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage research
 1. 시작할 때 한 번 `python -m scripts.check_prompts --project <project_root> --print` — 층을 겹친 원칙(P0 + 분야 낱말)을 얻는다. `<project_root>`는 `techdoc.project.yaml`이 있는 폴더(없으면 출력 폴더 — 본체 원칙만 나온다). 종료 코드가 0이 아니면 멈추고 오류를 보고한다.
 2. 단계에 맞는 지시문 틀을 채운다 — 기획(Phase 2, `/techdoc-plan` 흐름) `prompts/briefs/plan.md` · 목차 `prompts/briefs/outline.md` · 조사 `prompts/briefs/research.md` · 작성·별첨·보완 `prompts/briefs/write.md` · 검토 `prompts/briefs/review.md`.
 3. 브리프 = ① 1의 출력 전문(줄이거나 빼지 않음) ② 채운 틀 ③ 단계별 호출 인자. 병렬 호출이면 모든 호출에 같은 ①을 넣는다.
-4. 단계 규칙 묶음(v1.13 k11) — 조사·작성·검토 서브에이전트를 부르기 전에 단계마다 한 번 compile해 틀의 `{brief_path}`에 표준 출력 첫 줄을 채우고(병렬 호출은 같은 파일), 끝 보고의 `brief_id`로 영수증을 남긴다. 세부(대상 이름·종료 코드)는 `/techdoc-research`·`/techdoc-write`·`/techdoc-review`의 「단계 규칙 묶음과 영수증」과 같다. `$DOMAIN` = `--domain` 값, `$CARD_ID`·`$BRIEF_ID` = 끝 보고의 카드 id·brief_id.
+4. 단계 규칙 묶음(v1.13 k11) — 조사·작성·검토 서브에이전트를 부르기 전에 단계마다 한 번 compile해 틀의 `{brief_path}`에 표준 출력 첫 줄을 채우고(병렬 호출은 같은 파일), 끝 보고의 `brief_id`로 영수증을 남긴다. 세부(대상 이름·종료 코드)는 `/techdoc-research`·`/techdoc-write`·`/techdoc-review`의 「단계 규칙 묶음과 영수증」과 같다. `$DOMAIN` = `--domain` 값, `$GROUP` = 조사 그룹(A·B·C), `$CARD_ID`·`$BRIEF_ID` = 끝 보고의 카드 id·brief_id.
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage research   # Phase 조사 앞
 python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage write      # 작성·별첨·보완 앞
 python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage review --perspective "$DOMAIN"   # 검토 앞(관점마다)
-# 끝 보고의 brief_id를 받으면 — 카드는 카드 id, 조사는 research-<그룹>, 검토는 review-<관점>:
+# 끝 보고의 brief_id를 받으면 — 카드는 카드 id, 조사는 research-$GROUP, 검토는 review-$DOMAIN:
 python -m scripts.compile_brief --receipt --run "$OUTPUT_DIR" --target "$CARD_ID" --stage write --brief-id "$BRIEF_ID"
 ```
 

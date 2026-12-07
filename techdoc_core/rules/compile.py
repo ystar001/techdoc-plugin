@@ -6,7 +6,7 @@
   `stage`가 그 단계일 때) ∧ `achieve`에 `inject`. 헌장 K statement는 늘(진행 헌장 PR·운영 헌장 G는 주입하지 않음,
   G.4). 범위 안인데 주입 수단이 없는 규칙은 「점검만 id 목록」 한 줄.
 - 줄 세운다: 등급 M0 > M1 > S > MAY → `risk.severity` → id. 원장(위반 기록)과 무관하게 고정이다.
-- 낸다: `[반드시] <id> <statement>` 한 줄씩, M0·M1은 나쁜 예 한 줄, 문턱 토큰(`tok.…`)은 값으로 풀어 적는다.
+- 낸다: `[반드시] <id> <statement>` 한 줄씩, M0·M1은 나쁜 예 모두(최대 3줄)·S·MAY는 첫 줄, 문턱 토큰(`tok.…`)은 값으로 풀어 적는다.
   작성·서식 소급·검토 단계는 끝에 세 물음 절(`bundles/core/quality_questions.yaml` 맨 앞 셋).
 - 예산(G.5 시작값): 단계 규칙 블록 ≤ 6,000자. 넘치면 **자르지 않고** 집행 상태 「집행」인 S부터 점검만 목록으로
   옮기고 「qc가 잡는 규칙 N건: id …」 한 줄로 알린다. 헌장·M0·M1은 빼지 않는다(넘겨도 싣고 `over_budget=True`).
@@ -46,6 +46,7 @@ __all__ = ["BRIEFS_DIR", "COMPILE_LOG", "QUESTION_STAGES", "RECEIPTS", "STAGES",
 STAGES = ("write", "enrich", "deck_storyboard", "deck_spec", "review", "research")
 QUESTION_STAGES = frozenset({"write", "enrich", "review"})   # 세 물음 절을 다는 단계
 STAGE_BLOCK_MAX = 6000      # 단계 규칙 블록 예산 — 시작값, 출처 없음(설계 G.5)
+BAD_MAX_STRICT = 3          # M0·M1 규칙에 싣는 나쁜 예 줄 수 상한(S·MAY는 1줄)
 SIDE = ".techdoc"
 BRIEFS_DIR = "briefs"
 COMPILE_LOG = "compile_log.jsonl"
@@ -220,8 +221,10 @@ def _with_values(text: str, values: dict[str, object]) -> str:
 def _rule_lines(rec: RuleRecord, values: dict[str, object], *, example: bool) -> list[str]:
     out = [f"- `{label(rec)}` **{rec.id}** {_with_values(rec.statement.strip(), values)}"]
     bad = rec.examples.bad if rec.examples else []
-    if example and rec.level in ("M0", "M1") and bad:
-        out.append(f"  - 나쁜 예: {' '.join(str(bad[0]).split())}")
+    if example and bad:
+        # M0·M1은 나쁜 예를 모두(최대 BAD_MAX_STRICT줄), S·MAY는 첫 줄(리뷰 Fix 1 — 지시문 복사 문단의 표지 보존)
+        n = BAD_MAX_STRICT if rec.level in ("M0", "M1") else 1
+        out += [f"  - 나쁜 예: {' '.join(str(b).split())}" for b in bad[:n]]
     return out
 
 
@@ -373,28 +376,39 @@ def compile_brief(output_dir: Path, stage: str, *, kind: str | None = None, pers
     lays, kind = resolve_layers(output_dir, config=config, kind=kind, layers=layers)
     body = build_brief(stage, layers=lays, kind=kind, perspective=perspective, status_ctx=status_ctx)
     path = _side(output_dir) / BRIEFS_DIR / _file_name(stage, perspective, body.hash8)
-    if path.is_file() and brief_id_of(path):
-        return BriefResult(path, body.hash8, str(brief_id_of(path)), body.injected, body.check_only,
-                           body.over_budget)
+
+    def log(bid: str) -> None:
+        _append_jsonl(_side(output_dir) / COMPILE_LOG, {
+            "time": _now(), "stage": stage, "perspective": perspective, "kind": kind, "hash": body.hash8,
+            "brief_id": bid, "path": path.relative_to(output_dir).as_posix(),
+            "injected": body.injected, "check_only": body.check_only, "over_budget": body.over_budget})
+
+    existing = brief_id_of(path) if path.is_file() else None
+    if existing:
+        # 기록이 지워지거나 잘렸으면 다시 적는다 — 그 실행의 영수증이 영구히 「모르는 brief_id」가 되지 않게
+        if not any(r.get("brief_id") == existing for r in read_compile_log(output_dir)):
+            log(existing)
+        return BriefResult(path, body.hash8, existing, body.injected, body.check_only, body.over_budget)
     brief_id = (new_id or (lambda: "".join(secrets.choice(_ID_ALPHABET) for _ in range(8))))()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"{BRIEF_ID_LINE}{brief_id}\n{body.text}", encoding="utf-8", newline="\n")
-    _append_jsonl(_side(output_dir) / COMPILE_LOG, {
-        "time": _now(), "stage": stage, "perspective": perspective, "kind": kind, "hash": body.hash8,
-        "brief_id": brief_id, "path": path.relative_to(output_dir).as_posix(),
-        "injected": body.injected, "check_only": body.check_only, "over_budget": body.over_budget})
+    log(brief_id)
     return BriefResult(path, body.hash8, brief_id, body.injected, body.check_only, body.over_budget)
 
 
 def record_receipt(output_dir: Path, *, target: str, stage: str, brief_id: str,
                    perspective: str | None = None) -> dict:
-    """끝 보고의 brief_id를 영수증으로 남긴다. compile 기록에 없는 brief_id면 `UnknownBriefError`."""
+    """끝 보고의 brief_id를 영수증으로 남긴다. compile 기록에 없는 brief_id, 또는 기록의 단계와 영수증 단계가
+    다르면 `UnknownBriefError`(CLI 종료 1)."""
     if stage not in STAGES:
         raise ValueError(f"모르는 단계: {stage!r} — {', '.join(STAGES)} 가운데 하나")
     entry = next((r for r in read_compile_log(output_dir) if r.get("brief_id") == brief_id), None)
     if entry is None:
         raise UnknownBriefError(f"brief_id {brief_id!r}가 compile 기록({SIDE}/{COMPILE_LOG})에 없다 — "
                                 "작성자가 brief 파일을 읽지 않았거나 다른 실행의 값이다")
+    if entry.get("stage") != stage:
+        raise UnknownBriefError(f"brief_id {brief_id!r}는 단계 {entry.get('stage')!r}의 brief다 — 영수증 단계 "
+                                f"{stage!r}와 다르다(다른 단계의 brief를 받았거나 --stage를 잘못 줌)")
     row = {"target": str(target), "stage": stage, "perspective": perspective, "brief_id": brief_id,
            "hash": entry.get("hash"), "time": _now()}
     _append_jsonl(_side(output_dir) / RECEIPTS, row)

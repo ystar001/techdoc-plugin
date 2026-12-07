@@ -60,6 +60,9 @@ rules:
   level: MAY
   statement: 도표에 없는 판단이 없으면 도표 설명 글을 쓰지 않아도 된다.
   rationale: 도표가 스스로 말하면 덧붙인 글은 되풀이다. 판단이 있을 때만 한 번 쓴다 — 답하는 물음과 그 뜻.
+  examples:
+    bad: ["판단 없이 「그림 2-1은 관수 장치의 구성을 보여 준다.」를 덧붙인다 — 설명 글에 쓸 판단은 그 그림·표가 답하는 물음과 그 뜻뿐이다."]
+    good: ["점검 주기는 장비 나이보다 사용 시간이 먼저 정한다(표 3-1). — 표가 답하는 물음(무엇이 주기를 정하나)과 그 뜻을 한 번만"]
   scope: {layer: core, areas: [F], deliverables: [원고, 웹북, PDF, 수준별 판], stages: [write, figure, enrich, edition, review]}
   core: [쉬운 말]
   achieve:
@@ -69,6 +72,7 @@ rules:
   history:
   - {date: '2026-12-01', change: '사용자 결정 꼴 — 설명 필수를 없앰(설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
   - {date: '2026-12-07', change: 'k11 — 주입 수단(achieve inject) 보충, 지시문 복사 문단을 단계 규칙 묶음으로', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k11)}
+  - {date: '2026-12-07', change: 'k11 리뷰 Fix 1 — 예 칸(나쁜 예·좋은 예)에 「판단 = 그림·표가 답하는 물음과 그 뜻」 정의를 실음(statement 그대로)', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k11)}
 - id: QF-009
   alias: [P0-11]
   title: 잘못 읽힐 위험에는 조건 한 문장

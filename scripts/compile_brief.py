@@ -7,7 +7,7 @@
     python -m scripts.compile_brief --run <출력 폴더> --stage write [--kind K] [--perspective P]
     python -m scripts.compile_brief --receipt --run <출력 폴더> --target <카드 id|검토 대상> --stage write --brief-id <id>
 
-종료 코드: 0 성공 · 1 모르는 brief_id(영수증) · 2 입력 오류(인자·규칙 묶음 오류) · 4 출력 폴더가 플러그인 폴더 안
+종료 코드: 0 성공 · 1 잘못된 영수증(모르는 brief_id, 또는 기록의 단계와 --stage가 다름) · 2 입력 오류(인자·규칙 묶음 오류) · 4 출력 폴더가 플러그인 폴더 안
 (`plan_gate`·`qc`와 같은 값).
 LLM 0회.
 """

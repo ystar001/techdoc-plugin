@@ -155,6 +155,48 @@ def test_k11_write_brief_has_core_rules(tmp_path):
     assert not res.over_budget
 
 
+def test_k11_write_brief_carries_figure_markers(tmp_path):
+    """리뷰 Fix 1 — 지운 도표 설명 복사 문단의 표지가 write brief에 닿는다: 셈하기 서두(열·행 개수 세기) ·
+    틀 문장 그대로 찍기(「이 표가 답하는 물음은」) · 쓸 것의 정의(그림·표가 답하는 물음과 그 뜻). M0·M1은 나쁜 예를
+    모두(최대 3줄), S·MAY는 첫 줄. 단계 블록은 예산 안."""
+    res = compile_brief(_out(tmp_path), "write")
+    text = _brief_text(res)
+    assert "다섯 개의 열과 네 개의 행" in text          # 셈하기 서두
+    assert "이 표가 답하는 물음은" in text              # 틀 문장 그대로 찍기
+    q8 = text.split("**QF-008**", 1)[1].split("\n- `", 1)[0]
+    assert "답하는 물음과 그 뜻" in q8                  # QF-008 줄 아래 정의
+    q7 = text.split("**QF-007**", 1)[1].split("\n- `", 1)[0]
+    assert q7.count("나쁜 예:") == 3
+    block = text.split("## 이 단계 규칙", 1)[1].split("\n## ", 1)[0]
+    assert len(block) <= STAGE_BLOCK_MAX and not res.over_budget
+
+
+def test_k11_existing_brief_restores_missing_log(tmp_path):
+    """리뷰 Fix 3 — 같은 해시 brief가 있는데 compile_log에 그 id가 없으면(기록이 지워짐) 한 줄 덧붙인다 — 영수증이
+    영구히 「모르는 brief_id」가 되지 않게."""
+    out = _out(tmp_path)
+    a = compile_brief(out, "write")
+    (out / ".techdoc" / "compile_log.jsonl").unlink()
+    b = compile_brief(out, "write")
+    assert b.brief_id == a.brief_id
+    log = read_compile_log(out)
+    assert [r["brief_id"] for r in log] == [a.brief_id]
+    compile_brief(out, "write")
+    assert len(read_compile_log(out)) == 1
+    record_receipt(out, target="1.1", stage="write", brief_id=a.brief_id)
+
+
+def test_k11_receipt_stage_must_match_log(tmp_path):
+    """리뷰 Fix 5 — 영수증의 단계가 compile 기록의 단계와 다르면 거부(CLI 종료 1)."""
+    out = _out(tmp_path)
+    res = compile_brief(out, "write")
+    with pytest.raises(UnknownBriefError):
+        record_receipt(out, target="1.1", stage="review", brief_id=res.brief_id)
+    bad = _cli("--receipt", "--run", str(out), "--target", "1.1", "--stage", "enrich", "--brief-id", res.brief_id)
+    assert bad.returncode == 1 and "단계" in (bad.stdout + bad.stderr)
+    assert read_receipts(out) == []
+
+
 def _rule(rid: str, level: str, statement: str, *, gate: str = "VX") -> dict:
     row = {
         "id": rid, "title": f"합성 {rid}", "level": level, "statement": statement,
