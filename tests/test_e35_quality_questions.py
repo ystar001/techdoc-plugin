@@ -82,7 +82,8 @@ def test_e35_size_gates_are_record_only():
         assert s["record_items"] == sum(len(r.get("records", [])) for r in rep["results"])
 
 
-def test_e35_size_level_cannot_be_raised(tmp_path, capsys):
+def _raised_project(tmp_path: Path) -> Path:
+    """문서 종류(kind_dir)·시리즈 층 명세·프로젝트 gates.level이 분량 게이트 수준을 올린 프로젝트."""
     kind = tmp_path / "kinds" / "mine"
     kind.mkdir(parents=True)
     (kind / "kind.yaml").write_text(
@@ -98,12 +99,22 @@ def test_e35_size_level_cannot_be_raised(tmp_path, capsys):
         "kind: methodology\nkind_dir: kinds/mine\nseries: series\n"
         "gates: {level: {VC-C: 막음, PLG-CQ-undersized_cards: 경고, PLG-CQ-section_length: 기록만}}\n",
         encoding="utf-8")
+    return tmp_path
+
+
+NOTICES = ("E35: 분량 게이트 VC-C는 기록만 — 설정 값 막음 무시",
+           "E35: 분량 게이트 PLG-CQ-undersized_cards는 기록만 — 설정 값 경고 무시",
+           "E35: 분량 게이트 PLG-CQ-self_model_length는 기록만 — 설정 값 막음 무시")
+SERIES_NOTICE = "E35: 분량 게이트 PLG-CQ-section_length는 기록만 — 설정 값 막음 무시"
+
+
+def test_e35_size_level_cannot_be_raised(tmp_path, capsys):
+    _raised_project(tmp_path)
     cfg = load_config(tmp_path)  # 설정 오류(종료 4)가 아니다
-    err = capsys.readouterr().err
-    assert "E35: 분량 게이트 VC-C는 기록만 — 설정 값 막음 무시" in err
-    assert "E35: 분량 게이트 PLG-CQ-undersized_cards는 기록만 — 설정 값 경고 무시" in err
-    assert "E35: 분량 게이트 PLG-CQ-self_model_length는 기록만 — 설정 값 막음 무시" in err
-    assert "PLG-CQ-section_length는 기록만 — 설정 값 기록만" not in err  # 「기록만」은 알리지 않는다
+    assert capsys.readouterr().err == ""  # 표준 오류는 CLI 한 곳에서(리뷰 Minor 2)
+    for n in NOTICES:
+        assert n in cfg.warnings
+    assert not any("PLG-CQ-section_length는 기록만 — 설정 값 기록만" in w for w in cfg.warnings)
     assert cfg.level_overrides.get("V27") == "막음"  # 분량 밖 게이트의 덮기는 그대로
     for gid in SIZE_GATES:
         assert cfg.level_overrides.get(gid, "기록만") == "기록만", gid
@@ -118,9 +129,35 @@ def test_e35_size_level_cannot_be_raised(tmp_path, capsys):
             assert rows[gid]["level"] == "기록만", gid
         assert rep["summary"]["blocking_total"] == rep["summary"]["warning_total"] == 0
         assert exit_code(rep) == 0
-    err = capsys.readouterr().err
-    assert "E35: 분량 게이트 PLG-CQ-section_length는 기록만 — 설정 값 막음 무시" in err
-    assert any("E35: 분량 게이트 PLG-CQ-section_length" in w for w in rep["warnings"])
+        assert rep["warnings"].count(SERIES_NOTICE) == 1
+        assert all(rep["warnings"].count(n) == 1 for n in NOTICES)
+
+
+def test_e35_size_notice_once_per_gate_value(tmp_path, capsys):
+    """(게이트, 값) 쌍마다 표준 오류 한 줄 — qc CLI·check_quality CLI 모두(리뷰 Minor 2)."""
+    from scripts import check_quality
+    from scripts.qc import main as qc_main
+
+    root = _raised_project(tmp_path)
+    _short_output(root)
+    capsys.readouterr()
+    qc_main([str(root), "--json", str(root / "qc.json")])
+    err = capsys.readouterr().err.splitlines()
+    for n in (*NOTICES, SERIES_NOTICE):
+        assert err.count(n) == 1, n
+    assert sum(line.startswith("E35:") for line in err) == 4
+
+    import sys as _sys
+    argv = _sys.argv
+    _sys.argv = ["check_quality", "-i", str(root / "output"), "-o", str(root / "q.json")]
+    try:
+        assert check_quality.main() == 0
+    finally:
+        _sys.argv = argv
+    err = capsys.readouterr().err.splitlines()
+    for n in NOTICES:
+        assert err.count(n) == 1, n
+    assert sum(line.startswith("E35:") for line in err) == 3
 
 
 def _short_output(root: Path) -> Path:
@@ -199,7 +236,11 @@ def test_e35_table_text_counted():
 WRITER_FILES = ("agents/techdoc-writer.md", "prompts/card_length_rules.md", "prompts/tech_card.md",
                 "prompts/project_card.md", "prompts/product_card.md", "prompts/section_write.md",
                 "prompts/section_analysis.md", "prompts/section_revise.md",
-                "prompts/appendix_tech.md", "prompts/appendix_project.md", "prompts/briefs/write.md")
+                "prompts/appendix_tech.md", "prompts/appendix_project.md", "prompts/briefs/write.md",
+                # writer에게 일을 넘기는 명령 문서(리뷰 Fix round 1 — Important 1)
+                "commands/techdoc.md", "commands/techdoc-write.md", "commands/techdoc-deepdive.md",
+                "commands/techdoc-rewrite.md", "commands/techdoc-autopilot.md",
+                "commands/techdoc-enrich.md", "commands/techdoc-resume.md")
 _CHAR_TARGET = (
     re.compile(r"\d[\d,]*k?\s*~\s*\d[\d,]*k?\s*자"),     # 「n~m자」
     re.compile(r"\d[\d,]*k\s*~\s*\d[\d,]*k"),             # 「20k~25k」
@@ -207,6 +248,8 @@ _CHAR_TARGET = (
     re.compile(r'"chars"\s*:\s*"\d+\s*/\s*\d+"'),         # 진행 기록 「"chars": "n/m"」
     re.compile(r"^#{2,4} .*\(\d[\d,]*\s*자", re.M),       # 블록 제목의 글자 목표 「### ① … (300자)」
     re.compile(r"총 분량\s*[≥>]"),                        # 점검표 「총 분량 ≥ n자」
+    re.compile(r"\d+k자 이상"),                           # 별첨 「15k자 이상」
+    re.compile(r"분량:\s*\d"),                            # 보고 예시는 「분량(기록): …」 꼴
 )
 # 허용 — 글자 수 목표가 아닌 것
 ALLOWED = (

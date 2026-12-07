@@ -103,6 +103,19 @@ def _size_policy(output_dir: Path) -> tuple[dict | None, float | None]:
     return ({**GENERIC_SIZE_THRESHOLDS, **ov} if ov else None), ratio
 
 
+def _config_warnings(output_dir: Path) -> list[str]:
+    """`<output_dir>/../techdoc.project.yaml`을 읽으며 남은 알림 — 없거나 못 읽으면 빈 목록."""
+    cfg_file = Path(output_dir).parent / "techdoc.project.yaml"
+    if not cfg_file.is_file():
+        return []
+    try:
+        from techdoc_core.qc.config import load_config
+
+        return list(load_config(Path(output_dir).parent, cfg_file).warnings)
+    except Exception:  # 설정 오류는 qc가 보고한다
+        return []
+
+
 def measure_self_model(output_dir: Path, baseline_dir=None, strict=False, tolerance=0.15,
                        numbering_style: str | None = None,
                        size_thresholds: dict | None = None,
@@ -271,6 +284,10 @@ def main() -> int:
     print(f"  기록: 분량 {len(records)}건 (판정·종료 코드 밖 — 결정 E35)")
     for where, msg in records[:20]:
         print(f"    기록  {where}  {msg}")
+    if input_path.is_dir():  # 설정이 분량 게이트 수준을 올렸으면 E35 알림 — 쌍마다 한 번
+        from techdoc_core.qc.config import print_size_notices
+
+        print_size_notices(_config_warnings(input_path))
     if "phase_a" in result and "tech_card_total" in result["phase_a"]:
         pa = result["phase_a"]
         print(f"  tech_cards: {pa.get('tech_card_total', 0)}, "

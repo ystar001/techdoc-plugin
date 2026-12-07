@@ -214,8 +214,8 @@ python -m scripts.check_quality \
 ```
 [techdoc-rewrite 완료]
 - 대상: 카드 1.1.1 (tech, importance=high)
-- 이전 분량: 2,847자 → 신규: 3,120자
-- 변경: principle 블록 확대, 신규 REF [REF-102] 추가
+- 분량(기록): 이전 2,847자 → 신규 3,120자
+- 변경: principle 블록에 단계 풀이·흐름도 보강(「쉬운가」 아니오 → 예), 신규 REF [REF-102] 추가
 - 품질 재검증: overall 7.4 → 7.8 (↑0.4)
 - 백업: cards/_backup/1.1.1_card_20260423_153000_pre_rewrite.json
 

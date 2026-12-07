@@ -23,7 +23,13 @@ from pathlib import Path
 import techdoc_core.qc.gates  # noqa: F401 — 게이트 등록
 from techdoc_core.bundles.loader import BundleError, load_gate_specs
 from techdoc_core.qc.adapters import build_model
-from techdoc_core.qc.config import ConfigError, layer_dirs, load_config, validate_gate_ids
+from techdoc_core.qc.config import (
+    ConfigError,
+    layer_dirs,
+    load_config,
+    print_size_notices,
+    validate_gate_ids,
+)
 from techdoc_core.qc.engine import exit_code, format_report, run_qc, run_selftests
 from techdoc_core.qc.fixers import suggest_fixers
 from techdoc_core.qc.registry import REGISTRY
@@ -119,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  [교정기 제안] {sug['gate']} → {', '.join(sug['fixers'])} — "
               f"python -m scripts.qc_fix {root} --fixers {','.join(sug['fixers'])} (기본 dry-run)")
     print(f"→ {out}")
+    print_size_notices(report["warnings"])  # E35 알림 — (게이트, 값) 쌍마다 표준 오류 한 줄
     return exit_code(report)
 
 

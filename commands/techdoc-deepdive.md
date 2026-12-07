@@ -140,8 +140,10 @@ Style: (document metadata에서)
               + tech_depth.md + _shared/{citation_rules,no_ai_inference,style_*}.md
 
 작업:
-  기술 별첨: 10블록, 15k자 이상 (권장 20k~25k, 길면 하위 절로 나눔 — 줄이지 않음)
-  프로젝트 별첨: 11블록, 20k자 이상 (권장 25k~30k, 길면 하위 절로 나눔 — 줄이지 않음)
+  기술 별첨: 10블록 / 프로젝트 별첨: 11블록 — 글자 수 목표 없음(결정 E35)
+    블록마다 그 지시문의 「답할 물음」에 근거와 함께 끝까지 답하고, 품질 세 물음
+    (필요한 설명이 충분한가 · 쉬운가 · 이해를 돕는 방법을 썼나)으로 점검
+    길면 하위 절로 나눔 — 자르거나 줄이지 않음
   MathJax 수식, Mermaid 다이어그램, matplotlib 차트 포함
   writer_state.appendices 엔트리 업데이트
   출력: $OUTPUT_DIR/cards/${APP_ID}.L1_card.json · ${APP_ID}.L2_card.json
@@ -202,7 +204,8 @@ python -m scripts.generate_chart \
 [techdoc-deepdive 완료] (12분 38초)
 - 대상 카드: 1.1.1 (LoRa-Mesh Precision Irrigation, tech, high)
 - 생성된 별첨: A.1
-- 별첨 분량: 24,512자 (15~35페이지 범위 내)
+- 분량(기록): 24,512자
+- 세 물음: 10블록 모두 「예」
 - 10블록 충족률: 10/10
 - 추가 REF: 24건 (전용 수집)
 - 시각화: MathJax 수식 3, Mermaid 2, matplotlib 2

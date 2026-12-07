@@ -11,14 +11,19 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import sys
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 from techdoc_core import __version__
 from techdoc_core.bundles.schema import GateSpec
-from techdoc_core.qc.config import SIZE_LEVEL, ProjectConfig, size_level_notice, size_record_gates
+from techdoc_core.qc.config import (
+    SIZE_LEVEL,
+    ProjectConfig,
+    add_notice,
+    size_level_notice,
+    size_record_gates,
+)
 from techdoc_core.qc.model import DocModel
 from techdoc_core.qc.registry import ADVISORY_KIND, RECORD_KIND, SIDE_LEVELS
 
@@ -136,10 +141,8 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
         size_pinned = gid in size_gates
         if size_pinned:
             # E35 — 분량 게이트는 기록만. 아래 층 명세(시리즈 등)가 수준을 바꿨으면 무시하고 알린다
-            if spec.level != SIZE_LEVEL:
-                msg = size_level_notice(gid, spec.level)
-                print(msg, file=sys.stderr)
-                report["warnings"].append(msg)
+            if spec.level != SIZE_LEVEL:  # 표준 오류 출력은 CLI 한 곳(print_size_notices)
+                add_notice(report["warnings"], size_level_notice(gid, spec.level))
             level = SIZE_LEVEL
         # 보고의 rules는 이 게이트가 집행하는 규칙 전부 — 공개 본체 규칙 + 아래 층 규칙(lower_rules)
         row = {"gate": gid, "title": spec.title, "rules": [*spec.rules, *spec.lower_rules],

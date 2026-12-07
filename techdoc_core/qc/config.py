@@ -476,20 +476,44 @@ def size_level_notice(gid: str, value: str) -> str:
     return f"E35: 분량 게이트 {gid}는 {SIZE_LEVEL} — 설정 값 {value} 무시"
 
 
+def add_notice(warnings: list[str], msg: str) -> None:
+    """알림을 `warnings`에 한 번만 싣는다 — (게이트, 값) 쌍마다 한 줄(E35)."""
+    if msg not in warnings:
+        warnings.append(msg)
+
+
 def drop_size_level_overrides(levels: dict[str, str], warnings: list[str] | None = None
                               ) -> dict[str, str]:
-    """수준 덮기에서 분량 게이트의 「기록만」 아닌 값을 빼고 stderr·`warnings`에 한 줄씩 알린다(E35)."""
+    """수준 덮기에서 분량 게이트의 「기록만」 아닌 값을 빼고 `warnings`에 한 줄씩 싣는다(E35).
+
+    표준 오류 출력은 하지 않는다 — CLI 한 곳(`print_size_notices`)이 (게이트, 값) 쌍마다 한 번 찍는다.
+    """
     pinned = size_record_gates()
     out: dict[str, str] = {}
     for gid, value in levels.items():
         if gid in pinned and value != SIZE_LEVEL:
-            msg = size_level_notice(gid, value)
-            print(msg, file=sys.stderr)
             if warnings is not None:
-                warnings.append(msg)
+                add_notice(warnings, size_level_notice(gid, value))
             continue
         out[gid] = value
     return out
+
+
+def size_notices(warnings) -> list[str]:
+    """`warnings` 가운데 E35 분량 알림 — 겹친 줄은 한 번만, 처음 나온 차례대로."""
+    seen: list[str] = []
+    for w in warnings or []:
+        if str(w).startswith("E35: 분량 게이트 ") and w not in seen:
+            seen.append(w)
+    return seen
+
+
+def print_size_notices(warnings, stream=None) -> int:
+    """E35 분량 알림을 표준 오류에 (게이트, 값) 쌍마다 한 줄씩 — CLI가 끝에 한 번 부른다. 찍은 줄 수."""
+    lines = size_notices(warnings)
+    for line in lines:
+        print(line, file=stream or sys.stderr)
+    return len(lines)
 
 
 def load_quality_questions(config: ProjectConfig | None) -> list[dict]:
