@@ -8,10 +8,14 @@
   「발췌에 없음(key_numbers에만) — 독자가 되짚을 수 없음」, 둘 다 없으면 「근거에 없는 값」. 문장 하나에 종류마다
   한 건. 서지 칸(제목·연도·기준 시점)의 숫자는 독자에게 보이므로 받는다.
   · 보지 않는 것: 인용 없는 문장·표 줄(기존 게이트 몫) · 부른 REF 가운데 KeyRef가 없는 문장(V8 몫) · 한 자리 수 ·
-    REF 번호 · 문서 번호(표·그림·식 번호, 절·장·쪽, 괄호를 닫거나 「의」·「에서」 앞의 N.N) · 코드 펜스·표제.
+    REF 번호 · 문서 번호(표·그림·식 번호, 절·장·쪽, 괄호 안에 번호 하나뿐인 「(3.2)」, 「3.2에서 본·보듯」) ·
+    코드 펜스·표제. 「5.5에서 6.5로」·「(r=0.85)」·「12.5의」 같은 데이터 값은 대조한다.
   · 값 맞춤: 부호는 떼고 본다(「-12.8%」 ↔ 「12.8% 줄었다」), 만 단위 합성 수는 잇는다(「99만 9,000」 ↔ 「999,000」).
-  · 셈한 값 표지: 문장에 「셈함」·「계산」·「환산」을 담은 괄호가 있으면 대조하지 않는다 — `citation_rules.md`의
-    유도 표기 「…은 약 7분의 1이다(두 값에서 셈함) [REF-003].」(k11 보강에서 정한 꼴, 새 꼴을 만들지 않음).
+    알려진 미검출: 부호를 떼므로 증감 방향이 반대인 주장(원고 「-12.8%」 ↔ 발췌 「12.8% 늘었다」)도 통과한다 —
+    증감 낱말과 부호 대조는 뒤 판 몫.
+  · 셈한 값 표지: 정한 꼴 괄호 「(…에서 셈함·계산·환산)」·「(계산: …)」가 있는 문장은 대조하지 않는다 —
+    `citation_rules.md`의 유도 표기 「…은 약 7분의 1이다(두 값에서 셈함) [REF-003].」(k11 보강에서 정한 꼴, 새 꼴을
+    만들지 않음). 「(계산 방식은 원문 따름)」처럼 낱말만 든 괄호는 표지가 아니다.
   · 고유명사·지명은 **기록만** — 「발췌에 없는 고유명사 후보」 확인 목록(형태 판정이 결정론으로 정확하지 않아
     검토자가 본다). 건수·판정에 들지 않는다.
 - **V108**: KeyRef마다 `key_numbers` 항목의 수치가 발췌에 없으면 KeyRef 파일 위치로 지적한다(항목마다 한 건).
@@ -59,10 +63,12 @@ def _view(rid: str, loc: str, fm: Mapping, excerpt: str) -> KeyRefView:
     authors = fm.get("authors") if isinstance(fm.get("authors"), list) else [fm.get("authors") or ""]
     names = " ".join([excerpt, meta, *(str(fm.get(k) or "") for k in ("source", "institution", "venue")),
                       *(str(a) for a in authors)])
-    ver = fm.get("verified")
-    if isinstance(ver, dict):
-        ver = ver.get("level")
-    return KeyRefView(rid, loc, excerpt or "", kn_t, meta, names, str(ver or "미확인"))
+    ver = "미확인"  # 칸이 없는 옛 KeyRef는 미확인으로 센다(Review Focus 4)
+    if fm.get("verified") is not None:
+        from techdoc_core.keyref_normalize import normalize_keyref
+
+        ver = str(normalize_keyref({"verified": fm["verified"]})[0]["verified"])
+    return KeyRefView(rid, loc, excerpt or "", kn_t, meta, names, ver)
 
 
 def load_keyref_views(keyref_dir: Path) -> dict[str, KeyRefView] | None:
@@ -97,16 +103,21 @@ def views_from_references(refs: Iterable[Mapping]) -> dict[str, KeyRefView] | No
 
 # ── 문장·수치 ────────────────────────────────────────────────────────────
 
-# 셈한 값 표지 — 「(두 값에서 셈함)」·「(면적으로 환산)」·「(계산: …)」. citation_rules.md 유도 표기와 같은 꼴
-CALC_MARK = re.compile(r"[(（][^()（）]*(?:셈함|셈한|셈해|계산|환산)[^()（）]*[)）]")  # noqa: RUF001 — 전각 괄호도 받음
+# 셈한 값 표지 — 정한 꼴만: 「(두 값에서 셈함)」·「(면적 값에서 환산)」·「(계산: …)」. citation_rules.md 유도 표기와 같은 꼴.
+# 「(계산 방식은 원문 따름)」·「(연간 환산 기준)」처럼 낱말만 든 괄호는 표지가 아니다(Fix round 1, 리뷰 Minor 1)
+CALC_MARK = re.compile(  # 전각 괄호도 받음
+    r"[(（][^()（）]*(?:에서\s*(?:셈함|셈한|셈해|계산함|계산한|계산|환산함|환산한|환산)|계산\s*:)[^()（）]*[)）]")  # noqa: RUF001
 _CITE = re.compile(r"\[(REF-\d{3,}(?:\s*[,;·]\s*REF-\d{3,})*)\]")
 _REF_ANY = re.compile(r"REF-\d{3,}(?:\s*[~∼]\s*(?:REF-)?\d{3,})?")  # noqa: RUF001
 # 문장 끝 — 마침표·물음표·느낌표 뒤 공백(인용은 마침표 앞에 있으므로 인용이 그 문장에 든다)
 _SENT_END = re.compile(r"(?<=[.?!])[」』)\]”*]*\s+")
 # 문서 번호 — 표·그림·식 번호(「표 3-12」·「그림 2.1」), 절·장·쪽·항 번호(「4.5절」·「제3장」·「12쪽」)
 _DOC_NO = re.compile(r"(?:표|그림|식|부록|별첨)\s*[A-Z]?\d+(?:[.\-]\d+)*|제?\s*\d+(?:\.\d+)*\s*(?:절|장|쪽)")
-# 「절」 없이 쓴 절 번호 — 괄호를 닫거나(「(3.2)」·「(셈은 6.2)」) 조사 「의」·「에서」가 바로 뒤따르는 N.N(정본 측정 오탐)
-_SECTION_REF = re.compile(r"(?<![\d.,])\d{1,2}\.\d{1,2}(?:\.\d{1,2})?(?=\)|의|에서)")
+# 「절」 없이 쓴 절 번호 — 괄호 안에 번호 하나뿐인 꼴(「(3.2)」)과 「3.2에서 본·보듯·다룬·말한」 꼴만(정본 측정 오탐).
+# 「5.5에서 6.5로」·「(r=0.85)」·「12.5의」 같은 데이터 값은 대조한다(Fix round 1, 리뷰 Important 1). 「3.2절」은 _DOC_NO
+_SECTION_REF = re.compile(
+    r"\(\s*\d{1,2}(?:\.\d{1,2}){1,2}\s*\)"
+    r"|(?<![\d.,])\d{1,2}(?:\.\d{1,2}){1,2}(?=에서\s*(?:본|보듯|보았듯|다룬|다뤘듯|말한|살펴본|살폈듯))")
 # 줄여 쓴 연도 끝 「2023~27」의 27 · 날짜의 날 「5월 10일」의 10 (꼴이 갈리는 값 — 연도·달은 그대로 본다)
 _SHORT_YEAR_END = re.compile(r"(?<=\d{4})\s*[~∼]\s*\d{2}(?!\d)")  # noqa: RUF001
 _DAY = re.compile(r"(?<=월)\s*\d{1,2}\s*일")

@@ -95,6 +95,10 @@ def test_k9_as_of_and_source_kind():
     assert normalize_keyref({"as_of": 2023})[0]["as_of"] == "2023"
     d, notes = normalize_keyref({"as_of": "작년 여름"})
     assert d["as_of"] == "" and "작년 여름" in notes[0]
+    # Fix round 1(리뷰 Minor 6) — 달이 범위 밖이면 해만 남기지 않고 비운다(읽을 수 없는 꼴)
+    for bad in ("2024-13", "2024년 0월"):
+        d, notes = normalize_keyref({"as_of": bad})
+        assert d["as_of"] == "" and bad in notes[0], bad
     assert normalize_keyref({"source_kind": "논문"})[0]["source_kind"] == "학술"
     assert normalize_keyref({"source_kind": "블로그"})[0]["source_kind"] == "기타"
     ref = KeyRefSchema(**_minimal(as_of="2024-06", source_kind="협동지도"))

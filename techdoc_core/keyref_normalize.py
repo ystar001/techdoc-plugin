@@ -155,8 +155,10 @@ def _normalize_k9(out: dict, notes: list[str]) -> None:
         out["as_of"] = str(as_of)
     elif isinstance(as_of, str):
         m = _AS_OF.match(as_of)
+        if m and m.group(2) and not 1 <= int(m.group(2)) <= 12:
+            m = None  # 달이 범위 밖 — 해만 남기지 않고 읽을 수 없는 꼴로 비운다(Fix round 1, 리뷰 Minor 6)
         if m:
-            new = m.group(1) + (f"-{int(m.group(2)):02d}" if m.group(2) and 1 <= int(m.group(2)) <= 12 else "")
+            new = m.group(1) + (f"-{int(m.group(2)):02d}" if m.group(2) else "")
             if new != as_of:
                 out["as_of"] = new
                 notes.append(f"as_of '{as_of}' → '{new}'")

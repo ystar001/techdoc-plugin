@@ -72,6 +72,18 @@ def test_k9_old_keyref_reads_as_unverified():
     assert {v.verified for v in views.values()} == {"미확인"}
 
 
+def test_k9_view_verified_normalized(tmp_path):
+    """Fix round 1(리뷰 Minor 5) — 보기의 확인 수준은 정규화한 값(별칭·{level} 꼴·모르는 값)."""
+    from techdoc_core.qc.gates.evidence import load_keyref_views
+
+    d = tmp_path / "KeyRef"
+    _write_ref(d, "REF-001", excerpt="a", extra="verified: abstract\n")
+    _write_ref(d, "REF-002", excerpt="b", extra="verified: {level: 원문, locator: 3쪽}\n")
+    _write_ref(d, "REF-003", excerpt="c", extra="verified: 읽은 듯\n")
+    views = load_keyref_views(d)
+    assert [views[r].verified for r in ("REF-001", "REF-002", "REF-003")] == ["초록", "원문", "미확인"]
+
+
 def test_k9_reflist_unchanged_for_old_keyref():
     """옛 KeyRef 묶음의 build_reflist 결과·인용 렌더(괄호 인용·참고문헌 HTML·MD)가 고치기 전 스냅숏과 같다."""
     from scripts.dedupe_keyref import find_candidates
@@ -138,10 +150,10 @@ def test_v107_number_in_excerpt_passes(tmp_path):
 
 
 def test_v107_calculated_marker_passes(tmp_path):
-    """셈한 값 표지 「(…에서 셈함)」·「(…로 환산)」·「(계산: …)」가 있는 문장은 대조하지 않는다(citation_rules 꼴)."""
+    """셈한 값 표지 「(…에서 셈함)」·「(…에서 환산)」·「(계산: …)」가 있는 문장은 대조하지 않는다(citation_rules 꼴)."""
     _refs_fixture(tmp_path)
     for body in ("한 해 평균으로는 약 2,100 kg이다(두 해 값에서 셈함) [REF-001].",
-                 "1헥타르로는 약 42,000 kg이다(면적으로 환산) [REF-001].",
+                 "1헥타르로는 약 42,000 kg이다(면적 값에서 환산) [REF-001].",
                  "줄어든 비율은 약 81.5%다(계산: 100-18.5) [REF-001]."):
         assert _fails(REGISTRY["V107"](_model(tmp_path, body))) == [], body
     # 표지가 없으면 잡는다
@@ -188,6 +200,31 @@ def test_v107_measured_false_positive_forms(tmp_path):
             "| 기간 | 2022~27 | 5월 10일 이앙 | [REF-001] |")  # 시작 연도 2022는 KeyRef 연도 칸에 있다
     out = REGISTRY["V107"](_model(tmp_path, body))
     assert _fails(out) == [] and _records(out) == []
+
+
+def test_v107_section_ref_rule_keeps_data_values(tmp_path):
+    """Fix round 1(리뷰 Important 1) — 절 번호로 빼는 꼴은 괄호 속 번호 하나·「3.2에서 본/보듯」·「3.2절」뿐.
+    「A에서 B로」의 A, 괄호 속 통계값, 「12.5의」 같은 데이터 값은 대조한다."""
+    _refs_fixture(tmp_path)
+    for body, val in (("토양 pH는 5.5에서 6.5로 올랐다 [REF-001].", "5.5"),
+                      ("결정계수가 높았다(R² 0.92) [REF-001].", "0.92"),
+                      ("상관은 높았다(r=0.85) [REF-001].", "0.85"),
+                      ("12.5의 비율로 줄었다 [REF-001].", "12.5")):
+        fails = _fails(REGISTRY["V107"](_model(tmp_path, body)))
+        assert len(fails) == 1 and "근거에 없는 값" in fails[0].msg and val in fails[0].msg, body
+    for body in ("관수 장벽(3.2)은 비용이다 [REF-001].", "3.2에서 본 장벽은 비용이다 [REF-001].",
+                 "3.2에서 보듯 장벽은 비용이다 [REF-001].", "3.2절의 장벽은 비용이다 [REF-001]."):
+        assert _fails(REGISTRY["V107"](_model(tmp_path, body))) == [], body
+
+
+def test_v107_calc_marker_narrow(tmp_path):
+    """Fix round 1(리뷰 Minor 1) — 셈한 값 표지는 정한 꼴(「…에서 셈함·계산·환산」·「계산:」)만. 「계산」 낱말이 든
+    다른 괄호는 표지가 아니다."""
+    _refs_fixture(tmp_path)
+    for body in ("관수량은 23% 줄었다(계산 방식은 원문 따름) [REF-001].",
+                 "관수량은 23% 줄었다(연간 환산 기준) [REF-001]."):
+        fails = _fails(REGISTRY["V107"](_model(tmp_path, body)))
+        assert len(fails) == 1 and "근거에 없는 값" in fails[0].msg, body
 
 
 def test_v107_table_rows_with_citation_checked(tmp_path):
