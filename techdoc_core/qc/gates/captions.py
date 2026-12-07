@@ -29,7 +29,7 @@ from techdoc_core.qc.gates.structure import CAP_DEF_CHART, CAP_OPEN, base_id, ca
 from techdoc_core.qc.model import DocModel, OutputModel, OutputPage
 from techdoc_core.qc.numbering import ROMAN, appendix_letters, normalize_captions
 from techdoc_core.qc.prose import strip_en_gloss
-from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.qc.registry import PILOT_KIND, Finding, GateOutput, Sample, gate, sample_model
 from techdoc_core.text.caption import is_caption_line
 
 
@@ -988,6 +988,23 @@ def _v95_structure(s: str, header: list[str], far: bool = False) -> bool:
     return False
 
 
+# 안내 문장(Fix round 2) — 주어에 머리 칸 이름 둘 이상, 술어 「표 N과 같다·표 N에 정리했다·나타냈다·모았다」
+_V95_POINTER = re.compile(r"(?:표|그림|차트|도표)\s*([0-9A-Za-z][0-9A-Za-z.\-]*?)\s*"
+                          r"(?:(?:과|와)\s*같다|에\s*(?:(?:정리|제시|요약)(?:했다|하였다|해\s*두었다|되어\s*있다)"
+                          r"|나타냈다|나타내었다|모았다|담았다))\s*(?:\[REF-[^\]]*\]\s*)*\.?$")
+
+
+def _v95_pointer(s: str, header: list[str], cap: str) -> bool:
+    m = _V95_POINTER.search(s)
+    if not m or len(header) < 2:
+        return False
+    lab = _V95_CAP_TEXT.match(_v95_norm(cap))
+    if not lab or m.group(1).rstrip(".") != lab.group(2).rstrip("."):
+        return False
+    subject = s[:m.start()]
+    return sum(1 for c in header if c in subject) >= 2
+
+
 def _v95_count(s: str, figs: str) -> bool:
     m = _V95_COUNT.match(s)
     if not m:
@@ -1043,6 +1060,7 @@ def _v95_sentence_hits(group: list[str], figs: str, rules: tuple,
         if judged(s):
             continue
         kind = ("template" if tmpl is not None and tmpl.search(s)
+                else "pointer" if _v95_pointer(s, header, group[0])
                 else "caption" if _v95_cap_echo(s, group[0])
                 else "count" if _v95_count(s, figs)
                 else "structure" if _v95_structure(s, header)
@@ -1053,7 +1071,9 @@ def _v95_sentence_hits(group: list[str], figs: str, rules: tuple,
     for s in sents(distant):
         if judged(s):
             continue
-        kind = "far-structure" if _v95_structure(s, header, far=True) else "far-echo" if echo(s) else None
+        kind = ("pointer" if _v95_pointer(s, header, group[0])
+                else "far-structure" if _v95_structure(s, header, far=True)
+                else "far-echo" if echo(s) else None)
         if kind:
             seen.add(s)
             out.append((kind, s))
@@ -1171,6 +1191,7 @@ def _v95_msg(where: str, cap: str, hit: str) -> str:
 _V95_WHAT = {
     "template": "도표를 소개하는 안내 틀 문장이다",
     "caption": "캡션을 되풀이한 문장이다",
+    "pointer": "머리 칸 이름을 늘어놓고 도표로 넘기는 안내 문장이다",
     "count": "표의 항목 수를 세는 서두다",
     "structure": "도표의 짜임(열·행 이름)을 차례로 옮겼다",
     "echo": "도표 안 값을 판단 없이 옮겼다",
@@ -1207,16 +1228,17 @@ def _v95_distant(seq: list[tuple[str, str]], i: int, group: list[str]) -> list[s
 
 
 def _v95_check(seq: list[tuple[str, str]], i: int, where: str, layout, interp,
-               rules: tuple, seen: set | None = None) -> list[str]:
-    """캡션 i의 지적 글 — 묶음 판정(설명 문장이 모두 배치 문장)이면 하나, 아니면 문장 판정(안내 틀·캡션 되풀이·
-    항목 수 세기·짜임 옮김·값 옮김, 검증 V-55·v1.13 q4)에 걸린 문장마다 하나. 같은 절 떨어진 문단은 짜임·값
-    옮김만 본다. `seen`은 같은 원고 글에서 이미 지적한 문장(도표가 여럿인 절에서 두 번 세지 않게)."""
+               rules: tuple, seen: set | None = None) -> list[tuple[str, str]]:
+    """캡션 i의 [(지적 글, 지적 종류)] — 묶음 판정(설명 문장이 모두 배치 문장)이면 하나, 아니면 문장 판정(안내 틀·
+    안내 문장·캡션 되풀이·항목 수 세기·짜임 옮김·값 옮김, 검증 V-55·v1.13 q4)에 걸린 문장마다 하나. 같은 절
+    떨어진 문단은 안내 문장·자리 부르기·값 옮김만 보고, 떨어진 문단 값 옮김은 **시범**(확인 목록, 건수 밖 —
+    정본 정밀도 1/3, 85% 확인 뒤 올림)이다. `seen`은 같은 원고 글에서 이미 지적한 문장."""
     group = _v95_group(seq, i)
     cap = seq[i][1]
     hit = _v95_judge(group, layout, interp)
     if hit:
-        return [_v95_msg(where, cap, hit)]
-    return [_v95_sent_msg(where, cap, k, s)
+        return [(_v95_msg(where, cap, hit), "")]
+    return [(_v95_sent_msg(where, cap, k, s), PILOT_KIND if k == "far-echo" else "")
             for k, s in _v95_sentence_hits(group, _v95_figs(seq, i), rules, interp,
                                            distant=_v95_distant(seq, i, group), seen=seen)]
 
@@ -1240,8 +1262,8 @@ def _v95_manuscript(model: DocModel, layout, interp, seen: set,
             caps += 1
             seen.add(_v95_norm(txt))
             tail = f": 그림 설명 {line}" if model.cards else f":{line}"
-            out += [Finding(f"{loc}{tail}", msg)
-                    for msg in _v95_check(seq, i, where, layout, interp, rules, sents)]
+            out += [Finding(f"{loc}{tail}", msg, fk)
+                    for msg, fk in _v95_check(seq, i, where, layout, interp, rules, sents)]
     return caps, out
 
 
@@ -1278,8 +1300,8 @@ def _v95_output(out_model: OutputModel | None, layout, interp, seen: set,
             if kind != "cap" or _v95_norm(txt) in seen:
                 continue
             caps += 1
-            out += [Finding(f"{page.url}#캡션{i + 1}", msg)
-                    for msg in _v95_check(seq, i, page.url, layout, interp, rules, sents)]
+            out += [Finding(f"{page.url}#캡션{i + 1}", msg, fk)
+                    for msg, fk in _v95_check(seq, i, page.url, layout, interp, rules, sents)]
     return caps, out
 
 

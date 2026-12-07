@@ -68,6 +68,28 @@ def test_v95_distant_paragraph_same_section():
     assert _v95(body2) == []
 
 
+def test_v95_pointer_sentence_flagged():
+    """Fix round 2 — 머리 칸 이름 둘 이상을 주어로 늘어놓고 「표 N과 같다·표 N에 정리했다·나타냈다」로 끝나는
+    안내 문장은 경고 1건. 머리 칸 이름이 흩어진 판단 문장은 0."""
+    for s in ("방식별 효율과 조건은 표 1-1과 같다.", "방식과 효율, 조건은 표 1-1에 정리했다.",
+              "방식과 조건은 표 1-1에 나타냈다."):
+        hits = _v95(f"{CAP}\n\n{TABLE}\n\n{s}\n")
+        assert len(hits) == 1 and hits[0].kind == "" and "안내" in hits[0].msg, (s, [f.msg for f in hits])
+    for s in ("공급 방식에 따라 효율과 작동 조건이 달라진다.", "공급 방식을 고를 때는 효율보다 현장 조건을 먼저 본다."):
+        assert _v95(f"{CAP}\n\n{TABLE}\n\n{s}\n") == [], s
+
+
+def test_v95_far_echo_is_pilot():
+    """Fix round 2 — 떨어진 문단 값 옮김은 시범(확인 목록, 건수 밖). 떨어진 자리 부르기는 경고 그대로."""
+    from techdoc_core.qc.registry import PILOT_KIND
+
+    far = (f"{CAP}\n\n{TABLE}\n\n표 1-1에서 경사지는 따로 본다.\n\n둘째 문단은 관리 이야기를 한다.\n\n")
+    hits = _v95(far + "가 방식은 80.5%, 나 방식은 92.3%였다.\n")
+    assert len(hits) == 1 and hits[0].kind == PILOT_KIND
+    hits = _v95(far + "1열은 방식, 2열은 효율을 적는다.\n")
+    assert len(hits) == 1 and hits[0].kind == ""
+
+
 def test_v95_count_preface_and_caption_echo_flagged():
     """k11 측정의 두 꼴 — 항목 수를 세는 서두(행 수와 같은 수)와 캡션 되풀이."""
     table = "| 기관 | 역할 |\n|---|---|\n| 가 기관 | 시험 |\n| 나 기관 | 보급 |"
