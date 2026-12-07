@@ -18,7 +18,8 @@
 
 A. JSON parse 성공
 B. schema_version in ("0.1.0", "0.2.0")  (0.2.0 = self-model 엄격 표준)
-C. 본문 글자 수 합계 (모든 str 값 재귀 합산) >= 사이즈별 임계
+C. 본문 글자 수 합계 (모든 str 값 재귀 합산, 표 칸 글 포함) — 사이즈별 측정 기준과 견준 **기록**
+   (결정 E35: 분량은 품질 기준이 아니다 — 판정·종료 코드에 들지 않는다)
    - S  : 14,000자 (12p x ~1,200자/p의 안전 하한)
    - L1 :  7,000자 (6p)
    - L2 : 10,000자 (8p)
@@ -75,6 +76,9 @@ def load_threshold_overrides(cards_dir: Path) -> dict:
 
 
 # 종결 허용 패턴 (한국어 서술 종결)
+# 분량(C) 지적의 심각도 표지 — 판정 밖 기록(결정 E35)
+RECORD = "기록"
+
 TAIL_OK = (
     ".", "。", "?", "!",
     '"', "'", ")", "]", "}", "”", "’",  # noqa: RUF001 — 둥근 따옴표는 종결 허용 문자
@@ -107,19 +111,48 @@ def parse_call_id(stem: str) -> tuple[str, str | None]:
     return size_id(cid), cid.split
 
 
+TABLE_KEYS = frozenset({"table", "tables"})
+
+
+def table_text_chars(node) -> int:
+    """표 안 글 — 칸 글(머리·행)을 길이와 상관없이 모두 센다(결정 E35, 분량 측정 정확도).
+
+    표 칸은 짧은 글이 대부분이라 「100자 미만 라벨은 본문 아님」 규칙에 걸려 빠졌다. 표의 `type` 표지는 글이
+    아니다. 마크다운 표는 본문 글 안에 있으므로 원래 셌다.
+    """
+    if isinstance(node, str):
+        return len(node)
+    if isinstance(node, dict):
+        return sum(table_text_chars(v) for k, v in node.items() if k != "type")
+    if isinstance(node, list):
+        return sum(table_text_chars(x) for x in node)
+    return 0
+
+
+def is_table_block(node) -> bool:
+    """`{"type": "table", "header": [...], "rows": [[...]]}` 꼴 블록."""
+    return isinstance(node, dict) and node.get("type") == "table"
+
+
 def collect_body_chars(node, depth: int = 0) -> tuple[int, str]:
     """node 안의 모든 본문 문자열을 합산 + 마지막 본문 텍스트 일부 반환.
 
     BODY_KEYS에 해당하는 str 값은 본문으로 합산.
     META_KEYS는 무시.
+    표(`table`·`tables` 칸, `type: table` 블록)는 칸 글을 모두 합산(E35 — 표 안 글도 분량에 든다).
     그 외 일반 dict/list는 재귀 탐색.
     100자 이하 단순 str (라벨/제목 등)은 본문으로 보지 않음.
     """
     total = 0
     last_tail = ""
+    if is_table_block(node):
+        return table_text_chars(node), ""
     if isinstance(node, dict):
         for k, v in node.items():
             if k in META_KEYS:
+                continue
+            if k in TABLE_KEYS:
+                total += table_text_chars(v)
                 continue
             if k in BODY_KEYS and isinstance(v, str):
                 total += len(v)
@@ -181,21 +214,23 @@ def last_body_tail(card: dict) -> str:
 
 
 def check_card_data(card: dict, stem: str, thresholds: dict | None = None) -> dict:
-    """카드 dict 하나의 B~E 판정 — `checks`에 (검사 문자, "FAIL"|"WARN", 문장)을 순서대로.
+    """카드 dict 하나의 B~E 판정 — `checks`에 (검사 문자, "FAIL"|"WARN"|"기록", 문장)을 순서대로.
 
-    `issues`(FAIL 문장)·`warns`(WARN 문장)는 CLI 표의 기존 꼴이다. `thresholds`가 없으면 모듈
-    `THRESHOLDS`(CLI의 `verify_thresholds.json` 재정의가 반영된 값)를 쓴다.
+    `issues`(FAIL 문장)·`warns`(WARN 문장)는 CLI 표의 기존 꼴이다. C(분량)는 결정 E35에 따라 판정이 아니라
+    `records`(「기록」 문장)에만 실린다 — 상태(PASS/WARN/FAIL)와 CLI 종료 코드에 들지 않는다. `thresholds`가
+    없으면 모듈 `THRESHOLDS`(CLI의 `verify_thresholds.json` 재정의가 반영된 값)를 측정 기준으로 쓴다.
     """
     table = THRESHOLDS if thresholds is None else thresholds
     info: dict = {
         "id": stem.replace("_card", ""),
         "size_id": "?", "size_actual": "?",
         "chars": 0, "tail": "", "schema_form": "?",
-        "issues": [], "warns": [], "checks": [],
+        "issues": [], "warns": [], "records": [], "checks": [],
     }
 
     def add(letter: str, sev: str, msg: str) -> None:
-        info["issues" if sev == "FAIL" else "warns"].append(msg)
+        key = {"FAIL": "issues", RECORD: "records"}.get(sev, "warns")
+        info[key].append(msg)
         info["checks"].append((letter, sev, msg))
 
     sv = card.get("schema_version")
@@ -220,18 +255,19 @@ def check_card_data(card: dict, stem: str, thresholds: dict | None = None) -> di
     info["chars"] = chars
     info["tail"] = tail[-40:] if tail else ""
 
+    # C 분량 — 결정 E35: 판정이 아니라 기록. 측정 기준 아래면 그 사실만 적는다(늘려 쓰라는 뜻이 아니다)
     threshold = table.get(sid, 8000)
     if sid == "?":
-        # 조용한 기본값 적용 금지 — 임계가 틀린 것인지 카드가 짧은 것인지 가려지게 (F73·F79)
-        add("C", "WARN", "ID 꼴 인식 실패 — 임계 8000 기본값 적용")
-    # 전문(前文)·일러두기 등 front matter 카드는 분량 임계 면제 (opt-in: self_check.front_matter)
+        # 조용한 기본값 적용 금지 — 기준이 틀린 것인지 카드가 짧은 것인지 가려지게 (F73·F79)
+        add("C", RECORD, "ID 꼴 인식 실패 — 측정 기준 8000 기본값 적용")
+    # 전문(前文)·일러두기 등 front matter 카드는 분량 측정 기준 밖 (opt-in: self_check.front_matter)
     is_front = bool((card.get("self_check") or {}).get("front_matter"))
     if is_front:
-        add("C", "WARN", f"front matter — 분량 임계 면제 ({chars}자)")
+        add("C", RECORD, f"front matter — 분량 측정 기준 밖 ({chars}자)")
     elif chars < threshold * 0.5:
-        add("C", "FAIL", f"본문 매우 부족: {chars}자 (임계 {threshold} 절반 미만)")
+        add("C", RECORD, f"분량 기록: {chars}자 — 측정 기준 {threshold}자의 절반 미만")
     elif chars < threshold:
-        add("C", "WARN", f"본문 부족: {chars}자 (임계 {threshold})")
+        add("C", RECORD, f"분량 기록: {chars}자 — 측정 기준 {threshold}자 미만")
 
     if tail:
         last_char = tail.rstrip()[-1:] if tail.rstrip() else ""
@@ -263,7 +299,7 @@ def check_card(path: Path) -> dict:
             "id": path.stem.replace("_card", ""),
             "size_id": "?", "size_actual": "?",
             "chars": 0, "tail": "", "schema_form": "?",
-            "issues": [f"JSON parse: {e}"], "warns": [],
+            "issues": [f"JSON parse: {e}"], "warns": [], "records": [],
             "checks": [("A", "FAIL", f"JSON parse: {e}")], "status": "FAIL",
         }
     return check_card_data(card, path.stem)

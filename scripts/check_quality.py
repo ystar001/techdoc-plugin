@@ -8,7 +8,8 @@
 v1.11-c: 측정 코드는 `techdoc_core.qc.legacy.doc_metrics`로 옮겼다 — qc 게이트 PLG-CQ-*가 같은
 함수를 쓴다. 이 모듈은 기존 공개 이름(`run_quality_check`·`measure_document`·`measure_self_model`·
 `_parse_call_id`·`SIZE_THRESHOLDS` 등)과 결과 계약(`total_fail`·`total_warning`·`overall`·`mode`·
-`phase_a`, FAIL이면 종료 코드 2)을 그대로 지키는 래퍼다. 캡션 번호 꼴은 프로젝트 설정
+`phase_a`, FAIL이면 종료 코드 2)을 그대로 지키는 래퍼다. 분량 지표는 결정 E35에 따라 「기록」(severity
+INFO)으로만 실린다 — FAIL·WARNING 수와 종료 코드에 들지 않는다. 캡션 번호 꼴은 프로젝트 설정
 (`techdoc.project.yaml`의 `numbering.section`)을 따른다 — 없으면 아라비아(F82).
 
 사용법:
@@ -30,6 +31,7 @@ from techdoc_core.qc.legacy.doc_metrics import (
     BODY_KEYS,
     CAPTION_RE,
     GENERIC_SIZE_THRESHOLDS,
+    SIZE_SEVERITY,
     SIZE_THRESHOLDS,
     TAG_RE,
     _check_self_model_card,
@@ -208,6 +210,19 @@ def run_quality_check(output_dir: Path, baseline_dir=None, strict=False, toleran
     }
 
 
+def size_records(result: dict) -> list[tuple[str, str]]:
+    """분량 기록(severity INFO, 결정 E35) — (위치, 문장). 판정·종료 코드에 들지 않는다."""
+    out: list[tuple[str, str]] = []
+    for c in result.get("cards") or []:
+        name = Path(c.get("path", "?")).name.removesuffix(".json").removesuffix("_card")
+        out += [(name, i["msg"]) for i in c.get("issues", []) if i.get("severity") == SIZE_SEVERITY]
+    for i in result.get("issues") or []:
+        if i.get("severity") == SIZE_SEVERITY:
+            where = i.get("section_id") or i.get("card_id") or "문서"
+            out.append((where, f"{i['metric']}: 실제 {i.get('actual') or '-'} — {i.get('action', '')}"))
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Phase A quality check (23 metrics)")
     ap.add_argument(
@@ -252,6 +267,10 @@ def main() -> int:
     print(f"  mode: {result.get('mode', 'standard')}")
     print(f"  overall: {result.get('overall', 0)} / 5.0")
     print(f"  FAIL: {result.get('total_fail', 0)}, WARNING: {result.get('total_warning', 0)}")
+    records = size_records(result)
+    print(f"  기록: 분량 {len(records)}건 (판정·종료 코드 밖 — 결정 E35)")
+    for where, msg in records[:20]:
+        print(f"    기록  {where}  {msg}")
     if "phase_a" in result and "tech_card_total" in result["phase_a"]:
         pa = result["phase_a"]
         print(f"  tech_cards: {pa.get('tech_card_total', 0)}, "

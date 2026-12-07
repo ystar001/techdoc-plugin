@@ -5,21 +5,21 @@
 schema: techdoc-kind/1
 description: >-
   플러그인이 만드는 기술보고서 — 카드(기술 7·프로젝트 7·제품 6블록) + 별첨.
-  분량은 하한만, 그것도 경고(qc 게이트 PLG-CQ-self_model_length·VC-C 수준이 경고).
+  분량은 품질 기준이 아니다 — 측정 기준만 싣고 기록만 한다(결정 E35, qc 분량 게이트 수준 기록만).
 gates:
   # 출처 구성 목표(학술 35%·기업 R&D 24%)는 기술보고서의 것 — 본체는 경고, 여기서 막음으로 올린다.
   # 웹북 렌더 결함(V91, F74)은 어느 문서에서나 결함이 확실하므로 문서 종류가 막음으로 올린다
   level: {PLG-CQ-academic_ratio: 막음, PLG-CQ-rd_ratio: 막음, V91: 막음}
   off: []
 extra:
-  # 분량 하한(경고) — 플러그인 자체 카드 규칙 prompts/card_length_rules.md의 가장 낮은 하한
+  # 분량 측정 기준(결정 E35 — 목표·하한이 아니라 기록용 비교 값. 이 묶음은 분량 게이트 수준을 올리지 않으며,
+  # 올려도 qc 엔진이 무시한다) — 플러그인 측정 상수의 가장 낮은 값
   # (기술 카드 low 800자 = constants.CARD_LENGTH_BY_IMPORTANCE["low"]["tech"][0], 테스트로 고정).
-  # self-model 카드 하나는 분할 조각(L1~L3)·앞붙이(P0)라도 카드 하나 이상의 분량을 기대한다.
   # 상한은 두지 않는다(E18 — 넘치면 별첨으로 옮기는 안내만).
-  # 이 800은 「가장 낮은 하한」 — 카드 종류별 규칙(제품 카드 600·프로젝트 카드 1,200 등)과는
-  # 따로 쓰인다: 종류별 하한이 800보다 낮거나 높아도 qc 경고는 이 값 하나로 판정한다.
-  # card_min_chars — standard 모드 카드 최소 분량(PLG-CQ-undersized_cards) 하나. 판정과 안내 문구가 같은 값을
-  # 쓴다(constants.CARD_LENGTH_RULES의 종류별 1500·1800은 CLI 기본 — qc는 이 값).
+  # 이 800은 「가장 낮은 값」 — 카드 종류별 상수(제품 카드 600·프로젝트 카드 1,200 등)와는
+  # 따로 쓰인다: qc 분량 기록은 이 값 하나와 견준다.
+  # card_min_chars — standard 모드 카드 분량 기록(PLG-CQ-undersized_cards)의 측정 기준 하나. 기록과 문구가 같은
+  # 값을 쓴다(constants.CARD_LENGTH_RULES의 종류별 1500·1800은 CLI 기본 — qc는 이 값).
   check_quality:
     size_thresholds: {S: 800, L1: 800, L2: 800, L3: 800, P0: 800, "?": 800}
     card_min_chars: 800

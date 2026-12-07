@@ -19,6 +19,24 @@ from datetime import datetime
 from pathlib import Path
 
 
+def chars_value(v) -> int:
+    """진행 기록의 글자 수 — 숫자(`1200`)·숫자 글(`"1200"`)·옛 「쓴 것/목표」 꼴(`"1200/2500"`) 모두 받는다.
+
+    결정 E35부터 writer는 목표 없이 쓴 글자 수만 남긴다(분량은 기록일 뿐). 옛 기록의 목표 쪽은 버린다.
+    """
+    if isinstance(v, bool):
+        return 0
+    if isinstance(v, int | float):
+        return int(v)
+    head = str(v or "").split("/", 1)[0].strip().replace(",", "")
+    return int(head) if head.isdigit() else 0
+
+
+def _chars_text(v) -> str:
+    """이벤트 줄에 찍을 글자 수 — 값이 없으면 빈칸."""
+    return "" if v in (None, "") else str(chars_value(v))
+
+
 def _format_section_progress(state: dict) -> str:
     """섹션별 진행률을 텍스트 표로 포맷."""
     section_states = state.get("section_states", {}) or {}
@@ -43,7 +61,7 @@ def _format_section_progress(state: dict) -> str:
         else:
             status = f"대기 {done}/{total}"
 
-        total_chars = sum(c.get("chars", 0) for c in cards)
+        total_chars = sum(chars_value(c.get("chars", 0)) for c in cards)
         lines.append(f"{sid:<10}{f'{done}/{total}':<18}{status:<20}{total_chars:<12}")
 
     appendices = state.get("appendices", []) or []
@@ -54,7 +72,7 @@ def _format_section_progress(state: dict) -> str:
         for a in appendices:
             blocks = f"{a.get('blocks_completed', 0)}/{a.get('blocks_total', 0)}"
             status = a.get("status", "pending")
-            chars = a.get("chars", 0)
+            chars = chars_value(a.get("chars", 0))
             lines.append(f"{a.get('id', '?'):<10}{blocks:<18}{status:<20}{chars:<12}")
 
     lines.append("─" * 70)
@@ -83,7 +101,7 @@ def show_snapshot(state_path: Path) -> int:
             if "T" in str(ts):
                 ts = str(ts).split("T", 1)[1][:8]
             card_id = e.get("card") or e.get("appendix") or e.get("section", "?")
-            line = f"  [{ts}] {card_id:<12} {e.get('state', ''):<12} {e.get('chars', '')}"
+            line = f"  [{ts}] {card_id:<12} {e.get('state', ''):<12} {_chars_text(e.get('chars'))}"
             print(line)
 
     return 0
@@ -112,7 +130,7 @@ def tail_events(state_path: Path, poll_s: float = 2.0) -> int:
                         ts = str(ts).split("T", 1)[1][:8]
                     card_id = e.get("card") or e.get("appendix") or e.get("section", "?")
                     state_str = e.get("state", "")
-                    chars = e.get("chars", "")
+                    chars = _chars_text(e.get("chars"))
                     print(f"[{ts}] {card_id:<12} {state_str:<12} {chars}")
 
                 last_event_count = len(events)

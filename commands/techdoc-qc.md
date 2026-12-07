@@ -97,8 +97,8 @@ extra:
 **문서 종류 묶음과 겹침 규칙**(v1.11-c): 설정은 **본체 기본 → 문서 종류 묶음(`bundles/kinds/<kind>/kind.yaml`, 또는 `kind_dir`) → 이 파일** 순서로 겹친다. 뒤가 이긴다.
 - 표(dict) — `extra`·`gates.level`·`expects` — 는 키마다 재귀로 겹친다. 이 파일이 적은 키만 바뀐다.
 - 값·목록 — `gates.off`, `extra.*`의 목록 — 은 **통째로 교체**한다(이어 붙이지 않음). 예: 이 파일에 `gates.off`를 적으면 문서 종류 묶음의 `off`는 버려진다.
-- 문서 종류 묶음 꼴: `schema: techdoc-kind/1`, `gates: {level, off}`, `extra`, `expects`. 플러그인은 `tech_report`(분량 하한 800자 경고·V88 카드 블록 표제 `extra.repeat.block_heads`·시각 밀도 천 자당 1.0 경고 `extra.readability.min_visual_per_1000`·출처 비율 `PLG-CQ-academic_ratio`·`rd_ratio` 막음)와 `methodology`(분량 하한 경고)를 싣는다. 알려진 종류는 플러그인 디자인 종류(`tech_report`·`policy_report`·`business_plan`·`research_report`·`education_material`)와 `methodology`. 묶음이 없는 종류(`policy_report` 등)는 본체 기본으로 돌고 경고 한 줄을 남긴다(출처 비율은 본체에서 경고). 그 밖의 종류는 `kind_dir`로 비공개 묶음을 가리키면 모르는 종류로 보지 않는다.
-- 분량 하한은 경고뿐이다(E18). 시리즈 고유 분량(예: 절 1만 자대)은 시리즈 설정 `extra.check_quality.size_thresholds`·`extra.verify_cards.thresholds`에 둔다. 아무 층도 표를 싣지 않으면(묶음 없는 종류) qc는 범용 바닥 800자(카드 규칙의 가장 낮은 하한)로 본다 — CLI `check_quality`도 설정이 없으면 같은 범용 바닥 800자 경고만 낸다(v1.12, 절대 분량 FAIL 없음). 시리즈 값(S 14,000 등)과 「임계 절반 미만 FAIL」은 `extra.check_quality.size_fail_ratio: 0.5`와 `size_thresholds`를 시리즈 설정에 적어 되살린다. `verify_cards` CLI의 기본표는 그대로다.
+- 문서 종류 묶음 꼴: `schema: techdoc-kind/1`, `gates: {level, off}`, `extra`, `expects`. 플러그인은 `tech_report`(분량 측정 기준 800자 — 기록만·V88 카드 블록 표제 `extra.repeat.block_heads`·시각 밀도 천 자당 1.0 경고 `extra.readability.min_visual_per_1000`·출처 비율 `PLG-CQ-academic_ratio`·`rd_ratio` 막음)와 `methodology`(분량 측정 기준 — 기록만)를 싣는다. 알려진 종류는 플러그인 디자인 종류(`tech_report`·`policy_report`·`business_plan`·`research_report`·`education_material`)와 `methodology`. 묶음이 없는 종류(`policy_report` 등)는 본체 기본으로 돌고 경고 한 줄을 남긴다(출처 비율은 본체에서 경고). 그 밖의 종류는 `kind_dir`로 비공개 묶음을 가리키면 모르는 종류로 보지 않는다.
+- **분량은 품질 기준이 아니다(결정 E35, v1.13)**. 분량 게이트 넷(`PLG-CQ-section_length`·`PLG-CQ-undersized_cards`·`PLG-CQ-self_model_length`·`VC-C`)은 **기록만** — 지적은 결과 행 `records`(확인 목록)에만 실리고 판정·건수·종료 코드에 들지 않는다. 문서 종류 `gates.level`·시리즈 층 게이트 명세·이 파일의 `gates.level`이 이 넷을 경고·막음으로 올려도 무시하고 표준 오류에 「E35: 분량 게이트 <id>는 기록만 — 설정 값 <값> 무시」 한 줄을 낸다(설정 오류 종료 4가 아니다 — 옛 설정 파일이 깨지지 않게). 측정 기준 값(시리즈 고유 분량, 예: 절 1만 자대)은 그대로 `extra.check_quality.size_thresholds`·`extra.verify_cards.thresholds`에 둔다 — 아무 층도 표를 싣지 않으면 범용 바닥 800자. 분량 셈에는 표 칸 글도 든다. CLI `check_quality`·`verify_cards`도 분량은 「기록」 줄만 내고 종료 코드에서 뺀다(`size_fail_ratio`는 기록 문구만 가른다). 글의 품질은 세 물음(필요한 설명이 충분한가·쉬운가·이해를 돕는 방법을 썼나 — `bundles/core/quality_questions.yaml`)으로 본다.
 - 상한은 없다. 지시문의 상한은 안내값이고, 넘치면 별첨으로 옮긴다(내용 보존, 줄이거나 압축하지 않음).
 
 **`extra.*` 형식 검사**: 게이트가 읽는 키는 형을 본다 — 목록 자리에 문자열(`allow_heads: "결론"`), 정수 자리에 글자(`max_repeats: "abc"`), `max_repeats: 0`(1 이상이어야 함)은 키 이름을 담은 오류로 멈춘다.
@@ -310,11 +310,11 @@ V94(문체 금지 목록 — 본체 `bundles/core/style.yaml` + 아래 층·설�
 
 ### 기존 품질 도구 흡수 (29)
 
-`check_quality`·`format_gate`·`verify_cards`의 지표가 게이트가 됐다(지표 이름·판정 그대로, 측정 함수를 CLI와 함께 씀). 기존 CLI는 같은 결과 계약(`total_fail`·`total_warning`·종료 코드 2)을 내는 래퍼로 남는다. 수준은 도구의 FAIL → 막음, WARNING → 경고 — 단 **절대 분량 하한은 본체 기본 경고**(E18, 문서 종류 프로필이 막음으로 올림; CLI `check_quality`도 v1.12부터 설정이 없으면 경고만 — `size_fail_ratio`를 적은 시리즈 설정에서만 임계 미만 비율 FAIL). PLG-CQ 문서 지표는 standard 모드에서, self-model 지표·PLG-FG·VC는 self-model 카드에서만 돈다(다른 모드면 「대상 없음」). `--strict` 승격·baseline 회귀는 CLI 전용. 임계 덮어쓰기: `extra.check_quality.size_thresholds`·`extra.verify_cards.thresholds`(예 `{S: 3000}`). standard 모드 카드 최소 분량(PLG-CQ-undersized_cards)은 `extra.check_quality.card_min_chars` **하나**를 판정과 안내 문구에 같이 쓴다 — `tech_report` 800(= `card_length_rules.md`의 가장 낮은 하한). 설정이 없으면(CLI `check_quality` 기본) 종류별 `CARD_LENGTH_RULES` 하한(기술 1500·프로젝트 1800) 그대로. 캡션 번호 꼴은 `numbering.section`을 따른다(F82 — CLI도 프로젝트 설정을 읽는다).
+`check_quality`·`format_gate`·`verify_cards`의 지표가 게이트가 됐다(지표 이름·판정 그대로, 측정 함수를 CLI와 함께 씀). 기존 CLI는 같은 결과 계약(`total_fail`·`total_warning`·종료 코드 2)을 내는 래퍼로 남는다. 수준은 도구의 FAIL → 막음, WARNING → 경고 — 단 **분량 게이트는 기록만**(결정 E35 — 어느 층 설정도 올리지 못함; CLI `check_quality`·`verify_cards`도 분량은 「기록」 줄만, 종료 코드 밖). PLG-CQ 문서 지표는 standard 모드에서, self-model 지표·PLG-FG·VC는 self-model 카드에서만 돈다(다른 모드면 「대상 없음」). `--strict` 승격·baseline 회귀는 CLI 전용. 임계 덮어쓰기: `extra.check_quality.size_thresholds`·`extra.verify_cards.thresholds`(예 `{S: 3000}`). standard 모드 카드 분량 기록(PLG-CQ-undersized_cards)은 `extra.check_quality.card_min_chars` **하나**를 측정 기준과 기록 문구에 같이 쓴다 — `tech_report` 800(= `constants.CARD_LENGTH_BY_IMPORTANCE`의 가장 낮은 값). 설정이 없으면(CLI `check_quality` 기본) 종류별 `CARD_LENGTH_RULES` 하한(기술 1500·프로젝트 1800) 그대로. 캡션 번호 꼴은 `numbering.section`을 따른다(F82 — CLI도 프로젝트 설정을 읽는다).
 
 | id | 검사 | 층 | 수준 |
 |---|---|---|---|
-| PLG-CQ-section_length | 섹션 본문 길이 하한 미달 | 본체 | 경고 |
+| PLG-CQ-section_length | 섹션 본문 길이 하한 미달 | 본체 | 기록만 (E35) |
 | PLG-CQ-section_citations | 섹션 인용 수 하한 미달 | 본체 | 경고 |
 | PLG-CQ-ai_estimate_ratio | AI 추정 표현 비율 초과 | 본체 | 막음 |
 | PLG-CQ-undefined_abbreviations | 풀이 없는 약어 3종 초과 | 본체 | 경고 |
@@ -323,11 +323,11 @@ V94(문체 금지 목록 — 본체 `bundles/core/style.yaml` + 아래 층·설�
 | PLG-CQ-rd_ratio | 기업 R&D 출처 비율 0.24 미만 (`tech_report` 막음) | 본체 | 경고 |
 | PLG-CQ-tech_cards_per_section | 섹션당 기술 카드 수 하한 미달 | 본체 | 경고 |
 | PLG-CQ-tech_card_block_fill | 기술 카드 7블록 충족률 0.85 미만 | 본체 | 막음 |
-| PLG-CQ-undersized_cards | 최소 길이 미달 기술 카드 | 본체 | 경고 |
+| PLG-CQ-undersized_cards | 최소 길이 미달 기술 카드 | 본체 | 기록만 (E35) |
 | PLG-CQ-caption_duplicate | 캡션 번호 중복 | 본체 | 경고 |
 | PLG-CQ-caption_gap | 캡션 번호 결번 (self-model) | 본체 | 경고 |
 | PLG-CQ-caption_dangling_ref | 정의 없는 캡션 번호 참조 | 본체 | 경고 |
-| PLG-CQ-self_model_length | self-model 카드 사이즈별 본문 분량 | 본체 | 경고 |
+| PLG-CQ-self_model_length | self-model 카드 사이즈별 본문 분량 | 본체 | 기록만 (E35) |
 | PLG-FG-inline_hierarchy | 인라인 계층번호 (i)(ii)·(a-1) | 본체 | 경고 |
 | PLG-FG-top_plain_label | 상위 평문 라벨 (a)(b)(c) | 본체 | 경고 |
 | PLG-FG-nonbullet_indent | 불릿 아닌 2·3칸 들여쓰기 줄 | 본체 | 경고 |
@@ -340,7 +340,7 @@ V94(문체 금지 목록 — 본체 `bundles/core/style.yaml` + 아래 층·설�
 | PLG-FG-visual_density | 시각화 밀도 — 4,000자당 표·그림 1개 미만(`extra.readability.min_visual_per_1000`을 실으면 천 자당 기준) | 본체 | 경고 |
 | VC-A | 카드 JSON 읽기 실패 | 본체 | 막음 |
 | VC-B | 모르는 schema_version | 본체 | 경고 |
-| VC-C | 사이즈별 본문 분량 | 본체 | 경고 |
+| VC-C | 사이즈별 본문 분량 | 본체 | 기록만 (E35) |
 | VC-D | 본문 종결부 컷오프 의심 | 본체 | 경고 |
 | VC-E | citation_count 0 | 본체 | 막음 |
 

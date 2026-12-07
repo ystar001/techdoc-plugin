@@ -9,7 +9,8 @@
 v1.11-c에서 `techdoc_core.qc.legacy.card_checks`로 옮겼다 — qc 게이트 VC-A~VC-E가 같은 함수를
 쓴다. 이 모듈은 기존 공개 이름을 다시 내보내고 표 출력·종료 코드만 맡는 래퍼다.
 
-산출: 카드별 PASS/WARN/FAIL 표 + 의심 카드 상세.
+산출: 카드별 PASS/WARN/FAIL 표 + 의심 카드 상세 + 분량 「기록」 줄.
+분량(C)은 결정 E35에 따라 기록만 — 상태와 종료 코드에 들지 않는다.
 종료 코드: 0 (FAIL=0) / 2 (FAIL>0).
 """
 
@@ -97,13 +98,17 @@ def main() -> int:
             notes_parts.append("FAIL: " + "; ".join(r["issues"]))
         if r["warns"]:
             notes_parts.append("WARN: " + "; ".join(r["warns"]))
+        if r.get("records"):
+            notes_parts.append("기록: " + "; ".join(r["records"]))
         notes = " | ".join(notes_parts)
         if len(notes) > 55:
             notes = notes[:52] + "..."
         print(f"{r['id']:<10} {r['size_id']:<5} {r['schema_form']:<10} "
               f"{r['chars']:<8} {r['status']:<6}  {notes}")
     print(f"{'-'*92}")
-    print(f"  TOTAL: {len(results)}  PASS: {cnt['PASS']}  WARN: {cnt['WARN']}  FAIL: {cnt['FAIL']}")
+    n_rec = sum(len(r.get("records", [])) for r in results)
+    print(f"  TOTAL: {len(results)}  PASS: {cnt['PASS']}  WARN: {cnt['WARN']}  FAIL: {cnt['FAIL']}"
+          f"  기록: {n_rec}")
     print(f"{'='*92}")
 
     suspect = [r for r in results if r["status"] != "PASS"]
@@ -115,9 +120,17 @@ def main() -> int:
                 print(f"  FAIL  {it}")
             for w in r["warns"]:
                 print(f"  WARN  {w}")
+            for rec in r.get("records", []):
+                print(f"  기록  {rec}")
             if r["tail"]:
                 print(f"  tail: ...{r['tail']!r}")
             print()
+    recorded = [r for r in results if r["status"] == "PASS" and r.get("records")]
+    if recorded:
+        print("\n=== 분량 기록 (판정 밖 — 결정 E35: 분량은 품질 기준이 아니다) ===\n")
+        for r in recorded:
+            for rec in r["records"]:
+                print(f"  기록  {r['id']}  {rec}")
     return 0 if cnt["FAIL"] == 0 else 2
 
 

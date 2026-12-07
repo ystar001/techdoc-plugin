@@ -4,6 +4,12 @@ All notable changes to TechDoc Plugin.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed (v1.13 — 글 품질)
+
+- **결정 E35 — 분량 게이트 기록만(동작 변경), 지시문 세 물음** — 작성자가 글자 수 목표를 채우려고 늘린 문장을 쓰지 않고, 절마다 「필요한 설명이 충분한가·쉬운가·이해를 돕는 방법(그림·표·예시·풀이)을 썼나」로 쓰고 스스로 점검한다. 분량은 보고에 「기록만」으로 남는다. ① qc 분량 게이트 넷(`PLG-CQ-section_length`·`PLG-CQ-undersized_cards`·`PLG-CQ-self_model_length`·`VC-C`, 명세 `measure: size`)을 `level: 기록만`으로 — 엔진이 지적을 결과 행 `records`(확인 목록)로만 싣고 판정·건수·종료 코드에서 뺀다. 문서 종류 `gates.level`·시리즈 층 게이트 명세·프로젝트 `gates.level`이 수준을 올려도 무시하고 표준 오류·보고 `warnings`에 「E35: 분량 게이트 <id>는 기록만 — 설정 값 <값> 무시」 한 줄(설정 오류 종료 4가 아님 — 옛 설정 파일이 깨지지 않게). 새 `qc.config.size_record_gates`·`drop_size_level_overrides`·`size_level_notice`. 본체 수준이 경고인 `PLG-RD-text_wall`(이해 보조 대리 지표)은 고정하지 않음. 게이트 수 107 그대로. ② CLI `check_quality`는 분량 지표를 severity `INFO`(「기록」)로 싣고 `total_fail`·`total_warning`·종료 코드에서 뺀다(`size_fail_ratio`는 기록 문구만 가름) — 출력에 「기록: 분량 n건」 줄. `verify_cards`는 C(분량·ID 꼴 인식 실패·front matter)를 새 칸 `records`(심각도 「기록」)로 — 상태·종료 코드 밖, 출력에 「기록」 줄. autopilot `quality_fail`은 분량만으로 멈추지 않는다. ③ 분량 셈에 표 칸 글(`table`·`tables` 칸, `type: table` 블록 — 짧은 칸 글도)이 든다(`card_checks.table_text_chars`). ④ 품질 물음 정본 `bundles/core/quality_questions.yaml`(`schema: techdoc-quality-questions/1`, 항목 `{id, group, question, observe}` — 맨 앞 세 물음 `Q-S1`·`Q-E1`·`Q-A1`, 본체 12개, 문서 종류 확장 `kinds.regulation` 6개)과 읽기 함수 `qc.config.load_quality_questions(config)`. 그림·표 물음은 「답하는 물음과 뜻을 한 번 — 짜임·읽는 법·값을 글로 옮기지 않음」 꼴. ⑤ 작성 지시문 — `card_length_rules.md`(제목 「카드 분량 — 품질 세 물음」, 글자 수 표 삭제, 「자르지 않는다」·별첨 옮김 유지)·writer 에이전트·`section_write`·`tech_card`·`project_card`·`product_card`·`appendix_tech`·`appendix_project`·`section_analysis`·`section_revise`·`briefs/write`의 글자 목표를 블록이 답할 물음과 세 물음으로. writer 진행 기록 `"chars": "1200/2500"` → 쓴 글자 수만 `"1200"`(이벤트 스키마 `chars: str` 그대로 — 정수가 아닌 숫자 글), `scripts/monitor.py`가 숫자·숫자 글·옛 「n/m」을 모두 읽음(`chars_value`). 카드 `self_check.min_length_ok`는 키 그대로 「기록만」 뜻으로. 문서 종류 묶음의 분량 값은 「측정 기준」 주석으로(값 그대로). 고정 시험 갱신(옛 값 주석): `test_legacy_wrapper_contract`(standard FAIL 5→3, 시리즈 설정 FAIL 2→1·지문, VC 표)·`qc_pin_k4.json`(self_model_length·VC-C fail → pass)·writer 출력 예시 해시. 시험 `tests/test_e35_quality_questions.py`. F123 부분 대응 — 분량 셈에 표 칸 글을 넣고 품질 물음(충분성·이해 보조) 정본을 마련; 남은 것 내용 충실도 지표 ①~⑥ 보고와 기준 문서 나란히 보기. F119 부분 대응 — 규정형 문서 물음 6개(`kinds.regulation`: 이 절만 읽고 업무 수행·규정 이유·단계별 담당·시점·기준·기록·예외 처리·왜→무엇→어떻게→확인→기록 순서·적용 예시 순서); 남은 것 문서 종류 `operations_manual`·규정 어휘 게이트·데이터 결합·층 값 채움·다권 구성
+
 ## [1.12.1] - 2026-12-03
 
 ### Fixed (v1.12.1 — 설치 갱신·본문 글꼴)

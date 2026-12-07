@@ -18,22 +18,23 @@ def _run(model):
     return REGISTRY["PLG-CQ-undersized_cards"](model)
 
 
+# E35(v1.13): 분량은 기록만 — 문구가 「최소 N자」(옛 값)에서 「측정 기준 N자 미만」으로 바뀌었다(기준 값은 그대로).
 def test_undersized_message_matches_effective_floor():
     m = sample_model(standard={"doc": _doc(700)}, extra={"check_quality": {"card_min_chars": 800}})
     out = _run(m)
     assert len(out.findings) == 1
-    assert "최소 800자" in out.findings[0].msg and "1500" not in out.findings[0].msg
+    assert "측정 기준 800자" in out.findings[0].msg and "1500" not in out.findings[0].msg
     m = sample_model(standard={"doc": _doc(700)}, extra={"check_quality": {"card_min_chars": 2000}})
-    assert "최소 2000자" in _run(m).findings[0].msg
+    assert "측정 기준 2000자" in _run(m).findings[0].msg
 
 
 def test_effective_floor_decides_not_constants():
-    """1,000자 카드: 하한 800이면 통과, 설정이 없으면(CLI 기본) 1500 상수 그대로 미달."""
+    """1,000자 카드: 기준 800이면 기록 없음, 설정이 없으면(CLI 기본) 1500 상수 그대로 기록."""
     ok = sample_model(standard={"doc": _doc(1000)}, extra={"check_quality": {"card_min_chars": 800}})
     assert _run(ok).findings == []
     legacy = sample_model(standard={"doc": _doc(1000)})
     out = _run(legacy)
-    assert len(out.findings) == 1 and "최소 1500자" in out.findings[0].msg
+    assert len(out.findings) == 1 and "측정 기준 1500자" in out.findings[0].msg
 
 
 def test_kind_floor_800_used_in_qc(tmp_path):
@@ -55,4 +56,4 @@ def test_cli_default_floor_unchanged():
 
     res = measure_document(Document.from_dict(_doc(1000)))
     issue = next(i for i in res["issues"] if i["metric"] == "undersized_tech_cards")
-    assert "최소 1500자" in issue["action"]
+    assert "측정 기준 1500자" in issue["action"] and issue["severity"] == "INFO"  # E35 — 옛 값 FAIL

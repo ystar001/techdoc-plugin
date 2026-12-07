@@ -66,17 +66,24 @@ def test_run_quality_check_self_model_pass(tmp_path):
 
 
 def test_run_quality_check_self_model_short_body_warns_by_default(tmp_path):
-    """v1.12-f6(E18 1): 설정 없는 CLI는 짧은 본문을 경고만 — 절대 분량 FAIL 없음."""
+    """E35(v1.13): 짧은 본문은 기록(INFO)만 — FAIL·경고 없음.
+
+    옛 값(v1.12-f6, E18 1): 설정 없는 CLI는 짧은 본문을 경고 — total_warning >= 1.
+    """
     from scripts.check_quality import run_quality_check
 
     _write_self_model_card(tmp_path / "cards", "1.1", "짧음")
     result = run_quality_check(tmp_path)
     assert result["mode"] == "self_model"
-    assert result["total_fail"] == 0 and result["total_warning"] >= 1
+    assert result["total_fail"] == 0 and result["total_warning"] == 0
+    assert [i["severity"] for i in result["cards"][0]["issues"]] == ["INFO"]
 
 
 def test_run_quality_check_self_model_fail_on_short_body_with_series_config(tmp_path):
-    """시리즈 설정(size_fail_ratio)이 있으면 v1.10.2처럼 임계 절반 미만은 FAIL."""
+    """E35(v1.13): 시리즈 설정(size_fail_ratio)이 있어도 분량은 기록(INFO)만 — FAIL 없음.
+
+    옛 값(v1.10.2 계약): 임계 절반 미만은 FAIL — total_fail >= 1.
+    """
     from scripts.check_quality import run_quality_check
 
     out = tmp_path / "output"
@@ -85,7 +92,9 @@ def test_run_quality_check_self_model_fail_on_short_body_with_series_config(tmp_
 
     (tmp_path / "techdoc.project.yaml").write_text(SERIES_YAML, encoding="utf-8")
     result = run_quality_check(out)
-    assert result["total_fail"] >= 1
+    assert result["total_fail"] == 0
+    msgs = [i["msg"] for i in result["cards"][0]["issues"] if i["severity"] == "INFO"]
+    assert msgs and "절반 미만" in msgs[0]
 
 
 def test_run_quality_check_self_model_detects_variant_body_keys(tmp_path):

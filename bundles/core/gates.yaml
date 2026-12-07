@@ -564,7 +564,8 @@
   rules: []   # 신규 게이트(F71⑤) — 상한 extra.readability.max_text_run
   layer: 본체
   core: [쉬운 말]
-  level: 경고   # E18 ④
+  level: 경고   # E18 ④ — 글 길이를 채우라는 게이트가 아니라 이해 보조(그림·표·상자) 빠짐 대리 지표라 E35 뒤에도
+  #               경고. 수준 고정(E35)은 본체 수준이 「기록만」인 분량 게이트에만 걸린다
   inputs: [cards]
   measure: size   # 분량 게이트 — qc --recurring이 P0 승격 후보에서 따로 묶는다(P0-02·E18)
 - id: PLG-RD-quick_summary_missing
@@ -589,14 +590,16 @@
   level: 경고
   inputs: [cards]
 # ── v1.11-c Task 3: 기존 품질 도구 흡수(설계 D3.5) — 지표 이름·판정은 도구 그대로 ──
-# 수준: 도구의 FAIL → 막음, WARNING → 경고. 절대 분량 하한(섹션 길이·카드 최소 길이·self-model 사이즈·
-# VC 분량)은 E18에 따라 본체 기본 「경고」 — 문서 종류 프로필이 막음으로 올린다. 기존 CLI 래퍼는 FAIL 그대로.
+# 수준: 도구의 FAIL → 막음, WARNING → 경고. 분량 게이트 넷(섹션 길이·카드 최소 길이·self-model 사이즈·
+# VC 분량)은 결정 E35(분량은 품질 기준이 아니다)에 따라 「기록만」 — 지적은 확인 목록에만 싣고 판정·건수에
+# 넣지 않는다. 문서 종류·시리즈·프로젝트 설정이 수준을 올려도 엔진이 무시하고 알린다(qc.config.size_record_gates).
+# 설명의 품질은 세 물음(bundles/core/quality_questions.yaml)으로 본다. CLI 래퍼도 분량은 「기록」 줄만 낸다.
 # PLG-CQ (check_quality) — standard 모드 문서 지표
 - id: PLG-CQ-section_length
   title: 섹션 본문 길이 하한 미달 (check_quality)
   layer: 본체
   core: [품질]
-  level: 경고   # 도구 FAIL — 절대 분량 하한(E18)
+  level: 기록만   # E35 — 분량은 측정만(옛 수준 경고, E18)
   inputs: [cards]
   measure: size   # 분량 게이트 — qc --recurring이 P0 승격 후보에서 따로 묶는다(P0-02·E18)
 - id: PLG-CQ-section_citations
@@ -651,7 +654,7 @@
   title: 최소 길이 미달 기술 카드 (check_quality)
   layer: 본체
   core: [품질]
-  level: 경고   # 도구 FAIL — 절대 분량 하한(E18)
+  level: 기록만   # E35 — 분량은 측정만(옛 수준 경고, E18)
   inputs: [cards]
   measure: size   # 분량 게이트 — qc --recurring이 P0 승격 후보에서 따로 묶는다(P0-02·E18)
 # PLG-CQ — 두 모드 공통·self-model
@@ -677,7 +680,7 @@
   title: self-model 카드 사이즈별 본문 분량 (check_quality)
   layer: 본체
   core: [품질]
-  level: 경고   # 도구 절반 미만 FAIL — 절대 분량 하한(E18). extra.check_quality.size_thresholds
+  level: 기록만   # E35 — 분량은 측정만(옛 수준 경고, E18). 측정 기준 extra.check_quality.size_thresholds
   inputs: [cards]
   measure: size   # 분량 게이트 — qc --recurring이 P0 승격 후보에서 따로 묶는다(P0-02·E18)
 # PLG-FG (format_gate) — self-model 카드 서식. --strict 승격·baseline 회귀는 CLI 전용
@@ -759,7 +762,7 @@
   title: 사이즈별 본문 분량 (verify_cards C)
   layer: 본체
   core: [품질]
-  level: 경고   # 도구 절반 미만 FAIL — 절대 분량 하한(E18). extra.verify_cards.thresholds
+  level: 기록만   # E35 — 분량은 측정만(옛 수준 경고, E18). 측정 기준 extra.verify_cards.thresholds
   inputs: [cards]
   measure: size   # 분량 게이트 — qc --recurring이 P0 승격 후보에서 따로 묶는다(P0-02·E18)
 - id: VC-D

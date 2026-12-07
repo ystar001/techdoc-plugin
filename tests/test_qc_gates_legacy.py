@@ -87,12 +87,14 @@ def test_standard_gates_match_check_quality(tmp_path):
 
 
 def test_size_lower_bounds_are_warnings_in_core():
-    """E18 — 도구의 절대 분량 FAIL은 qc 본체 기본에서 경고, 나머지 FAIL은 막음.
+    """E35(v1.13) — 분량 게이트 넷은 본체에서 기록만(옛 값 E18: 경고), 나머지 도구 FAIL은 막음.
 
     출처 비율(학술·기업 R&D)은 문서 종류 목표라 본체 경고, tech_report 묶음이 막음으로(E17)."""
     specs = load_gate_specs([("본체", core_bundle_dir())])
     for gid in ("PLG-CQ-self_model_length", "PLG-CQ-section_length", "PLG-CQ-undersized_cards",
-                "VC-C", "PLG-CQ-academic_ratio", "PLG-CQ-rd_ratio"):
+                "VC-C"):
+        assert specs[gid].level == "기록만", gid
+    for gid in ("PLG-CQ-academic_ratio", "PLG-CQ-rd_ratio"):
         assert specs[gid].level == "경고", gid
     for gid in ("PLG-CQ-ai_estimate_ratio",
                 "PLG-CQ-tech_card_block_fill", "VC-A", "VC-E"):
@@ -102,16 +104,23 @@ def test_size_lower_bounds_are_warnings_in_core():
 
 
 def test_qc_run_counts_size_shortfall_as_warning(tmp_path):
+    """E35(v1.13): 시리즈 층이 큰 측정 기준을 실어도 분량은 확인 목록(기록만) — 판정·건수 밖.
+
+    옛 값(E18): self_model_length 판정 fail, warning_total = self_model_length + VC-C 건수.
+    """
     self_model_fixture(tmp_path)
-    model, cfg = _cli_table_model(tmp_path)  # 시리즈 층이 큰 하한을 실어도 경고일 뿐
+    model, cfg = _cli_table_model(tmp_path)
     specs = load_gate_specs([("본체", core_bundle_dir())])
     sub = {g: specs[g] for g in ("PLG-CQ-self_model_length", "VC-C", "VC-A", "VC-E")}
     rep = run_qc(model, sub, dict(REGISTRY), cfg)
     rows = {r["gate"]: r for r in rep["results"]}
-    assert rows["PLG-CQ-self_model_length"]["verdict"] == "fail"
+    for gid in ("PLG-CQ-self_model_length", "VC-C"):
+        assert rows[gid]["verdict"] == "pass" and rows[gid]["count"] == 0, gid
+        assert rows[gid]["records"], gid
     assert rep["summary"]["blocking_total"] == 2  # VC-A 깨진 카드 1 + VC-E citation_count=0 1
-    assert rep["summary"]["warning_total"] == rows["PLG-CQ-self_model_length"]["count"] + \
-        rows["VC-C"]["count"]
+    assert rep["summary"]["warning_total"] == 0
+    assert rep["summary"]["record_items"] == len(rows["PLG-CQ-self_model_length"]["records"]) + \
+        len(rows["VC-C"]["records"])
 
 
 def test_thresholds_override_via_extra(tmp_path):

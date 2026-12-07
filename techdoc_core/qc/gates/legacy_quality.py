@@ -2,8 +2,9 @@
 
 지표 이름·판정은 옮기기 전 도구 그대로다 — 측정은 `techdoc_core.qc.legacy`의 함수를 CLI 래퍼와 같이
 부른다(로직 중복 없음). 게이트 하나 = 지적(FAIL·WARNING)을 내는 지표 하나. 수준은 지금 FAIL → 막음,
-WARNING → 경고. 단 **절대 분량 하한**(self-model 사이즈 임계·VC 분량·섹션 길이·카드 최소 길이)은 E18에
-따라 본체 기본에서 「경고」다 — 문서 종류 프로필이 켤 때만 막음(Task 4). CLI 래퍼의 FAIL 판정은 그대로다.
+WARNING → 경고. 단 **분량 게이트**(self-model 사이즈·VC 분량·섹션 길이·카드 최소 길이)는 결정 E35에 따라
+「기록만」이다 — 지적은 확인 목록에만 실리고, 어느 층 설정도 수준을 올리지 못한다(qc 엔진). CLI 래퍼도
+분량은 「기록」으로만 낸다(종료 코드 밖).
 
 적용 범위(옮기기 전 도구와 같음):
 - standard 모드(`model.standard` 있음): PLG-CQ 문서 지표 — `measure_document`(document JSON·참고문헌
@@ -102,9 +103,14 @@ def _sm_rows(model: DocModel) -> list[tuple[str, list[dict], dict, str]]:
     return _memo(model, "sm_rows", build)
 
 
+def _sev(sev: str) -> str:
+    """지적 머리 표지 — 분량 기록(INFO·「기록」, E35)은 「기록」."""
+    return "기록" if sev in ("INFO", "기록") else sev
+
+
 def _sm_size(model: DocModel) -> GateOutput:
     rows = _sm_rows(model)
-    return GateOutput(len(rows), [Finding(cid, f"[{i['severity']}] {i['msg']}")
+    return GateOutput(len(rows), [Finding(cid, f"[{_sev(i['severity'])}] {i['msg']}")
                                   for cid, issues, _f, _b in rows for i in issues])
 
 
@@ -321,7 +327,7 @@ gate("VC-B", samples=[
     Sample(sample_model(cards={"1.1": _card("본문이다.", schema_version="0.2.0")}), 0),
 ])(_vc("B"))
 gate("VC-C", samples=[
-    # 1.1 분량 절반 미만(FAIL) + foo ID 꼴 인식 실패(WARN)
+    # 1.1 분량 절반 미만 + foo ID 꼴 인식 실패 — 둘 다 기록(E35, 옛 FAIL·WARN)
     Sample(sample_model(cards={"1.1": _card("짧다."), "foo": _card("가" * 9000 + "다.")}), 2),
     Sample(sample_model(cards={"1.1": _card("짧다.")},
                         extra={"verify_cards": {"thresholds": {"S": 2}}}), 0),

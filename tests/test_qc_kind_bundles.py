@@ -68,9 +68,14 @@ def test_methodology_bundle_has_no_series_lengths():
 
 
 def test_length_floor_gates_stay_warning_level():
+    """E35(v1.13): 분량 게이트는 기록만(옛 값 경고), 플러그인 문서 종류 묶음은 수준을 올리지 않는다."""
     specs = _specs()
     for gid in ("PLG-CQ-self_model_length", "VC-C"):
-        assert specs[gid].level == "경고"
+        assert specs[gid].level == "기록만"
+    for kind in ("tech_report", "methodology"):
+        level = read_kind_bundle(kinds_bundle_dir() / kind)["level"]
+        assert not set(level) & {"PLG-CQ-self_model_length", "VC-C", "PLG-CQ-section_length",
+                                 "PLG-CQ-undersized_cards"}, kind
 
 
 # ── 2. 겹침 규칙 ──

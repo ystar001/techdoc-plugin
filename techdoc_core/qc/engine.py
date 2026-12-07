@@ -4,18 +4,21 @@
   지적 있음 → fail / 없음 → pass.
 - 수준: 막음(fail이면 종료 코드 1) · 경고 · 기록만 · 시범(합계 밖) · 구조.
 - 입력이 비면 게이트를 돌리지 않고 종료 코드 2 — 「대상 없음은 통과가 아니다」.
+- 분량 게이트(결정 E35, `config.size_record_gates`)는 어느 층 설정이든 기록만 — 지적은 확인 목록에만.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import re
+import sys
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from techdoc_core import __version__
 from techdoc_core.bundles.schema import GateSpec
-from techdoc_core.qc.config import ProjectConfig
+from techdoc_core.qc.config import SIZE_LEVEL, ProjectConfig, size_level_notice, size_record_gates
 from techdoc_core.qc.model import DocModel
 from techdoc_core.qc.registry import ADVISORY_KIND, RECORD_KIND, SIDE_LEVELS
 
@@ -126,9 +129,18 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
             f"{cfg.paths.cards} · {out_dir / 'document_draft.json'} · {cfg.paths.render_tree} · "
             f"{cfg.paths.draft}; 기획서 {out_dir / 'plan' / '기획서.md'}) — 원고 게이트는 끄고 "
             "V101~V103만 판정")
+    size_gates = size_record_gates()
     for gid in sorted(specs, key=_natural):
         spec = specs[gid]
         level = cfg.level_overrides.get(gid, spec.level)
+        size_pinned = gid in size_gates
+        if size_pinned:
+            # E35 — 분량 게이트는 기록만. 아래 층 명세(시리즈 등)가 수준을 바꿨으면 무시하고 알린다
+            if spec.level != SIZE_LEVEL:
+                msg = size_level_notice(gid, spec.level)
+                print(msg, file=sys.stderr)
+                report["warnings"].append(msg)
+            level = SIZE_LEVEL
         # 보고의 rules는 이 게이트가 집행하는 규칙 전부 — 공개 본체 규칙 + 아래 층 규칙(lower_rules)
         row = {"gate": gid, "title": spec.title, "rules": [*spec.rules, *spec.lower_rules],
                "layer": spec.layer,
@@ -161,6 +173,8 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
                     report["exempted"][gid] = len(out.findings) - len(items)
             else:
                 items = list(out.findings)
+            if size_pinned:  # E35 — 분량 지적은 모두 확인 목록(기록만)으로, 판정·건수 밖
+                items = [f if f.kind in SIDE_LEVELS else replace(f, kind=RECORD_KIND) for f in items]
             records = [f for f in items if f.kind in SIDE_LEVELS]
             if records:  # 확인 목록(기록만·시범 항목) — 건수·판정 밖, 합계는 record_items·pilot_items(PD-06)
                 items = [f for f in items if f.kind not in SIDE_LEVELS]

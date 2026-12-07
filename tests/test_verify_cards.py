@@ -35,9 +35,14 @@ def test_tail_uses_last_section_in_list_form(tmp_path):
 
 
 def test_unknown_id_warns(tmp_path):
+    """E35(v1.13): ID 꼴 인식 실패는 분량 측정 기준에만 닿으므로 기록(`records`) — 상태 PASS.
+
+    옛 값: `warns`에 실리고 상태 WARN.
+    """
     r = check_card(_write(tmp_path, "부록-가_card.json",
                           {"sections": {"s": {"body": "가" * 9000 + "다."}}}))
-    assert any("ID 꼴 인식 실패" in w for w in r["warns"])
+    assert any("ID 꼴 인식 실패" in w for w in r["records"])
+    assert r["warns"] == [] and r["status"] == "PASS"
 
 
 def test_threshold_override_file_applies(tmp_path):

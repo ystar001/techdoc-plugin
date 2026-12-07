@@ -15,8 +15,8 @@ writer subagent가 받는 핵심 프롬프트. 섹션 하나를 **개요 + 카�
 
 ## 작성 순서 (카드 기반)
 
-### Step A: 섹션 개요 문단 (100~200자)
-섹션이 다룰 기술·프로젝트·제품의 **지도**를 먼저 제시. 장 개요 카드 `cards/1.1_card.json`:
+### Step A: 섹션 개요 문단 — 이 섹션은 무엇을 어떤 차례로 다루나?
+섹션이 다룰 기술·프로젝트·제품의 **지도**를 먼저 제시(짧게 — 내용 설명은 카드 몫). 장 개요 카드 `cards/1.1_card.json`:
 ```json
 {
   "card_id": "1.1",
@@ -31,7 +31,8 @@ writer subagent가 받는 핵심 프롬프트. 섹션 하나를 **개요 + 카�
 
 ### Step B: 기술 카드 3~5개 (병렬 작성 가능)
 `prompts/tech_card.md` 템플릿 따라 카드 파일 `cards/<card_id>_card.json`을 쓴다(블록 → 절은 그 지시문 「출력 형식」).
-중요도별 분량 적용 (`prompts/card_length_rules.md`).
+글자 수 목표는 없다 — 품질 세 물음(필요한 설명이 충분한가 · 쉬운가 · 이해를 돕는 방법을 썼나)으로 쓰고 점검한다.
+중요도는 설명의 깊이를 정한다. 길어지면 자르지 않고 별첨으로 옮긴다 (`prompts/card_length_rules.md`, 결정 E35).
 
 ### Step C: 프로젝트 카드 2~3개
 `prompts/project_card.md` 템플릿.
@@ -82,9 +83,9 @@ KeyRef의 구조화 데이터를 **그대로 본문에 삽입**:
 - 캡션: 같은 문서 「정본 캡션 꼴」(`**표 1.1-1.** 제목`, 번호는 카드마다 1부터, 본문에서 번호로 부름)
 
 ## writer_state.json 업데이트
-카드 시작/완료마다 이벤트 emit + 상태 기록:
+카드 시작/완료마다 이벤트 emit + 상태 기록. `chars`는 지금까지 쓴 글자 수만 적는다 — 목표 값은 없다(E35):
 ```json
-{"ts": "...", "section": "1.1", "card": "1.1.1", "state": "writing", "chars": "1200/2500"}
+{"ts": "...", "section": "1.1", "card": "1.1.1", "state": "writing", "chars": "1200"}
 {"ts": "...", "section": "1.1", "card": "1.1.1", "state": "completed", "chars": "2847", "elapsed_s": 82.3}
 ```
 
@@ -106,10 +107,10 @@ KeyRef의 구조화 데이터를 **그대로 본문에 삽입**:
 검증 항목:
 - `blocks_filled` (bool): 블록을 모두 채웠는가 — 절 tech 6 / project 6 / product 5(근거·인용 블록은 절이 아니라 `references_used`) + 프로젝트·제품 `meta`. `sec7` 이상은 만들지 않는다
 - `refs_count` (int): [REF-xxx] 인용 건수 (최소 5건 권장)
-- `min_length_ok` (bool): 카드 사이즈별 최소 분량 충족
+- `min_length_ok` (bool): 기록만 — 글자 수가 측정 기준(`card_length_rules.md` 「짧을 때」) 이상인가. 거짓이어도 재작성 까닭이 아니다(E35, 키 이름은 카드 스키마라 그대로). 품질은 세 물음(필요한 설명이 충분한가 · 쉬운가 · 이해를 돕는 방법을 썼나)으로 본다
 - `ai_inference_below_threshold` (bool): 근거 REF·가정 표지·유도 표기 없는 추정 표현 0 (K-01 — 비율 허용치는 없다, 키 이름은 카드 스키마라 그대로)
 - `no_unverified_markers` (bool): 본문에 [근거 미확인] 잔존 없음
-- `notes` (list[str]): 자유 메모 (선택). 본문과 반드시 분리.
+- `notes` (list[str]): 자유 메모 (선택). 본문과 반드시 분리. 세 물음 가운데 자료가 없어 「아니오」로 남긴 것은 여기에 적는다.
 
 출력 예 (카드 JSON 끝에 부착):
 
@@ -132,4 +133,4 @@ KeyRef의 구조화 데이터를 **그대로 본문에 삽입**:
 }
 ```
 
-미달 시 해당 카드 재작성 (최대 3회). 그래도 미달이면 `writer_state.failed` 기록 + `TECHDOC-E030`. `self_check` 자체가 누락된 카드는 WARN 처리(역호환 — 기존 카드 호환 유지).
+미달 시 해당 카드 재작성 (최대 3회) — 세 물음 가운데 「아니오」인 물음만 채운다. 글이 짧다는 것만으로 늘려 쓰지 않고, 자료가 없어 채울 수 없으면 `notes`에 밝히고 넘어간다. 그래도 미달이면 `writer_state.failed` 기록 + `TECHDOC-E030`. `self_check` 자체가 누락된 카드는 WARN 처리(역호환 — 기존 카드 호환 유지).

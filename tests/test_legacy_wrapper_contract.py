@@ -5,6 +5,7 @@
 `total_fail`·`total_warning`·종료 코드를 내야 한다(autopilot `quality_fail` 트리거 불변).
 
 기대값(EXPECTED)은 **옮기기 전 코드(v1.10.2 + v1.11-b)로 잰 값**을 적은 것이다 — 고치지 말 것.
+예외는 결정으로 바뀐 동작뿐이다 — 그 자리마다 결정 번호와 옛 값을 주석으로 남긴다(v1.12-f6 E18 1, v1.13 E35 분량 기록만).
 """
 from __future__ import annotations
 
@@ -147,10 +148,15 @@ def clean_self_model_fixture(root: Path) -> Path:
 # 두 벌이다: EXPECTED_CQ(설정 없음, 새 기본 — 범용 바닥 800자 경고만) · EXPECTED_CQ_SERIES(시리즈 설정을
 # 주면 v1.10.2 값 그대로 — 위 옮기기 전 측정값이므로 고치지 말 것). standard·clean은 분량표와
 # 무관해 그대로다.
+#
+# E35(v1.13, 결정 「분량은 품질 기준이 아니다」): 분량은 시리즈 설정이 있어도 기록(INFO)만 — FAIL·WARNING·종료
+# 코드에 들지 않는다. 그래서 시리즈 설정 세 줄도 분량 FAIL·경고가 빠진 값으로 바뀌었다(남은 FAIL은 깨진 JSON,
+# strict는 서식 FAIL 포함). 옛 값(v1.10.2 계약): self_model (2, 7, 2, "a39345a2be654ae8") ·
+# self_model_strict (2, 7, 2, "df2b8234da2e3b86") · self_model_baseline (2, 7, 2, "88072853f57c1c7e").
 EXPECTED_CQ_SERIES = {
-    "self_model": (2, 7, 2, "a39345a2be654ae8"),
-    "self_model_strict": (2, 7, 2, "df2b8234da2e3b86"),
-    "self_model_baseline": (2, 7, 2, "88072853f57c1c7e"),
+    "self_model": (1, 6, 2, "e8ce6f2ad7351037"),
+    "self_model_strict": (2, 5, 2, "7dbe67ca278117a5"),
+    "self_model_baseline": (1, 6, 2, "da3a3ce6dd221842"),
 }
 EXPECTED_CQ = {
     # 이름: (total_fail, total_warning, CLI 종료 코드, 결과 전체 지문)
@@ -163,13 +169,17 @@ EXPECTED_CQ = {
     # 늘어 지문만 바뀜(fail·warn·종료 코드 불변). 그 키 하나를 빼면 옛 지문 d10a193b6745b1ee·80f54758891ac7bc와 같다.
     # v1.12.1 검증 V-24: tech_card_block_fill 지적에 빈 블록 카드 위치(card_id·action 글)가 실려 지문만 바뀜
     # (fail·warn·종료 코드 불변). 바로 앞 지문 49be3decedc7bf31·fb5edd42b6128cb0
-    "standard": (5, 7, 2, "a68faf7c4ff3f4e4"),
-    "standard_no_glossary": (5, 6, 2, "bfd63ea354c2686e"),
+    # E35(v1.13): 분량 지표 section_length·undersized_tech_cards가 FAIL → 기록(INFO) — FAIL 5→3.
+    # 옛 값 standard (5, 7, 2, "a68faf7c4ff3f4e4") · standard_no_glossary (5, 6, 2, "bfd63ea354c2686e")
+    "standard": (3, 7, 2, "b02a0546b2559870"),
+    "standard_no_glossary": (3, 6, 2, "36e8a436303d2dbe"),
     "clean": (0, 0, 0, "fc0ce7a032e04c59"),
 }
 # 카드 id: 상태|FAIL 수 F WARN 수 W
-EXPECTED_VC = {"0.1": "WARN|0F1W", "1.1": "PASS|0F0W", "1.2": "FAIL|1F0W", "1.3.L2": "WARN|0F1W",
-               "A-1": "FAIL|1F3W", "broken": "FAIL|1F0W", "foo": "WARN|0F1W"}
+# E35(v1.13): C(분량·ID 꼴 인식 실패·front matter 면제)는 기록(`records`)으로 — 상태·FAIL·WARN에서 빠짐.
+# 옛 값 {"0.1": "WARN|0F1W", "1.2": "FAIL|1F0W", "1.3.L2": "WARN|0F1W", "A-1": "FAIL|1F3W", "foo": "WARN|0F1W"}
+EXPECTED_VC = {"0.1": "PASS|0F0W", "1.1": "PASS|0F0W", "1.2": "PASS|0F0W", "1.3.L2": "PASS|0F0W",
+               "A-1": "FAIL|1F2W", "broken": "FAIL|1F0W", "foo": "PASS|0F0W"}
 
 
 def _canon(res: dict) -> str:

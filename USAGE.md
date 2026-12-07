@@ -144,6 +144,8 @@ md로 고치고 싶으면 `/techdoc-render --tree --cards-dir "<출력>/cards" -
 
 출력 폴더 자신을 줘도, `techdoc.project.yaml`이 있는 프로젝트 폴더를 줘도 된다. 설정에 `paths:`가 없으면 `<폴더>/output` → 폴더 자신 → 바로 아래 폴더 가운데 원고가 있는 것 하나를 찾는다(이름이 `output`이 아니어도 된다). 못 찾으면 찾아본 폴더를 모두 알려 준다.
 
+**분량은 품질 기준이 아니다(v1.13, 결정 E35).** 글자 수는 「기록」으로만 남는다 — qc 분량 게이트(`PLG-CQ-section_length`·`PLG-CQ-undersized_cards`·`PLG-CQ-self_model_length`·`VC-C`)는 확인 목록에만 싣고, `verify_cards`·`check_quality`도 분량을 「기록」 줄로 내며 종료 코드에 넣지 않는다. 설정에서 이 게이트를 경고·막음으로 올려도 「E35: 분량 게이트 … 무시」 한 줄을 내고 기록만으로 둔다. 짧은 절을 늘려 쓰지 말고, 절마다 **세 물음**(필요한 설명이 충분한가 · 쉬운가 · 이해를 돕는 방법(그림·표·예시·풀이)을 썼나)으로 본다 — 물음 정본 `bundles/core/quality_questions.yaml`. 길어지면 자르지 않고 별첨으로 옮긴다.
+
 ---
 
 ## 7. 별첨·재작성·재개

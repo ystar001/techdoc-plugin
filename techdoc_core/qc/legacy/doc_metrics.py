@@ -31,10 +31,17 @@ from techdoc_core.qc.legacy.abbr import (
     find_abbreviations,
     find_explanation_pairs,
 )
+from techdoc_core.qc.legacy.card_checks import TABLE_KEYS, is_table_block, table_text_chars
 from techdoc_core.qc.numbering import caption_num_re
 from techdoc_core.schemas import QualityIssueSchema
 
 TAG_RE = re.compile(r"<[^>]+>")
+
+# 결정 E35 — 분량은 품질 기준이 아니다. 분량 지표(섹션 길이·카드 최소 길이·self-model 사이즈)는 측정 기준과
+# 견준 「기록」(INFO)으로만 싣는다 — total_fail·total_warning·종료 코드·autopilot quality_fail에 들지 않는다.
+SIZE_SEVERITY = "INFO"
+SIZE_ACTION = ("기록만 — 늘려 쓰지 않는다. 필요한 설명이 충분한가·쉬운가·이해를 돕는 방법(그림·표·예시·풀이)을 "
+               "썼나로 판단")
 
 
 def strip_html(html: str) -> str:
@@ -297,13 +304,13 @@ def measure_document(
         text = strip_html(sec.html_content or "")
         if len(text) < MIN_SECTION_LENGTH:
             short_sections += 1
-            issues.append(QualityIssueSchema(
+            issues.append(QualityIssueSchema(  # 결정 E35 — 분량은 기록(INFO), FAIL·종료 코드 밖
                 metric="section_length",
-                severity="FAIL",
+                severity=SIZE_SEVERITY,
                 section_id=sec.section_id,
                 expected=f">={MIN_SECTION_LENGTH}",
                 actual=str(len(text)),
-                action=f"섹션 {sec.section_id} 재작성",
+                action=SIZE_ACTION,
             ))
         sec_cites = count_citations(sec.html_content or "")
         if sec_cites < MIN_REF_PER_SECTION:
@@ -477,12 +484,12 @@ def measure_document(
     metrics["undersized_project_cards"] = undersized_project
 
     if undersized_tech > 0:
-        issues.append(QualityIssueSchema(
+        issues.append(QualityIssueSchema(  # 결정 E35 — 분량은 기록(INFO), FAIL·종료 코드 밖
             metric="undersized_tech_cards",
-            severity="FAIL",
+            severity=SIZE_SEVERITY,
             expected="0",
             actual=str(undersized_tech),
-            action=f"기술 카드 {undersized_tech}개 분량 확대 (최소 {tech_floor}자)",
+            action=f"기술 카드 {undersized_tech}개가 측정 기준 {tech_floor}자 미만 — {SIZE_ACTION}",
         ))
 
     # 종합 분석 블록 존재 여부
@@ -541,7 +548,7 @@ BODY_KEYS = {"body", "narrative", "content", "text", "summary"}
 SIZE_THRESHOLDS = {"S": 14000, "L1": 7000, "L2": 10000, "L3": 5000, "P0": 5000, "?": 8000}
 
 # 설정 없는 CLI·qc 게이트의 범용 분량 하한 — 플러그인 카드 규칙의 가장 낮은 하한(기술 카드 low 800자).
-# 하한 미만은 경고일 뿐 FAIL이 아니다(E18 1 — 분량 상한·절대 FAIL로 글을 늘리거나 줄이게 하지 않음).
+# 측정 기준이다 — 미만이면 기록만 한다(E35, 그 전 E18 1은 경고. 분량으로 글을 늘리거나 줄이게 하지 않음).
 GENERIC_SIZE_FLOOR = CARD_LENGTH_BY_IMPORTANCE["low"]["tech"][0]
 GENERIC_SIZE_THRESHOLDS = dict.fromkeys(SIZE_THRESHOLDS, GENERIC_SIZE_FLOOR)
 
@@ -561,11 +568,15 @@ def _parse_call_id(stem: str) -> str:
 
 
 def _collect_body_chars(node) -> int:
-    """node 안의 모든 본문 문자열 길이 합산 (F1 robust)."""
+    """node 안의 모든 본문 문자열 길이 합산 (F1 robust). 표 칸 글도 센다(결정 E35 — 측정 정확도)."""
+    if is_table_block(node):
+        return table_text_chars(node)
     if isinstance(node, dict):
         total = 0
         for k, v in node.items():
-            if k in BODY_KEYS and isinstance(v, str):
+            if k in TABLE_KEYS:
+                total += table_text_chars(v)
+            elif k in BODY_KEYS and isinstance(v, str):
                 total += len(v)
             else:
                 total += _collect_body_chars(v)
@@ -633,11 +644,11 @@ def load_glossary(output_dir: Path) -> dict:
 def self_model_size_issues(data: dict, stem: str,
                            thresholds: dict | None = None,
                            fail_ratio: float | None = 0.5) -> tuple[str, int, list[dict]]:
-    """카드 dict 하나의 사이즈 임계 판정 → (사이즈 등급, 본문 글자 수, 지적).
+    """카드 dict 하나의 분량 측정 → (사이즈 등급, 본문 글자 수, 기록).
 
-    임계 미만 WARNING, 임계에 `fail_ratio`를 곱한 값 미만 FAIL(시리즈 계약, 기본 0.5). `fail_ratio=None`이면
-    FAIL 없이 경고만(v1.12 CLI 기본 — E18 1). `thresholds`를 안 주면 시리즈 표(`SIZE_THRESHOLDS`).
-    qc 게이트는 수준을 「경고」로 둔다(E18).
+    결정 E35: 분량은 판정이 아니라 기록이다. 측정 기준 미만이면 「기록」(severity INFO) 한 줄 — FAIL·WARNING을
+    내지 않는다(옛 계약: 임계 미만 WARNING, 임계에 `fail_ratio`를 곱한 값 미만 FAIL). `fail_ratio`는 기록 문구만 가른다
+    (시리즈 설정 `size_fail_ratio` — 옛 파일이 깨지지 않게 받는다). `thresholds`를 안 주면 시리즈 표.
     """
     table = SIZE_THRESHOLDS if thresholds is None else thresholds
     size = _parse_call_id(stem)
@@ -646,13 +657,13 @@ def self_model_size_issues(data: dict, stem: str,
     issues: list[dict] = []
     if fail_ratio is not None and chars < threshold * fail_ratio:
         issues.append({
-            "severity": "FAIL",
-            "msg": f"본문 매우 부족: {chars}자 (임계 {threshold} 절반 미만)",
+            "severity": SIZE_SEVERITY,
+            "msg": f"분량 기록: {chars}자 — 측정 기준 {threshold}자의 절반 미만",
         })
     elif chars < threshold:
         issues.append({
-            "severity": "WARNING",
-            "msg": f"본문 부족: {chars}자 (임계 {threshold})",
+            "severity": SIZE_SEVERITY,
+            "msg": f"분량 기록: {chars}자 — 측정 기준 {threshold}자 미만",
         })
     return size, chars, issues
 
@@ -707,9 +718,10 @@ def _check_self_model_card(card_path: Path, baseline_path=None, strict=False, to
                          list_exempt=list_required_keys(data))  # 틀이 목록을 요구한 블록 제외(V-77)
     issues.extend(fmt["issues"])
 
+    # 분량 기록(INFO, E35)은 상태에 들지 않는다
     status = (
         "FAIL" if any(i["severity"] == "FAIL" for i in issues)
-        else ("WARNING" if issues else "PASS")
+        else ("WARNING" if any(i["severity"] == "WARNING" for i in issues) else "PASS")
     )
     return {
         "path": str(card_path),

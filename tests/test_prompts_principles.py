@@ -35,7 +35,10 @@ AGENT_JSON_SHA = {
     "techdoc-reviewer": (2, "aa21ef4da490be9967de481ea627e75f6e15f7c2bc3f659fc2eff5563b33befa"),
     # v1.12.1(검증 V-62): 산출 예시를 카드 꼴(card_id·sections·ref_ids)로 바꿈 — 작성 산출 정본을 카드 하나로
     # 정한 의도한 계약 변경(카드 스키마 자체는 그대로 — self-model 0.2.0)
-    "techdoc-writer": (3, "5c2f663e9be5952280a7167298b99696b88c39d1e68493c69a0ff7e9de09dfb5"),
+    # E35(v1.13): 진행 기록 예시의 `"chars": "1200/2500"`·`"0/2500"`·`"0/6000"`(쓴 것/목표)을 쓴 글자 수만
+    # (`"1200"`·`"0"`)으로 — 글자 수 목표를 없앤 의도한 변경(writer_state 스키마 `chars: str`은 그대로).
+    # 옛 값 5c2f663e9be5952280a7167298b99696b88c39d1e68493c69a0ff7e9de09dfb5
+    "techdoc-writer": (3, "f25999122c36d30480b889bc7d775f1668f9ab6c5c4a12244bf48a0b24e3bc7d"),
 }
 # 본체 문구에 들어가면 안 되는 분야 낱말 예(공개 경계 낱말 파일과 함께 본다)
 DOMAIN_WORDS = ("농업", "농업인", "농가", "작물", "재배", "축산", "스마트팜")

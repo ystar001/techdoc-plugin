@@ -9,10 +9,14 @@
   않는다: 프로젝트가 목록을 적으면 그 목록이 전부다.
 - 문서 종류 묶음 위치: 플러그인 `bundles/kinds/<kind>/`(공개 종류), 프로젝트 `kind_dir:`(비공개 종류).
   묶음이 없으면 본체 기본으로 돌고 `warnings`에 한 줄 남긴다.
+- 분량 게이트(본체 `measure: size` + 「기록만」, 결정 E35)의 수준 덮기는 무시하고 알린다(`size_record_gates`).
+
+품질 물음(E35)은 `load_quality_questions` — 본체 `quality_questions.yaml` + 문서 종류 확장.
 """
 from __future__ import annotations
 
 import copy
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,7 +24,12 @@ from typing import get_args
 
 import yaml
 
-from techdoc_core.bundles.loader import core_bundle_dir, kinds_bundle_dir, read_kind_bundle
+from techdoc_core.bundles.loader import (
+    core_bundle_dir,
+    kinds_bundle_dir,
+    load_gate_specs,
+    read_kind_bundle,
+)
 from techdoc_core.bundles.schema import GateSpec, Level
 
 CONFIG_NAME = "techdoc.project.yaml"
@@ -388,8 +397,9 @@ def load_config(root: Path, path: Path | None = None) -> ProjectConfig:
             raise ConfigError(f"gates.exempt[{key}]: 면제 사유(why) 필요 — 면제는 침묵이 아니라 기록")
         cfg.exempt[key] = {"gates": [str(g) for g in val.get("gates") or []],
                            "why": str(val["why"])}
-    cfg.level_overrides = {**_levels(kind["level"], "문서 종류 묶음 gates.level"),
-                           **_levels(gates.get("level"), "gates.level")}
+    cfg.level_overrides = drop_size_level_overrides(
+        {**_levels(kind["level"], "문서 종류 묶음 gates.level"),
+         **_levels(gates.get("level"), "gates.level")}, cfg.warnings)
     cfg.expects = {**kind["expects"],
                    **{str(k): str(v) for k, v in (data.get("expects") or {}).items()}}
     project_extra = data.get("extra") or {}
@@ -438,6 +448,62 @@ def load_rules(cfg: ProjectConfig, *, version: str | None = None, doc_final: boo
 
     return load_rule_set(layer_dirs(cfg), output_dir=cfg.paths.cards.parent, version=version,
                          doc_final=doc_final)
+
+
+# ── 결정 E35 — 분량은 품질 기준이 아니다 ──
+# 본체 게이트 명세에서 `measure: size`이고 수준이 「기록만」인 게이트(분량 게이트 넷)는 어느 층도 수준을 올릴 수
+# 없다. 설정 오류(종료 4)로 다루지 않고 무시 + 알림 한 줄 — 옛 설정 파일(분량을 막음·경고로 올린 문서 종류·
+# 시리즈 설정)이 깨지지 않게. 본체 수준이 「기록만」이 아닌 분량 게이트(PLG-RD-text_wall — 이해 보조 대리
+# 지표)는 고정하지 않는다.
+SIZE_LEVEL = "기록만"
+QUALITY_QUESTIONS_NAME = "quality_questions.yaml"
+
+
+_SIZE_CACHE: dict[str, frozenset[str]] = {}
+
+
+def size_record_gates() -> frozenset[str]:
+    """본체 분량 게이트 가운데 수준을 「기록만」으로 고정하는 것(E35) — 본체 명세에서 한 번 읽는다."""
+    core = str(core_bundle_dir())
+    if core not in _SIZE_CACHE:
+        specs = load_gate_specs([("core", Path(core))])
+        _SIZE_CACHE[core] = frozenset(g for g, s in specs.items()
+                                      if s.measure == "size" and s.level == SIZE_LEVEL)
+    return _SIZE_CACHE[core]
+
+
+def size_level_notice(gid: str, value: str) -> str:
+    return f"E35: 분량 게이트 {gid}는 {SIZE_LEVEL} — 설정 값 {value} 무시"
+
+
+def drop_size_level_overrides(levels: dict[str, str], warnings: list[str] | None = None
+                              ) -> dict[str, str]:
+    """수준 덮기에서 분량 게이트의 「기록만」 아닌 값을 빼고 stderr·`warnings`에 한 줄씩 알린다(E35)."""
+    pinned = size_record_gates()
+    out: dict[str, str] = {}
+    for gid, value in levels.items():
+        if gid in pinned and value != SIZE_LEVEL:
+            msg = size_level_notice(gid, value)
+            print(msg, file=sys.stderr)
+            if warnings is not None:
+                warnings.append(msg)
+            continue
+        out[gid] = value
+    return out
+
+
+def load_quality_questions(config: ProjectConfig | None) -> list[dict]:
+    """품질 물음(E35) — 본체 `core` + 프로젝트 문서 종류의 확장(`kinds.<kind>`). 사본을 돌려준다.
+
+    물음 정본은 `bundles/core/quality_questions.yaml`(`schema: techdoc-quality-questions/1`) — 항목
+    `{id, group, question, observe}`. 맨 앞 셋이 세 물음(충분한가·쉬운가·이해를 돕는 방법을 썼나).
+    """
+    path = core_bundle_dir() / QUALITY_QUESTIONS_NAME
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    out = [dict(q) for q in data.get("core") or []]
+    if config is not None:
+        out += [dict(q) for q in (data.get("kinds") or {}).get(config.kind) or []]
+    return out
 
 
 def layer_dirs(cfg: ProjectConfig) -> list[tuple[str, Path | None]]:

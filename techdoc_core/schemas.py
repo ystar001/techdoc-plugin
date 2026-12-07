@@ -150,7 +150,7 @@ class ProgressEventSchema(BaseModel):
     card: str = ""
     appendix: str = ""
     state: Literal["starting", "writing", "verifying", "completed", "failed", "retrying"]
-    chars: str = ""  # "1200/2500"
+    chars: str = ""  # 쓴 글자 수 "1200" — 목표 없음(E35). 옛 기록 "1200/2500"도 monitor가 읽는다
     elapsed_s: float = 0.0
 
 
