@@ -3,9 +3,13 @@
 검사(기본, 어긋나면 종료 1):
   - agent·명령·지시문(`agents/*.md`·`commands/*.md`·`prompts/*.md`·`prompts/briefs/*.md`) 머리에
     include 표지 `<!-- techdoc:include principles -->`와 원칙 파일 참조 줄이 있는가
-  - `prompts/_shared/principles.md`의 P0 블록이 `bundles/core/principles.yaml`과 같은가, 헌장·진행·참고 블록이
-    `bundles/core/rules/charter.yaml`·`guidance.yaml`과 같은가(v1.12-k6, 설계 G.3 — 생성 블록, 손으로 고치지 않음)
-  - 지시문 틀(`prompts/briefs/*.md`)에 목표·입력·산출·끝 기준·관련 규칙 id 자리가 있고, 적은 P0 id가 있는가
+  - `prompts/_shared/principles.md`의 헌장·진행·참고 블록이 `bundles/core/rules/charter.yaml`·`guidance.yaml`과
+    같은가(v1.12-k6, 설계 G.3 — 생성 블록, 손으로 고치지 않음). v1.13 k11부터 P0 블록은 없다 — 옛 P0 표지가 남아
+    있으면 실패(단계 규칙 묶음 `compile_brief`로 옮김)
+  - 지시문 틀(`prompts/briefs/*.md`)에 목표·입력·산출·끝 기준·관련 규칙 id 자리가 있고, 규칙 자리가
+    `<!-- techdoc:rules stage=… -->`(작성·덱·검토·조사 틀 — `{brief_path}`·brief_id 한 줄)이거나 적은 P0 id가 있는가
+  - 단계 규칙 묶음(v1.13 k11): 서브에이전트를 부르는 명령 문서가 `compile_brief --stage <단계>`와 영수증
+    `--receipt`를 부르는가
   - 기획 게이트(v1.12-p4, 결정 E24): 막는 명령 문서마다 첫 실행 블록이 `plan_gate check --stage <단계>`이고
     멈춤 규칙이 바로 뒤에 있는가 · 승인 하위 명령(plan_gate의 approve) 글자가 승인 명령 문서 밖에 없는가
     (콘티 승인 deck_storyboard의 approve도 같은 규칙 — `/techdoc-deck-approve` 문서에만, v1.12-h5)
@@ -222,12 +226,15 @@ def _places(root: Path) -> dict[str, list[str]]:
 
 
 def _p0_rendered(root: Path) -> tuple[str, str]:
-    """(지금 글, 생성 블록을 다시 쓴 글) — P0 블록(새 자리 표시) · 헌장·진행 블록(charter.yaml) · 참고 블록
-    (guidance.yaml). 원천 파일이 없는 블록은 그대로 둔다(일부만 둔 시험 폴더)."""
+    """(지금 글, 생성 블록을 다시 쓴 글) — 헌장·진행 블록(charter.yaml) · 참고 블록(guidance.yaml). 원천 파일이
+    없는 블록은 그대로 둔다(일부만 둔 시험 폴더). 옛 꼴(P0 표지가 남은 글)이면 P0 블록도 다시 쓴다 — 새 꼴에는
+    P0 블록을 되살리지 않는다(v1.13 k11, `check`가 옛 표지를 지적)."""
     md_path = Path(root) / PRINCIPLES_MD
     md = md_path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    new = pr.replace_block(md, P0_START, P0_END,
-                           "\n" + pr.render_p0_block(_core(root).items, _places(root)))
+    new = md
+    if P0_START in md and P0_END in md and (Path(root) / CORE_YAML).is_file():
+        new = pr.replace_block(md, P0_START, P0_END,
+                               "\n" + pr.render_p0_block(_core(root).items, _places(root)))
     rules = _core_dir(root) / "rules"
     if (rules / charter.CHARTER_FILE).is_file():
         recs = charter.charter_records(_core_dir(root))
@@ -265,12 +272,81 @@ def check_briefs(root: Path) -> list[str]:
             if not re.search(rf"^## {re.escape(f)}\s*$", t, re.M):
                 problems.append(f"{name}: 「## {f}」 자리 없음")
         if "## 관련 규칙 id" in t:
-            ids = set(re.findall(r"P0-\d{2,}", t.split("## 관련 규칙 id", 1)[1]))
-            if not ids:
-                problems.append(f"{name}: 관련 규칙 id에 P0 id 없음")
+            sec = t.split("## 관련 규칙 id", 1)[1]
+            ids = set(re.findall(r"P0-\d{2,}", sec))
+            if not ids and RULES_SLOT not in sec:
+                problems.append(f"{name}: 관련 규칙 id에 규칙 자리({RULES_SLOT} …)도 P0 id도 없음")
             unknown = sorted(ids - known) if known else []
             if unknown:
                 problems.append(f"{name}: 없는 P0 id {unknown}")
+    return problems
+
+
+# ═══ 단계 규칙 묶음(v1.13 k11, 설계 G.3) — 틀의 규칙 자리 · 명령의 compile·영수증 ═══
+
+RULES_SLOT = "<!-- techdoc:rules stage="
+_RULES_SLOT_RE = re.compile(r"<!-- techdoc:rules stage=([a-z_,]+) -->")
+BRIEF_PATH_MARK = "{brief_path}"
+# 틀 → 그 틀의 규칙 자리가 받아야 하는 단계(서식 소급은 작성 틀을 같이 쓴다)
+RULES_SLOT_BRIEFS = {"write": ("write", "enrich"), "deck": ("deck_storyboard", "deck_spec"),
+                     "review": ("review",), "research": ("research",)}
+COMPILE_CMD = "python -m scripts.compile_brief"
+# 서브에이전트를 부르는 명령 → 부르기 전에 compile하는 단계(끝 보고를 받으면 --receipt)
+COMPILE_COMMANDS = {
+    "techdoc": ("research", "write", "review"),
+    "techdoc-research": ("research",),
+    "techdoc-write": ("write",),
+    "techdoc-rewrite": ("write",),
+    "techdoc-enrich": ("enrich",),
+    "techdoc-deepdive": ("research", "write"),
+    "techdoc-resume": ("research", "write", "review"),
+    "techdoc-review": ("review",),
+    "techdoc-deck": ("deck_storyboard", "deck_spec"),
+}
+
+
+def check_rules_slots(root: Path) -> list[str]:
+    """작성·덱·검토·조사 틀의 「관련 규칙 id」 절에 규칙 자리가 단계마다 있고 `{brief_path}`·brief_id 한 줄이 있는가."""
+    from techdoc_core.rules.compile import STAGES
+
+    root = Path(root)
+    problems = []
+    for name, stages in RULES_SLOT_BRIEFS.items():
+        p = root / "prompts" / "briefs" / f"{name}.md"
+        if not p.is_file():
+            continue
+        t = p.read_text(encoding="utf-8")
+        rel = p.relative_to(root).as_posix()
+        sec = t.split("## 관련 규칙 id", 1)[1] if "## 관련 규칙 id" in t else ""
+        got = {s for m in _RULES_SLOT_RE.finditer(sec) for s in m.group(1).split(",") if s}
+        missing = [s for s in stages if s not in got]
+        if missing:
+            problems.append(f"{rel}: 규칙 자리 {RULES_SLOT}{','.join(missing)} --> 없음(관련 규칙 id 절)")
+        unknown = sorted(got - set(STAGES))
+        if unknown:
+            problems.append(f"{rel}: 규칙 자리의 모르는 단계 {unknown}")
+        if BRIEF_PATH_MARK not in sec or "brief_id" not in sec:
+            problems.append(f"{rel}: 규칙 자리에 「`{BRIEF_PATH_MARK}`를 읽고, 끝 보고에 brief_id를 적는다」 줄 없음")
+    return problems
+
+
+def check_compile_commands(root: Path) -> list[str]:
+    """서브에이전트를 부르는 명령 문서가 단계마다 `compile_brief --stage <단계>`를 부르고 영수증(--receipt)을 남기는가."""
+    root = Path(root)
+    problems = []
+    for cmd, stages in COMPILE_COMMANDS.items():
+        p = root / "commands" / f"{cmd}.md"
+        if not p.is_file():
+            continue
+        t = p.read_text(encoding="utf-8")
+        name = p.relative_to(root).as_posix()
+        if COMPILE_CMD not in t:
+            problems.append(f"{name}: 단계 규칙 묶음 compile(`{COMPILE_CMD}`) 없음")
+            continue
+        problems += [f"{name}: `{COMPILE_CMD} … --stage {st}` 없음" for st in stages
+                     if not re.search(rf"--stage {st}\b", t)]
+        if "--receipt" not in t:
+            problems.append(f"{name}: 끝 보고의 brief_id를 받는 영수증(`{COMPILE_CMD} --receipt`) 없음")
     return problems
 
 
@@ -278,12 +354,18 @@ def check(root: Path) -> list[str]:
     root = Path(root)
     problems = [f"{p.relative_to(root).as_posix()}: 머리에 include 표지 없음({INCLUDE_MARK})"
                 for p in missing_include(root)]
-    if ((root / CORE_YAML).is_file() and (root / PRINCIPLES_MD).is_file()
-            and not p0_in_sync(root)):
-        problems.append(f"{PRINCIPLES_MD.as_posix()}: 생성 블록(P0·헌장·진행·참고)이 원천"
-                        f"({CORE_YAML.as_posix()}·bundles/core/rules/charter.yaml·guidance.yaml)과 다름 "
-                        "— python -m scripts.check_prompts --sync-charter")
+    if (root / PRINCIPLES_MD).is_file():
+        md = (root / PRINCIPLES_MD).read_text(encoding="utf-8")
+        if P0_START in md or P0_END in md:
+            problems.append(f"{PRINCIPLES_MD.as_posix()}: 옛 P0 블록 표지({P0_START})가 남음 — v1.13 k11부터 P0은 "
+                            "단계 규칙 묶음(compile_brief)으로 받는다. 블록과 표지를 지운다")
+        if not p0_in_sync(root):
+            problems.append(f"{PRINCIPLES_MD.as_posix()}: 생성 블록(헌장·진행·참고)이 원천"
+                            "(bundles/core/rules/charter.yaml·guidance.yaml)과 다름 "
+                            "— python -m scripts.check_prompts --sync-charter")
     problems += check_briefs(root)
+    problems += check_rules_slots(root)
+    problems += check_compile_commands(root)
     problems += check_assembly(root)
     problems += check_plan_gate(root)
     problems += check_approve_scope(root)
@@ -452,7 +534,7 @@ def main(argv: list[str] | None = None) -> int:
             from techdoc_core.qc.config import load_config
 
             merged = pr.load_principles(load_config(args.project), core_dir=root / CORE_YAML.parent)
-            if args.print_:
+            if args.print_:  # P0 블록이 없는 새 꼴이면 아래 층이 더한 항목만 끝 절로(render_principles)
                 md = (root / PRINCIPLES_MD).read_text(encoding="utf-8").replace("\r\n", "\n")
                 sys.stdout.write(pr.render_principles(md, merged, P0_START, P0_END, places=_places(root)))
             else:

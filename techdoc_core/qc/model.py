@@ -90,6 +90,9 @@ class DocModel:
     # 사후 대조 입력(`techdoc_core.plan.trace.TraceInputs` — 책 IR·덱 IR·판 manifest, v1.12-p7 V104).
     # 기획서가 있을 때만 어댑터가 싣는다. None = 대조 대상 없음
     plan_trace: object | None = None
+    # 단계 규칙 묶음 compile 기록·전달 영수증(`techdoc_core.rules.compile.BriefInputs`, v1.13 k11 PLG-brief).
+    # None = 출력 폴더 `.techdoc/`에 compile 기록·영수증이 없음(옛 프로젝트 — 대상 없음). 카드 스키마가 아니다(곁 파일)
+    briefs: object | None = None
 
     def has_manuscript(self) -> bool:
         """원고(카드·렌더 트리·md 원고)가 있나 — 없고 기획서만 있으면 S0 기획 단계."""

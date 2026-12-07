@@ -11,7 +11,8 @@ model: inherit
 
 ## 핵심 참조 문서
 작업 시작 전 필수 로드:
-- `prompts/_shared/principles.md` — **원칙·P0 최우선 규칙(반드시 하지 말 것·반드시 할 것) — 가장 먼저 읽을 것** (F103·요구 R1-1). 메인 세션이 층을 겹친 원칙(`check_prompts --project <root> --print`)을 브리프 머리에 넣었으면 그것을 따른다
+- `prompts/_shared/principles.md` — **원칙·헌장 — 가장 먼저 읽을 것** (F103·요구 R1-1). 메인 세션이 층을 겹친 원칙(`check_prompts --project <root> --print`)을 브리프 머리에 넣었으면 그것을 따른다
+- 브리프의 단계 규칙 묶음 `{brief_path}`(v1.13 k11) — 작성(또는 서식 소급) 단계 규칙·세 물음이 든 파일. 다 읽고 따르며, 끝 보고에 그 파일 맨 위 `brief_id`를 그대로 적는다(지어내지 않음 — 파일이 없으면 「brief 없음」이라 적는다)
 - `prompts/section_write.md` — 섹션 작성 전체 흐름
 - `prompts/tech_card.md` — 기술 카드 7블록
 - `prompts/project_card.md` — 프로젝트 카드 7블록 + meta

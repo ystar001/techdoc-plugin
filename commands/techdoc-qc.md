@@ -103,7 +103,7 @@ extra:
 
 **`extra.*` 형식 검사**: 게이트가 읽는 키는 형을 본다 — 목록 자리에 문자열(`allow_heads: "결론"`), 정수 자리에 글자(`max_repeats: "abc"`), `max_repeats: 0`(1 이상이어야 함)은 키 이름을 담은 오류로 멈춘다.
 
-## 게이트 (v1.11~ — 107종)
+## 게이트 (v1.11~ — 108종)
 
 판정 수준은 **플러그인 기본값**이다. 가독성·문체 게이트는 범용 기본을 「경고」로 두고(E18), 시리즈·문서 종류 설정(`gates.level`)이 「막음」으로 올릴 수 있다. 「시범」은 합계·종료 코드 밖.
 명세의 `kinds`가 있는 게이트는 그 문서 종류에서만 돈다 — 다른 종류면 skip(「문서 종류 밖」), 합계 밖. 게이트 사전(`dicts/` 한계값·띄어쓰기 목록)은 본체 → 문서 종류 → 분야 → 시리즈 → 프로젝트(`.techdoc/dicts/`) 층 순서로 덮어쓰거나 `"extend": true`면 잇는다.
@@ -307,6 +307,14 @@ V94(문체 금지 목록 — 본체 `bundles/core/style.yaml` + 아래 층·설�
 - **V97**: 용량 상한(헤드라인 40자·글머리 5개·표 8행 5열 … 원본 표)은 알림 — 자르지 말고 장을 나누라는 안내, 알림만 있으면 경고로 낮춘다. 넘침은 덱 폴더 `overflow_report.json`에서 읽는다 — `deck_build --report-dir`(생성기 넘침 예측) · `deck_render_check --web`(웹 실측) · `deck_render_check <pptx>`(PowerPoint 렌더 실측, Windows·PowerPoint가 있을 때만 — 없으면 「건너뜀」을 확인 목록에). 그려진 글이 상자 밖이면 **막음**. 측정이 지금 덱 IR과 다르면(낡은 측정) 그 출처 지적은 알림으로 낮추고 다시 재라고 알린다.
 - **V98**: 화면 글만(발표자 노트 제외) — 기획 낱말 사전 `dicts/deck_plan_words.json`(적용 규칙은 사전 `_note`) · 자기 선언(V24·V56 꼴, `meta_self_reference.json`) → 「내용으로 바꿔 쓰기」. 강조 자리 = 차트 `highlight`(목록이면 칸마다) · 색 칸(수치 카드·kpis·흐름 단계·층의 색 자리, 카드 `tone`)의 회색 아닌 칸 · 굵게 `**…**` — 색 칸이 모두 서로 다른 뜻 색인 묶음(KPI 3색·단계별 색)은 범주 색이라 세지 않고, 표 칸 글은 색 칸이 아니다. 장마다 한 곳(`deck/roles.yaml emphasis_rule`). 글 밀도는 쓰임새(기획서 덱 절, 없으면 `extra.deck.usage`)의 밀도 단계 → `gate_limits.json` V98 안내 글자 수(상한 아님 — 나누기 안내, 숨김 장·구조 장 제외).
 - V93·V94·V95도 덱 화면 글을 읽는다(층 `덱` — `extra.terms.extra_texts` 없이 직접). V95는 시각이 있는 장의 설명 글(리드·글머리·시사점)을 본다.
+
+### 단계 규칙 전달(신규, v1.13 k11 — 설계 G.6) (1)
+
+| id | 검사 | 층 | 수준 |
+|---|---|---|---|
+| PLG-brief | 카드마다 단계 규칙 묶음(brief) 전달 영수증 — 「규칙 미전달」(영수증 없음) · 「잘못된 영수증」(brief_id가 compile 기록에 없음) · 「낡은 규칙으로 씀」(그 brief 해시 ≠ 지금 규칙으로 다시 compile한 해시) | 본체 | 경고 |
+
+입력은 출력 폴더 곁 파일 `.techdoc/compile_log.jsonl`(`python -m scripts.compile_brief`가 남김)·`.techdoc/brief_receipts.jsonl`(`--receipt`) — 카드 스키마·`writer_state.json`은 보지 않는다. 둘 다 없으면(옛 프로젝트) 「대상 없음」. 영수증이 없어도 작성은 막지 않는다(경고).
 
 ### 기존 품질 도구 흡수 (29)
 

@@ -512,7 +512,8 @@ def test_r_plan_p0_agent_never_runs_approve():
     hits = [i for i in data["items"] if text in i["text"]]
     assert len(hits) == 1 and hits[0]["kind"] == "must_not" and "결정 E24" in hits[0]["source"]
     md = (PLUGIN / "prompts" / "_shared" / "principles.md").read_text(encoding="utf-8")
-    assert text in md
+    # v1.13 k11: P0 블록 대신 새 자리 PR-01(진행 헌장)이 principles.md 진행 블록에
+    assert "**PR-01** 에이전트는 사용자 전용 승인 명령" in md
 
 
 def _derived(out: Path, files: dict, sha="__plan__") -> None:

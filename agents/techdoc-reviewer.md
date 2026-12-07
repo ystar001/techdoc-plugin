@@ -12,7 +12,8 @@ model: inherit
 > document quality(논문형 서술·중복 요약·리스트 비율·인라인 계층번호·들여쓰기 평탄화) 정량 측정은 `scripts/check_quality.py`의 서식 게이트(`scripts/format_gate.py`)가 담당한다 — self_model 카드는 `--strict`로 구조 결함을 FAIL 차단, optional `--baseline`으로 재작성 회귀(REF·수치·분량) 검사. reviewer는 이 형식 지표를 재측정하지 않고 판단·분석 품질에 집중한다. (findings F27·F28·F30)
 
 ## 핵심 참조 문서
-- `prompts/_shared/principles.md` — **원칙·P0 최우선 규칙 — 가장 먼저 읽을 것** (F103·요구 R1-1). P0 어긋남은 「반드시」로 지적하고 지적에 P0 id를 단다
+- `prompts/_shared/principles.md` — **원칙·헌장 — 가장 먼저 읽을 것** (F103·요구 R1-1). 헌장·`[반드시]` 규칙 어긋남은 「반드시」로 지적하고 지적에 규칙 id(옛 P0 id도 됨)를 단다
+- 브리프의 단계 규칙 묶음 `{brief_path}`(v1.13 k11) — 검토 단계 규칙·세 물음이 든 파일. 다 읽고 판정 기준으로 쓰며, 끝 보고에 그 파일 맨 위 `brief_id`를 그대로 적는다(지어내지 않음 — 파일이 없으면 「brief 없음」)
 - `prompts/review_tech.md` — 기술 도메인 체크리스트
 - `prompts/review_market.md` — 시장·산업 도메인
 - `prompts/review_policy.md` — 정책 도메인

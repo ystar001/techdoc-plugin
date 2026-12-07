@@ -54,7 +54,18 @@ writer를 부르기 전에 메인 세션이 브리프를 조립한다.
 
 1. `python -m scripts.check_prompts --project <project_root> --print` — 층을 겹친 원칙(P0 + 분야 낱말). 종료 코드가 0이 아니면 멈추고 오류를 보고한다.
 2. 지시문 틀 `prompts/briefs/deck.md`의 `{…}` 자리를 채운다 — 입력에 기획서 덱 절의 **쓰임새(usage)·이야기 구조·흐름 항목과 그 근거·시각**(결정 E25), 덱 뼈대, 쓰임새 기본 틀(`bundles/core/deck/usages.yaml`)을 넣는다.
-3. 브리프 = ① 1의 출력 전문 ② 채운 틀 ③ 지시문 `prompts/deck_storyboard.md`.
+3. 브리프 = ① 1의 출력 전문 ② 채운 틀 ③ 지시문 `prompts/deck_storyboard.md`. 틀의 `{brief_path}`는 아래 콘티 단계 compile 출력 첫 줄.
+
+단계 규칙 묶음과 영수증(v1.13 k11) — writer를 부르기 전에 한 번 compile한다(병렬 writer는 같은 파일). 덱 원칙 DP 규칙과 작성 영향 디자인 규칙이 들어 있다.
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage deck_storyboard
+# writer 끝 보고의 brief_id를 받으면(대상 = 콘티 파일 이름, $BRIEF_ID = 끝 보고의 값):
+python -m scripts.compile_brief --receipt --run "$OUTPUT_DIR" --target "$STORYBOARD_FILE" --stage deck_storyboard --brief-id "$BRIEF_ID"
+```
+
+- 종료 코드가 0이 아니면(compile) 오류를 보고하고 멈춘다. 영수증 종료 1(모르는 brief_id)이면 사용자에게 알린다. 끝 보고에 brief_id가 없으면 영수증을 쓰지 않는다.
 
 - 산출: `$DECK_DIR/storyboard_<장>.md`(콘티 표 · 도표 배정표 · 장 끝 요약). 장마다 「메시지」 칸 = 흐름의 메시지 id(`plan_msg`). **흐름에 없는 메시지를 새로 만들지 않는다** — 바꾸려면 기획서 개정.
 - 긴 원고는 장마다 writer 하나로 **병렬** 작성할 수 있다(한 메시지 안에서 Agent 여러 개, 같은 ①을 넣음). **도판(그림 중심 장의 SVG)은 병렬로 맡기지 않는다** — 메인 세션이 직접 만들거나 직접 검수한다.
@@ -98,7 +109,15 @@ cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.deck_storyboard check --doc "$OUTPUT_DIR"     # 종료 0이 아니면 ④를 시작하지 않는다(②′로)
 ```
 
-- 브리프 = 위 ② 조립(같은 원칙 출력·`prompts/briefs/deck.md`) + 지시문 `prompts/deck_spec.md` + 본보기 `bundles/core/deck/samples.yaml` + 승인된 콘티 파일.
+- 브리프 = 위 ② 조립(같은 원칙 출력·`prompts/briefs/deck.md`) + 지시문 `prompts/deck_spec.md` + 본보기 `bundles/core/deck/samples.yaml` + 승인된 콘티 파일. 틀의 `{brief_path}`는 설계 단계 묶음:
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage deck_spec
+# writer 끝 보고의 brief_id를 받으면(대상 = 설계 파일 이름):
+python -m scripts.compile_brief --receipt --run "$OUTPUT_DIR" --target "$SPEC_FILE" --stage deck_spec --brief-id "$BRIEF_ID"
+```
+
 - 산출: `$DECK_DIR/spec_<장>.yaml` — 콘티 장 번호·차례·헤드라인·`plan_msg`를 그대로. 장마다 writer 하나로 병렬 가능(도판은 병렬 금지). 설정 `specs`에 차례대로 적는다.
 - 각 writer는 맡은 설계 파일을 `deck_build … --formats pptx`로 빌드해 경고(`!`) 0까지 고친다 — 넘치면 글자를 줄이지 말고 장을 나누고, 나눈 장은 콘티에도 되돌려 적는다(콘티가 바뀌면 다시 승인).
 

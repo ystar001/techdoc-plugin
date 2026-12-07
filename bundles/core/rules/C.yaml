@@ -13,6 +13,7 @@ changes:
   origin:
   - E28
 - {date: '2026-12-01', change: 'k6 설계 D.5 이름 규칙 — QC-101~107', origin: [E28]}
+- {date: '2026-12-07', change: 'v1.13 k11 — QC-108(요약의 조건 보존) 등록', origin: [E31]}
 rules:
 # ── k6 설계 D.5 이름 규칙(헌장을 받침) ──
 - id: QC-101
@@ -164,6 +165,30 @@ rules:
   - {date: '2026-12-01', change: '설계 D.5 이름 규칙 등록 — P0-01의 「빈자리로 보고」를 산문 밖으로', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
   rel: {refines: [K-06]}
   tests: [tests/test_charter_k6.py::test_every_p0_mapped]
+- id: QC-108
+  title: 요약에 옮긴 값은 조건과 함께
+  level: S
+  statement: 요약·결론·표 머리글로 옮긴 값에는 본문에서 그 값에 붙은 조건(대상·환경·시기·시험 주체)을 함께 옮긴다.
+  rationale: >-
+    요약만 읽는 독자가 많아, 본문에서는 조건이 붙어 있던 값이 요약에서 조건 없이 한 숫자로 남으면 다른 조건의
+    값으로 잘못 쓰인다(QC-101의 요약 쪽). Q1-002가 요약에 없는 값을 막는다면, 이 규칙은 있는 값의 조건이 빠지는
+    것을 막는다. 조건을 다 옮기기 어려우면 값을 빼지 말고 조건이 가장 크게 갈리는 하나라도 남긴다(K-03).
+  examples:
+    bad: ["요약: 문턱 제어 관수는 물을 25% 아낀다. (본문은 사양토 25%, 식토 11%)"]
+    good: ["요약: 문턱 제어 관수는 사양토에서 물을 25%, 식토에서 11% 아꼈다."]
+  scope: {layer: core, areas: [C], stages: [write, enrich, edition, review]}
+  core: [품질, 일관성]
+  exceptions: {deviation: free, allowed_when: '조건이 하나뿐이고 요약 바로 앞 문장이 그 조건을 밝힌 경우'}
+  achieve:
+  - {means: inject, stage: write}
+  check:
+  - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
+  effective: {since: 1.13.0, grace_until: null}
+  lifecycle: {status: active, since: 1.13.0}
+  history:
+  - {date: '2026-12-07', change: 'k11 — 설계 D.5 이름 규칙 꼴로 등록(요약의 조건 보존 규칙이 없어 새로)', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k11)}
+  rel: {refines: [QC-101, Q1-002]}
+  tests: [tests/test_compile_brief_k11.py::test_k11_write_brief_has_core_rules]
 - id: Q1-002
   title: 요약은 본문에 없는 것을 말하지 않음
   level: M1

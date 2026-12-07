@@ -217,10 +217,20 @@ def default_dispatcher(chunk_id: str, output_dir: Path) -> dict:
     Future v1.3.x: 메인 loop prompt가 이 hint를 받아 슬래시 명령 invoke + result 기록.
     """
     hint = CHUNK_TO_COMMAND_HINT.get(chunk_id, "")
-    return {
+    out = {
         "result": "success",  # MVP — 실제 실행 결과는 loop prompt에서 갱신
         "duration_s": 0,
         "quality_fail": 0,
         "quality_warn": 0,
         "command_hint": hint,
     }
+    # 단계 규칙 묶음(k11) — 같은 실행의 chunk는 같은 brief를 다시 쓴다. compile이 실패해도 chunk는 막지 않는다
+    # (영수증이 없으면 qc PLG-brief가 경고만 낸다)
+    try:
+        brief = chunks.chunk_brief(output_dir, chunk_id)
+    except Exception as e:  # 규칙 묶음 오류로 autopilot을 멈추지 않는다
+        out["brief_error"] = str(e)
+    else:
+        if brief is not None:
+            out["brief_path"] = str(brief.path)
+    return out

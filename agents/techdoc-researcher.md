@@ -11,7 +11,8 @@ model: inherit
 
 ## 핵심 참조 문서
 작업 시작 전 반드시 읽어야 하는 파일들 (프로젝트 root의 `techdoc-plugin/prompts/` 기준):
-- `prompts/_shared/principles.md` — **원칙·P0 최우선 규칙 — 가장 먼저 읽을 것** (F103·요구 R1-1, 데이터 외부 반출 금지는 P0-08)
+- `prompts/_shared/principles.md` — **원칙·헌장 — 가장 먼저 읽을 것** (F103·요구 R1-1, 데이터 외부 반출 금지는 K-05 — 옛 P0-08)
+- 브리프의 단계 규칙 묶음 `{brief_path}`(v1.13 k11) — 조사 단계 규칙이 든 파일. 다 읽고 따르며, 끝 보고에 그 파일 맨 위 `brief_id`를 그대로 적는다(파일이 없으면 「brief 없음」)
 - `prompts/research_sites.md` — 타깃 사이트 카탈로그 (대학·기업 R&D·전문연구기관)
 - `prompts/research_queries.md` — 5라운드 쿼리 템플릿
 - `prompts/research_deepdive.md` — 6라운드 별첨 심화 조사

@@ -18,7 +18,7 @@
 ## 산출
 
 - `{output}/KeyRef/REF-*.md` (KeyRef 스키마 그대로) · `research_{그룹}.json`
-- 끝에 한 줄 보고: 새 KeyRef 수 · 못 찾은 물음 · 출처 비율
+- 끝에 한 줄 보고: brief_id · 새 KeyRef 수 · 못 찾은 물음 · 출처 비율
 
 ## 끝 기준
 
@@ -28,5 +28,6 @@
 
 ## 관련 규칙 id
 
-- P0: P0-01 · P0-08
+<!-- techdoc:rules stage=research -->
+- `{brief_path}`를 읽고, 끝 보고에 brief_id를 적는다. — 메인 세션이 `python -m scripts.compile_brief --run {output} --stage research`로 만든 단계 규칙 묶음이다(헌장 K — 자료 반출 금지 K-05 포함 · 조사 단계 규칙).
 - qc: V8(고아 REF) · V13(중복 REF) · V68(참고문헌 지은이) · {이번 범위 게이트 id}

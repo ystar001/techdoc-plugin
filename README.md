@@ -178,7 +178,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── techdoc-plan.md       techdoc-plan-approve.md   # v1.12 S0 기획·승인(승인은 사용자 전용, 결정 E24)
 │   ├── techdoc-deck.md       techdoc-deck-approve.md   # v1.12-h5 발표자료·콘티 승인(승인은 사용자 전용, 결정 E23·E25)
 │   ├── techdoc-enrich.md                                 # ⭐ v1.9.x (서식 소급 개선, F25)
-│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 107종 (F85·F86·F75·F82·F71)
+│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 108종 (F85·F86·F75·F82·F71, v1.13 PLG-brief)
 │   ├── techdoc-demo.md       techdoc-update.md          # ⭐ v1.1.0
 │   ├── techdoc-new.md                                   # v1.12.1 새 프로젝트 만들기(폴더·CLAUDE.md·설정·기획서 틀)
 │   ├── techdoc-export-wiki.md                           # ⭐ v1.1.0
@@ -214,7 +214,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── qc.py   bundle_split.py   check_public_boundary.py   # v1.11.0 (F85)
 │   ├── review_rules.py                           # v1.12 관점별 사람 검토 규칙 → reviewer 지시문 자리 (F104 ③)
 │   ├── qc_fix.py                                 # v1.12 본체 교정기 실행 — 기본 dry-run·지적 꼴·멱등 (F105 부분·F104 ④)
-│   ├── check_prompts.py                          # v1.12 원칙 include 표지 lint·P0 블록 동기·층 겹친 원칙 출력 (F103·R1-1)
+│   ├── check_prompts.py                          # v1.12 원칙 include 표지 lint·헌장 블록 동기·층 겹친 원칙 출력 (F103·R1-1) · v1.13 규칙 자리·compile 호출 검사
+│   ├── compile_brief.py                          # v1.13 단계 규칙 묶음(brief) compile·전달 영수증 (k11, 설계 G.2~G.6)
 │   ├── plan_gate.py                              # v1.12 기획 승인 도장·낡음·개정 영향 보고·단계 게이트·목차 파생 outline·기존 프로젝트 이전 migrate (결정 E24)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
 │   ├── deck_outline.py                           # v1.12 책 IR → 결정적 덱 뼈대 deck_outline.json, 기획서 덱 흐름 실음 (결정 E23-1)
@@ -246,7 +247,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │           └── log.py
 │
 ├── bundles/                                     # v1.11.0 규칙·게이트 묶음 (배포 ZIP 포함)
-│   ├── core/     gates.yaml · rules/ · dicts/ · quality_questions.yaml  # 품질 물음(E35, v1.13 — 세 물음 + 세부, kinds.regulation) · 본체 게이트 명세 107종 · 본체 규칙 정본 297건(rules/<영역>.yaml, 규칙 기록 꼴 — v1.12-k5부터 손 정본, 옛 생성물 rules.yaml 없앰) · 사전 · v1.12-k6 헌장 17조 rules/charter.yaml(K 8·PR 4·G 5)·참고 rules/guidance.yaml·본체 덱 규칙 rules/DP.yaml·설계 D.5 이름 규칙(영역 파일)
+│   ├── core/     gates.yaml · rules/ · dicts/ · quality_questions.yaml  # 품질 물음(E35, v1.13 — 세 물음 + 세부, kinds.regulation) · 본체 게이트 명세 108종 · 본체 규칙 정본 297건(rules/<영역>.yaml, 규칙 기록 꼴 — v1.12-k5부터 손 정본, 옛 생성물 rules.yaml 없앰) · 사전 · v1.12-k6 헌장 17조 rules/charter.yaml(K 8·PR 4·G 5)·참고 rules/guidance.yaml·본체 덱 규칙 rules/DP.yaml·설계 D.5 이름 규칙(영역 파일, v1.13 QC-108 요약의 조건 보존)
 │   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
 │   │             tokens_rules.yaml                        # v1.12-k6 규칙 설정값 토큰(첫 풀이 단위·정착 약어·덱 헤드라인 꼴 — CSS로 나가지 않음)
 │   │             tokens_deck.yaml · themes/deck/          # v1.12 덱 토큰(16:9·본문 영역·글자 크기)·웹북과 같은 이름의 덱 테마 4종 (E23-1)
@@ -265,13 +266,13 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── card_id.py  keyref_normalize.py                    # v1.10.2 (F101·F78)
 │   ├── terms.py                                         # v1.12 용어 대장·문체 목록 층 로더 (D6, F94 — V93·V94가 읽음)
 │   ├── principles.py                                    # v1.12 P0 최우선 규칙 층 로더·P0 블록 렌더 (D16, F103·R1-1)
-│   ├── rules/    schema · loader · status · exceptions · legacy_view · charter · wording · review_facts  # v1.12-k4 규칙 기록 꼴 techdoc-rule/2·층 로더(옛 rules.yaml·principles.yaml 읽기)·계산 집행 상태·예외·오탐 판정·정정 대장 읽기 · v1.12-k5 옛 꼴 보기(규칙 기록 ↔ 옛 규칙 명세 행) · v1.12-k6 헌장·참고 생성 블록·P0 → 새 자리·문구 lint L10~L12·검토 지적 사실 추가 검사 (결정 E28)
+│   ├── rules/    schema · loader · status · exceptions · legacy_view · charter · wording · review_facts · compile  # v1.13 k11 compile — 단계 규칙 묶음(brief)·영수증 · v1.12-k4 규칙 기록 꼴 techdoc-rule/2·층 로더(옛 rules.yaml·principles.yaml 읽기)·계산 집행 상태·예외·오탐 판정·정정 대장 읽기 · v1.12-k5 옛 꼴 보기(규칙 기록 ↔ 옛 규칙 명세 행) · v1.12-k6 헌장·참고 생성 블록·P0 → 새 자리·문구 lint L10~L12·검토 지적 사실 추가 검사 (결정 E28)
 │   ├── plan/     model · parse · hashing · gate · migrate · trace   # v1.12 기획서 techdoc-plan/1 모델·결정적 파서·정규화 해시·승인 게이트·기존 프로젝트 이전 골격·사후 대조 V104 (결정 E24)
 │   ├── ordering.py                                      # v1.12 장·부 자연 정렬·장 헤딩 (IR·웹북 공용, F83)
 │   ├── textnum.py                                       # v1.12-h4 글 속 숫자 찾기·정규화(쉼표·전각·만/억/조) — 덱 수치 대조 V96과 판 사실 보존(i4)이 같은 함수
 │   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
 │   ├── qc/       config · model · adapters · adapters_plan · card_text · registry · engine · numbering · prose · dicts · math_hangul · recurring   # v1.11 게이트 엔진 (recurring: v1.12 반복 실수 후보 집계 --recurring · adapters_plan: v1.12 기획서 → V101~V104)
-│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms · plan · plan_trace · deck   # 게이트 107종 (deck: v1.12-h4 V96~V98)
+│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms · plan · plan_trace · deck · brief   # 게이트 108종 (deck: v1.12-h4 V96~V98, brief: v1.13 PLG-brief)
 │   │   ├── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
 │   │   └── fixers/ ledger · terms · abbr_origin · figure_call   # v1.12 본체 교정기 4종(규칙 id·멱등·dry-run 기본, D18)
 │   ├── bundles/  schema · loader · review                 # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트) · v1.12 검토 관점(D9)
@@ -391,7 +392,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │ Layer 3  품질·진단·마이그레이션                          │
 │   check_quality.py (Phase A 23지표)                      │
 │   verify_cards.py (카드 분량·종결부, v1.10.2)            │
-│   qc.py + techdoc_core.qc (게이트 엔진 107종, v1.11.0~)   │
+│   qc.py + techdoc_core.qc (게이트 엔진 108종, v1.11.0~)   │
 │   techdoc_core.qc.legacy (check_quality·format_gate·     │
 │     verify_cards 측정 공유 — 세 CLI는 래퍼, v1.11.0)     │
 │   techdoc_core.terms (용어 대장·문체 목록 로더, v1.12)   │
@@ -413,6 +414,8 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   dedupe_keyref.py (KeyRef 중복 후보·병합, v1.10.2)      │
 │   keyref_tidy.py (긴 발췌 → 본문 절, v1.12 F106)         │
 │   generate_chart.py (차트 5종)                           │
+│   compile_brief.py + techdoc_core.rules.compile          │
+│     (단계 규칙 묶음·전달 영수증, v1.13 k11)              │
 │   wiki/builders/* (vault 페이지 빌더 7종, v1.1.0)        │
 │   techdoc_core.plan.{migrate,trace} (이전·사후 대조, v1.12)│
 │   deck_outline.py + techdoc_core.deck.outline (덱 뼈대)  │
@@ -1080,7 +1083,7 @@ techdoc_auto: true
 | **재실행** | `/techdoc-resume` | 단계 단위 | 가변 |
 | | `/techdoc-rewrite` | **카드 단위** ⭐ | 2~3분 |
 | | `/techdoc-enrich` | **서식 소급 개선** (내용 보존, F25) ⭐ | 1~2분 |
-| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물 — 프로젝트 루트든 출력 폴더 자신이든, 설정 `paths:`가 없으면 `<루트>/output` → 루트 → 바로 아래 원고 폴더 하나를 찾음, 검증 F3 V-19), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 107종(가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104·덱 V96~V98 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함; v1.12.1 — V95는 도표 설명의 안내 틀 문장·값 옮김 문장을 문장마다, V64는 약어 규약 설정이 없는 문서에도 장·카드 첫 등장 괄호 풀이를 범용 규칙(경고)으로, V87은 「각 카드」 꼴 「카드」 낱말·내부 id 제목까지) (v1.11.0) | 수 초~1분 |
+| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물 — 프로젝트 루트든 출력 폴더 자신이든, 설정 `paths:`가 없으면 `<루트>/output` → 루트 → 바로 아래 원고 폴더 하나를 찾음, 검증 F3 V-19), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 108종(단계 규칙 전달 영수증 PLG-brief(v1.13)·가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104·덱 V96~V98 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함; v1.12.1 — V95는 도표 설명의 안내 틀 문장·값 옮김 문장을 문장마다, V64는 약어 규약 설정이 없는 문서에도 장·카드 첫 등장 괄호 풀이를 범용 규칙(경고)으로, V87은 「각 카드」 꼴 「카드」 낱말·내부 id 제목까지) (v1.11.0) | 수 초~1분 |
 | | `/techdoc-deepdive` | **별첨 개별** ⭐ | 10~15분 |
 | **Wiki** ⭐ | `/techdoc-export-wiki` | LLM Wiki 변환·누적 | 1~2분 |
 | **Notion** ⭐ | `/techdoc-export-notion` (v1.2.0) | TechDoc 보고서 → Notion publish (페이지 계층 + KeyRef DB) | 30초~3분 |

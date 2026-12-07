@@ -18,16 +18,17 @@
 
 ## 산출
 
-- `{output}/{관점}_review.json` (reviewer 출력 스키마 그대로) — 지적마다 규칙 id(P0 id·qc 규칙 id)를 단다
-- 끝에 한 줄 보고: 「반드시」 지적 수 · 「권장」 수 · 원문과 부딪혀 되물은 것
+- `{output}/{관점}_review.json` (reviewer 출력 스키마 그대로) — 지적마다 규칙 id(brief의 규칙 id·옛 P0 id·qc 규칙 id)를 단다
+- 끝에 한 줄 보고: brief_id · 「반드시」 지적 수 · 「권장」 수 · 원문과 부딪혀 되물은 것
 
 ## 끝 기준
 
-- P0 어긋남은 빠짐없이 「반드시」로 지적
+- brief의 `[반드시·고정]`·`[반드시]` 규칙 어긋남은 빠짐없이 「반드시」로 지적
 - 지적마다 위치·근거(원문 또는 규칙 id)·고칠 방향이 있음 — 근거 없는 취향 지적 0
 - 원문과 부딪히는 제안은 하지 않음(판단 우선순위: 원문 > 확정 규칙 > 사용자 결정 > 검토자 제안)
 
 ## 관련 규칙 id
 
-- P0: P0-01 ~ P0-13 전부
+<!-- techdoc:rules stage=review -->
+- `{brief_path}`를 읽고, 끝 보고에 brief_id를 적는다. — 메인 세션이 `python -m scripts.compile_brief --run {output} --stage review --perspective {관점}`으로 만든 단계 규칙 묶음이다(헌장 K·검토 단계 규칙·세 물음 — 세 물음은 절마다 판정한다).
 - qc: V93 · V94 · V95 · {관점 규칙 id(review_rules 출력)}

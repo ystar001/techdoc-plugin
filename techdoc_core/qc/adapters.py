@@ -356,6 +356,8 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         from techdoc_core.plan.trace import load_trace_inputs
 
         trace = load_trace_inputs(cfg.paths.cards.parent)
+    from techdoc_core.rules.compile import load_brief_inputs
+
     return DocModel(
         root=Path(root),
         kind=cfg.kind,
@@ -380,4 +382,5 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         plan=plan,
         plan_error=plan_error,
         plan_trace=trace,
+        briefs=load_brief_inputs(cfg.paths.cards.parent),
     )

@@ -41,6 +41,19 @@ if $OUTPUT_DIR/research_round_*.json 존재:
 실행: /techdoc-research --outline ...
 ```
 
+### 단계 규칙 묶음과 영수증 (v1.13 k11)
+
+재실행하는 단계가 서브에이전트를 부르면(조사·작성·검토) 그 명령의 「단계 규칙 묶음과 영수증」을 따른다 — 부르기 전에 compile하고 끝 보고의 `brief_id`로 영수증을 남긴다. 규칙이 처음 실행 때와 같으면 기록된 brief 파일이 그대로 나오고, 바뀌었으면 새 해시의 brief가 나온다(보고에 「규칙 묶음이 달라짐」을 적는다).
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage research   # --from research
+python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage write      # --from write
+python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage review --perspective "$DOMAIN"   # --from review
+# 끝 보고의 brief_id를 받으면($CARD_ID·$BRIEF_ID = 끝 보고의 카드 id·brief_id):
+python -m scripts.compile_brief --receipt --run "$OUTPUT_DIR" --target "$CARD_ID" --stage write --brief-id "$BRIEF_ID"
+```
+
 작성 산출 정본은 카드 꼴(`$OUTPUT_DIR/cards/*_card.json` + 진행 기록 `writer_state.json`, 검증 V-62)이다. 아래 각 단계는 카드 꼴이 기본이고, 카드 없이 `document_draft.json`·`document_final.json`만 있는 기존 폴더는 「옛 standard 원고」 줄을 따른다.
 
 ### `--from write`

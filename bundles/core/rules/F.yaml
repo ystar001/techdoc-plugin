@@ -13,6 +13,7 @@ changes:
   origin:
   - E28
 - {date: '2026-12-01', change: 'k6 설계 C.5 ①·D.5 — QF-007~013 등록, Q7-030b 물러남(replaced_by QF-007)', origin: [E28]}
+- {date: '2026-12-07', change: 'v1.13 k11 — QF-008·QF-009 주입 수단 보충(지시문 복사 문단을 단계 규칙 묶음으로)', origin: [E31]}
 rules:
 # ── k6 설계 C.5 ① 도표 설명(금지 쪽 극성) · D.5 이름 규칙 ──
 - id: QF-007
@@ -28,6 +29,7 @@ rules:
     이 규칙의 위반이 아니다.
   examples:
     bad:
+    - 그림 2-1의 왼쪽에는 센서, 오른쪽에는 제어기가 있고, 흐름은 측정에서 관수로 이어진다(배치·구성 요소 나열·「흐름은 ~로 이어진다」 모두 옮기기).
     - 표 3-1에는 다섯 개의 열과 네 개의 행이 있다. 첫 행은 준비 단계, 둘째 행은 설치 단계를 보인다.
     - 이 표가 답하는 물음은 어느 방식이 싼가이다. 이 표의 뜻은 B 방식이 싸다는 것이다.
     good:
@@ -49,6 +51,7 @@ rules:
   review_by: {release: 1.13.0, trigger: V95 정밀도 < tok.rules.precision_min}
   history:
   - {date: '2026-12-01', change: 'P0-11·Q7-030b를 사용자 결정 꼴로(금지 쪽 극성, 설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-07', change: 'k11 — 나쁜 예 맨 앞에 배치·구성 나열·흐름 서술 꼴(지시문 복사 문단의 표지를 단계 규칙 묶음으로 옮김, 뜻 같음)', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k11)}
   rel: {supersedes: [P0-11, Q7-030b], refines: [Q2-016]}
   tests: [tests/test_charter_k6.py::test_qf007_must_not_no_explain_required, tests/test_r6_v95_captions.py]
 - id: QF-008
@@ -59,10 +62,13 @@ rules:
   rationale: 도표가 스스로 말하면 덧붙인 글은 되풀이다. 판단이 있을 때만 한 번 쓴다 — 답하는 물음과 그 뜻.
   scope: {layer: core, areas: [F], deliverables: [원고, 웹북, PDF, 수준별 판], stages: [write, figure, enrich, edition, review]}
   core: [쉬운 말]
+  achieve:
+  - {means: inject, stage: write}
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
   history:
   - {date: '2026-12-01', change: '사용자 결정 꼴 — 설명 필수를 없앰(설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-07', change: 'k11 — 주입 수단(achieve inject) 보충, 지시문 복사 문단을 단계 규칙 묶음으로', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k11)}
 - id: QF-009
   alias: [P0-11]
   title: 잘못 읽힐 위험에는 조건 한 문장
@@ -72,12 +78,15 @@ rules:
   scope: {layer: core, areas: [F], deliverables: [원고, 웹북, PDF, 수준별 판], stages: [write, figure, enrich, edition, review]}
   core: [품질]
   exceptions: {deviation: free, allowed_when: ''}
+  achieve:
+  - {means: inject, stage: write}
   check:
   - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
   effective: {since: 1.12.0, grace_until: null}
   lifecycle: {status: active, since: 1.12.0}
   history:
   - {date: '2026-12-01', change: '사용자 결정 꼴 — 위험할 때만 조건(설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-07', change: 'k11 — 주입 수단(achieve inject) 보충, 지시문 복사 문단을 단계 규칙 묶음으로', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k11)}
 - id: QF-010
   title: 척도가 허락하는 비교만
   level: M1

@@ -161,9 +161,14 @@ def test_every_p0_mapped(records):
     assert {k: set(v) for k, v in places.items()} == APPENDIX_1
     for rid in {x for v in APPENDIX_1.values() for x in v}:
         assert rid in records, rid
-    # P0 블록 줄에 새 자리가 실린다
+    # P0 줄에 새 자리가 실린다 — v1.13 k11부터 principles.md에는 P0 블록이 없고(단계 규칙 묶음으로), 같은 렌더가
+    # 아래 층 P0을 --print 끝 절로 낼 때 쓰인다
     md = (PROMPTS / "_shared" / "principles.md").read_text(encoding="utf-8")
-    assert re.search(r"\*\*P0-11\*\*.*새 자리 QF-007·QF-008·QF-009", md)
+    assert "<!-- techdoc:p0-start -->" not in md
+    line = merge_layers([("core", CORE / "principles.yaml")]).items
+    from techdoc_core.principles import render_p0_block
+
+    assert re.search(r"\*\*P0-11\*\*.*새 자리 QF-007·QF-008·QF-009", render_p0_block(line, places))
 
 
 def test_legacy_p0_level_from_alias(tmp_path):

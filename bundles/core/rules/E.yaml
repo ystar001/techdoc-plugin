@@ -13,6 +13,7 @@ changes:
   origin:
   - E28
 - {date: '2026-12-01', change: 'k6 설계 D.5 이름 규칙 — QE-103·QE-104·QE-110~117·QE-119, Q5-055(QE-101)·Q5-004(QE-102) active', origin: [E28]}
+- {date: '2026-12-07', change: 'v1.13 k11 — QE-104·Q5-002 단계 범위·주입 수단 보충(단계 규칙 묶음)', origin: [E31]}
 rules:
 # ── k6 설계 D.5 이름 규칙(헌장 K-07을 받침) ──
 - id: QE-103
@@ -51,12 +52,13 @@ rules:
   examples:
     bad: ["대장이 「관측 지점」으로 정했는데 4장에서 「측점」을 쓴다."]
     good: ["문서 전체에서 「관측 지점」만 쓴다."]
-  scope: {layer: core, areas: [E]}
+  scope: {layer: core, areas: [E], stages: [write, enrich, edition, review]}
   core: [일관성]
   exceptions: {deviation: record, allowed_when: '직접 인용 안의 원문 낱말'}
   achieve:
   - {means: template, ref: scripts/extract_glossary.py}
   - {means: fixer, ref: FX-terms}
+  - {means: inject, stage: write}
   check:
   - {means: gate, ref: V93, action: 경고}
   enforcement:
@@ -66,6 +68,7 @@ rules:
   review_by: {release: 1.13.0, trigger: 대장 늘 생성·「대장 없음」 경고(k11) 들어옴}
   history:
   - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — P0-06, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-07', change: 'k11 — 단계 범위·주입 수단 보충(옛 P0-06을 단계 규칙 묶음으로)', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k11)}
   rel: {supersedes: [P0-06]}
   tests: [tests/test_charter_k6.py::test_every_p0_mapped]
 - id: QE-110
@@ -903,9 +906,12 @@ rules:
     layer: core
     areas:
     - E
+    stages: [write, enrich, edition, review, deck_storyboard, deck_spec]
   core:
   - 쉬운 말
   legacy_area: Q5
+  achieve:
+  - {means: inject, stage: write}
   check:
   - means: gate
     ref: V3
@@ -926,6 +932,7 @@ rules:
     - E28
     decided_by: 사용자
     method: 일괄 이전
+  - {date: '2026-12-07', change: 'k11 — 단계 범위·주입 수단 보충(제작 용어 금지를 작성·서식 소급·덱 단계 묶음으로)', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k11)}
 - id: Q5-003
   title: 한자를 쓰지 않음
   level: S

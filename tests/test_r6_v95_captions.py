@@ -31,9 +31,13 @@ def _v95(model):
     return REGISTRY["V95"](model)
 
 
-def test_r6_writer_prompts_have_caption_meaning_rule():
-    """R6-2 — 작성 지시문 셋과 별첨 지시문 둘이 도표 설명 규칙을 싣는다. v1.12-k6(설계 C.5 ①)부터 사용자 결정
-    꼴 — 「결론과 읽는 법을 쓴다」(설명 필수)에서 「짜임·읽는 법·값을 옮기지 않는다」(QF-007, 금지 쪽)로."""
+def test_r6_writer_prompts_have_caption_meaning_rule(tmp_path):
+    """R6-2 — 작성 지시문 셋과 별첨 지시문 둘이 도표 설명 규칙을 가리킨다. v1.12-k6(설계 C.5 ①)부터 사용자 결정
+    꼴 — 「결론과 읽는 법을 쓴다」(설명 필수)에서 「짜임·읽는 법·값을 옮기지 않는다」(QF-007, 금지 쪽)로.
+    v1.13 k11: 규칙 본문은 지시문에서 단계 규칙 묶음(brief)으로 옮겼다 — 지시문은 규칙 id 한 줄, 작성 단계 brief에
+    QF-007~009 statement와 배치·구성 나열·흐름 서술 꼴의 나쁜 예가 실린다."""
+    from techdoc_core.rules.compile import compile_brief
+
     for name in (
         "tech_card.md",
         "project_card.md",
@@ -42,17 +46,14 @@ def test_r6_writer_prompts_have_caption_meaning_rule():
         "appendix_project.md",
     ):
         text = (PROMPTS / name).read_text(encoding="utf-8")
-        assert "짜임·읽는 법·값을 글로 옮기지 않는다" in text, name
+        assert "단계 규칙 묶음(brief)에 있음" in text, name
         assert "말하는 결론과 읽는 법" not in text, name
-        for must in (
-            "QF-007",
-            "QF-008",
-            "QF-009",
-            "왼쪽·오른쪽·위·아래 배치",
-            "구성 요소 나열",
-            "흐름은 ~로 이어진다",
-        ):
+        for must in ("QF-007", "QF-008", "QF-009"):
             assert must in text, (name, must)
+    brief = compile_brief(tmp_path, "write").path.read_text(encoding="utf-8")
+    assert "짜임·읽는 법·값을 글로 옮기지 않는다" in brief
+    for must in ("**QF-008**", "**QF-009**", "왼쪽에는", "구성 요소 나열", "흐름은 ~로 이어진다"):
+        assert must in brief, must
 
 
 def test_r6_v95_layout_only_caption_flagged():

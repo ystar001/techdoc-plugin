@@ -220,6 +220,15 @@ def render_principles(md: str, principles: Principles,
                       start: str = "<!-- techdoc:p0-start -->",
                       end: str = "<!-- techdoc:p0-end -->",
                       places: dict[str, list[str]] | None = None) -> str:
-    """principles.md 글에 층을 겹친 P0 블록과 낱말을 넣은 글(프로젝트용 출력)."""
+    """principles.md 글에 층을 겹친 P0 블록과 낱말을 넣은 글(프로젝트용 출력).
+
+    v1.13 k11부터 principles.md에는 P0 블록이 없다(단계 규칙 묶음 brief로 옮김). 표지가 없으면 아래 층이 더한
+    항목(본체 밖)만 글 끝 절로 덧붙인다 — 본체 P0은 새 규칙 기록(alias)으로 brief에 실린다."""
+    if start not in md or end not in md:
+        extra = [i for i in principles.items if i.layer != "core"]
+        if extra:
+            md = (md.rstrip("\n") + "\n\n## 아래 층이 더한 최우선 규칙 (옛 P0 꼴)\n"
+                  + render_p0_block(extra, places).rstrip("\n") + "\n")
+        return apply_words(md, principles.words)
     body = "\n" + render_p0_block(principles.items, places)
     return apply_words(replace_block(md, start, end, body), principles.words)

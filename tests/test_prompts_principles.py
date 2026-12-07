@@ -122,7 +122,8 @@ def test_f103_domain_words_override_practitioner(tmp_path):
 
 
 def test_f103_briefs_fields():
-    """F103 ② — 단계별 지시문 틀: 목표·입력·산출·끝 기준·관련 규칙 id 자리 + include 표지."""
+    """F103 ② — 단계별 지시문 틀: 목표·입력·산출·끝 기준·관련 규칙 id 자리 + include 표지.
+    v1.13 k11: 작성·덱·검토·조사 틀의 규칙 자리는 단계 규칙 묶음(`<!-- techdoc:rules stage=… -->`), 나머지는 P0 id."""
     for stage in BRIEF_STAGES:
         p = PROMPTS / "briefs" / f"{stage}.md"
         t = _read(p)
@@ -130,7 +131,10 @@ def test_f103_briefs_fields():
         for field in cp.BRIEF_FIELDS:
             assert re.search(rf"^## {re.escape(field)}\s*$", t, re.M), (stage, field)
         rules = t.split("## 관련 규칙 id", 1)[1]
-        assert re.search(r"P0-\d\d", rules), stage  # 관련 P0 id
+        if stage in cp.RULES_SLOT_BRIEFS:
+            assert cp.RULES_SLOT in rules and "{brief_path}" in rules, stage
+        else:
+            assert re.search(r"P0-\d\d", rules), stage  # 관련 P0 id
     assert cp.check_briefs(PLUGIN) == []
 
 
@@ -176,31 +180,36 @@ def test_r1_p0_data_boundary_is_p0_must_not():
 
 
 def test_r1_p0_block_in_sync_with_yaml():
-    """R1-1 — principles.md의 P0 블록이 principles.yaml과 같다(어긋나면 check_prompts 종료 1)."""
+    """R1-1 → v1.13 k11 — principles.md에는 P0 블록이 없다(단계 규칙 묶음 brief로 옮김). 본체 P0은 모두 새 규칙의
+    alias로 대응하고, check_prompts는 새 꼴에서 종료 0."""
     md = _read(PRINCIPLES_MD)
-    assert cp.P0_START in md and cp.P0_END in md
+    assert cp.P0_START not in md and cp.P0_END not in md
     assert cp.p0_in_sync(PLUGIN)
-    for i in pr.merge_layers([("core", CORE_YAML)]).items:
-        assert f"**{i.id}**" in md and i.text in md
-    md_block = md.split(cp.P0_START, 1)[1].split(cp.P0_END, 1)[0]
-    assert md_block.index("반드시 하지 말 것") < md_block.index("반드시 할 것")
+    from techdoc_core.rules import charter as ch
+    from techdoc_core.rules.legacy_view import read_records
+
+    places = ch.p0_places(read_records(CORE_YAML.parent))
+    assert {i.id for i in pr.merge_layers([("core", CORE_YAML)]).items} <= set(places)
     r = subprocess.run([sys.executable, "-m", "scripts.check_prompts"], cwd=PLUGIN,
                        capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stdout + r.stderr
 
 
 def test_r1_p0_out_of_sync_fails(tmp_path):
-    """R1-1 — yaml을 고치고 sync를 안 하면 검사 실패, --sync-p0 뒤 통과."""
+    """R1-1 → v1.13 k11 — 새 꼴 principles.md는 principles.yaml 문구와 무관(바꿔도 통과). 옛 P0 표지가 남은 글은
+    검사 실패, --sync-p0은 P0 블록을 되살리지 않는다."""
     root = _mini_root(tmp_path)
     y = root / "bundles" / "core" / "principles.yaml"
     data = yaml.safe_load(_read(y))
     data["items"][0]["text"] = "바뀐 문구."
     y.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    assert not cp.p0_in_sync(root)
-    assert cp.main(["--root", str(root)]) == 1
+    md = root / "prompts" / "_shared" / "principles.md"
+    assert cp.p0_in_sync(root) and cp.main(["--root", str(root)]) == 0
     assert cp.main(["--root", str(root), "--sync-p0"]) == 0
-    assert cp.p0_in_sync(root) and "바뀐 문구." in _read(root / "prompts" / "_shared" / "principles.md")
-    assert cp.main(["--root", str(root)]) == 0
+    assert cp.P0_START not in _read(md) and "바뀐 문구." not in _read(md)
+    md.write_text(_read(md) + f"\n{cp.P0_START}\n- **P0-01** 옛 블록\n{cp.P0_END}\n", encoding="utf-8")
+    assert cp.main(["--root", str(root)]) == 1
+    assert any("옛 P0 블록" in p for p in cp.check(root))
 
 
 def test_r1_p0_injected_in_all_writer_reviewer_prompts():
@@ -322,8 +331,9 @@ def test_r1_p0_review_fixes_text():
     items = {i.id: i for i in pr.merge_layers([("core", CORE_YAML)]).items}
     assert items["P0-08"].source == ["요구 R0"]
     assert "P0-02" in items["P0-12"].text and "기한" in items["P0-12"].text
+    # v1.13 k11: 작성 틀은 P0 id 대신 단계 규칙 묶음 자리 — P0-12의 새 자리(K-03)는 brief 헌장에 늘 실린다
     rules = _read(PROMPTS / "briefs" / "write.md").split("## 관련 규칙 id", 1)[1]
-    assert "P0-12" in rules
+    assert "<!-- techdoc:rules stage=write" in rules
     md = _read(PRINCIPLES_MD)
     assert re.search(r"사용자가 P0[을를] 바꾸려면 프로젝트 층.*override.*why", md)
     req = PLUGIN.parent / "docs" / "superpowers" / "notes" / "2026-11-25-user-requirements.md"
@@ -364,7 +374,8 @@ def test_f103_assembly_lint_catches_missing(tmp_path):
 
 
 def test_r1_p0_deterministic_sync(tmp_path):
-    """R1-1 — sync는 결정적: 두 번 돌려도 같은 바이트, yaml 항목 순서를 섞어도 같은 블록(id 정렬)."""
+    """R1-1 — sync는 결정적: 두 번 돌려도 같은 바이트, yaml 항목 순서를 섞어도 같은 글. P0 줄 렌더(아래 층 항목을
+    --print 끝 절로 낼 때 쓰는 render_p0_block)도 순서와 무관(금지 → 필수, id 정렬)."""
     root = _mini_root(tmp_path)
     md = root / "prompts" / "_shared" / "principles.md"
     cp.sync_p0(root)
@@ -372,14 +383,16 @@ def test_r1_p0_deterministic_sync(tmp_path):
     cp.sync_p0(root)
     assert md.read_bytes() == first
     y = root / "bundles" / "core" / "principles.yaml"
+    items = pr.merge_layers([("core", y)]).items
+    block = pr.render_p0_block(items)
     data = yaml.safe_load(_read(y))
     random.Random(7).shuffle(data["items"])
     y.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
     cp.sync_p0(root)
     assert md.read_bytes() == first
-    ids = re.findall(r"\*\*(P0-\d+)\*\*", _read(md))
-    nots = [i.id for i in sorted(pr.merge_layers([("core", y)]).items, key=lambda i: i.id)
-            if i.kind == "must_not"]
+    assert pr.render_p0_block(pr.merge_layers([("core", y)]).items) == block
+    ids = re.findall(r"\*\*(P0-\d+)\*\*", block)
+    nots = [i.id for i in sorted(items, key=lambda i: i.id) if i.kind == "must_not"]
     assert ids[: len(nots)] == nots
 
 

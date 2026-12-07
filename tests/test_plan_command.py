@@ -132,7 +132,9 @@ def test_r_plan_p0_item_present_and_synced():
     assert item["kind"] == "must_not" and item["area"] == "process"
     assert item["source"] == ["결정 E24"]
     assert cp.p0_in_sync(PLUGIN)
-    assert P0_PLAN_TEXT in _read(PROMPTS / "_shared" / "principles.md")
+    # v1.13 k11: principles.md에는 P0 블록이 없다 — 이 P0의 새 자리 PR-02(진행 헌장)가 진행 블록에 실린다
+    md = _read(PROMPTS / "_shared" / "principles.md")
+    assert "**PR-02** 승인된 최신 기획서가 없으면" in md
 
 
 def test_r_plan_agent_count_unchanged():

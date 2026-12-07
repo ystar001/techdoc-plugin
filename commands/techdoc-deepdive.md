@@ -37,8 +37,28 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage deepdive
 researcher·writer를 부르기 전에 메인 세션이 브리프를 조립한다. 빼먹으면 문서 종류·분야·시리즈·프로젝트 층의 P0과 분야 낱말이 서브에이전트에 닿지 않는다.
 
 1. `python -m scripts.check_prompts --project <project_root> --print` — 층을 겹친 원칙(P0 + 분야 낱말)을 얻는다. `<project_root>`는 `techdoc.project.yaml`이 있는 폴더(없으면 출력 폴더 — 본체 원칙만 나온다). 종료 코드가 0이 아니면 멈추고 오류를 보고한다.
-2. 지시문 틀을 채운다 — 6라운드 조사는 `prompts/briefs/research.md`, 별첨 작성은 `prompts/briefs/write.md`(목표·입력·산출·끝 기준·관련 규칙 id).
+2. 지시문 틀을 채운다 — 6라운드 조사는 `prompts/briefs/research.md`, 별첨 작성은 `prompts/briefs/write.md`(목표·입력·산출·끝 기준·관련 규칙 id). 각 틀의 `{brief_path}`는 아래 compile 출력 첫 줄.
 3. 브리프 = ① 1의 출력 전문(줄이거나 빼지 않음) ② 채운 틀 ③ 아래 호출 인자.
+
+### 단계 규칙 묶음과 영수증 (v1.13 k11)
+
+조사(researcher)와 별첨 작성(writer)을 부르기 전에 단계마다 한 번 compile한다.
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage research   # 6라운드 조사
+python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage write      # 별첨 작성
+```
+
+- 각 표준 출력 첫 줄(brief 경로)을 그 틀의 `{brief_path}`에 채운다. 종료 코드가 0이 아니면 오류를 보고하고 멈춘다.
+- 끝 보고의 `brief_id`로 영수증을 남긴다 — 별첨 카드는 카드 id(`A.<번호>.L1` 등)마다, 조사는 대상 `deepdive-research`(`--stage research`). `$CARD_ID`·`$BRIEF_ID` = 끝 보고의 카드 id·brief_id:
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.compile_brief --receipt --run "$OUTPUT_DIR" --target "$CARD_ID" --stage write --brief-id "$BRIEF_ID"
+```
+
+- 종료 1(모르는 brief_id)이면 사용자에게 알린다. 끝 보고에 brief_id가 없으면 영수증을 쓰지 않는다. 영수증이 없어도 별첨 작성은 막지 않는다(qc `PLG-brief` 경고).
 
 ## 실행 흐름
 
