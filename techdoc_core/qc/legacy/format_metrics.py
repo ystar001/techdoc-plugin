@@ -134,13 +134,13 @@ def count_visual_elements(text: str) -> int:
 def visual_field_count(card: dict) -> int:
     """카드 `diagrams[]`·`figures[]` 칸의 그림 수(검증 V-92) — 렌더가 카드 끝에 그림으로 싣는 항목.
 
-    절 글(`sections`)에 없어도 독자에게는 그림이다. 그릴 것(`mermaid`·`path`·`src`·`chart`)이 있는 항목만 센다."""
+    절 글(`sections`)에 없어도 독자에게는 그림이다. 렌더러가 그리는 키가 있는 항목만 센다 — `diagrams`는
+    `mermaid`, `figures`는 `path`(리뷰 Minor 2 — 그 밖의 키뿐인 항목은 독자에게 그림이 없다)."""
     n = 0
-    for field in ("diagrams", "figures"):
+    for field, key in (("diagrams", "mermaid"), ("figures", "path")):
         items = card.get(field) if isinstance(card, dict) else None
         for it in items if isinstance(items, list) else []:
-            if isinstance(it, dict) and any(isinstance(it.get(k), (str, dict, list)) and it.get(k)
-                                            for k in ("mermaid", "path", "src", "chart")):
+            if isinstance(it, dict) and isinstance(it.get(key), str) and it[key].strip():
                 n += 1
     return n
 

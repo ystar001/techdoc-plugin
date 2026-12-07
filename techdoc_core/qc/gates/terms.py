@@ -57,6 +57,7 @@ from techdoc_core.qc.registry import (
     gate,
     sample_model,
 )
+from techdoc_core.terms import term_meaning
 from techdoc_core.text.caption import is_caption_line
 
 # ── 글 덩이 ──
@@ -449,16 +450,17 @@ def v93_terms_ledger(model: DocModel) -> GateOutput:
                     items.append(Finding(ln.loc, f"뜻 한정 버린 말 「{word}」 — 「{rej.only_in_sense}」 뜻이면 "
                                                  f"「{term.term}」로 쓴다(확인 목록, PD-06)", RECORD_KIND))
                 else:
+                    mean = term_meaning(term)
                     items.append(Finding(ln.loc, f"버린 말 「{word}」 — 대장 핵심어 「{term.term}」로 쓴다"
-                                                 f"(뜻: {term.meaning})"))
+                                                 + (f"(뜻: {mean})" if mean else "")))
             for m in (unit_rx.finditer(ln.text) if unit_rx else ()):
                 if dd.keep(src.layer, ("u", m.group(1), _ctx(ln.text, m))):
                     items.append(Finding(ln.loc, f"단위 「{m.group(1)}」 — 정본 꼴 「{canon[m.group(1)]}」로 쓴다"))
         if code_tok is not None and src.raw is not None:
             for line_no, token, defn in definitions(src.raw, code_tok):
                 term = codes[token]
-                if _same(code_norm(defn), code_norm(term.meaning)):
-                    continue
+                if not term_meaning(term) or _same(code_norm(defn), code_norm(term.meaning)):
+                    continue  # 뜻이 빈 기획서 행은 정의 대조를 하지 않는다(리뷰 I1)
                 if dd.keep(src.layer, ("c", token, code_norm(defn))):
                     items.append(Finding(src.loc_of(line_no),
                                          f"코드 {token} — 대장의 뜻 「{term.meaning[:30]}」과 다른 정의 "
@@ -569,11 +571,12 @@ def v109_term_first_gloss(model: DocModel) -> GateOutput:
                     if word in seen:
                         continue
                     seen.add(word)
-                    if _v109_glossed(line, m.start(1), m.end(1), terms[word].meaning):
+                    mean = term_meaning(terms[word])
+                    if _v109_glossed(line, m.start(1), m.end(1), mean):
                         continue
                     items.append(Finding(f"{head}:{n}", f"용어 「{word}」 장 첫 등장에 풀이 없음 — 처음 나오는 "
                                                         f"문장에 괄호 풀이나 「~(이)란」 정의를 붙인다"
-                                                        f"(대장 뜻: {terms[word].meaning[:30]})"))
+                                                        + (f"(대장 뜻: {mean[:30]})" if mean else "")))
     return GateOutput(sum(len(g) for g in groups), items)
 
 

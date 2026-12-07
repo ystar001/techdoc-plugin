@@ -57,7 +57,12 @@ PERSPECTIVE_ALIASES: dict[str, str] = {
     **{v: k for k, v in PERSPECTIVES.items()},
     "tech": "domain",
     "market": "domain",
+    # v1.13 q4 — 검토 관점 「독자」로 불러도 사람 검토 규칙은 문장·독자 묶음(prose)에서 낸다(규칙 묶기는 여섯 그대로)
+    "독자": "prose",
+    "reader": "prose",
 }
+# 검토자가 절마다 판정할 때 쓰는 관점 일곱(v1.13 q4) — 설계 D9 여섯 + 독자
+READER_PERSPECTIVE = "독자"
 
 # 검토자 이름 → 관점. 앞에서부터 처음 맞는 낱말이 이긴다(「독립 디자인 검토자 + 조정자」는 디자인).
 _LABEL_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (

@@ -93,6 +93,24 @@ def test_q4_perspective_must_be_known(tmp_path):
     assert code == 1 and "미학" in text
 
 
+def test_q4_reader_perspective_single_source():
+    """리뷰 Minor 1 — 「독자」·reader로 부를 수 있고, 관점 일곱은 bundles.review 한 정본에서 파생한다."""
+    from techdoc_core.bundles.review import PERSPECTIVES, resolve_perspective
+
+    assert resolve_perspective("독자") == resolve_perspective("reader")
+    assert rf.REVIEW_PERSPECTIVES[:-1] == tuple(PERSPECTIVES.values())
+
+
+def test_q4_check_review_reports_unjudged_sections(tmp_path):
+    """리뷰 Minor 3 — 원고(cards/)의 절 가운데 판정이 실리지 않은 절 수를 정보 줄로 낸다(막지 않음)."""
+    out = _keyref(tmp_path)
+    (out / "cards").mkdir()
+    (out / "cards" / "1.1_card.json").write_text(json.dumps(
+        {"sections": {"sec1": {"body": "가"}, "sec2": {"body": "나"}}}), encoding="utf-8")
+    code, text = _check(tmp_path, _review(_section()))
+    assert code == 0 and "[정보]" in text and "1.1|sec2" in text
+
+
 def test_q4_reviewer_prompt_has_questions_and_perspectives():
     """검토 지시문·에이전트에 세 물음·관점 일곱·새 사실 금지 문구가 있다."""
     files = [PLUGIN / "agents" / "techdoc-reviewer.md", PROMPTS / "briefs" / "review.md",

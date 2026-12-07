@@ -80,7 +80,9 @@ def test_v95_count_preface_and_caption_echo_flagged():
 def test_v95_clean_sample_passes():
     """해석 문장·도표 밖 판단이 든 설명, 행 수와 다른 수, 캡션과 다른 주장은 통과(Review Focus 3)."""
     table = "| 기관 | 역할 |\n|---|---|\n| 가 기관 | 시험 |\n| 나 기관 | 보급 |"
-    body = (f"{CAP}\n\n{TABLE}\n\n주: 방식, 효율, 조건 칸의 값은 한 연구의 것이다.\n\n"
+    body = (f"{CAP}\n\n{TABLE}\n\n공급 방식에 따라 효율과 작동 조건이 달라진다.\n\n"
+            "주: 방식, 효율, 조건 칸의 값은 한 연구의 것이다.\n\n"
+            "공급 방식을 고를 때는 효율보다 현장 조건을 먼저 본다.\n\n"  # 리뷰 I2 — 머리 칸 이름이 차례로 나오는 판단 문장
             "경사지에서는 나 방식이 낫지만 여과 관리가 따로 든다는 점이 고르는 기준이다.\n\n"
             "가 방식 80.5%와 나 방식 92.3%의 차이보다 경사 조건이 더 중요하다.\n\n"
             "관리 인력은 세 명이다.\n\n가 방식의 80.5%는 평지에서만 나온 값이라 경사지에 그대로 쓸 수 없다.\n\n"
@@ -178,6 +180,37 @@ def test_v76_plan_section8_feeds_term_ledger(tmp_path):
     assert len(v109) == 1 and "의미 검색" in v109[0].msg
 
 
+def test_v76_plan_row_keeps_ledger_rejected_and_kind():
+    """리뷰 I1 — 기획서 8절이 terms.yaml과 같은 핵심어를 다시 적어도 층 대장의 버린 말(뜻 한정 포함)·종류는
+    남고 둘이 합쳐진다. 뜻은 기획서 값, 기획서 뜻이 비면 층 대장 뜻(자리표시가 지적 글에 새지 않는다)."""
+    from types import SimpleNamespace
+
+    from techdoc_core.terms import plan_term_book
+
+    base = TermBook(terms={
+        "절": Term(term="절", meaning="장 아래 번호 단위",
+                  rejected=[Rejected(word="섹션"), Rejected(word="항", only_in_sense="절 아래 단위")]),
+        "E1": Term(term="E1", meaning="무작위 대조 시험 근거", kind="code"),
+    })
+    rows = [SimpleNamespace(term="절", meaning="", rejected=["파트"]),
+            SimpleNamespace(term="E1", meaning="무작위 시험 근거", rejected=[])]
+    book = plan_term_book(rows, base)
+    sec = book.terms["절"]
+    assert sec.meaning == "장 아래 번호 단위"
+    assert {r.word: r.only_in_sense for r in sec.rejected} == {"섹션": None, "항": "절 아래 단위", "파트": None}
+    assert book.terms["E1"].kind == "code" and book.terms["E1"].meaning == "무작위 시험 근거"
+    # 기획서에만 있고 뜻이 빈 행 — 지적 글에 자리표시가 나오지 않는다
+    only = plan_term_book([SimpleNamespace(term="응답 시간", meaning="", rejected=[])], None)
+    m = sample_model(cards={"1.1": _card("응답 시간이 길다.")})
+    m.termbook = only
+    hits = _run("V109", m)
+    assert len(hits) == 1 and "기획서 8절에 뜻 없음" not in hits[0].msg
+    # V93은 층 대장 버린 말을 그대로 잡는다
+    m2 = sample_model(cards={"1.1": _card("이 섹션은 파트 둘로 나뉜다.")})
+    m2.termbook = book
+    assert len(_run("V93", m2)) == 2
+
+
 # ── V110 한계 항 ──
 
 def test_v110_synthesis_without_limits_flagged():
@@ -223,3 +256,8 @@ def test_v92_visual_density_counts_figure_fields():
     assert len(_run("PLG-FG-visual_density", sample_model(cards={"1.1": _card(body)}, extra=per))) == 1
     assert _run("PLG-FG-visual_density", sample_model(cards={"1.1": _card(
         body, figures=[{"path": "a.png", "caption": "그림 1"}])}, extra=per)) == []
+    # 리뷰 Minor 2 — 렌더되는 키만 센다(figures→path, diagrams→mermaid). 그 밖의 키뿐인 항목은 그림이 아니다
+    for field, item in (("figures", {"src": "a.png"}), ("figures", {"mermaid": "flowchart LR\nA-->B"}),
+                        ("diagrams", {"path": "a.png"}), ("diagrams", {"chart": {"type": "bar"}})):
+        assert len(_run("PLG-FG-visual_density", sample_model(cards={"1.1": _card(
+            body, **{field: [item]})}))) == 1, (field, item)

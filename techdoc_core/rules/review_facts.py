@@ -28,13 +28,14 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from techdoc_core.bundles.review import PERSPECTIVE_ALIASES, PERSPECTIVES, READER_PERSPECTIVE
 from techdoc_core.keyref_normalize import keyref_excerpt, normalize_keyref, split_keyref
 from techdoc_core.schemas import VERIFIED_RANK
 from techdoc_core.textnum import digits, iter_numbers
 
 __all__ = ["ANSWERS", "CHECKED_VALUES", "DERIVED_STAGES", "NO_FACT_SENTENCE", "NO_NEW_FACT_SENTENCE",
            "REVIEW_PERSPECTIVES", "STAGES", "FactProblem", "check_review", "check_review_shape",
-           "three_question_ids"]
+           "three_question_ids", "unjudged_sections"]
 
 CHECKED_VALUES = ("원문", "초록")
 DERIVED_STAGES = ("enrich", "edition", "deck", "design")   # design — 디자인 검토(design_review.md)
@@ -44,9 +45,8 @@ NO_FACT_SENTENCE = "이 단계의 검토는 사실·수치 추가를 지시하�
 # 내용 보완 검토 지시문·에이전트에 그대로 싣는 문장(v1.13 q4 — 시험이 본다)
 NO_NEW_FACT_SENTENCE = "검토자는 새 사실을 더하지 않는다 — 더해야 하면 `adds_fact` + 원문 locator"
 # 검토 관점 일곱(v1.13 q4) — 설계 D9 여섯 + 독자. 부를 때 고른 관점만 판정한다
-REVIEW_PERSPECTIVES = ("분야", "현장", "정책", "문장", "디자인", "일관성", "독자")
-_PERSPECTIVE_KEYS = {"domain": "분야", "tech": "분야", "market": "분야", "field": "현장", "policy": "정책",
-                     "prose": "문장", "design": "디자인", "consistency": "일관성", "reader": "독자"}
+REVIEW_PERSPECTIVES = (*PERSPECTIVES.values(), READER_PERSPECTIVE)   # 정본 bundles.review에서 파생
+_PERSPECTIVE_KEYS = frozenset(PERSPECTIVE_ALIASES)   # 영문 키·별칭(tech·market·reader …)
 ANSWERS = ("예", "부분", "아니오")
 REVIEW_LISTS = ("section_reviews", "card_reviews", "appendix_reviews", "sections")
 _REF = re.compile(r"REF-\d+")
@@ -168,6 +168,31 @@ def three_question_ids(kind: str | None = None) -> tuple[str, ...]:
 def _perspective_ok(name: object) -> bool:
     s = str(name or "").strip()
     return s in REVIEW_PERSPECTIVES or s in _PERSPECTIVE_KEYS
+
+
+def unjudged_sections(review: Mapping, *, doc: Path) -> list[str]:
+    """원고(`<doc>/cards/*_card.json`)의 절 가운데 `sections[].target`에 없는 것 — 「카드 id|절 키」 목록.
+    검토 범위가 부분일 수 있어 막지 않고 정보로만 쓴다(리뷰 Minor 3). 카드 폴더가 없으면 빈 목록."""
+    import json
+
+    from techdoc_core.qc.card_text import sections_of
+
+    cards = Path(doc) / "cards"
+    if not cards.is_dir():
+        return []
+    judged = {str(s.get("target") or s.get("target_id") or "").strip()
+              for s in review.get("sections") or [] if isinstance(s, Mapping)}
+    out: list[str] = []
+    for path in sorted(cards.glob("*_card.json")):
+        try:
+            card = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(card, dict):
+            continue
+        cid = str(card.get("card_id") or path.name[: -len("_card.json")])
+        out += [f"{cid}|{key}" for key, _t, _b in sections_of(card) if f"{cid}|{key}" not in judged]
+    return out
 
 
 def check_review_shape(review: Mapping, *, doc: Path, stage: str = "review",

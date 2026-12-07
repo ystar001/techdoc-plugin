@@ -963,12 +963,29 @@ def _v95_rows(figs: str) -> int:
     return len([r for r in rows[2:] if not TBL_SEP.match(r)])
 
 
-def _v95_structure(s: str, header: list[str]) -> bool:
+# 머리 칸 이름 사이 연결어(리뷰 I2) — 이름과 이 연결어만으로 짧게 이어진 나열만 짜임 옮김이다
+_V95_LINK = re.compile(r"^\s*(?:[,·/]|와|과|및|그리고|또는|,\s*그리고)?\s*$")
+
+
+def _v95_structure(s: str, header: list[str], far: bool = False) -> bool:
+    """짜임 옮김 — 열·행·축 자리를 두 번 이상 부름, 또는(설명 묶음에서만) 머리 칸 이름 셋 이상이 연결어만으로
+    이어진 나열(「방식, 효율, 조건」). 같은 절 떨어진 문단(`far`)은 자리 부르기 꼴만 본다 — 머리 칸 이름이
+    판단 문장(「방식을 고를 때는 효율보다 조건을 먼저 본다」)에 흩어져 나오는 것은 옮김이 아니다."""
     if len(_V95_POS.findall(s)) >= 2:
         return True
-    pos = [s.find(c) for c in header]
-    found = [p for p in pos if p >= 0]
-    return len(found) >= 3 and found == sorted(found)
+    if far:
+        return False
+    run, prev_end = 0, None
+    for c in header:
+        p = s.find(c, prev_end or 0) if prev_end is not None else s.find(c)
+        if p < 0:
+            run, prev_end = 0, None
+            continue
+        run = run + 1 if prev_end is not None and _V95_LINK.match(s[prev_end:p]) else 1
+        prev_end = p + len(c)
+        if run >= 3:
+            return True
+    return False
 
 
 def _v95_count(s: str, figs: str) -> bool:
@@ -1036,7 +1053,7 @@ def _v95_sentence_hits(group: list[str], figs: str, rules: tuple,
     for s in sents(distant):
         if judged(s):
             continue
-        kind = "far-structure" if _v95_structure(s, header) else "far-echo" if echo(s) else None
+        kind = "far-structure" if _v95_structure(s, header, far=True) else "far-echo" if echo(s) else None
         if kind:
             seen.add(s)
             out.append((kind, s))
@@ -1174,9 +1191,18 @@ def _v95_distant(seq: list[tuple[str, str]], i: int, group: list[str]) -> list[s
     for step in (-1, 1):
         j = i + step
         while 0 <= j < len(seq) and seq[j][0] != "head":
-            if seq[j][0] == "prose" and seq[j][1] not in near:
-                out.append(seq[j][1])
             j += step
+        # 리뷰 Minor 5 — 같은 절에 다른 캡션이 있으면 각 문단은 더 가까운 캡션(같으면 앞 캡션)에 붙인다
+        caps = [k for k in range(min(i, j) + 1, max(i, j)) if seq[k][0] == "cap"]
+        for k in range(i + step, j, step):
+            if seq[k][0] != "prose" or seq[k][1] in near:
+                continue
+            others = [abs(k - c) for c in caps]
+            if others and min(others) < abs(k - i):
+                continue
+            if others and step == -1 and min(others) == abs(k - i):
+                continue  # 같은 거리면 앞 캡션(뒤쪽 문단의 기준 캡션은 앞의 것)
+            out.append(seq[k][1])
     return out
 
 

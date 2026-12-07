@@ -193,7 +193,14 @@ def load_terms(config: ProjectConfig) -> TermBook:
 
 
 PLAN_LAYER = "plan"
-_NO_MEANING = "(기획서 8절에 뜻 없음)"
+PLAN_NO_MEANING = "(기획서 8절에 뜻 없음)"   # 자리표시 — 게이트는 뜻이 없는 것으로 다룬다(`term_meaning`)
+_NO_MEANING = PLAN_NO_MEANING
+
+
+def term_meaning(term) -> str:
+    """대장 핵심어의 뜻 — 기획서 자리표시면 빈 글(지적 글·정의 대조에 새지 않게, 리뷰 I1)."""
+    m = str(getattr(term, "meaning", "") or "")
+    return "" if m == PLAN_NO_MEANING else m
 
 
 def plan_term_book(plan_terms, base: TermBook | None = None, source: Path | None = None) -> TermBook:
@@ -208,13 +215,19 @@ def plan_term_book(plan_terms, base: TermBook | None = None, source: Path | None
         term = str(getattr(row, "term", "") or "").strip()
         if not term:
             continue
-        rejected = []
+        old = book.terms.get(term)
+        # 같은 핵심어(리뷰 I1): 층 대장의 버린 말(뜻 한정 포함)·종류는 남기고 기획서 버린 말을 더한다
+        rejected = [r.model_copy() for r in old.rejected] if old else []
         for w in getattr(row, "rejected", None) or []:
             w = str(w).strip()
             if w and w != term and w not in {r.word for r in rejected}:
                 rejected.append(Rejected(word=w))
-        meaning = str(getattr(row, "meaning", "") or "").strip() or _NO_MEANING
-        book.terms[term] = Term(term=term, meaning=meaning, rejected=rejected, layer=PLAN_LAYER)
+        meaning = (str(getattr(row, "meaning", "") or "").strip()
+                   or (old.meaning if old else "") or _NO_MEANING)
+        if old:
+            book.terms[term] = old.model_copy(update={"meaning": meaning, "rejected": rejected})
+        else:
+            book.terms[term] = Term(term=term, meaning=meaning, rejected=rejected, layer=PLAN_LAYER)
     if source is not None:
         book.sources.append(Path(source))
     _check_book(book)

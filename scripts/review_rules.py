@@ -50,7 +50,12 @@ from techdoc_core.bundles.review import (
     resolve_perspective,
     unassigned_perspectives,
 )
-from techdoc_core.rules.review_facts import STAGES, check_review, check_review_shape
+from techdoc_core.rules.review_facts import (
+    STAGES,
+    check_review,
+    check_review_shape,
+    unjudged_sections,
+)
 
 
 def load_specs(project: Path | None) -> Mapping:
@@ -130,6 +135,10 @@ def check_review_json(review_json: Path, doc: Path | None, stage: str) -> int:
     problems = check_review_shape(review, doc=doc, stage=stage)
     for p in problems:
         print(f"[막음] {p.message}")
+    missing = unjudged_sections(review, doc=doc)
+    if missing:  # 막지 않음 — 검토 범위가 부분이면 정상
+        shown = ", ".join(missing[:10]) + (" …" if len(missing) > 10 else "")
+        print(f"[정보] 판정이 실리지 않은 원고 절 {len(missing)}개(검토 범위 밖이면 정상): {shown}")
     if problems:
         print(f"검토 JSON 꼴 검사 막음: {len(problems)}건 — reviewer에게 빠진 세 물음 판정·where·관점을 채우게 하고, "
               "사실 추가 지적은 checked·locator·REF 발췌를 채우거나 지운다(막힌 지적은 writer에 넘기지 않는다)")

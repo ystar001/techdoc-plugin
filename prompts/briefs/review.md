@@ -28,7 +28,7 @@
 
 ## 끝 기준
 
-- 검토 범위의 절마다 세 물음 판정이 있음 — 메인 세션이 `python -m scripts.review_rules --check-review {output}/{관점}_review.json --doc {output}`로 보고, 종료 1이면 다시 채운다
+- 검토 범위의 절마다 세 물음 판정이 있음 — 메인 세션이 `python -m scripts.review_rules --check-review {output}/{관점}_review.json --doc {output}`로 실린 절마다 보고(종료 1이면 다시 채운다), 판정이 실리지 않은 원고 절 수는 「[정보]」 줄로 알린다 — 범위 안 절이 거기 있으면 채운다
 - 검토자는 새 사실을 더하지 않는다 — 더해야 하면 `adds_fact` + 원문 locator
 - brief의 `[반드시·고정]`·`[반드시]` 규칙 어긋남은 빠짐없이 「반드시」로 지적
 - 지적마다 위치·근거(원문 또는 규칙 id)·고칠 방향이 있음 — 근거 없는 취향 지적 0
