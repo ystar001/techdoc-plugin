@@ -171,6 +171,60 @@ def test_k11_write_brief_carries_figure_markers(tmp_path):
     assert len(block) <= STAGE_BLOCK_MAX and not res.over_budget
 
 
+def test_k11_write_brief_carries_count_and_caption_repeat(tmp_path):
+    """Fix round 2 — 주입 뒤 측정에서 새로 나온 두 꼴(항목 수 세기 서두·캡션 되풀이)이 QF-007 나쁜 예(3줄 안)에."""
+    text = _brief_text(compile_brief(_out(tmp_path), "write"))
+    q7 = text.split("**QF-007**", 1)[1].split("\n- `", 1)[0]
+    assert q7.count("나쁜 예:") == 3
+    assert "참여 기관은 두 곳이다" in q7            # 항목 수 세기 서두
+    assert "자료에 나온 기관과 역할이다" in q7       # 캡션 되풀이(「표 N은 …이다」)
+
+
+def test_k11_card_prompts_point_to_brief_near_figures():
+    """Fix round 2 — 카드·별첨 지시문의 도표 자리에 brief를 가리키는 한 줄(무엇을 쓰고 무엇을 하지 않나). 규칙
+    statement 원문 복사는 금지."""
+    statement = "도표를 설명하는 글은 도표의 짜임·읽는 법·값을 글로 옮기지 않는다"
+    for name in ("tech_card", "project_card", "product_card", "appendix_tech", "appendix_project"):
+        t = (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+        assert statement not in t, name
+        line = next((ln for ln in t.splitlines() if "brief의 QF-007~009" in ln), "")
+        for must in ("답하는 물음과 뜻", "항목 수 세기", "캡션 되풀이", "칸 값 옮기기"):
+            assert must in line, (name, must)
+
+
+# 계산한 값의 근거를 REF 번호를 드러내는 괄호로 적게 하는 지시(「REF-012 값에서 환산」 꼴)
+_BARE_REF_INSTRUCTION = re.compile(r"REF-[0-9x]{3,4}\s*값에서")
+
+
+def test_k11_no_bare_ref_derivation_instruction():
+    """Fix round 2 — 유도 표기는 「(두 값에서 셈함) [REF-xxx].」 꼴로 — REF 번호를 괄호 속 낱글로 드러내라는 지시가
+    없다(렌더러가 바꾸는 인용 꼴 [REF-xxx]만)."""
+    files = [*PROMPTS.glob("*.md"), *(PROMPTS / "_shared").glob("*.md"), *(PROMPTS / "briefs").glob("*.md"),
+             *(PLUGIN / "agents").glob("*.md"), *(PLUGIN / "commands").glob("*.md"),
+             *(CORE / "rules").glob("*.yaml")]
+    hits = [p.name for p in files if _BARE_REF_INSTRUCTION.search(p.read_text(encoding="utf-8"))]
+    assert hits == []
+    cr = (PROMPTS / "_shared" / "citation_rules.md").read_text(encoding="utf-8")
+    assert "셈함) [REF-" in cr
+
+
+def test_k11_v87_flags_bare_ref_outside_citation():
+    """Fix round 2 — V87이 독자 글의 인용 꼴 밖 「REF-숫자」를 알림 지적(경고)으로 잡는다. [REF-xxx]·[REF-001, REF-002]는
+    인용 꼴이라 잡지 않는다."""
+    from techdoc_core.qc.registry import ADVISORY_KIND
+
+    def run(body: str):
+        return REGISTRY["V87"](sample_model(cards={"1.1": {"sections": {"s1": {"title": "값", "body": body}}}}))
+
+    out = run("값은 약 7분의 1이다(REF-003 값에서 계산).\n")
+    hits = [f for f in out.findings if "REF-003" in f.msg]
+    assert len(hits) == 1 and hits[0].kind == ADVISORY_KIND
+    assert not [f for f in run("값은 약 7분의 1이다(두 값에서 셈함) [REF-003].\n").findings if "REF" in f.msg]
+    assert not [f for f in run("두 연구가 같은 값을 냈다 [REF-001, REF-002].\n").findings if "REF" in f.msg]
+    tree = REGISTRY["V87"](sample_model(tree={"a.md": "값은 REF-012에서 환산했다.\n"}))
+    assert [f for f in tree.findings if "REF-012" in f.msg]
+
+
 def test_k11_existing_brief_restores_missing_log(tmp_path):
     """리뷰 Fix 3 — 같은 해시 brief가 있는데 compile_log에 그 id가 없으면(기록이 지워짐) 한 줄 덧붙인다 — 영수증이
     영구히 「모르는 brief_id」가 되지 않게."""

@@ -30,8 +30,8 @@ rules:
   examples:
     bad:
     - 그림 2-1의 왼쪽에는 센서, 오른쪽에는 제어기가 있고, 흐름은 측정에서 관수로 이어진다(배치·구성 요소 나열·「흐름은 ~로 이어진다」 모두 옮기기).
-    - 표 3-1에는 다섯 개의 열과 네 개의 행이 있다. 첫 행은 준비 단계, 둘째 행은 설치 단계를 보인다.
-    - 이 표가 답하는 물음은 어느 방식이 싼가이다. 이 표의 뜻은 B 방식이 싸다는 것이다.
+    - 표 3-1에는 다섯 개의 열과 네 개의 행이 있다. 참여 기관은 두 곳이다(칸·행·항목 수를 세는 서두와 칸 값 옮기기).
+    - 이 표가 답하는 물음은 어느 방식이 싼가이다. 표 1.3-1은 자료에 나온 기관과 역할이다(틀 문장 그대로 찍기·캡션 되풀이).
     good:
     - 점검 주기는 장비 나이보다 사용 시간이 먼저 정한다(표 3-1).
   scope: {layer: core, areas: [F], deliverables: [원고, 웹북, PDF, 수준별 판], stages: [write, figure, enrich, edition, review]}
@@ -52,6 +52,7 @@ rules:
   history:
   - {date: '2026-12-01', change: 'P0-11·Q7-030b를 사용자 결정 꼴로(금지 쪽 극성, 설계 C.5 ①)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
   - {date: '2026-12-07', change: 'k11 — 나쁜 예 맨 앞에 배치·구성 나열·흐름 서술 꼴(지시문 복사 문단의 표지를 단계 규칙 묶음으로 옮김, 뜻 같음)', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k11)}
+  - {date: '2026-12-07', change: 'k11 Fix round 2 — 나쁜 예에 항목 수 세기 서두·캡션 되풀이 꼴(주입 뒤 측정에서 나온 꼴, 3줄 안에서 합침)', origin: [E31], decided_by: 사용자, method: v1.13 측정 뒤 보강(k11)}
   rel: {supersedes: [P0-11, Q7-030b], refines: [Q2-016]}
   tests: [tests/test_charter_k6.py::test_qf007_must_not_no_explain_required, tests/test_r6_v95_captions.py]
 - id: QF-008

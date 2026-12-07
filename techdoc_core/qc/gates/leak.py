@@ -263,14 +263,30 @@ def scan(line: str, model: DocModel) -> list[str]:
         t = id_title(line)
         if t and not allowed(t):
             out.append(f"id_title: 내부 id 제목 「{t}」 — 독자에게는 절 이름으로")
+    for tok in bare_refs(line):
+        if not allowed(tok):
+            out.append(f"bare_ref: 인용 꼴 밖 근거 번호 「{tok}」 — 근거는 문장 끝 [REF-xxx] 꼴로(렌더러가 지은이·연도로 "
+                       "바꾼다), 셈한 값은 「(두 값에서 셈함) [REF-xxx].」")
     return out
 
 
-_NEW_KINDS = ("card_word:", "id_title:")
+# 인용 꼴 `[… REF-n …]`(목록·범위 포함) 밖에 낱글로 남은 근거 번호(v1.13 k11 Fix round 2 — 유도 표기 「REF-003 값에서
+# 계산」이 독자 글에 번호를 드러냄). 렌더 트리에서는 렌더러가 인용 꼴을 지은이·연도로 바꾼 뒤라 남은 번호가 곧 흔적이다
+_BRACKET_CITE = re.compile(r"\[[^\[\]\n]*REF-\d+[^\[\]\n]*\]")
+# 경로·파일 이름 속 번호(`KeyRef/REF-001.md`)는 filename 꼴이 이미 잡으므로 뺀다
+_BARE_REF = re.compile(r"(?<![0-9A-Za-z_\-/\\])REF-\d{3,4}(?![0-9A-Za-z_]|\.[A-Za-z])")
+
+
+def bare_refs(line: str) -> list[str]:
+    return [m.group(0) for m in _BARE_REF.finditer(_BRACKET_CITE.sub(" ", line))]
+
+
+_NEW_KINDS = ("card_word:", "id_title:", "bare_ref:")
 
 
 def _kind(msg: str) -> str:
-    """v1.12.1에 넓힌 꼴(「카드」 낱말·내부 id 제목, 검증 V-57)은 알림 지적 — 층이 V87을 막음으로 올려도
+    """v1.12.1에 넓힌 꼴(「카드」 낱말·내부 id 제목, 검증 V-57)과 v1.13 k11의 인용 꼴 밖 근거 번호(`bare_ref`)는
+    알림 지적 — 층이 V87을 막음으로 올려도
     이 꼴만 있는 행은 경고로 남는다(새 검출은 경고로 시작)."""
     return ADVISORY_KIND if msg.startswith(_NEW_KINDS) else ""
 
@@ -291,6 +307,9 @@ def _card_title_traces(card: dict, model: DocModel) -> list[str]:
     Sample(sample_model(tree={"a.md": "```\nwriter_state.json 3.2.L2\n```\n`A-1.XL3`\n"}), expect=0),
     Sample(sample_model(tree={"a.md": "## C1 종합 분석\n\n각 카드는 한 방법을 본다.\n"}), expect=2),
     Sample(sample_model(tree={"a.md": "## 종합 분석\n\n카드뉴스와 SD 카드.\n"}), expect=0),
+    Sample(sample_model(tree={"a.md": "값은 7분의 1이다(REF-003 값에서 계산).\n"}), expect=1),
+    Sample(sample_model(tree={"a.md": "값은 7분의 1이다(두 값에서 셈함) [REF-003]. 같다 [REF-001, REF-002].\n"}),
+           expect=0),
 ])
 def v87_writing_trace(model: DocModel) -> GateOutput:
     """집필 흔적 — 카드 호출 번호·작업 파일 이름·분할 안내·「카드」 낱말·내부 id 제목이 독자 글에 샘."""
