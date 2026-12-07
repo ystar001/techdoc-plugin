@@ -162,7 +162,7 @@ class MarkdownExporter:
         lines = ["## 참고문헌", ""]
         for ref in ref_list.references:
             url_part = f" [원본]({ref.url})" if ref.url and ref.url.startswith("http") else ""
-            lines.append(f"{ref.id}. {ref.source}, \"{ref.title}\", {ref.year}{url_part}  ")
+            lines.append(f"{ref.id}. {ref.source}, \"{ref.title}\", {ref.year_text}{url_part}  ")
         return "\n".join(lines)
 
     def _html_to_markdown(self, html: str) -> str:

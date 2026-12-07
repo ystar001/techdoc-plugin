@@ -1,0 +1,127 @@
+{
+  "_meta": {
+    "long_excerpt_candidates": [],
+    "normalize_notes": [
+      "REF-003.md: key_numbers 비문자열 1건을 문자열로 바꿈",
+      "REF-003.md: reliability '교차확인필요' → '단일출처' (별칭)",
+      "REF-003.md: year '2023' → 2023"
+    ],
+    "normalized": 1,
+    "skipped": 0,
+    "skipped_files": [],
+    "source_files": 3,
+    "targets": {
+      "min_academic": 30,
+      "min_en_ratio": 0.5,
+      "min_intl_org": 4,
+      "min_total": 85,
+      "per_section": 18
+    }
+  },
+  "academic_count": 2,
+  "category_coverage": [
+    {
+      "category": "정부공공",
+      "count": 1,
+      "ratio": 0.333,
+      "target": 5
+    },
+    {
+      "category": "학술",
+      "count": 2,
+      "ratio": 0.667,
+      "target": 30
+    }
+  ],
+  "document_type": "기술보고서",
+  "en_ratio": 0.333,
+  "intl_org_count": 0,
+  "refs": [
+    {
+      "authors": [
+        "김가람",
+        "이나래"
+      ],
+      "category": "학술",
+      "excerpt": "두 해 동안 시험한 결과, 토양 수분 기준 제어구의 관수량은 시간 기준 제어구보다 18.5% 적었다. 수량 차이는 2.1% 안쪽이었다.",
+      "id": "REF-001",
+      "institution": "가상대학교 농업공학과",
+      "key_numbers": [
+        "관수량 18.5% 절감",
+        "수량 차이 2.1% 이내"
+      ],
+      "products": [],
+      "projects": [],
+      "related_sections": [
+        "1.1"
+      ],
+      "reliability": "확인됨",
+      "schema_version": "0.2.0",
+      "source": "가상 농업공학회",
+      "technologies": [],
+      "title": "점적 관수 제어의 물 절감 시험",
+      "url": "https://example.org/ref-001",
+      "venue": "가상 농업공학회지",
+      "year": 2022
+    },
+    {
+      "authors": [
+        "Moreau",
+        "L.",
+        "Okafor",
+        "T."
+      ],
+      "category": "학술",
+      "excerpt": "Plots scheduled at 30 kPa used 240 mm of water per season.",
+      "id": "REF-002",
+      "institution": "",
+      "key_numbers": [
+        "240 mm per season"
+      ],
+      "products": [],
+      "projects": [],
+      "related_sections": [
+        "1.1",
+        "1.2"
+      ],
+      "reliability": "단일출처",
+      "schema_version": "0.2.0",
+      "source": "Imaginary Press",
+      "technologies": [],
+      "title": "Soil moisture thresholds for drip scheduling",
+      "url": "https://example.org/ref-002",
+      "venue": "Journal of Imaginary Irrigation",
+      "year": 2021
+    },
+    {
+      "authors": [],
+      "category": "정부공공",
+      "excerpt": "관수 간격은 생육 초기에 3일, 생육 후기에 5일로 둔다.\n관수 장치 점검은 한 해에 12회 한다.",
+      "id": "REF-003",
+      "institution": "가상 농촌청",
+      "key_numbers": [
+        "관수 간격: 3일"
+      ],
+      "products": [],
+      "projects": [],
+      "related_sections": [
+        "1.2"
+      ],
+      "reliability": "단일출처",
+      "schema_version": "0.2.0",
+      "source": "가상 농촌청",
+      "technologies": [],
+      "title": "노지 관수 기술 안내서",
+      "url": "",
+      "venue": "",
+      "year": 2023
+    }
+  ],
+  "schema_version": "0.1.0",
+  "section_coverage": {
+    "1.1": 2,
+    "1.2": 2
+  },
+  "total_refs": 3,
+  "usable_refs": 3
+}

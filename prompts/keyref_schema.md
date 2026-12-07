@@ -28,14 +28,28 @@ category: 학술                    # 정부공공|국제기구|학술|기업R&D
 source: MIT CSAIL                 # 기관·출판사·사이트
 institution: MIT CSAIL            # 연구 소속 (선택)
 authors: [Park, J., Smith, K.]    # 저자 리스트
-year: 2024                        # 1990~2100
+year: 2024                        # 발행 연도. 모르면 null — 「연도 미상」으로 렌더 (v1.13, 지어내지 않음)
 venue: IEEE IoT Journal           # 학회·저널·기업명 (선택)
 title: "Low-power LoRa mesh for precision irrigation"
 url: https://...                  # 원본 URL (WebFetch 가능한 경우)
-excerpt: "..."                    # 핵심 내용 요약 (2,000자 이내 — 넘으면 본문 `## 발췌` 절로, 자르지 않음)
+excerpt: "..."                    # 원문 문장 그대로 — key_numbers 값이 든 문장 포함 (2,000자 넘으면 본문 `## 발췌` 절로, 자르지 않음)
 reliability: 확인됨                # 확인됨|단일출처|미확인|AI지식
 related_sections: ["1.1", "2.3"]  # 본 REF가 인용될 섹션 ID
 ```
+
+## 확인 수준·기준 시점 (선택 칸, v1.13 k9 — QD-101)
+
+칸이 없는 옛 KeyRef는 그대로 읽힌다(`verified` = 미확인으로 셈). `schema_version`은 0.2.0 그대로.
+
+```yaml
+verified: 원문          # 원문 > 초록 > 발췌만 > 미확인 — 실제로 읽은 것만 (기본 미확인)
+locator: "4절 표 2"     # 원문·초록이면 확인 위치(쪽·절·표). `verified: {level: 원문, locator: …}` 꼴도 읽는다
+as_of: "2024-06"        # 값의 기준 시점 YYYY 또는 YYYY-MM (발행 연도와 다를 때)
+source_kind: 학술       # 학술|정부공공|기관보고|산업|보도|협동지도|기타 — 협동지도 자료를 학술로 세지 않게
+```
+
+- 참고문헌(웹북·HTML·DOCX·MD)은 적힌 칸을 「확인 수준: 원문 · 기준 시점: 2024-06」 한 줄로 같은 문구로 보인다.
+- 검토자가 `adds_fact` 지적에 `checked: 원문`을 달았는데 이 KeyRef의 `verified`가 더 낮으면 `review_rules --check-facts`가 「확인 수준 어긋남」으로 막는다(QD-107).
 
 ## 긴 발췌 — 본문 `## 발췌` 절 (F106)
 
@@ -62,7 +76,8 @@ excerpt: ""
 ## 확장 메타데이터 (기술연구·카드 연결)
 
 ### key_numbers
-문서에서 직접 인용 가능한 구체 수치. **문자열만** — `{항목: 값}` dict 대신 `"항목: 값"` 문자열로 쓴다 (F61):
+문서에서 직접 인용 가능한 구체 수치. **문자열만** — `{항목: 값}` dict 대신 `"항목: 값"` 문자열로 쓴다 (F61).
+**발췌 속 원문 문장에서만** 뽑는다 — 값마다 그 값이 든 원문 문장을 발췌에 둔다(발췌 상한 없음, F106). key_numbers는 독자에게 보이지 않으므로 발췌에 없는 값은 독자가 되짚을 수 없다(qc V108, 본문 수치는 V107 — 경고):
 ```yaml
 key_numbers:
   - "정확도 94.3% (기존 81% 대비 13.3%p 향상)"

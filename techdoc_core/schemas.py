@@ -21,6 +21,12 @@ Category = Literal["정부공공", "국제기구", "학술", "기업R&D", "전�
 CardType = Literal["tech", "project", "product"]
 AppendixType = Literal["tech", "project"]
 CardStatus = Literal["pending", "writing", "completed", "failed"]
+# v1.13 k9 — KeyRef 확인 수준(실제로 읽은 것: 원문 > 초록 > 발췌만 > 미확인, QD-101)·자료 종류(검증 V-66)
+Verified = Literal["원문", "초록", "발췌만", "미확인"]
+VERIFIED_RANK: dict[str, int] = {"원문": 3, "초록": 2, "발췌만": 1, "미확인": 0}
+SourceKind = Literal["학술", "정부공공", "기관보고", "산업", "보도", "협동지도", "기타", ""]
+# 선택 칸(k9) — 칸이 없는 옛 KeyRef는 기본값으로 읽고, reference_list.json에는 적힌 칸만 싣는다(옛 결과 그대로)
+KEYREF_K9_FIELDS: tuple[str, ...] = ("verified", "locator", "source_kind", "as_of")
 
 
 # ── KeyRef: 레퍼런스 메타데이터 (researcher subagent 출력) ──
@@ -66,7 +72,8 @@ class KeyRefSchema(BaseModel):
     source: str  # 기관·출판사·사이트
     institution: str = ""  # 연구 소속
     authors: list[str] = Field(default_factory=list)
-    year: int = Field(..., ge=1000, le=2100)
+    # v1.13 k9(검증 V-87): 필수 → 선택. None = 연도 미상 — 렌더러가 「연도 미상」(영문 n.d.)으로 적는다
+    year: int | None = Field(None, ge=1000, le=2100)
     venue: str = ""  # 학회·저널·기업명
     title: str  # F106: 길이 상한 없음 — 긴 제목도 참고문헌에서 빠지지 않게 (표시만 줄임)
     url: str = ""
@@ -77,6 +84,11 @@ class KeyRefSchema(BaseModel):
     products: list[Product] = Field(default_factory=list)
     reliability: Reliability
     related_sections: list[str] = Field(default_factory=list)
+    # ── v1.13 k9 선택 칸 (SCHEMA_VERSION 그대로 — 옛 파일은 기본값으로 읽힌다) ──
+    verified: Verified = "미확인"  # 확인 수준 — 실제로 읽은 것만(QD-101). 칸 없음 = 미확인
+    locator: str = ""  # 확인 위치(쪽·절·표, QD-101)
+    source_kind: SourceKind = ""  # 자료 종류 — 협동지도 자료를 학술로 세지 않게 가른다(검증 V-66)
+    as_of: str = Field("", pattern=r"^(?:\d{4}(?:-(?:0[1-9]|1[0-2]))?)?$")  # 기준 시점 YYYY 또는 YYYY-MM
 
     @field_validator("id")
     @classmethod

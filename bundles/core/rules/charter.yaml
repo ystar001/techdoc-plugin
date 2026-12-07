@@ -41,6 +41,8 @@ rules:
   check:
   - {means: gate, ref: V8, action: 막음}
   - {means: gate, ref: V2, action: 막음}
+  - {means: gate, ref: V107, action: 경고}
+  - {means: gate, ref: V108, action: 경고}
   - {means: review, ref: 'perspective:domain', reviewer: 분야 전문가}
   enforcement:
     plan: {task: s3, due: 1.13.0}
@@ -49,6 +51,7 @@ rules:
   review_by: {release: 1.13.0, trigger: 근거 값 대조 게이트(s3) 정밀도 확인}
   history:
   - {date: '2026-12-01', change: '헌장 등록 — P0-01 앞부분을 확인 수준(원문·초록) 정의와 범위 밖 다섯으로, 옛 30% 비율 허용치 삭제(C.5 ②)', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-07', change: 'k9+s3 — check에 근거 대조 게이트 V107(원고 수치↔인용 REF 발췌)·V108(key_numbers↔발췌) 경고 연결(statement 그대로)', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k9+s3)}
   rel: {supersedes: [P0-01]}
   tests: [tests/test_charter_k6.py::test_c4_no_ratio_allowance]
 

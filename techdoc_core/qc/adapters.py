@@ -356,15 +356,24 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         from techdoc_core.plan.trace import load_trace_inputs
 
         trace = load_trace_inputs(cfg.paths.cards.parent)
+    from techdoc_core.qc.gates.evidence import load_keyref_views, views_from_references
     from techdoc_core.rules.compile import load_brief_inputs
 
+    references = _load_references(cfg.paths.references, errors)
+    keyrefs = None
+    for d in dict.fromkeys((cfg.paths.references.parent, cfg.paths.cards.parent)):
+        keyrefs = load_keyref_views(d / "KeyRef")
+        if keyrefs:
+            break
+    if keyrefs is None:  # KeyRef 폴더가 없으면 참고문헌 목록의 발췌(build_reflist가 채운 전문)로
+        keyrefs = views_from_references(references)
     return DocModel(
         root=Path(root),
         kind=cfg.kind,
         cards=cards,
         tree=tree,
         draft=_load_draft(cfg.paths.draft, errors),
-        references=_load_references(cfg.paths.references, errors),
+        references=references,
         reference_md=ref_md,
         outline=_load_outline(cfg.paths.outline, errors),
         numbering=dict(cfg.numbering),
@@ -383,4 +392,5 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         plan_error=plan_error,
         plan_trace=trace,
         briefs=load_brief_inputs(cfg.paths.cards.parent),
+        keyrefs=keyrefs,
     )

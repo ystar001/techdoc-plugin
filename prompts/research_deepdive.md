@@ -102,6 +102,7 @@
 - `WebFetch`로 원문 확보한 핵심 논문 **최소 3건**
 - cited-by 후속 논문 **최소 5건**
 - 비판·대안 관점 자료 **최소 2건**
+- 새 KeyRef의 key_numbers 값마다 그 값이 든 원문 문장이 발췌에 있음(발췌 상한 없음) · `verified`는 실제로 읽은 것만 — `WebFetch`로 전문을 읽었으면 `원문`+`locator`, 초록만이면 `초록`(꼴은 `prompts/keyref_schema.md`)
 
 ## 실패 처리
 - 쿼터 초과 (`TECHDOC-E042`): 60초 대기 후 재시도, 3회 실패 시 Round 스킵

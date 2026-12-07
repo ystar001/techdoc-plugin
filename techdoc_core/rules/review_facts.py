@@ -11,7 +11,9 @@ reviewer는 **내용 보완 단계**(`/techdoc-review`)에서만 사실 추가�
 - 더하는 수치(`added` 칸, 없으면 `suggestion`)가 인용 REF 발췌에 없음 — 숫자는 덱 수치 대조(V96)·판 사실 보존과
   같은 함수(`techdoc_core.textnum`)로 값을 맞춘다. 한 자리 수와 지시 수(「400자」「3단계」 같은 분량·차례)는 보지 않는다.
 
-REF `verified.level`이 `checked`와 같거나 높은지의 대조는 KeyRef 확인 수준 칸이 생기는 k9에서 더한다.
+- (v1.13 k9) 인용 REF의 KeyRef 확인 수준(`verified`, 원문 > 초록 > 발췌만 > 미확인)이 지적의 `checked`보다 낮음 →
+  「확인 수준 어긋남」(검토자가 원문을 읽었다면 KeyRef 확인 수준도 원문으로 올리고 위치를 적는다). 확인 수준 칸이
+  **없는** 옛 KeyRef는 경과 1판으로 대조하지 않는다(막지 않음) — 칸을 적은 KeyRef만 본다.
 LLM 0회, 결정적.
 """
 from __future__ import annotations
@@ -21,7 +23,8 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from techdoc_core.keyref_normalize import keyref_excerpt, split_keyref
+from techdoc_core.keyref_normalize import keyref_excerpt, normalize_keyref, split_keyref
+from techdoc_core.schemas import VERIFIED_RANK
 from techdoc_core.textnum import digits, iter_numbers
 
 __all__ = ["CHECKED_VALUES", "DERIVED_STAGES", "NO_FACT_SENTENCE", "STAGES", "FactProblem", "check_review"]
@@ -58,7 +61,8 @@ def _issues(review: Mapping) -> Iterator[tuple[str, int, Mapping]]:
                 yield tid, i, issue
 
 
-def _excerpt(doc: Path, ref: str) -> str | None:
+def _keyref(doc: Path, ref: str) -> tuple[str, str | None] | None:
+    """(발췌 — 없으면 본문, 적힌 확인 수준 또는 None) — KeyRef 파일이 없으면 None."""
     path = doc / "KeyRef" / f"{ref}.md"
     if not path.is_file():
         num = ref.split("-", 1)[1]
@@ -66,7 +70,11 @@ def _excerpt(doc: Path, ref: str) -> str | None:
     if not path.is_file():
         return None
     fm, body = split_keyref(path.read_text(encoding="utf-8"))
-    return keyref_excerpt(fm, body) or body
+    level = None
+    if fm and fm.get("verified") is not None:
+        norm, _notes = normalize_keyref({"verified": fm["verified"]})
+        level = str(norm["verified"])
+    return keyref_excerpt(fm, body) or body, level
 
 
 def _values(text: str) -> list[tuple[str, str]]:
@@ -111,12 +119,19 @@ def check_review(review: Mapping, *, doc: Path, stage: str = "review") -> list[F
         if not refs:
             bad("adds_fact 지적에 인용 REF 없음 — 더하는 사실의 REF를 locator에 적는다")
             continue
-        excerpts = {r: _excerpt(doc, r) for r in refs}
-        missing = [r for r, e in excerpts.items() if e is None]
+        found = {r: _keyref(doc, r) for r in refs}
+        missing = [r for r, e in found.items() if e is None]
         if missing:
             bad(f"인용 REF의 KeyRef 파일 없음: {', '.join(missing)}")
             continue
-        have = {tok.value for e in excerpts.values() for _raw, tok in iter_numbers(e or "")}
+        checked = issue.get("checked")
+        if checked in CHECKED_VALUES:
+            low = [f"{r}({lv})" for r, (_e, lv) in found.items()
+                   if lv is not None and VERIFIED_RANK.get(lv, 0) < VERIFIED_RANK[checked]]
+            if low:
+                bad(f"확인 수준 어긋남 — 지적은 {checked}에서 확인했다는데 KeyRef 확인 수준이 더 낮음: "
+                    f"{', '.join(low)} — 원문을 읽었다면 KeyRef verified·locator를 고친 뒤 넘긴다(QD-101·QD-107)")
+        have = {tok.value for e, _lv in found.values() for _raw, tok in iter_numbers(e or "")}
         absent = [raw for raw, val in _values(_added_text(issue)) if val not in have]
         if absent:
             bad(f"더하는 수치 {', '.join(absent)}가 인용 REF({', '.join(refs)}) 발췌에 없음 — 원문에서 확인한 "

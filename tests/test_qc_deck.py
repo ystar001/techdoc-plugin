@@ -327,7 +327,7 @@ def test_deck_gate_numbering_unique():
     ids = [g["id"] for g in (raw["gates"] if isinstance(raw, dict) else raw)]
     assert len(ids) == len(set(ids))
     specs = load_gate_specs([("core", core_bundle_dir())])
-    assert len(specs) == 108  # v1.12-h4: V96·V97·V98 · v1.13 k11: PLG-brief
+    assert len(specs) == 110  # v1.12-h4: V96·V97·V98 · v1.13 k11: PLG-brief · k9: V107·V108
     levels = {g: (specs[g].layer, specs[g].level) for g in ("V96", "V97", "V98")}
     assert levels == {"V96": ("본체", "경고"), "V97": ("본체", "막음"), "V98": ("본체", "경고")}
     assert all("output" in specs[g].inputs for g in ("V96", "V97", "V98"))

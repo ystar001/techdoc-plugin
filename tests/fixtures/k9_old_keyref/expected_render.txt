@@ -1,0 +1,23 @@
+(Moreau & Okafor, 2021; 가상 농촌청, 2023; 김가람·이나래, 2022)
+=====
+<h1 id="references">참고문헌</h1>
+<h2 id="references-en">영문 참고문헌</h2>
+<ul class="references">
+<li class="ref-entry" id="ref-002"><span class="ref-text">Moreau, &amp; Okafor. (2021). Soil moisture thresholds for drip scheduling. Journal of Imaginary Irrigation.</span> <a class="url" href="https://example.org/ref-002">https://example.org/ref-002</a><details class="ref-excerpt"><summary>발췌</summary><p>Plots scheduled at 30 kPa used 240 mm of water per season.</p></details></li>
+</ul>
+<h2 id="references-ko">국문 참고문헌</h2>
+<ul class="references">
+<li class="ref-entry" id="ref-003"><span class="ref-text">가상 농촌청. (2023). 노지 관수 기술 안내서.</span><details class="ref-excerpt"><summary>발췌</summary><p>관수 간격은 생육 초기에 3일, 생육 후기에 5일로 둔다.
+관수 장치 점검은 한 해에 12회 한다.</p></details></li>
+<li class="ref-entry" id="ref-001"><span class="ref-text">김가람, &amp; 이나래. (2022). 점적 관수 제어의 물 절감 시험. 가상 농업공학회지.</span> <a class="url" href="https://example.org/ref-001">https://example.org/ref-001</a><details class="ref-excerpt"><summary>발췌</summary><p>두 해 동안 시험한 결과, 토양 수분 기준 제어구의 관수량은 시간 기준 제어구보다 18.5% 적었다. 수량 차이는 2.1% 안쪽이었다.</p></details></li>
+</ul>
+=====
+## 참고문헌
+
+- Moreau, & Okafor. (2021). Soil moisture thresholds for drip scheduling. Journal of Imaginary Irrigation. https://example.org/ref-002
+  - 발췌: Plots scheduled at 30 kPa used 240 mm of water per season.
+- 가상 농촌청. (2023). 노지 관수 기술 안내서.
+  - 발췌: 관수 간격은 생육 초기에 3일, 생육 후기에 5일로 둔다.
+    관수 장치 점검은 한 해에 12회 한다.
+- 김가람, & 이나래. (2022). 점적 관수 제어의 물 절감 시험. 가상 농업공학회지. https://example.org/ref-001
+  - 발췌: 두 해 동안 시험한 결과, 토양 수분 기준 제어구의 관수량은 시간 기준 제어구보다 18.5% 적었다. 수량 차이는 2.1% 안쪽이었다.

@@ -178,7 +178,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── techdoc-plan.md       techdoc-plan-approve.md   # v1.12 S0 기획·승인(승인은 사용자 전용, 결정 E24)
 │   ├── techdoc-deck.md       techdoc-deck-approve.md   # v1.12-h5 발표자료·콘티 승인(승인은 사용자 전용, 결정 E23·E25)
 │   ├── techdoc-enrich.md                                 # ⭐ v1.9.x (서식 소급 개선, F25)
-│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 108종 (F85·F86·F75·F82·F71, v1.13 PLG-brief)
+│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 110종 (F85·F86·F75·F82·F71, v1.13 PLG-brief·근거 대조 V107·V108)
 │   ├── techdoc-demo.md       techdoc-update.md          # ⭐ v1.1.0
 │   ├── techdoc-new.md                                   # v1.12.1 새 프로젝트 만들기(폴더·CLAUDE.md·설정·기획서 틀)
 │   ├── techdoc-export-wiki.md                           # ⭐ v1.1.0
@@ -247,7 +247,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │           └── log.py
 │
 ├── bundles/                                     # v1.11.0 규칙·게이트 묶음 (배포 ZIP 포함)
-│   ├── core/     gates.yaml · rules/ · dicts/ · quality_questions.yaml  # 품질 물음(E35, v1.13 — 세 물음 + 세부, kinds.regulation) · 본체 게이트 명세 108종 · 본체 규칙 정본 297건(rules/<영역>.yaml, 규칙 기록 꼴 — v1.12-k5부터 손 정본, 옛 생성물 rules.yaml 없앰) · 사전 · v1.12-k6 헌장 17조 rules/charter.yaml(K 8·PR 4·G 5)·참고 rules/guidance.yaml·본체 덱 규칙 rules/DP.yaml·설계 D.5 이름 규칙(영역 파일, v1.13 QC-108 요약의 조건 보존)
+│   ├── core/     gates.yaml · rules/ · dicts/ · quality_questions.yaml  # 품질 물음(E35, v1.13 — 세 물음 + 세부, kinds.regulation) · 본체 게이트 명세 110종 · 본체 규칙 정본 297건(rules/<영역>.yaml, 규칙 기록 꼴 — v1.12-k5부터 손 정본, 옛 생성물 rules.yaml 없앰) · 사전 · v1.12-k6 헌장 17조 rules/charter.yaml(K 8·PR 4·G 5)·참고 rules/guidance.yaml·본체 덱 규칙 rules/DP.yaml·설계 D.5 이름 규칙(영역 파일, v1.13 QC-108 요약의 조건 보존)
 │   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
 │   │             tokens_rules.yaml                        # v1.12-k6 규칙 설정값 토큰(첫 풀이 단위·정착 약어·덱 헤드라인 꼴 — CSS로 나가지 않음)
 │   │             tokens_deck.yaml · themes/deck/          # v1.12 덱 토큰(16:9·본문 영역·글자 크기)·웹북과 같은 이름의 덱 테마 4종 (E23-1)
@@ -272,7 +272,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── textnum.py                                       # v1.12-h4 글 속 숫자 찾기·정규화(쉼표·전각·만/억/조) — 덱 수치 대조 V96과 판 사실 보존(i4)이 같은 함수
 │   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
 │   ├── qc/       config · model · adapters · adapters_plan · card_text · registry · engine · numbering · prose · dicts · math_hangul · recurring   # v1.11 게이트 엔진 (recurring: v1.12 반복 실수 후보 집계 --recurring · adapters_plan: v1.12 기획서 → V101~V104)
-│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms · plan · plan_trace · deck · brief   # 게이트 108종 (deck: v1.12-h4 V96~V98, brief: v1.13 PLG-brief)
+│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms · plan · plan_trace · deck · brief · evidence   # 게이트 110종 (deck: v1.12-h4 V96~V98, brief: v1.13 PLG-brief, evidence: v1.13 V107·V108)
 │   │   ├── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
 │   │   └── fixers/ ledger · terms · abbr_origin · figure_call   # v1.12 본체 교정기 4종(규칙 id·멱등·dry-run 기본, D18)
 │   ├── bundles/  schema · loader · review                 # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트) · v1.12 검토 관점(D9)
@@ -392,7 +392,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │ Layer 3  품질·진단·마이그레이션                          │
 │   check_quality.py (Phase A 23지표)                      │
 │   verify_cards.py (카드 분량·종결부, v1.10.2)            │
-│   qc.py + techdoc_core.qc (게이트 엔진 108종, v1.11.0~)   │
+│   qc.py + techdoc_core.qc (게이트 엔진 110종, v1.11.0~)   │
 │   techdoc_core.qc.legacy (check_quality·format_gate·     │
 │     verify_cards 측정 공유 — 세 CLI는 래퍼, v1.11.0)     │
 │   techdoc_core.terms (용어 대장·문체 목록 로더, v1.12)   │
@@ -636,13 +636,18 @@ id: REF-023
 category: 학술                # 정부공공|국제기구|학술|기업R&D|전문연구기관|산업시장|뉴스
 source: MIT CSAIL
 authors: [Park, J., Smith, K.]
-year: 2024
+year: 2024                    # 모르면 null — 「연도 미상」(v1.13)
 venue: IEEE IoT Journal
 title: "Low-power LoRa mesh for precision irrigation"
 url: https://...
+excerpt: "…정확도는 94.3%로 기존 방식(81%)보다 높았다…"   # 원문 문장 그대로 — 독자가 참고문헌에서 되짚는 글
 reliability: 확인됨
+verified: 원문                # 선택(v1.13) — 원문 > 초록 > 발췌만 > 미확인, 칸 없음 = 미확인
+locator: "4절 표 2"           # 선택 — 원문·초록이면 확인 위치
+as_of: "2024"                 # 선택 — 값의 기준 시점 YYYY·YYYY-MM
+source_kind: 학술             # 선택 — 학술|정부공공|기관보고|산업|보도|협동지도|기타
 related_sections: ["1.1", "2.3"]
-key_numbers:
+key_numbers:                  # 값마다 그 값이 든 원문 문장이 excerpt에 있어야 한다(qc V108)
   - "정확도 94.3% (기존 81% 대비 13.3%p 향상)"
 technologies:
   - name: "LoRa-Mesh Precision Irrigation"
@@ -657,6 +662,8 @@ projects:
 
 원문 요약 또는 핵심 발췌...
 ```
+
+**근거 대조 (v1.13)** — 새 칸은 모두 선택이라 칸이 없는 옛 KeyRef도 그대로 읽힌다(`schema_version` 0.2.0 그대로, 참고문헌·인용 렌더 결과 불변). 참고문헌은 적힌 칸을 「확인 수준: 원문 · 기준 시점: 2024」 한 줄로 웹북·HTML·DOCX·MD에 같은 문구로 보인다. qc **V107**(경고)은 인용이 붙은 원고 문장·표 줄의 수치가 그 REF 발췌에 없으면 「발췌에 없음(key_numbers에만)」·「근거에 없는 값」으로 짚고(셈한 값은 「(두 값에서 셈함) [REF-xxx].」 표지로 뺀다, 고유명사 후보는 기록만), **V108**(경고)은 key_numbers 값이 발췌에 없는 KeyRef를 짚는다. 검토 사실 추가의 `checked`가 KeyRef `verified`보다 높으면 `review_rules --check-facts`가 「확인 수준 어긋남」으로 막는다.
 
 ## 14. 기술연구 77% 가중
 
@@ -1083,7 +1090,7 @@ techdoc_auto: true
 | **재실행** | `/techdoc-resume` | 단계 단위 | 가변 |
 | | `/techdoc-rewrite` | **카드 단위** ⭐ | 2~3분 |
 | | `/techdoc-enrich` | **서식 소급 개선** (내용 보존, F25) ⭐ | 1~2분 |
-| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물 — 프로젝트 루트든 출력 폴더 자신이든, 설정 `paths:`가 없으면 `<루트>/output` → 루트 → 바로 아래 원고 폴더 하나를 찾음, 검증 F3 V-19), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 108종(단계 규칙 전달 영수증 PLG-brief(v1.13)·가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104·덱 V96~V98 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함; v1.12.1 — V95는 도표 설명의 안내 틀 문장·값 옮김 문장을 문장마다, V64는 약어 규약 설정이 없는 문서에도 장·카드 첫 등장 괄호 풀이를 범용 규칙(경고)으로, V87은 「각 카드」 꼴 「카드」 낱말·내부 id 제목까지) (v1.11.0) | 수 초~1분 |
+| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물 — 프로젝트 루트든 출력 폴더 자신이든, 설정 `paths:`가 없으면 `<루트>/output` → 루트 → 바로 아래 원고 폴더 하나를 찾음, 검증 F3 V-19), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 110종(근거 대조 V107·V108(v1.13)·단계 규칙 전달 영수증 PLG-brief(v1.13)·가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104·덱 V96~V98 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함; v1.12.1 — V95는 도표 설명의 안내 틀 문장·값 옮김 문장을 문장마다, V64는 약어 규약 설정이 없는 문서에도 장·카드 첫 등장 괄호 풀이를 범용 규칙(경고)으로, V87은 「각 카드」 꼴 「카드」 낱말·내부 id 제목까지) (v1.11.0) | 수 초~1분 |
 | | `/techdoc-deepdive` | **별첨 개별** ⭐ | 10~15분 |
 | **Wiki** ⭐ | `/techdoc-export-wiki` | LLM Wiki 변환·누적 | 1~2분 |
 | **Notion** ⭐ | `/techdoc-export-notion` (v1.2.0) | TechDoc 보고서 → Notion publish (페이지 계층 + KeyRef DB) | 30초~3분 |

@@ -27,7 +27,7 @@ from techdoc_core.keyref_normalize import (
     normalize_keyref,
     split_keyref,
 )
-from techdoc_core.schemas import KeyRefSchema, format_error
+from techdoc_core.schemas import KEYREF_K9_FIELDS, KeyRefSchema, format_error
 
 
 def extract_frontmatter(md_path: Path) -> dict | None:
@@ -53,6 +53,17 @@ def validate_ref(data: dict, md_path: Path) -> KeyRefSchema | None:
         print(f"  [WARN] {md_path.name}: schema validation failed — {e.error_count()} errors",
               file=sys.stderr)
         return None
+
+
+def dump_ref(ref: KeyRefSchema) -> dict:
+    """reference_list.json 한 항목 — k9 선택 칸(확인 수준·위치·자료 종류·기준 시점)은 KeyRef에 적힌 것만 싣는다.
+
+    칸이 없는 옛 KeyRef의 결과가 고치기 전과 같게(전역 제약 Review Focus 4) — 읽는 쪽은 없으면 기본값으로 본다."""
+    out = ref.model_dump(mode="json")
+    for key in KEYREF_K9_FIELDS:
+        if key not in ref.model_fields_set:
+            out.pop(key, None)
+    return out
 
 
 def detect_english(ref: KeyRefSchema) -> bool:
@@ -166,7 +177,7 @@ def build_reflist(keyref_dir: Path, document_type: str = "기술보고서") -> d
         "academic_count": academic_count,
         "category_coverage": category_coverage,
         "section_coverage": dict(section_coverage),
-        "refs": [r.model_dump(mode="json") for r in refs],
+        "refs": [dump_ref(r) for r in refs],
         "_meta": {
             "source_files": len(md_files),
             "skipped": skipped,

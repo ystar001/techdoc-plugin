@@ -93,6 +93,9 @@ class DocModel:
     # 단계 규칙 묶음 compile 기록·전달 영수증(`techdoc_core.rules.compile.BriefInputs`, v1.13 k11 PLG-brief).
     # None = 출력 폴더 `.techdoc/`에 compile 기록·영수증이 없음(옛 프로젝트 — 대상 없음). 카드 스키마가 아니다(곁 파일)
     briefs: object | None = None
+    # 근거 대조 입력 {REF id: `techdoc_core.qc.gates.evidence.KeyRefView`} — 출력 폴더 `KeyRef/`(없으면 참고문헌
+    # 목록 refs)의 발췌·key_numbers (v1.13 k9 V107·V108). None = KeyRef 없음(대상 없음)
+    keyrefs: dict | None = None
 
     def has_manuscript(self) -> bool:
         """원고(카드·렌더 트리·md 원고)가 있나 — 없고 기획서만 있으면 S0 기획 단계."""

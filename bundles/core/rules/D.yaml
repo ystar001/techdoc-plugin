@@ -30,6 +30,7 @@ rules:
   - {means: template, ref: agents/techdoc-researcher.md}
   check:
   - {means: gate, ref: REV-claim_screen, action: 기록만}
+  - {means: gate, ref: V108, action: 경고}
   enforcement:
     plan: {task: k9, due: 1.13.0}
   effective: {since: 1.12.0, grace_until: null}
@@ -37,6 +38,7 @@ rules:
   review_by: {release: 1.13.0, trigger: KeyRef 스키마 검사(k9) 들어옴}
   history:
   - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록(뜻이 다른 Q1-030과 따로 둠), origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-07', change: 'k9 — KeyRef 선택 칸 verified·locator(예시 꼴 {level, locator}도 읽음) 들어옴, check에 V108(key_numbers↔발췌) 경고 연결 — 검토 사실 추가의 확인 수준 대조는 QD-107 절차(review_rules --check-facts)가 맡음(statement 그대로)', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k9+s3)}
   rel: {refines: [K-01]}
   tests: [tests/test_charter_k6.py::test_d5_named_rules_registered]
 - id: QD-103
@@ -118,7 +120,8 @@ rules:
   rationale: >-
     검토자가 더하라고 한 사실도 K-01의 확인 기준을 지나야 한다. 확인 수준 값은 원문·초록 둘뿐이다 — KeyRef 발췌만
     보고 더한 값이 통과하던 구멍을 닫았다(사용자 결정, 설계 C.5 ⑥). 더하는 수치가 그 REF 발췌에 있는지는
-    review_rules --check-facts가 보고, REF 확인 수준과의 대조는 k9에서 더한다.
+    review_rules --check-facts가 보고, 같은 검사가 REF KeyRef 확인 수준(verified)이 checked보다 낮으면 「확인 수준
+    어긋남」으로 막는다(k9 — 칸이 없는 옛 KeyRef는 경과 1판으로 대조하지 않음).
   examples:
     bad: ['{"suggestion": "지연 12 ms를 더한다", "adds_fact": true, "checked": "KeyRef"}']
     good: ['{"suggestion": "지연 12 ms를 더한다 [REF-023]", "adds_fact": true, "checked": "원문", "locator": "REF-023 4절 표 2"}']
@@ -134,6 +137,7 @@ rules:
   review_by: {release: 1.13.0, trigger: REF verified.level 대조(k9) 들어옴}
   history:
   - {date: '2026-12-01', change: '설계 D.5 이름 규칙 등록 — K-02 둘째 의무, checked 값은 원문·초록만', origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-07', change: 'k9 — review_rules --check-facts에 REF verified ↔ checked 대조(「확인 수준 어긋남」) 들어옴, 까닭 칸 갱신(statement 그대로)', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k9+s3)}
   rel: {refines: [K-02]}
   tests: [tests/test_charter_k6.py::test_adds_fact_needs_locator, tests/test_charter_k6.py::test_adds_fact_number_in_ref_excerpt]
 - id: QD-108
@@ -143,8 +147,10 @@ rules:
   statement: 원고의 [REF-xxx]는 문장 끝 마침표 바로 앞에 둔다.
   rationale: 인용 위치가 흔들리면 어느 문장의 근거인지 흐려지고 렌더러의 인용 변환이 어긋난다.
   examples:
-    bad: ["처리 시간이 줄었다. [REF-023]"]
-    good: ["처리 시간이 줄었다 [REF-023]."]
+    bad:
+    - 처리 시간이 줄었다. [REF-023]
+    - 값은 약 7분의 1이다(REF-003 값으로 계산).(셈한 값은 「…이다(두 값에서 셈함) [REF-003].」 꼴 — 괄호 속 낱글 번호는 독자 글에 드러나고 qc V107이 셈한 값으로 알아보지 못한다)
+    good: ["처리 시간이 줄었다 [REF-023].", "값은 약 7분의 1이다(두 값에서 셈함) [REF-003]."]
   scope: {layer: core, areas: [D], deliverables: [원고], stages: [write, enrich]}
   core: [일관성]
   exceptions: {deviation: record, allowed_when: ''}
@@ -159,6 +165,7 @@ rules:
   review_by: {release: 1.13.0, trigger: 인용 위치 게이트(s2) 들어옴}
   history:
   - {date: '2026-12-01', change: 설계 D.5 이름 규칙 등록 — P0-05, origin: [E28], decided_by: 사용자, method: 설계 승인(k6)}
+  - {date: '2026-12-07', change: 'k9+s3 — 셈한 값 표기 꼴을 나쁜 예·좋은 예에(citation_rules 유도 표기와 같은 꼴, 작성 brief로 주입 — 뜻 같음)', origin: [E31], decided_by: 사용자, method: v1.13 계획 승인(k9+s3)}
   rel: {supersedes: [P0-05]}
   tests: [tests/test_charter_k6.py::test_every_p0_mapped]
 - id: QD-109

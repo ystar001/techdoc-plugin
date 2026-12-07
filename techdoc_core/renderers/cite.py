@@ -64,7 +64,8 @@ _PLACEHOLDER = re.compile(
     r"^(?:|et al\.?|authors?|various|unknown|anonymous|n/?a|미상|저자 ?미상|연구진|저자진|게재 저자|"
     r"연구팀|개발팀|저자팀|공저자|다수|다수 공저|복수 ?저자|여러 ?저자|\(.*\)|「.*」 ?저자|[-—?])$", re.I)
 _SKIP_AUTHOR = {"…", "...", "et al.", "외", "& 다수"}
-_NO_YEAR = {"", "0", "n.d.", "nd", "none", "연도 없음", "연도 미상"}
+# 연도 미상 — KeyRef `year: null`(v1.13 k9, 검증 V-87)은 빈 글로 와서 여기 걸린다
+_NO_YEAR = {"", "0", "n.d.", "nd", "none", "null", "unknown", "미상", "연도 없음", "연도 미상", "연도미상"}
 # 단체 지은이 칸 기본값 — qc V68(`gates/citation.GROUP_AUTHOR_FIELDS`)과 같다
 GROUP_AUTHOR_FIELDS = ("institution",)
 
@@ -885,6 +886,9 @@ class CiteIndex:
         url = str(r.get("url") or "").strip()
         if url:
             body += f' <a class="url" href="{_attr(url)}">{_esc(url)}</a>'
+        note = verify_note(r)
+        if note:
+            body += f' <span class="ref-verified">{_esc(note)}</span>'
         if to_body:
             body += f' <a class="cite-back" href="{_attr(to_body)}">본문으로</a>'
         excerpt = str(r.get("excerpt") or "").strip()
@@ -919,6 +923,9 @@ class CiteIndex:
             url = str(self.by_id[rid].get("url") or "").strip()
             line = f"- {self.entry_text(rid)}" + (f" {url}" if url else "")
             lines.append(line + (f" [{rid}]" if with_ids else ""))
+            note = verify_note(self.by_id[rid])
+            if note:
+                lines.append(f"  - {note}")
             lines += self._excerpt_md(rid)
         return "\n".join(lines) + "\n"
 
@@ -933,6 +940,17 @@ class CiteIndex:
         text = restore_plain(masked, tokens, full)
         first, *rest = text.splitlines() or [""]
         return [f"  - 발췌: {first}"] + [f"    {ln}" if ln.strip() else "" for ln in rest]
+
+
+def verify_note(ref: dict) -> str:
+    """참고문헌 항목의 확인 수준 문구 — 웹북·HTML·DOCX(참고문헌 HTML)·MD가 같은 글을 쓴다 (v1.13 k9).
+
+    `확인 수준: 원문 · 기준 시점: 2024-06`. KeyRef에 적힌 칸만 — 두 칸이 없는 옛 KeyRef는 아무것도 덧붙이지 않아
+    옛 렌더 그대로다(Review Focus 4)."""
+    level = str(ref.get("verified") or "").strip()
+    as_of = str(ref.get("as_of") or "").strip()
+    parts = ([f"확인 수준: {level}"] if level else []) + ([f"기준 시점: {as_of}"] if as_of else [])
+    return " · ".join(parts)
 
 
 def _suffix_letters(i: int) -> str:

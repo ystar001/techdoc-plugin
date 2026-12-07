@@ -111,7 +111,7 @@ class Reference:
     id: str  # "REF-001"
     title: str
     source: str  # 발행 기관
-    year: int
+    year: int | None  # None = 연도 미상(v1.13 k9) — 글로 쓸 때는 year_text
     url: str = ""
     type: str = ""  # "정부통계", "학술논문" 등
     category: str = ""  # "정부공공", "국제기구", "학술", "산업", "뉴스"
@@ -120,6 +120,11 @@ class Reference:
     file: str = ""  # KeyRef/ 경로
     key_data: list[KeyData] = field(default_factory=list)
     related_sections: list[str] = field(default_factory=list)
+
+    @property
+    def year_text(self) -> str:
+        """글로 쓰는 연도 — 연도 미상(None)은 「연도 미상」(인용 렌더러 cite와 같은 말)."""
+        return "연도 미상" if self.year is None else str(self.year)
 
     def to_dict(self) -> dict:
         return {

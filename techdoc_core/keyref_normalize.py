@@ -1,7 +1,8 @@
 """KeyRef frontmatter 정규화 — 근거를 조용히 버리지 않는다 (v1.10.2 — F61·F78).
 
 researcher가 자연스럽게 쓰는 변형(`key_numbers`의 dict 원소, 「교차확인필요」 같은
-reliability 표현, 숫자 문자열 연도)을 스키마가 받는 꼴로 바꾼다. 바꾼 사실은 note로
+reliability 표현, 숫자 문자열 연도·「미상」 연도, v1.13 k9의 확인 수준·기준 시점·자료 종류 표현)을
+스키마가 받는 꼴로 바꾼다. 바꾼 사실은 note로
 돌려주어 호출부가 보고한다. 원본 dict는 바꾸지 않는다. LLM 호출 0회.
 """
 from __future__ import annotations
@@ -12,7 +13,7 @@ from typing import get_args
 
 import yaml
 
-from techdoc_core.schemas import Category, Reliability
+from techdoc_core.schemas import Category, Reliability, SourceKind, Verified
 
 ALLOWED_RELIABILITY: tuple[str, ...] = get_args(Reliability)
 ALLOWED_CATEGORY: tuple[str, ...] = get_args(Category)
@@ -97,8 +98,74 @@ def normalize_keyref(data: dict) -> tuple[dict, list[str]]:
     if isinstance(year, str) and year.strip().isdigit():
         out["year"] = int(year.strip())
         notes.append(f"year '{year}' → {out['year']}")
+    elif isinstance(year, str) and year.strip().casefold() in NO_YEAR:
+        # k9(검증 V-87): 연도 미상 — 칸을 비워(None) 렌더러가 「연도 미상」으로 적는다
+        out["year"] = None
+        notes.append(f"year '{year}' → 연도 미상(null)")
 
+    _normalize_k9(out, notes)
     return out, notes
+
+
+# ── v1.13 k9: 확인 수준·기준 시점·자료 종류 (선택 칸 — 없으면 건드리지 않는다) ─────────────────
+ALLOWED_VERIFIED: tuple[str, ...] = get_args(Verified)
+ALLOWED_SOURCE_KIND: tuple[str, ...] = get_args(SourceKind)
+NO_YEAR = frozenset({"", "미상", "연도 미상", "연도미상", "연도 없음", "n.d.", "nd", "none", "null", "unknown"})
+VERIFIED_ALIASES: dict[str, str] = {
+    "원문확인": "원문", "원문 확인": "원문", "전문": "원문", "full text": "원문", "fulltext": "원문",
+    "초록확인": "초록", "abstract": "초록", "요약": "초록",
+    "발췌": "발췌만", "keyref": "발췌만", "검색 결과": "발췌만", "snippet": "발췌만",
+}
+SOURCE_KIND_ALIASES: dict[str, str] = {
+    "논문": "학술", "학술논문": "학술", "정부": "정부공공", "공공": "정부공공", "보고서": "기관보고",
+    "기업": "산업", "시장": "산업", "언론": "보도", "뉴스": "보도", "지도자료": "협동지도",
+}
+_AS_OF = re.compile(r"^\s*(\d{4})(?:\s*(?:[-./]|년)\s*(\d{1,2})\s*(?:월)?)?\s*$")
+
+
+def _normalize_k9(out: dict, notes: list[str]) -> None:
+    ver = out.get("verified")
+    if isinstance(ver, dict):  # QD-101 예시 꼴 `verified: {level: 원문, locator: 12쪽 표 3}`
+        loc = str(ver.get("locator") or "").strip()
+        if loc and not str(out.get("locator") or "").strip():
+            out["locator"] = loc
+        ver = ver.get("level")
+        out["verified"] = ver if ver is not None else _DEMOTED
+        notes.append("verified {level, locator} → verified·locator 칸")
+    if ver is None and "verified" in out:
+        out["verified"] = _DEMOTED
+        notes.append("verified가 비어 있음(None) → '미확인'")
+    elif isinstance(ver, str) and ver not in ALLOWED_VERIFIED:
+        alias = VERIFIED_ALIASES.get(ver.strip().casefold())
+        out["verified"] = alias or _DEMOTED
+        notes.append(f"verified '{ver}' → '{out['verified']}'" + (" (별칭)" if alias else " — 허용값이 아님, 강등"))
+
+    kind = out.get("source_kind")
+    if kind is None and "source_kind" in out:
+        out["source_kind"] = ""
+    elif isinstance(kind, str) and kind not in ALLOWED_SOURCE_KIND:
+        alias = SOURCE_KIND_ALIASES.get(kind.strip())
+        out["source_kind"] = alias or "기타"
+        notes.append(f"source_kind '{kind}' → '{out['source_kind']}'" + (" (별칭)" if alias else ""))
+
+    as_of = out.get("as_of")
+    if as_of is None and "as_of" in out:
+        out["as_of"] = ""
+    elif isinstance(as_of, int):
+        out["as_of"] = str(as_of)
+    elif isinstance(as_of, str):
+        m = _AS_OF.match(as_of)
+        if m:
+            new = m.group(1) + (f"-{int(m.group(2)):02d}" if m.group(2) and 1 <= int(m.group(2)) <= 12 else "")
+            if new != as_of:
+                out["as_of"] = new
+                notes.append(f"as_of '{as_of}' → '{new}'")
+        elif as_of.strip():
+            out["as_of"] = ""
+            notes.append(f"as_of '{as_of}'는 YYYY·YYYY-MM 꼴이 아님 → 비움(원문 메모는 본문에)")
+
+    if "locator" in out and out["locator"] is None:
+        out["locator"] = ""
 
 
 # ── 긴 발췌를 본문으로 (v1.12-f10, F106) ─────────────────────────────────────

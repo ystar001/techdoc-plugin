@@ -598,6 +598,22 @@
   level: 경고   # 영수증이 없어도 작성을 막지 않는다(설계 3절 6). compile 기록·영수증이 없는 옛 프로젝트는 대상 없음
   exemptable: false   # 카드 위치 지적이지만 면제할 결손이 아니다(메인 세션 절차)
   inputs: [cards]
+# ── v1.13 k9+s3: 근거 대조 — 입력 출력 폴더 KeyRef/(없으면 reference_list.json refs). 둘 다 없으면 대상 없음 ──
+- id: V107
+  title: 원고 수치 ↔ 인용 REF 발췌 — 발췌에 없음(key_numbers에만)·근거에 없는 값, 고유명사 후보는 기록만
+  rules: []   # 신규 게이트(F98 부분 대응) — 본체 규칙 K-01·QD-101이 check로 가리킨다(rules/*.yaml)
+  layer: 본체
+  core: [품질]
+  level: 경고   # 새 검출은 경고로 시작(전역 제약). 셈한 값 「(…에서 셈함)」 문장은 대조하지 않는다
+  inputs: [cards, references]
+- id: V108
+  title: KeyRef key_numbers ↔ 발췌 — 독자가 참고문헌에서 되짚을 수 없는 값
+  rules: []   # 신규 게이트(F98 부분 대응) — 지적 위치는 KeyRef 파일(카드 위치가 아니다)
+  layer: 본체
+  core: [품질]
+  level: 경고
+  exemptable: false   # 지적이 카드 위치가 아니다(KeyRef 파일)
+  inputs: [references]
 # ── v1.11-c Task 3: 기존 품질 도구 흡수(설계 D3.5) — 지표 이름·판정은 도구 그대로 ──
 # 수준: 도구의 FAIL → 막음, WARNING → 경고. 분량 게이트 넷(섹션 길이·카드 최소 길이·self-model 사이즈·
 # VC 분량)은 결정 E35(분량은 품질 기준이 아니다)에 따라 「기록만」 — 지적은 확인 목록에만 싣고 판정·건수에

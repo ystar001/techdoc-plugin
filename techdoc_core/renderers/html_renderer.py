@@ -318,7 +318,7 @@ class HTMLRenderer:
                     footnotes.append({
                         "index": idx,
                         "ref_id": full_id,
-                        "text": f"{ref.source}, \"{ref.title}\", {ref.year}",
+                        "text": f"{ref.source}, \"{ref.title}\", {ref.year_text}",
                         "url": ref.url,
                     })
 
@@ -378,7 +378,7 @@ class HTMLRenderer:
             items = []
             for ref in ref_list.references:
                 # 기본 텍스트
-                text = f"[{ref.id}] {ref.source}, 「{ref.title}」, {ref.year}"
+                text = f"[{ref.id}] {ref.source}, 「{ref.title}」, {ref.year_text}"
 
                 # 신뢰도 배지
                 badge_color = {"확인됨": s.ok, "단일출처": s.warn}.get(ref.reliability, s.muted)

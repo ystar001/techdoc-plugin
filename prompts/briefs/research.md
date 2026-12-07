@@ -23,11 +23,12 @@
 ## 끝 기준
 
 - 검색어는 공개 주제어·기관명·기술 용어로만(원고 문장·미공개 수치 0)
-- 모든 KeyRef에 출처 URL·연도·신뢰도 등급, AI 지식으로 채운 항목 0
+- 모든 KeyRef에 출처 URL·연도(모르면 `null`)·신뢰도 등급, AI 지식으로 채운 항목 0
+- key_numbers의 값마다 그 값이 든 원문 문장이 발췌에 있음(발췌 상한 없음, qc V108) · 확인 수준 `verified`는 실제로 읽은 것만(원문 > 초록 > 발췌만 > 미확인), 원문·초록이면 `locator`
 - 못 찾은 것은 지어내지 않고 「못 찾음」으로 보고
 
 ## 관련 규칙 id
 
 <!-- techdoc:rules stage=research -->
 - `{brief_path}`를 읽고, 끝 보고에 brief_id를 적는다. — 메인 세션이 `python -m scripts.compile_brief --run {output} --stage research`로 만든 단계 규칙 묶음이다(헌장 K — 자료 반출 금지 K-05 포함 · 조사 단계 규칙).
-- qc: V8(고아 REF) · V13(중복 REF) · V68(참고문헌 지은이) · {이번 범위 게이트 id}
+- qc: V8(고아 REF) · V13(중복 REF) · V68(참고문헌 지은이) · V108(key_numbers ↔ 발췌) · {이번 범위 게이트 id}

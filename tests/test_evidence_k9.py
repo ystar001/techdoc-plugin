@@ -1,0 +1,296 @@
+"""근거 대조 (v1.13 k9+s3) — KeyRef 확인 수준·기준 시점·연도 미상, 원고 수치 ↔ 발췌 V107, key_numbers ↔ 발췌 V108.
+
+고정물은 모두 새로 지은 합성 글이다(시리즈 원고·트랙 산출물 아님). 옛 KeyRef 묶음(`fixtures/k9_old_keyref`)의
+기대 결과는 고치기 전 코드(4315b9a)로 뜬 스냅숏이다 — 새 칸이 없는 KeyRef의 참고문헌·인용 렌더가 바뀌지 않는다
+(전역 제약 Review Focus 4).
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import techdoc_core.qc.gates  # noqa: F401 — 게이트 등록
+from scripts.build_reflist import build_reflist
+from techdoc_core.bundles.loader import core_bundle_dir, load_gate_specs
+from techdoc_core.keyref_normalize import normalize_keyref, split_keyref
+from techdoc_core.qc.engine import run_selftests
+from techdoc_core.qc.registry import RECORD_KIND, REGISTRY, sample_model
+from techdoc_core.renderers.cite import CiteIndex
+from techdoc_core.rules import review_facts as rf
+from techdoc_core.schemas import KeyRefSchema
+
+FIX = Path(__file__).parent / "fixtures" / "k9_old_keyref"
+
+
+def _write_ref(d: Path, rid: str, *, excerpt: str, key_numbers: list[str] | None = None, extra: str = "",
+               year: str = "2022", institution: str = "가상 연구소") -> None:
+    d.mkdir(parents=True, exist_ok=True)
+    kn = json.dumps(key_numbers or [], ensure_ascii=False)
+    (d / f"{rid}.md").write_text(
+        f"---\nid: {rid}\ncategory: 학술\nsource: 가상 출처\ninstitution: {institution}\nauthors: []\n"
+        f"year: {year}\ntitle: 시험 자료 {rid}\nexcerpt: {json.dumps(excerpt, ensure_ascii=False)}\n"
+        f"key_numbers: {kn}\nreliability: 확인됨\n{extra}---\n\n메모\n", encoding="utf-8")
+
+
+def _model(tmp_path: Path, body: str):
+    from techdoc_core.qc.gates.evidence import load_keyref_views
+
+    m = sample_model(cards={"1.1": {"sections": {"s1": {"title": "시험", "body": body}}}})
+    return replace(m, keyrefs=load_keyref_views(tmp_path / "KeyRef"))
+
+
+def _fails(out) -> list:
+    return [f for f in out.findings if f.kind != RECORD_KIND]
+
+
+def _records(out) -> list:
+    return [f for f in out.findings if f.kind == RECORD_KIND]
+
+
+def _refs_fixture(tmp_path: Path) -> None:
+    _write_ref(tmp_path / "KeyRef", "REF-001",
+               excerpt="토양 수분 기준 제어구의 관수량은 시간 기준 제어구보다 18.5% 적었고, 두 해 평균 수량은 "
+                       "4,200 kg이었다.",
+               key_numbers=["관수량 18.5% 절감", "절감 폭 11.0~26.9%"])
+
+
+# ── 옛 KeyRef 호환 (Review Focus 4) ──
+
+def test_k9_old_keyref_reads_as_unverified():
+    """새 칸이 없는 옛 KeyRef → 오류 없이 verified == 미확인, 기준 시점·종류는 빈 값."""
+    from techdoc_core.qc.gates.evidence import load_keyref_views
+
+    for p in sorted((FIX / "KeyRef").glob("*.md")):
+        fm, _body = split_keyref(p.read_text(encoding="utf-8"))
+        norm, _notes = normalize_keyref(fm)
+        ref = KeyRefSchema(**norm)
+        assert ref.verified == "미확인" and ref.as_of == "" and ref.source_kind == ""
+        assert isinstance(ref.year, int)  # 정수 연도·숫자 글 연도 모두 그대로 읽힌다
+    views = load_keyref_views(FIX / "KeyRef")
+    assert sorted(views) == ["REF-001", "REF-002", "REF-003"]
+    assert {v.verified for v in views.values()} == {"미확인"}
+
+
+def test_k9_reflist_unchanged_for_old_keyref():
+    """옛 KeyRef 묶음의 build_reflist 결과·인용 렌더(괄호 인용·참고문헌 HTML·MD)가 고치기 전 스냅숏과 같다."""
+    from scripts.dedupe_keyref import find_candidates
+
+    r = build_reflist(FIX / "KeyRef")
+    expected = json.loads((FIX / "expected_reflist.json").read_text(encoding="utf-8"))
+    assert json.loads(json.dumps(r, ensure_ascii=False)) == expected
+    c = CiteIndex(r["refs"])
+    ids = ["REF-001", "REF-002", "REF-003"]
+    got = "\n=====\n".join([c.label(ids), c.references_html(ids), c.references_md(ids)])
+    assert got.rstrip("\n") == (FIX / "expected_render.txt").read_text(encoding="utf-8").rstrip("\n")
+    assert find_candidates(FIX / "KeyRef") == []  # dedupe_keyref도 옛 묶음을 그대로 읽는다
+
+
+def test_k9_year_unknown_renders(tmp_path):
+    """year: null(또는 「미상」) → 참고문헌에서 빠지지 않고 인용 「(지은이, 연도 미상)」, 참고문헌도 같은 표기."""
+    d = tmp_path / "KeyRef"
+    _write_ref(d, "REF-001", excerpt="안내 글", year="null", institution="가상 농촌청")
+    _write_ref(d, "REF-002", excerpt="안내 글 둘", year="미상", institution="가상 도청")
+    r = build_reflist(d)
+    assert r["_meta"]["skipped"] == 0 and r["total_refs"] == 2
+    assert [x["year"] for x in r["refs"]] == [None, None]
+    c = CiteIndex(r["refs"])
+    assert c.label(["REF-001"]) == "(가상 농촌청, 연도 미상)"
+    assert "가상 농촌청. (연도 미상)." in c.references_md(["REF-001"])
+    assert "(연도 미상)" in c.references_html(["REF-001"])
+
+
+def test_k9_new_fields_kept_and_shown_same_phrase(tmp_path):
+    """새 칸(확인 수준·기준 시점·자료 종류)은 reference_list에 실리고, 참고문헌 웹북(HTML)·MD가 같은 문구로 보인다."""
+    d = tmp_path / "KeyRef"
+    _write_ref(d, "REF-001", excerpt="값 18.5%",
+               extra="verified: 원문\nlocator: 12쪽 표 3\nas_of: 2024-06\nsource_kind: 협동지도\n")
+    r = build_reflist(d)
+    ref = r["refs"][0]
+    assert (ref["verified"], ref["locator"], ref["as_of"], ref["source_kind"]) == ("원문", "12쪽 표 3", "2024-06", "협동지도")
+    c = CiteIndex(r["refs"])
+    phrase = "확인 수준: 원문 · 기준 시점: 2024-06"
+    assert phrase in c.references_html(["REF-001"])
+    assert phrase in c.references_md(["REF-001"])
+
+
+# ── V107 원고 수치 ↔ 인용 REF 발췌 ──
+
+def test_v107_number_not_in_excerpt_flagged(tmp_path):
+    _refs_fixture(tmp_path)
+    out = REGISTRY["V107"](_model(tmp_path, "절감 폭은 11.0~26.9%로 보고되었다 [REF-001]."))
+    fails = _fails(out)
+    assert len(fails) == 1
+    assert "발췌에 없음(key_numbers에만)" in fails[0].msg and "독자가 되짚을 수 없음" in fails[0].msg
+    assert "11.0" in fails[0].msg and fails[0].loc.startswith("1.1")
+
+
+def test_v107_number_nowhere_flagged(tmp_path):
+    _refs_fixture(tmp_path)
+    fails = _fails(REGISTRY["V107"](_model(tmp_path, "관수량은 23% 줄었다 [REF-001].")))
+    assert len(fails) == 1 and "근거에 없는 값" in fails[0].msg and "23%" in fails[0].msg
+
+
+def test_v107_number_in_excerpt_passes(tmp_path):
+    _refs_fixture(tmp_path)
+    out = REGISTRY["V107"](_model(tmp_path, "관수량은 18.5% 줄었고 평균 수량은 4200 kg이었다 [REF-001]."))
+    assert _fails(out) == [] and out.targets_read == 1
+
+
+def test_v107_calculated_marker_passes(tmp_path):
+    """셈한 값 표지 「(…에서 셈함)」·「(…로 환산)」·「(계산: …)」가 있는 문장은 대조하지 않는다(citation_rules 꼴)."""
+    _refs_fixture(tmp_path)
+    for body in ("한 해 평균으로는 약 2,100 kg이다(두 해 값에서 셈함) [REF-001].",
+                 "1헥타르로는 약 42,000 kg이다(면적으로 환산) [REF-001].",
+                 "줄어든 비율은 약 81.5%다(계산: 100-18.5) [REF-001]."):
+        assert _fails(REGISTRY["V107"](_model(tmp_path, body))) == [], body
+    # 표지가 없으면 잡는다
+    assert _fails(REGISTRY["V107"](_model(tmp_path, "한 해 평균으로는 약 2,100 kg이다 [REF-001].")))
+
+
+def test_v107_calc_marker_reaches_write_brief():
+    """셈한 값 표지 꼴은 citation_rules(작성 지시)와 작성 단계 brief(QD-108 예)에 실리고, V107이 그 꼴을 알아본다."""
+    from techdoc_core.qc.gates.evidence import CALC_MARK
+    from techdoc_core.rules.compile import build_brief
+
+    form = "(두 값에서 셈함) [REF-003]."
+    rules_md = (Path(__file__).parents[1] / "prompts" / "_shared" / "citation_rules.md").read_text(encoding="utf-8")
+    assert form in rules_md and "V107" in rules_md
+    brief = build_brief("write", layers=[("core", core_bundle_dir())]).text
+    assert "QD-108" in brief and form in brief
+    assert CALC_MARK.search("값은 약 7분의 1이다" + form)
+
+
+def test_v107_proper_noun_record_only(tmp_path):
+    """발췌에 없는 지명은 「발췌에 없는 고유명사 후보」 기록 목록에만 — fail 건수 0."""
+    _refs_fixture(tmp_path)
+    out = REGISTRY["V107"](_model(tmp_path, "가상군 시험포에서 관수량이 18.5% 줄었다 [REF-001]."))
+    assert _fails(out) == []
+    recs = _records(out)
+    assert len(recs) == 1 and "고유명사 후보" in recs[0].msg and "가상군" in recs[0].msg
+
+
+def test_v107_uncited_sentence_not_checked(tmp_path):
+    """인용 없는 문장의 수치는 이 게이트 몫이 아니다 · 문서 번호(표·그림·절)·REF 번호·한 자리 수는 대조하지 않는다."""
+    _refs_fixture(tmp_path)
+    body = "관수량은 23% 줄었다. 표 3-12와 4.5절에서 보듯 관수량은 18.5% 줄었다 [REF-001]."
+    assert _fails(REGISTRY["V107"](_model(tmp_path, body))) == []
+
+
+def test_v107_measured_false_positive_forms(tmp_path):
+    """정본 측정에서 나온 오탐 꼴(합성 글로 다시 지음) — 괄호·조사 앞 절 번호, 부호를 말로 쓴 값, 만 단위 합성 수,
+    약어 뒤 영문 풀이·「반드시」 같은 흔한 낱말은 지적·기록하지 않는다."""
+    d = tmp_path / "KeyRef"
+    _write_ref(d, "REF-001", excerpt="관수량은 12.8% 줄었다. 농가 수는 999,000가구였다.")
+    body = ("관수 장벽(3.2)은 규모에서 온다 [REF-001]. 3.2에서 본 장벽은 비용이다 [REF-001]. "
+            "관수량 변화는 -12.8%였다 [REF-001]. 농가는 99만 9,000가구였다 [REF-001]. "
+            "물 관리(IWM, Integrated Water Management)는 반드시 필요하다 [REF-001]. "
+            "| 기간 | 2022~27 | 5월 10일 이앙 | [REF-001] |")  # 시작 연도 2022는 KeyRef 연도 칸에 있다
+    out = REGISTRY["V107"](_model(tmp_path, body))
+    assert _fails(out) == [] and _records(out) == []
+
+
+def test_v107_table_rows_with_citation_checked(tmp_path):
+    """인용이 붙은 표 줄도 대조한다(독자에게 보이는 값) — 머리줄·구분줄·인용 없는 줄·코드 펜스 속 표는 보지 않는다."""
+    _refs_fixture(tmp_path)
+    body = ("| 항목 | 값 |\n|---|---|\n| 관수량 절감 | 18.5% [REF-001] |\n| 절감 폭 | 11.0~26.9% [REF-001] |\n"
+            "| 다른 값 | 77% |\n\n```\n| 펜스 | 55% [REF-001] |\n```\n")
+    fails = _fails(REGISTRY["V107"](_model(tmp_path, body)))
+    assert len(fails) == 1 and "key_numbers에만" in fails[0].msg and fails[0].loc.endswith(":4")
+
+
+def test_v107_unknown_ref_skipped(tmp_path):
+    """KeyRef가 없는 REF를 부른 문장은 판정하지 않는다(목록에 없는 인용은 V8 몫)."""
+    _refs_fixture(tmp_path)
+    assert _fails(REGISTRY["V107"](_model(tmp_path, "관수량은 23% 줄었다 [REF-009]."))) == []
+
+
+def test_v107_clean_sample_passes(tmp_path):
+    """모든 수치가 발췌에 있는 고정물 → V107·V108 지적 0 (Review Focus 3)."""
+    d = tmp_path / "KeyRef"
+    _write_ref(d, "REF-001", excerpt="관수량은 18.5% 적었고 수량은 4,200 kg이었다.", key_numbers=["관수량 18.5% 절감"])
+    _write_ref(d, "REF-002", excerpt="2023년 조사에서 농가 120곳 가운데 37곳이 자동 관수를 썼다.",
+               key_numbers=["자동 관수 농가 37곳(120곳 중)"], year="2023")
+    body = ("토양 수분 기준 제어로 관수량이 18.5% 줄었다 [REF-001]. 수량은 4200 kg으로 유지되었다 [REF-001].\n\n"
+            "2023년 조사에서 120곳 가운데 37곳이 자동 관수를 썼다 [REF-002]. 둘을 함께 보면 물 절감과 보급이 "
+            "같이 가지 않는다 [REF-001][REF-002].")
+    m = _model(tmp_path, body)
+    assert _fails(REGISTRY["V107"](m)) == []
+    assert REGISTRY["V108"](m).findings == []
+
+
+def test_v107_reads_reference_list_when_no_keyref_folder():
+    """KeyRef 폴더가 없으면 reference_list.json의 refs(발췌·key_numbers)로 대조한다."""
+    from techdoc_core.qc.gates.evidence import views_from_references
+
+    refs = [{"id": "REF-001", "title": "t", "year": 2020, "excerpt": "값은 18.5%였다.", "key_numbers": ["값 23%"]}]
+    m = sample_model(cards={"1.1": {"sections": {"s": {"body": "값은 23%였다 [REF-001]."}}}}, references=refs)
+    m = replace(m, keyrefs=views_from_references(refs))
+    fails = _fails(REGISTRY["V107"](m))
+    assert len(fails) == 1 and "key_numbers에만" in fails[0].msg
+
+
+def test_v107_adapter_loads_keyref_folder(tmp_path):
+    """qc 어댑터가 출력 폴더의 KeyRef/를 읽어 모델에 싣는다 — 없으면 None(대상 없음)."""
+    from techdoc_core.qc.adapters import build_model
+    from techdoc_core.qc.config import default_config
+
+    out = tmp_path / "output"
+    (out / "cards").mkdir(parents=True)
+    (out / "cards" / "1.1_card.json").write_text(json.dumps(
+        {"card_id": "1.1", "sections": {"s": {"title": "t", "body": "관수량은 23% 줄었다 [REF-001]."}}},
+        ensure_ascii=False), encoding="utf-8")
+    m0 = build_model(tmp_path, default_config(tmp_path))
+    assert m0.keyrefs is None and REGISTRY["V107"](m0).targets_read == 0
+    _refs_fixture(out)
+    m = build_model(tmp_path, default_config(tmp_path))
+    assert sorted(m.keyrefs) == ["REF-001"]
+    assert len(_fails(REGISTRY["V107"](m))) == 1
+
+
+# ── V108 key_numbers ↔ 발췌 ──
+
+def test_v108_key_number_outside_excerpt(tmp_path):
+    _refs_fixture(tmp_path)  # 「절감 폭 11.0~26.9%」는 발췌에 없다
+    out = REGISTRY["V108"](_model(tmp_path, "본문"))
+    assert out.targets_read == 1
+    assert len(out.findings) == 1
+    f = out.findings[0]
+    assert "KeyRef/REF-001.md" in f.loc and "11.0~26.9%" in f.msg
+
+
+def test_k9_gates_registered_warning_level():
+    """V107·V108 — 본체 경고, 자기검사 표본 통과. 게이트 수 110."""
+    specs = load_gate_specs([("core", core_bundle_dir())])
+    for gid in ("V107", "V108"):
+        assert specs[gid].level == "경고"
+        assert len(REGISTRY[gid].samples) >= 2
+        assert run_selftests({gid: REGISTRY[gid]}) == []
+    assert len(specs) == 110
+
+
+# ── 검토 사실 추가 ↔ REF 확인 수준 ──
+
+def _review_ref(tmp_path: Path, verified: str | None) -> Path:
+    out = tmp_path / "out"
+    extra = f"verified: {verified}\n" if verified else ""
+    _write_ref(out / "KeyRef", "REF-023", excerpt="처리 지연은 12 ms였다.", extra=extra)
+    return out
+
+
+def _fact(checked: str = "원문") -> dict:
+    return {"section_reviews": [], "card_reviews": [{"target_id": "1.1", "issues": [
+        {"suggestion": "처리 지연 12 ms를 더한다 [REF-023].", "adds_fact": True, "checked": checked,
+         "locator": "REF-023 4절 표 2"}]}]}
+
+
+def test_k9_review_checked_above_verified_flagged(tmp_path):
+    """검토 checked(원문)가 REF verified(초록·미확인)보다 높으면 「확인 수준 어긋남」."""
+    for verified in ("초록", "미확인", "발췌만"):
+        probs = rf.check_review(_fact("원문"), doc=_review_ref(tmp_path / verified, verified))
+        assert len(probs) == 1 and "확인 수준 어긋남" in probs[0].message, verified
+    assert rf.check_review(_fact("초록"), doc=_review_ref(tmp_path / "a", "초록")) == []
+    assert rf.check_review(_fact("초록"), doc=_review_ref(tmp_path / "b", "원문")) == []
+    assert rf.check_review(_fact("원문"), doc=_review_ref(tmp_path / "c", "원문")) == []
+    # 칸이 없는 옛 KeyRef는 경과 1판 — 대조하지 않는다(막지 않음)
+    assert rf.check_review(_fact("원문"), doc=_review_ref(tmp_path / "d", None)) == []
