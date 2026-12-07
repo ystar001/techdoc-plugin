@@ -134,14 +134,14 @@ print(f'High severity: {s[\"severity_counts\"].get(\"high\", 0)}건')
 "
 ```
 
-사실 추가 검사(QD-107·K-02, v1.12-k6) — 원고에 없는 사실을 더하라는 지적(`adds_fact: true`)이 원문·초록 확인(`checked`)·위치(`locator`)·인용 REF를 갖췄고 더하는 수치가 그 REF 발췌에 있는지 본다:
+검토 JSON 꼴 검사(v1.13, 결정 E35) + 사실 추가 검사(QD-107·K-02, v1.12-k6) — 절마다(`sections[]`) 세 물음 Q-S1·Q-E1·Q-A1 판정이 다 있고 「부분」·「아니오」에 `where`가 있으며 관점이 일곱(분야·현장·정책·문장·디자인·일관성·독자) 가운데 하나인지, 원고에 없는 사실을 더하라는 지적(`adds_fact: true`)이 원문·초록 확인(`checked`)·위치(`locator`)·인용 REF를 갖췄고 더하는 수치가 그 REF 발췌에 있는지 본다:
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
-python -m scripts.review_rules --check-facts "$OUTPUT_DIR/domain_review.json" --doc "$OUTPUT_DIR" --stage review
+python -m scripts.review_rules --check-review "$OUTPUT_DIR/domain_review.json" --doc "$OUTPUT_DIR" --stage review
 ```
 
-종료 1이면 `[막음]` 줄의 지적은 writer에 넘기지 않는다 — reviewer에게 원문·초록을 열어 `checked`·`locator`를 채우게 하거나(발췌에 값이 없으면 researcher가 KeyRef 발췌를 먼저 보강) 그 지적을 지운다. 다듬기·판·덱·디자인 검토 JSON은 `--stage enrich|edition|deck|design`으로 돌리며, 그 단계의 사실 추가 지적은 모두 막힌다.
+세 물음 판정이 빠졌으면 reviewer에게 그 절을 다시 판정하게 한다. 종료 1이면 `[막음]` 줄의 지적은 writer에 넘기지 않는다 — reviewer에게 원문·초록을 열어 `checked`·`locator`를 채우게 하거나(발췌에 값이 없으면 researcher가 KeyRef 발췌를 먼저 보강) 그 지적을 지운다. 다듬기·판·덱·디자인 검토 JSON은 `--stage enrich|edition|deck|design`으로 돌리며, 그 단계의 사실 추가 지적은 모두 막힌다.
 
 ### 3. 보완 대상 선별
 

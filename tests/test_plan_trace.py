@@ -78,7 +78,7 @@ def test_r_plan_v104_spec_is_core_warning():
     s = specs["V104"]
     assert (s.layer, s.level) == ("본체", "경고")
     assert "plan" in s.inputs and "ir" in s.inputs
-    assert len(specs) == 110  # v1.12-p7: V104 · h4: V96~V98 · v1.13 k11: PLG-brief · k9: V107·V108
+    assert len(specs) == 112  # v1.12-p7: V104 · h4: V96~V98 · v1.13 k11: PLG-brief · k9: V107·V108 · T4: V109·V110
     assert run_selftests({"V104": REGISTRY["V104"]}) == []
 
 

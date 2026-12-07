@@ -977,3 +977,40 @@ def v78_subitem_levels(model: DocModel) -> GateOutput:
         for ln, msg in subitem_issues(text, layers=layers):
             out.append(Finding(f"{key}:{ln}", msg))
     return GateOutput(targets, out)
+
+
+# ═══ V110 한계 항 (v1.13 Task 4, 결정 E35 ④) ═══
+# 장 종합 분석 카드(`type: analysis` 또는 제목에 「종합 분석」 — `prompts/section_analysis.md` 출력 꼴)가 비교의
+# 한계를 밝히지 않으면 지적한다(경고). 한계로 치는 것: 블록(절) 제목·본문 표제·본문 문장 어디든 「한계」 낱말.
+# 낱말만 보므로 「한계값」 같은 다른 뜻에도 통과한다 — 경고 게이트라 놓침을 받아들인다(오탐보다 낫다).
+# 종합 분석 카드가 없으면 대상 없음.
+
+_V110_SYNTH = re.compile(r"종합\s?분석")
+_V110_LIMIT = re.compile(r"한계")
+
+
+def is_synthesis_card(card: dict) -> bool:
+    """장 종합 분석 카드 — `type: analysis` 또는 제목에 「종합 분석」."""
+    if not isinstance(card, dict):
+        return False
+    return str(card.get("type") or "") == "analysis" or bool(_V110_SYNTH.search(str(card.get("title") or "")))
+
+
+@gate("V110", samples=[
+    Sample(sample_model(cards={"1.3": _card("두 방식을 견준다.", title="종합 분석", type="analysis")}), expect=1),
+    Sample(sample_model(cards={"1.3": _card("두 방식을 견준다. 이 비교의 한계는 자료가 한 지역뿐이라는 점이다.",
+                                            type="analysis")}), expect=0),
+])
+def v110_synthesis_limits(model: DocModel) -> GateOutput:
+    """한계 항 — 장 종합 분석 카드에 「한계」 블록·제목·문장이 없음(경고)."""
+    targets = 0
+    out: list[Finding] = []
+    for cid, card in model.cards.items():
+        if not is_synthesis_card(card):
+            continue
+        targets += 1
+        if any(_V110_LIMIT.search(f"{title or ''}\n{body or ''}") for _k, title, body in card_texts(card)):
+            continue
+        out.append(Finding(str(cid), "종합 분석에 한계 항이 없음 — 비교·결론이 기대는 자료의 범위(지역·기간·"
+                                     "조건)와 답하지 못한 물음을 「한계」 블록이나 문장으로 밝힌다"))
+    return GateOutput(targets, out)

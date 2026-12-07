@@ -319,19 +319,30 @@ def _load_output(cfg: ProjectConfig, errors: list[str] | None = None):
     return model if (model.pages or model.cover_texts or model.extra_texts or model.deck) else None
 
 
-def _load_terms(cfg: ProjectConfig):
-    """(용어 대장 또는 None, 문체 규칙 목록, 오류) — 대장이 비면 None(V93 대상 없음)."""
-    from techdoc_core.terms import TermsError, load_style, load_terms
+def _load_terms(cfg: ProjectConfig, plan=None):
+    """(용어 대장 또는 None, 문체 규칙 목록, 오류) — 대장이 비면 None(V93·V109 대상 없음).
+
+    기획서가 있으면 8절 용어표(용어·뜻·버릴 동의어)를 층 대장(terms.yaml)에 더한다 — 같은 핵심어는 기획서 행이
+    이긴다(검증 V-76). V93·V109가 이 한 대장을 읽는다."""
+    from techdoc_core.terms import TermsError, load_style, load_terms, plan_term_book
 
     errors: list[str] = []
     book = None
     rules = None
     try:
         book = load_terms(cfg)
-        if not book.terms and not book.units:
-            book = None
     except TermsError as e:
         errors.append(f"용어 대장을 읽지 못함 — {e}")
+    plan_terms = getattr(getattr(plan, "style", None), "terms", None) or []
+    if plan_terms and not errors:
+        from techdoc_core.qc.adapters_plan import PLAN_DIR, PLAN_FILE
+
+        try:
+            book = plan_term_book(plan_terms, book, cfg.paths.cards.parent / PLAN_DIR / PLAN_FILE)
+        except TermsError as e:
+            errors.append(f"용어 대장을 읽지 못함 — 기획서 8절 용어표: {e}")
+    if book is not None and not book.terms and not book.units:
+        book = None
     try:
         rules = load_style(cfg)
     except TermsError as e:
@@ -349,8 +360,8 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         cards, raw_doc = _load_standard_cards(out_dir, errors)
         if raw_doc is not None:
             standard = _standard_inputs(out_dir, cfg.paths.references, raw_doc)
-    termbook, style_rules, terms_errors = _load_terms(cfg)
     plan, plan_error = load_plan(cfg.paths.cards.parent)
+    termbook, style_rules, terms_errors = _load_terms(cfg, plan)   # 기획서 8절 용어표도(검증 V-76)
     trace = None
     if plan is not None:  # 사후 대조(V104) — 기획서 없는 기존 원고(legacy)는 대상 없음
         from techdoc_core.plan.trace import load_trace_inputs

@@ -192,6 +192,35 @@ def load_terms(config: ProjectConfig) -> TermBook:
     return book
 
 
+PLAN_LAYER = "plan"
+_NO_MEANING = "(기획서 8절에 뜻 없음)"
+
+
+def plan_term_book(plan_terms, base: TermBook | None = None, source: Path | None = None) -> TermBook:
+    """기획서 8절 용어표(`PlanDoc.style.terms` — 용어·뜻·버릴 동의어) → 용어 대장(검증 V-76).
+
+    층 대장(`base`, terms.yaml)에 기획서 행을 더한다. 같은 핵심어면 기획서 행이 이긴다 — 그 문서의 승인된 기획이
+    정한 말이다(층 겹침의 프로젝트 층보다 뒤). 버릴 동의어는 뜻 한정 없이 버린 말로. 한 말 한 뜻 검사를 다시 하고,
+    어긋나면 `TermsError`. qc V93(버린 말)·V109(첫 풀이)가 이 한 대장을 읽는다."""
+    book = TermBook(terms=dict(base.terms) if base else {}, units=list(base.units) if base else [],
+                    sources=list(base.sources) if base else [])
+    for row in plan_terms or []:
+        term = str(getattr(row, "term", "") or "").strip()
+        if not term:
+            continue
+        rejected = []
+        for w in getattr(row, "rejected", None) or []:
+            w = str(w).strip()
+            if w and w != term and w not in {r.word for r in rejected}:
+                rejected.append(Rejected(word=w))
+        meaning = str(getattr(row, "meaning", "") or "").strip() or _NO_MEANING
+        book.terms[term] = Term(term=term, meaning=meaning, rejected=rejected, layer=PLAN_LAYER)
+    if source is not None:
+        book.sources.append(Path(source))
+    _check_book(book)
+    return book
+
+
 def _check_book(book: TermBook) -> None:
     """한 말 한 뜻 — 버린 말이 핵심어이거나 두 핵심어에 걸치면, 단위 변이가 두 정본에 걸치면 오류."""
     owner: dict[str, str] = {}

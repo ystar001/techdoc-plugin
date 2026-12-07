@@ -466,6 +466,117 @@ def v93_terms_ledger(model: DocModel) -> GateOutput:
     return GateOutput(len(srcs), items)
 
 
+# ── V109 용어 첫 풀이 (v1.13 Task 4, 검증 V-47) ──
+# 용어 대장(기획서 8절 용어표 파생 — V-76, 없으면 terms.yaml 층) 핵심어가 장 안 첫 등장 문장에 풀이 없이 쓰이면
+# 지적한다. 대장이 없으면 대상 없음 — 범용 추측은 하지 않는다(영문 대문자 약어는 V64 범용 규칙이 맡아 여기서
+# 빼고, `kind: code` 핵심어는 V93 ③·V90 몫). 장 = 카드 id 첫 마디(카드가 없으면 렌더 트리 경로 2단, V64와 같은 묶음).
+# 본문 문장만 본다(표제·표·캡션·인용·코드 밖). 풀이로 치는 것: 용어 뒤 괄호 풀이, 풀이 뒤 괄호 속 용어,
+# 「~(이)란」·「~(이)라고 (한다|부른다)」, 「~은 …을 (말한다|뜻한다|가리킨다|일컫는다)」, 풀이 줄표·쌍점
+# (「**용어** — 풀이」), 대장 뜻 낱말의 60% 이상이 그 문장에 있음(뜻을 풀어 쓴 정의 문장).
+
+_V109_AFTER_PAREN = re.compile(r"^(?:\*\*|__)?\s*\((?!\s*REF)[^)]{2,}\)")
+_V109_BEFORE_PAREN = re.compile(r"[가-힣A-Za-z][^()\n]{1,60}\(\s*$")
+_V109_DEF = re.compile(r"^(?:\*\*|__)?(?:이란|란|(?:이)?라(?:\s?함은|고\s?(?:한다|부른다|하는|부르는))"
+                       r"|(?:은|는)\s[^.!?\n]{2,120}?\s?(?:말한다|뜻한다|가리킨다|일컫는다|이른다)"
+                       r"|\s*[—–:]\s)")  # noqa: RUF001 — 줄표(em·en)·쌍점
+_V109_SENT = re.compile(r"(?<=[.!?])\s+")
+_V109_TOKEN = re.compile(r"[가-힣A-Za-z0-9]{2,}")
+
+
+def _v109_glossed(line: str, a: int, b: int, meaning: str) -> bool:
+    before, after = line[:a], line[b:]
+    if _V109_AFTER_PAREN.match(after) or _V109_DEF.match(after):
+        return True
+    if _V109_BEFORE_PAREN.search(before.rstrip("*_")) and re.match(r"\s*(?:\*\*|__)?\s*[),]", after):
+        return True
+    start = 0
+    for m in _V109_SENT.finditer(line):  # 첫 등장이 든 문장
+        if m.start() >= a:
+            break
+        start = m.end()
+    end = next((m.start() for m in _V109_SENT.finditer(line) if m.start() >= b), len(line))
+    sent = line[start:end]
+    toks = [t for t in _V109_TOKEN.findall(meaning) if t not in line[a:b]]
+    if len(toks) < 2:
+        return False
+    hit = sum(t in sent or (len(t) > 2 and t[:-1] in sent) for t in toks)
+    return hit / len(toks) >= 0.6
+
+
+def _v109_groups(model: DocModel) -> list[list[tuple[str, str]]]:
+    """장마다 [(위치 머리, 글)] — 카드가 있으면 카드 id 첫 마디, 없으면 렌더 트리 경로(V64 범용 규칙과 같다)."""
+    from techdoc_core.qc.card_text import card_texts
+    from techdoc_core.qc.gates.notation import _abbr_chapter, _card_chapter, _nat
+
+    style = (model.numbering or {}).get("section") or "arabic"
+    if model.cards:
+        by: dict[str, list[tuple[str, str]]] = {}
+        for cid in sorted(model.cards, key=lambda c: _nat(str(c), style)):
+            # 핵심요약은 본문을 줄인 상자 — 풀이는 본문 첫 등장에 둔다(요약 상자의 첫 등장은 세지 않는다)
+            by.setdefault(_card_chapter(str(cid)), []).extend(
+                (f"{cid}|{key}", body) for key, _t, body in card_texts(model.cards[cid])
+                if key != "quick_summary")
+        return [g for g in by.values() if g]
+    texts = {tf.rel: tf.text for tf in model.prose() if not tf.rel.endswith("INDEX.md")}
+    chapters: dict[str, list[str]] = {}
+    for k in texts:
+        chapters.setdefault(_abbr_chapter(k), []).append(k)
+    return [[(k, texts[k]) for k in sorted(keys, key=lambda k: _nat(k, style))] for keys in chapters.values()]
+
+
+def _v109_sample(body: str) -> DocModel:
+    from techdoc_core.terms import Term, TermBook
+
+    m = sample_model(cards={"1.1": {"sections": {"s": {"body": body}}}})
+    m.termbook = TermBook(terms={"절": Term(term="절", meaning="장 아래 번호 단위"),
+                                 "응답 시간": Term(term="응답 시간", meaning="요청을 보낸 뒤 첫 답이 올 때까지 걸린 시간")})
+    return m
+
+
+@gate("V109", samples=[
+    Sample(_v109_sample("응답 시간이 길면 사용자가 떠난다."), 1),
+    Sample(_v109_sample("응답 시간(요청을 보낸 뒤 첫 답이 올 때까지 걸린 시간)이 길면 사용자가 떠난다. "
+                        "응답 시간을 잰다."), 0),
+])
+def v109_term_first_gloss(model: DocModel) -> GateOutput:
+    """용어 첫 풀이 — 대장 용어가 장 안 첫 등장 문장에 풀이(괄호·「~(이)란」·정의 문장) 없이 쓰임(경고)."""
+    if any(e.startswith("용어 대장") for e in model.terms_errors):
+        return GateOutput(0, [])  # 대장을 읽지 못한 까닭은 V93이 알린다
+    book = model.termbook
+    if book is None or not book.terms:
+        return GateOutput(0, [])
+    from techdoc_core.qc.dicts import layers_key
+    from techdoc_core.qc.gates.notation import ABBR_TOKEN, _generic_is_abbr
+
+    is_abbr = _generic_is_abbr(layers_key(model))
+    terms = {t.term: t for t in book.terms.values()
+             if t.kind == "word" and len(t.term) > 1
+             and not (ABBR_TOKEN.fullmatch(t.term) and is_abbr(t.term))}  # 약어는 V64(F111)
+    rx = _word_rx(terms)
+    if rx is None:
+        return GateOutput(0, [])
+    groups = _v109_groups(model)
+    items: list[Finding] = []
+    for units in groups:
+        seen: set[str] = set()
+        for head, text in units:
+            for n, kind, raw in md_lines(text):
+                if kind != "prose":
+                    continue
+                line = mask_inline(raw)
+                for m in rx.finditer(line):
+                    word = m.group(1)
+                    if word in seen:
+                        continue
+                    seen.add(word)
+                    if _v109_glossed(line, m.start(1), m.end(1), terms[word].meaning):
+                        continue
+                    items.append(Finding(f"{head}:{n}", f"용어 「{word}」 장 첫 등장에 풀이 없음 — 처음 나오는 "
+                                                        f"문장에 괄호 풀이나 「~(이)란」 정의를 붙인다"
+                                                        f"(대장 뜻: {terms[word].meaning[:30]})"))
+    return GateOutput(sum(len(g) for g in groups), items)
+
+
 # ── V94 문체 금지 목록 ──
 
 

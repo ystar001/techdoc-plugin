@@ -131,6 +131,20 @@ def count_visual_elements(text: str) -> int:
     return tables + mermaid + images
 
 
+def visual_field_count(card: dict) -> int:
+    """카드 `diagrams[]`·`figures[]` 칸의 그림 수(검증 V-92) — 렌더가 카드 끝에 그림으로 싣는 항목.
+
+    절 글(`sections`)에 없어도 독자에게는 그림이다. 그릴 것(`mermaid`·`path`·`src`·`chart`)이 있는 항목만 센다."""
+    n = 0
+    for field in ("diagrams", "figures"):
+        items = card.get(field) if isinstance(card, dict) else None
+        for it in items if isinstance(items, list) else []:
+            if isinstance(it, dict) and any(isinstance(it.get(k), (str, dict, list)) and it.get(k)
+                                            for k in ("mermaid", "path", "src", "chart")):
+                n += 1
+    return n
+
+
 # 카드 틀(`prompts/*_card.md`)이 목록으로 쓰라고 정한 블록 — 장단점(장점·단점 각 3~5개)·근거·인용 목록.
 # 이 블록의 목록은 틀대로 쓴 것이라 목록 비율 셈에서 뺀다(검증 V-77). 절 제목에 이 낱말이 들면 해당.
 LIST_REQUIRED_BLOCKS = ("장단점", "근거·인용", "근거 목록", "인용 목록")
@@ -188,9 +202,11 @@ def measure_format(
     strict: bool = False,
     tolerance: float = 0.15,
     list_exempt: frozenset[str] = frozenset(),
+    extra_visuals: int = 0,
 ) -> dict:
     """서식 지표 측정 + issue 목록 생성. 전부 WARNING 기본, strict 시 구조 결함 FAIL.
-    `list_exempt`: 목록 비율 셈에서 뺄 섹션 키(`list_required_keys` — 틀이 목록을 요구한 블록, V-77)."""
+    `list_exempt`: 목록 비율 셈에서 뺄 섹션 키(`list_required_keys` — 틀이 목록을 요구한 블록, V-77).
+    `extra_visuals`: 절 글 밖 시각 요소 수 — 카드 `figures`·`diagrams` 칸(`visual_field_count`, 검증 V-92)."""
     alltext = "\n".join(sections.values())
     metrics: dict = {}
     issues: list[dict] = []
@@ -258,7 +274,7 @@ def measure_format(
         emit("inline_enumeration", f"인라인 병렬 열거(첫째/둘째) {enum}문단 — 불릿 리스트로")
 
     # 시각화 밀도 (F50) — 긴 본문에 표·그림·mermaid가 희소하면 WARNING (4000자당 1개 권장)
-    visuals = count_visual_elements(alltext)
+    visuals = count_visual_elements(alltext) + extra_visuals  # 카드 그림 칸도 센다(검증 V-92)
     metrics["visual_density"] = visuals
     if len(alltext) >= 3000 and visuals * 4000 < len(alltext):
         emit(

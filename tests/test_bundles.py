@@ -28,6 +28,7 @@ def test_core_gate_specs_load():
                           "PLG-FIG-web_min_text",  # v1.12-c5 웹 그림 글자 실측(F91, V80 계열)
                           "PLG-brief",  # v1.13 k11 단계 규칙 전달 영수증(설계 G.6)
                           "V107", "V108",  # v1.13 k9+s3 근거 대조(원고 수치↔발췌·key_numbers↔발췌)
+                          "V109", "V110",  # v1.13 Task 4 용어 첫 풀이(V-47)·종합 분석 한계 항
                           *(f"PLG-RD-{m}" for m in (  # v1.12-c5 가독성(F71⑤)
                               "text_wall", "quick_summary_missing", "quick_summary_ref",
                               "table_split")),

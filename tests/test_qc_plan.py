@@ -96,7 +96,7 @@ def test_r_plan_gate_specs_and_selftests():
         samples = REGISTRY[gid].samples
         assert any(x.expect == 0 for x in samples) and any(x.expect > 0 for x in samples)
     assert not run_selftests({g: REGISTRY[g] for g in PLAN_GATES})
-    assert len(specs) == 110  # p7: V104 · h4: V96~V98 · v1.13 k11: PLG-brief · k9: V107·V108
+    assert len(specs) == 112  # p7: V104 · h4: V96~V98 · v1.13 k11: PLG-brief · k9: V107·V108 · T4: V109·V110
 
 
 def test_r_plan_placeholder_dict_values():

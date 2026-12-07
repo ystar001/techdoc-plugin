@@ -303,7 +303,7 @@ def test_k9_gates_registered_warning_level():
         assert specs[gid].level == "경고"
         assert len(REGISTRY[gid].samples) >= 2
         assert run_selftests({gid: REGISTRY[gid]}) == []
-    assert len(specs) == 110
+    assert len(specs) == 112  # v1.13 Task 4: V109·V110
 
 
 # ── 검토 사실 추가 ↔ REF 확인 수준 ──

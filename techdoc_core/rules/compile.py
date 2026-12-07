@@ -305,10 +305,18 @@ def build_brief(stage: str, *, layers: Sequence[tuple[str, Path | None]], kind: 
     parts += [*tail, ""]
     if stage in QUESTION_STAGES:
         qs = _questions(kind)[:3]
-        parts += ["## 세 물음 — 절마다 스스로 점검한다", ""]
+        if stage == "review":  # v1.13 q4 — 검토자는 절마다 판정해 검토 JSON sections[]에 싣는다
+            parts += ["## 세 물음 — 절마다 판정한다", ""]
+        else:
+            parts += ["## 세 물음 — 절마다 스스로 점검한다", ""]
         parts += [f"- **{q['id']}** {q['question']} — 「예」의 조건: {q['observe']}" for q in qs]
-        parts += ["- 자료가 없어 「아니오」로 남긴 물음은 끝 보고에 적는다. 분량은 기준이 아니다 — 짧다고 늘려 쓰지 않고,"
-                  " 넘치면 자르지 않고 별첨 후보로 보고한다.", ""]
+        if stage == "review":
+            parts += ["- 답은 예·부분·아니오. 「부분」·「아니오」에는 where(원고 위치)와 why를 단다 — 검토 JSON "
+                      "`sections[].questions`. 분량은 기준이 아니다 — 짧다고 늘리라 하지 않고, 넘치면 별첨 후보로 적는다."
+                      " 검토자는 새 사실을 더하지 않는다 — 더해야 하면 `adds_fact` + 원문 locator.", ""]
+        else:
+            parts += ["- 자료가 없어 「아니오」로 남긴 물음은 끝 보고에 적는다. 분량은 기준이 아니다 — 짧다고 늘려 쓰지 않고,"
+                      " 넘치면 자르지 않고 별첨 후보로 보고한다.", ""]
     text = "\n".join(parts)
     hash8 = hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
     # 해시 줄은 머리 목록 첫 줄 — 해시 계산 밖

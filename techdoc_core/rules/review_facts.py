@@ -14,6 +14,11 @@ reviewer는 **내용 보완 단계**(`/techdoc-review`)에서만 사실 추가�
 - (v1.13 k9) 인용 REF의 KeyRef 확인 수준(`verified`, 원문 > 초록 > 발췌만 > 미확인)이 지적의 `checked`보다 낮음 →
   「확인 수준 어긋남」(검토자가 원문을 읽었다면 KeyRef 확인 수준도 원문으로 올리고 위치를 적는다). 확인 수준 칸이
   **없는** 옛 KeyRef는 경과 1판으로 대조하지 않는다(막지 않음) — 칸을 적은 KeyRef만 본다.
+
+(v1.13 q4, E35 ③) 검토 JSON 꼴 `check_review_shape` — 기존 칸은 그대로, 칸을 더한다:
+`sections: [{target, perspective, questions: [{id, answer: 예|부분|아니오, where, why}], issues: [...]}]`.
+절마다 세 물음(품질 물음 맨 앞 셋) 셋이 다 있고 「부분」·「아니오」에 `where`가 있으며 관점이 일곱
+(`REVIEW_PERSPECTIVES`) 가운데 하나인지 보고, 절 지적(`sections[].issues`)도 위 사실 추가 검사를 받는다.
 LLM 0회, 결정적.
 """
 from __future__ import annotations
@@ -27,14 +32,23 @@ from techdoc_core.keyref_normalize import keyref_excerpt, normalize_keyref, spli
 from techdoc_core.schemas import VERIFIED_RANK
 from techdoc_core.textnum import digits, iter_numbers
 
-__all__ = ["CHECKED_VALUES", "DERIVED_STAGES", "NO_FACT_SENTENCE", "STAGES", "FactProblem", "check_review"]
+__all__ = ["ANSWERS", "CHECKED_VALUES", "DERIVED_STAGES", "NO_FACT_SENTENCE", "NO_NEW_FACT_SENTENCE",
+           "REVIEW_PERSPECTIVES", "STAGES", "FactProblem", "check_review", "check_review_shape",
+           "three_question_ids"]
 
 CHECKED_VALUES = ("원문", "초록")
 DERIVED_STAGES = ("enrich", "edition", "deck", "design")   # design — 디자인 검토(design_review.md)
 STAGES = ("review", *DERIVED_STAGES)
 # 파생 단계 검토 지시문에 그대로 싣는 문장(시험이 본다)
 NO_FACT_SENTENCE = "이 단계의 검토는 사실·수치 추가를 지시하지 않는다(K-02·QD-107)"
-REVIEW_LISTS = ("section_reviews", "card_reviews", "appendix_reviews")
+# 내용 보완 검토 지시문·에이전트에 그대로 싣는 문장(v1.13 q4 — 시험이 본다)
+NO_NEW_FACT_SENTENCE = "검토자는 새 사실을 더하지 않는다 — 더해야 하면 `adds_fact` + 원문 locator"
+# 검토 관점 일곱(v1.13 q4) — 설계 D9 여섯 + 독자. 부를 때 고른 관점만 판정한다
+REVIEW_PERSPECTIVES = ("분야", "현장", "정책", "문장", "디자인", "일관성", "독자")
+_PERSPECTIVE_KEYS = {"domain": "분야", "tech": "분야", "market": "분야", "field": "현장", "policy": "정책",
+                     "prose": "문장", "design": "디자인", "consistency": "일관성", "reader": "독자"}
+ANSWERS = ("예", "부분", "아니오")
+REVIEW_LISTS = ("section_reviews", "card_reviews", "appendix_reviews", "sections")
 _REF = re.compile(r"REF-\d+")
 # 지시 수 — 분량·차례·개수(사실이 아니다). 숫자 바로 뒤에 오면 대조하지 않는다
 _INSTRUCTION = re.compile(r"\d[\d,]*\s*(?:자|개|단계|지표|블록|건|줄|문장|항목|곳|회|쪽|절|장|번|행|열)")
@@ -55,7 +69,7 @@ def _issues(review: Mapping) -> Iterator[tuple[str, int, Mapping]]:
     if "issues" in review:
         units.append(review)
     for u in units:
-        tid = str(u.get("target_id", "?"))
+        tid = str(u.get("target_id") or u.get("target") or "?")
         for i, issue in enumerate(u.get("issues") or []):
             if isinstance(issue, Mapping):
                 yield tid, i, issue
@@ -137,3 +151,62 @@ def check_review(review: Mapping, *, doc: Path, stage: str = "review") -> list[F
             bad(f"더하는 수치 {', '.join(absent)}가 인용 REF({', '.join(refs)}) 발췌에 없음 — 원문에서 확인한 "
                 "값을 KeyRef 발췌에 먼저 싣는다")
     return out
+
+
+# ── 검토 JSON 꼴 — 절마다 세 물음·관점 (v1.13 q4, E35 ③) ──
+
+def three_question_ids(kind: str | None = None) -> tuple[str, ...]:
+    """세 물음 id — 품질 물음 정본(`bundles/core/quality_questions.yaml`) 맨 앞 셋."""
+    from types import SimpleNamespace
+
+    from techdoc_core.qc.config import load_quality_questions
+
+    qs = load_quality_questions(SimpleNamespace(kind=kind) if kind else None)
+    return tuple(str(q["id"]) for q in qs[:3])
+
+
+def _perspective_ok(name: object) -> bool:
+    s = str(name or "").strip()
+    return s in REVIEW_PERSPECTIVES or s in _PERSPECTIVE_KEYS
+
+
+def check_review_shape(review: Mapping, *, doc: Path, stage: str = "review",
+                       kind: str | None = None) -> list[FactProblem]:
+    """검토 JSON 꼴 검사 — 절마다(`sections[]`) 세 물음 판정이 다 있고, 「부분」·「아니오」에 `where`가 있으며,
+    관점이 일곱 가운데 하나인지 본 뒤 사실 추가 규칙(`check_review`)을 더한다. 기존 칸(`card_reviews` 등)은
+    그대로 두고 칸을 더한 꼴이라 옛 칸만 있는 검토 JSON은 「sections 없음」으로 막는다(절 판정이 이 단계의 산출)."""
+    need = three_question_ids(kind)
+    out: list[FactProblem] = []
+    secs = review.get("sections")
+    if not isinstance(secs, list) or not secs:
+        out.append(FactProblem("?", -1, "sections 없음 — 절마다 세 물음 판정(sections[].questions)을 싣는다"))
+        return out + check_review(review, doc=doc, stage=stage)
+    for k, sec in enumerate(secs):
+        if not isinstance(sec, Mapping):
+            out.append(FactProblem("?", k, f"sections[{k}]: 표(dict)여야 함"))
+            continue
+        tid = str(sec.get("target") or sec.get("target_id") or "").strip()
+        head = f"절 {tid or f'sections[{k}]'}"
+
+        def bad(msg: str, tid=tid, k=k, head=head) -> None:
+            out.append(FactProblem(tid or "?", k, f"{head}: {msg}"))
+
+        if not tid:
+            bad("target 없음 — 판정한 절(카드 id|절 키)을 적는다")
+        if not _perspective_ok(sec.get("perspective")):
+            bad(f"perspective {sec.get('perspective')!r} — 관점은 {'·'.join(REVIEW_PERSPECTIVES)} 가운데 "
+                "부를 때 고른 것")
+        qs = sec.get("questions")
+        qs = [q for q in qs if isinstance(q, Mapping)] if isinstance(qs, list) else []
+        seen = {str(q.get("id") or "") for q in qs}
+        missing = [q for q in need if q not in seen]
+        if missing:
+            bad(f"세 물음 빠짐: {', '.join(missing)} — 절마다 {'·'.join(need)} 셋을 판정한다")
+        for q in qs:
+            qid = str(q.get("id") or "?")
+            ans = str(q.get("answer") or "").strip()
+            if ans not in ANSWERS:
+                bad(f"{qid} 답 {ans!r} — 답은 {'·'.join(ANSWERS)} 가운데 하나")
+            elif ans != "예" and not str(q.get("where") or "").strip():
+                bad(f"{qid} 답 「{ans}」에 where(원고 위치) 없음 — 어디가 모자란지 적는다")
+    return out + check_review(review, doc=doc, stage=stage)

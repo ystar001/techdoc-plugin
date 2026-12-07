@@ -36,7 +36,11 @@ from techdoc_core.qc.legacy.doc_metrics import (
     self_model_size_issues,
     visual_caption_text,
 )
-from techdoc_core.qc.legacy.format_metrics import list_required_keys, measure_format
+from techdoc_core.qc.legacy.format_metrics import (
+    list_required_keys,
+    measure_format,
+    visual_field_count,
+)
 from techdoc_core.qc.model import DocModel
 from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
 
@@ -96,7 +100,8 @@ def _sm_rows(model: DocModel) -> list[tuple[str, list[dict], dict, str]]:
         for cid, card in _sm_cards(model).items():
             _size, _chars, issues = self_model_size_issues(card, cid, table)
             sec = self_model_section_text(card)
-            rows.append((cid, issues, measure_format(sec, list_exempt=list_required_keys(card)),
+            rows.append((cid, issues, measure_format(sec, list_exempt=list_required_keys(card),
+                                                     extra_visuals=visual_field_count(card)),
                          "\n".join(sec.values())))
         return rows
 
@@ -121,7 +126,10 @@ def _fg(metric: str) -> Callable[[DocModel], GateOutput]:
         if metric == "visual_density" and per_1000:
             # F71⑤ — 천 자당 기준을 실으면 그 기준으로(표·mermaid·차트·이미지·상자를 센다).
             # 같은 지표를 두 게이트가 세지 않도록 새 게이트 대신 이 게이트가 판정을 바꾼다(F111)
-            issues = [(cid, visual_density_issue(b, float(per_1000))) for cid, _s, _f, b in rows]
+            cards = _sm_cards(model)
+            issues = [(cid, visual_density_issue(b, float(per_1000),
+                                                 extra=visual_field_count(cards.get(cid) or {})))
+                      for cid, _s, _f, b in rows]
             return GateOutput(len(rows), [Finding(cid, m) for cid, m in issues if m])
         return GateOutput(len(rows), [Finding(cid, i["msg"]) for cid, _s, fmt, _b in rows
                                       for i in fmt["issues"] if i["metric"] == metric])

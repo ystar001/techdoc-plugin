@@ -712,10 +712,11 @@ def _check_self_model_card(card_path: Path, baseline_path=None, strict=False, to
             except (OSError, json.JSONDecodeError):
                 issues.append({"severity": "WARNING", "metric": "baseline",
                                "msg": f"baseline 파싱 실패: {bp}"})
-    from techdoc_core.qc.legacy.format_metrics import list_required_keys
+    from techdoc_core.qc.legacy.format_metrics import list_required_keys, visual_field_count
 
     fmt = measure_format(sec_text, base_text, strict=strict, tolerance=tolerance,
-                         list_exempt=list_required_keys(data))  # 틀이 목록을 요구한 블록 제외(V-77)
+                         list_exempt=list_required_keys(data),  # 틀이 목록을 요구한 블록 제외(V-77)
+                         extra_visuals=visual_field_count(data))  # 카드 그림 칸(검증 V-92)
     issues.extend(fmt["issues"])
 
     # 분량 기록(INFO, E35)은 상태에 들지 않는다

@@ -196,8 +196,9 @@ def test_r5_style_has_translationese_and_noun_chain_groups():
     assert set(R5_NOUN_CHAIN) <= names["noun_chain"]
     for r in by_group["translationese"] + by_group["noun_chain"]:
         assert r.replace_hint.strip(), r.id
-        # 본체 기본은 경고(E18) — NC-02(명사 5연속)만 시범: 정밀도가 낮아 문서 종류가 경고로 올린다(e3 리뷰)
-        assert r.level == ("시범" if r.id == "NC-02" else "경고"), r.id
+        # 본체 기본은 경고(E18) — NC-02(명사 5연속)와 v1.13 Task 4 목록 밖 번역투 넓힘(TR-15~17, 검증 V-75)만
+        # 시범: 보류 표본 정밀도 85% 이상이 확인된 뒤에 문서 종류·설정이 경고로 올린다(e3 리뷰)
+        assert r.level == ("시범" if r.id in ("NC-02", "TR-15", "TR-16", "TR-17") else "경고"), r.id
     assert len({r.id for r in rules}) == len(rules)
 
 

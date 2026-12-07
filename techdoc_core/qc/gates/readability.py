@@ -119,12 +119,13 @@ def count_visuals(body: str) -> int:
     return tables + fences + images + boxes + html
 
 
-def visual_density_issue(body: str, per_1000: float) -> str | None:
-    """천 자당 시각 요소 하한 판정 — 천 자 미만 글은 보지 않는다. 지적 글 또는 None."""
+def visual_density_issue(body: str, per_1000: float, extra: int = 0) -> str | None:
+    """천 자당 시각 요소 하한 판정 — 천 자 미만 글은 보지 않는다. 지적 글 또는 None.
+    `extra`: 글 밖 시각 요소 수 — 카드 `figures`·`diagrams` 칸(검증 V-92)."""
     chars = len(_TAG.sub("", body or ""))
     if chars < 1000:
         return None
-    vis = count_visuals(body)
+    vis = count_visuals(body) + extra
     density = vis / (chars / 1000)
     if density + 1e-9 >= per_1000:
         return None

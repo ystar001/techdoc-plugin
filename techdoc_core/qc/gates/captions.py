@@ -924,23 +924,122 @@ def _v95_figs(seq: list[tuple[str, str]], i: int) -> str:
     return "\n".join(out)
 
 
+# ── v1.13 Task 4(q4, E35 ④) 넓힘 — 짜임 옮김·항목 수 세기·캡션 되풀이, 같은 절 떨어진 문단 ──
+# 짜임 옮김(structure): 열·행 자리를 차례로 부르는 문장(「1열은 …, 2열은 …」 두 번 이상) 또는 표 머리 칸 이름
+# 셋 이상을 머리 차례대로 늘어놓은 문장. 항목 수 세기(count): 「참여 기관은 두 곳이다」처럼 수 하나로 끝나는
+# 짧은 서두가 붙은 표의 행 수와 같을 때. 캡션 되풀이(caption): 「표 X는 …이다」가 캡션 낱말을 거의 그대로 다시
+# 말할 때(k11 측정의 두 꼴). 판단 표지·결론 연결어가 든 문장은 어느 쪽으로도 잡지 않는다(앞 규칙과 같다).
+_V95_POS = re.compile(r"(?:(?<![\d.])\d+\s*|(?:첫|둘|셋|넷|다섯)째\s*|(?:첫|두|세|네|다섯)\s*번째\s*)"
+                      r"(?:열|행|칸|줄)(?:은|는|에는|에서는|에)\s"
+                      r"|(?:가로|세로|[xXyY])\s?축(?:은|는|에는)\s")
+_V95_NUMWORD = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10}
+_V95_COUNT = re.compile(r"^[^.\n]{1,30}?(?:은|는|이|가)\s(?:모두\s|총\s)?(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|\d+)"
+                        r"\s*(?:곳|개|가지|종|건|명|개국|단계|항목|부분|갈래)"
+                        r"(?:이다|다|입니다|이었다|였다)\s*(?:\[REF-[^\]]*\]\s*)*\.?$")
+_V95_CAP_ECHO = re.compile(rf"^(?:이\s*)?{_V95_KIND}\s*[0-9A-Za-z][0-9A-Za-z.\-]*\s*(?:은|는)\s(.+?)"
+                           r"(?:이다|다)\s*(?:\[REF-[^\]]*\]\s*)*\.?$")
+_V95_TOKEN = re.compile(r"[가-힣A-Za-z0-9]{2,}")
+_V95_NOTE = re.compile(r"^\s*(?:\*\*)?(?:주|註|비고)\s*(?:\d+)?\s*[:.)]")
+
+
+def _v95_table_lines(figs: str) -> list[str]:
+    return [ln.strip() for ln in (figs or "").split("\n") if ln.strip().startswith("|")]
+
+
+def _v95_header(figs: str) -> list[str]:
+    """붙은 표의 머리 칸 이름(두 글자 이상) — 표가 아니면 빈 목록."""
+    rows = _v95_table_lines(figs)
+    if len(rows) < 2 or not TBL_SEP.match(rows[1]):
+        return []
+    cells = [re.sub(r"[*_`]", "", c).strip() for c in rows[0].strip("|").split("|")]
+    return [c for c in cells if len(c) >= 2]
+
+
+def _v95_rows(figs: str) -> int:
+    """붙은 표의 자료 행 수(머리·구분 줄 뺌) — 표가 아니면 0."""
+    rows = _v95_table_lines(figs)
+    if len(rows) < 2 or not TBL_SEP.match(rows[1]):
+        return 0
+    return len([r for r in rows[2:] if not TBL_SEP.match(r)])
+
+
+def _v95_structure(s: str, header: list[str]) -> bool:
+    if len(_V95_POS.findall(s)) >= 2:
+        return True
+    pos = [s.find(c) for c in header]
+    found = [p for p in pos if p >= 0]
+    return len(found) >= 3 and found == sorted(found)
+
+
+def _v95_count(s: str, figs: str) -> bool:
+    m = _V95_COUNT.match(s)
+    if not m:
+        return False
+    rows = _v95_rows(figs)
+    n = int(m.group(1)) if m.group(1).isdigit() else _V95_NUMWORD.get(m.group(1), -1)
+    return rows > 0 and n == rows
+
+
+def _v95_tok_in(tok: str, s: str) -> bool:
+    return tok in s or (len(tok) > 2 and tok[:-1] in s)
+
+
+def _v95_cap_echo(s: str, cap: str) -> bool:
+    m = _V95_CAP_ECHO.match(s)
+    if not m:
+        return False
+    body = _V95_CAP_TEXT.sub("", _v95_norm(cap), count=1)
+    toks = _V95_TOKEN.findall(body)
+    if len(toks) < 2:
+        return False
+    return sum(_v95_tok_in(t, m.group(2)) for t in toks) / len(toks) >= 0.6
+
+
 def _v95_sentence_hits(group: list[str], figs: str, rules: tuple,
-                       interp: re.Pattern | None) -> list[tuple[str, str]]:
-    """설명 문장 하나하나 — [(종류, 그 문장)]. 종류 template(안내 틀)·echo(값 옮김). 결론 연결어(`interp`)나
-    판단 표지(`rules[1]`)가 든 문장은 도표에 없는 판단을 담았으므로 어느 쪽으로도 잡지 않는다."""
+                       interp: re.Pattern | None, *, distant: list[str] | tuple = (),
+                       seen: set | None = None) -> list[tuple[str, str]]:
+    """설명 문장 하나하나 — [(종류, 그 문장)]. 종류 template(안내 틀)·caption(캡션 되풀이)·count(항목 수 세기)·
+    structure(짜임 옮김)·echo(값 옮김)·far-structure·far-echo(같은 절 떨어진 문단 — 짜임·값 옮김만). 결론
+    연결어(`interp`)나 판단 표지(`rules[1]`)가 든 문장은 도표에 없는 판단을 담았으므로 어느 쪽으로도 잡지 않는다.
+    `seen`(같은 원고 글 안에서 이미 지적한 문장)은 다시 세지 않는다 — 한 절에 도표가 여럿일 때."""
     tmpl, judge = rules
     fig_vals = _v95_values(figs) if figs else set()
+    header = _v95_header(figs)
+    seen = set() if seen is None else seen
     out: list[tuple[str, str]] = []
-    for s in (s.strip() for p in group[1:] for s in _V95_SENT.split(p)):
-        if not s or any(rx is not None and rx.search(s) for rx in (interp, judge)):
+
+    def sents(paras):
+        return (s.strip() for p in paras for s in _V95_SENT.split(p))
+
+    def judged(s: str) -> bool:
+        # 「주:」 줄은 잘못 읽힐 위험을 막는 조건 문장 자리(QF-007이 허용) — 짜임·값 옮김으로 보지 않는다
+        return (not s or s in seen or _V95_NOTE.match(s) is not None
+                or any(rx is not None and rx.search(s) for rx in (interp, judge)))
+
+    def echo(s: str) -> bool:
+        if not fig_vals:
+            return False
+        vals = _v95_values(s)
+        return len(vals & fig_vals) >= 2 and vals <= fig_vals
+
+    for s in sents(group[1:]):
+        if judged(s):
             continue
-        if tmpl is not None and tmpl.search(s):
-            out.append(("template", s))
+        kind = ("template" if tmpl is not None and tmpl.search(s)
+                else "caption" if _v95_cap_echo(s, group[0])
+                else "count" if _v95_count(s, figs)
+                else "structure" if _v95_structure(s, header)
+                else "echo" if echo(s) else None)
+        if kind:
+            seen.add(s)
+            out.append((kind, s))
+    for s in sents(distant):
+        if judged(s):
             continue
-        if fig_vals:
-            vals = _v95_values(s)
-            if len(vals & fig_vals) >= 2 and vals <= fig_vals:
-                out.append(("echo", s))
+        kind = "far-structure" if _v95_structure(s, header) else "far-echo" if echo(s) else None
+        if kind:
+            seen.add(s)
+            out.append((kind, s))
     return out
 
 
@@ -1052,24 +1151,48 @@ def _v95_msg(where: str, cap: str, hit: str) -> str:
     return f"{where} {_v95_label(cap)} — 설명이 도표의 짜임·배치를 글로 옮겼다(「{hit}」) — {_V95_TAIL}"
 
 
+_V95_WHAT = {
+    "template": "도표를 소개하는 안내 틀 문장이다",
+    "caption": "캡션을 되풀이한 문장이다",
+    "count": "표의 항목 수를 세는 서두다",
+    "structure": "도표의 짜임(열·행 이름)을 차례로 옮겼다",
+    "echo": "도표 안 값을 판단 없이 옮겼다",
+    "far-structure": "같은 절 떨어진 문단에서 도표의 짜임(열·행 이름)을 차례로 옮겼다",
+    "far-echo": "같은 절 떨어진 문단에서 도표 안 값을 판단 없이 옮겼다",
+}
+
+
 def _v95_sent_msg(where: str, cap: str, kind: str, sent: str) -> str:
     quote = sent if len(sent) <= 50 else sent[:50] + "…"
-    what = ("도표를 소개하는 안내 틀 문장이다" if kind == "template"
-            else "도표 안 값을 판단 없이 옮겼다")
-    return f"{where} {_v95_label(cap)} — 설명 문장이 {what}(「{quote}」) — {_V95_TAIL}"
+    return f"{where} {_v95_label(cap)} — 설명 문장이 {_V95_WHAT[kind]}(「{quote}」) — {_V95_TAIL}"
+
+
+def _v95_distant(seq: list[tuple[str, str]], i: int, group: list[str]) -> list[str]:
+    """캡션 i와 같은 절(앞뒤 표제 사이)의 산문 가운데 설명 묶음 밖 문단 — 값·짜임 옮김만 본다(v1.13 q4)."""
+    near = set(group[1:])
+    out: list[str] = []
+    for step in (-1, 1):
+        j = i + step
+        while 0 <= j < len(seq) and seq[j][0] != "head":
+            if seq[j][0] == "prose" and seq[j][1] not in near:
+                out.append(seq[j][1])
+            j += step
+    return out
 
 
 def _v95_check(seq: list[tuple[str, str]], i: int, where: str, layout, interp,
-               rules: tuple) -> list[str]:
-    """캡션 i의 지적 글 — 묶음 판정(설명 문장이 모두 배치 문장)이면 하나, 아니면 문장 판정(안내 틀·값 옮김,
-    검증 V-55)에 걸린 문장마다 하나."""
+               rules: tuple, seen: set | None = None) -> list[str]:
+    """캡션 i의 지적 글 — 묶음 판정(설명 문장이 모두 배치 문장)이면 하나, 아니면 문장 판정(안내 틀·캡션 되풀이·
+    항목 수 세기·짜임 옮김·값 옮김, 검증 V-55·v1.13 q4)에 걸린 문장마다 하나. 같은 절 떨어진 문단은 짜임·값
+    옮김만 본다. `seen`은 같은 원고 글에서 이미 지적한 문장(도표가 여럿인 절에서 두 번 세지 않게)."""
     group = _v95_group(seq, i)
     cap = seq[i][1]
     hit = _v95_judge(group, layout, interp)
     if hit:
         return [_v95_msg(where, cap, hit)]
     return [_v95_sent_msg(where, cap, k, s)
-            for k, s in _v95_sentence_hits(group, _v95_figs(seq, i), rules, interp)]
+            for k, s in _v95_sentence_hits(group, _v95_figs(seq, i), rules, interp,
+                                           distant=_v95_distant(seq, i, group), seen=seen)]
 
 
 def _v95_manuscript(model: DocModel, layout, interp, seen: set,
@@ -1084,6 +1207,7 @@ def _v95_manuscript(model: DocModel, layout, interp, seen: set,
     for loc, where, text in units:
         blocks = v95_md_blocks(text)
         seq = [(k, t) for _n, k, t in blocks]
+        sents: set = set()
         for i, (line, kind, txt) in enumerate(blocks):
             if kind != "cap":
                 continue
@@ -1091,7 +1215,7 @@ def _v95_manuscript(model: DocModel, layout, interp, seen: set,
             seen.add(_v95_norm(txt))
             tail = f": 그림 설명 {line}" if model.cards else f":{line}"
             out += [Finding(f"{loc}{tail}", msg)
-                    for msg in _v95_check(seq, i, where, layout, interp, rules)]
+                    for msg in _v95_check(seq, i, where, layout, interp, rules, sents)]
     return caps, out
 
 
@@ -1123,12 +1247,13 @@ def _v95_output(out_model: OutputModel | None, layout, interp, seen: set,
         events += [(m.start(), "head", "") for m in _V95_HEAD.finditer(html) if not in_fig(m.start())]
         events.sort(key=lambda e: e[0])
         seq = [(k, _html_text(t)) for _p, k, t in events]
+        sents: set = set()
         for i, (kind, txt) in enumerate(seq):
             if kind != "cap" or _v95_norm(txt) in seen:
                 continue
             caps += 1
             out += [Finding(f"{page.url}#캡션{i + 1}", msg)
-                    for msg in _v95_check(seq, i, page.url, layout, interp, rules)]
+                    for msg in _v95_check(seq, i, page.url, layout, interp, rules, sents)]
     return caps, out
 
 

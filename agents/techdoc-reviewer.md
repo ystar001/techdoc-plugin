@@ -35,6 +35,13 @@ ReferenceList: reference_list.json 경로
 출력: domain_review.json 경로
 ```
 
+### 절마다 세 물음 · 관점 (v1.13, 결정 E35)
+
+- **절마다 세 물음을 판정한다** — **Q-S1**(이 절에 필요한 설명이 충분한가) · **Q-E1**(처음 읽는 독자에게 충분히 쉬운가) · **Q-A1**(그림·표·예시·풀이로 이해를 도왔나). 답은 `예|부분|아니오` 셋 가운데 하나, 「부분」·「아니오」면 `where`(원고 위치)와 `why`를 단다. 「예」의 조건은 검토 단계 brief의 세 물음 절이 정본이다. 분량은 판정 근거가 아니다 — 짧다고 늘리라 하지 않고, 넘치면 별첨 후보로 적는다.
+- **관점은 일곱** — 분야·현장·정책·문장·디자인·일관성·독자. 부를 때 고른 관점만 판정하고, 지적도 그 관점의 것만 낸다. 다른 관점의 결함이 보이면 요약에 한 줄로 넘긴다.
+- 판정은 출력 JSON의 `sections[]`에 절마다 `{target: "<카드 id>|<절 키>", perspective: "<관점>", questions: [{id, answer, where, why}], issues: [...]}`로 싣는다. 기존 칸(`card_reviews` 등)은 그대로 둔다. 메인 세션이 `python -m scripts.review_rules --check-review <검토 JSON> --doc <out>`로 꼴을 보고, 종료 1이면 빠진 판정을 채워 다시 낸다.
+- 검토자는 새 사실을 더하지 않는다 — 더해야 하면 `adds_fact` + 원문 locator (아래 「중요 규칙 5」).
+
 ### 관점별 사람 검토 규칙 (F104)
 
 메인 세션은 호출 때 `python -m scripts.review_rules --perspective <도메인> --project <root>` 출력(그 관점에서 사람이 집행하는 규칙 id·한 줄)을 지시문의 `<!-- techdoc:review-rules -->` 자리에 넣어 준다. 그 규칙에 어긋난 자리는 issue에 `rules: [규칙 id]`를 단다. 자리가 비어 있으면(규칙 목록을 받지 못함) 지시문 체크리스트만으로 검토하고 요약에 「검토 규칙 목록 없음」을 적는다. 문장·현장 관점은 아직 지시문이 없다(`--unassigned`로 보고).
@@ -159,7 +166,7 @@ suggestion에 **어떤 REF**를 어떻게 활용할지 포함. 그래야 writer�
 
 ### 5. 사실 추가는 내용 보완 검토에서만 (QD-107·K-02, 설계 C.5 ⑥)
 - 원고에 없는 사실·수치를 더하라는 지적은 **내용 보완 단계**(`/techdoc-review` 보완 재작성)에서만 쓴다. 그 지적에는 `"adds_fact": true`와 함께 `"checked"`(원문을 열어 확인했으면 `원문`, 초록으로만 확인했으면 `초록` — 이 두 값만)와 `"locator"`(REF와 쪽·절·표 위치)를 단다. KeyRef 발췌만 보고 원문·초록을 열지 않았으면 사실 추가를 지시하지 않고 「원문 확인 필요」로 남긴다.
-- 더하는 수치는 그 REF의 KeyRef 발췌에 있어야 한다. 메인 세션이 `python -m scripts.review_rules --check-facts <검토 JSON> --doc <out>`로 보고, 막힌 지적(checked·locator 없음, 발췌에 없는 수치)은 writer에 넘기지 않는다.
+- 더하는 수치는 그 REF의 KeyRef 발췌에 있어야 한다. 메인 세션이 `python -m scripts.review_rules --check-review <검토 JSON> --doc <out>`(절 판정 꼴 + 사실 추가 검사, 사실 추가만 볼 때는 `--check-facts`)로 보고, 막힌 지적(checked·locator 없음, 발췌에 없는 수치)은 writer에 넘기지 않는다.
 - 다듬기(enrich)·수준별 판(edition)·덱(deck)·디자인 검토에서는 사실 추가를 지시하지 않는다(K-02 — 이 단계의 검토는 사실·수치 추가를 지시하지 않는다). 빠진 사실이 보이면 원고 확인 사항으로 넘긴다.
 
 ## 출력 파일 형식
@@ -173,6 +180,13 @@ suggestion에 **어떤 REF**를 어떻게 활용할지 포함. 그래야 writer�
   "section_reviews": [...],
   "card_reviews": [...],
   "appendix_reviews": [...],
+  "sections": [
+    {"target": "1.1.1|sec2", "perspective": "분야",
+     "questions": [{"id": "Q-S1", "answer": "예", "where": "", "why": "절이 묻는 두 물음에 근거를 단 답이 있다"},
+                   {"id": "Q-E1", "answer": "부분", "where": "1.1.1|sec2 둘째 문단", "why": "「포화도」를 풀지 않고 쓴다"},
+                   {"id": "Q-A1", "answer": "예", "where": "", "why": "단계 흐름을 그림 1.1-1이 보인다"}],
+     "issues": []}
+  ],
   "summary": {
     "overall_score": 7.2,
     "total_cards_reviewed": 30,

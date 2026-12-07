@@ -32,7 +32,9 @@ WRITER_REVIEWER_GLOBS = ("*_card.md", "appendix_*.md", "section_*.md", "review_*
 AGENT_JSON_SHA = {
     "techdoc-researcher": (2, "3ee22dfb6c70f42ddba6564881c49e03341cc0d33fcd67e32e4096e28a30fcbd"),
     # v1.12-k6(설계 C.5 ⑥·QD-107): 지적에 adds_fact·checked·locator를 단 꼴로 바꿈(의도한 계약 변경)
-    "techdoc-reviewer": (2, "aa21ef4da490be9967de481ea627e75f6e15f7c2bc3f659fc2eff5563b33befa"),
+    # v1.13 Task 4(q4, E35 ③): 출력 JSON에 절마다 세 물음 칸 `sections[]`(target·perspective·questions·issues)를
+    # 더함(기존 칸 그대로 — 의도한 계약 변경). 옛 값 aa21ef4da490be9967de481ea627e75f6e15f7c2bc3f659fc2eff5563b33befa
+    "techdoc-reviewer": (2, "59d6ae1bae1230c003cbd2be2b2b91e27f3b3d3c051cc04ea355ef2716e766e3"),
     # v1.12.1(검증 V-62): 산출 예시를 카드 꼴(card_id·sections·ref_ids)로 바꿈 — 작성 산출 정본을 카드 하나로
     # 정한 의도한 계약 변경(카드 스키마 자체는 그대로 — self-model 0.2.0)
     # E35(v1.13): 진행 기록 예시의 `"chars": "1200/2500"`·`"0/2500"`·`"0/6000"`(쓴 것/목표)을 쓴 글자 수만
