@@ -1,5 +1,5 @@
 ---
-description: TechDoc 통합 파이프라인 - 기획(승인에서 멈춤)→목차 파생→조사→작성→검토→별첨→렌더링. 60~130분, 본문 100~150p + 별첨 85~175p
+description: TechDoc 통합 파이프라인 - 기획(승인에서 멈춤)→목차 파생→조사→작성→검토→별첨→렌더링. 60~130분. 분량은 목표가 아니고 기록만(절마다 품질 세 물음으로 점검)
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: "<제목> [--toc FILE] [--mode exact|enhance] [--outline FILE] [--domain tech|market|policy] [--style 서술형|개조식] [--depth quick|standard|deep] [--ref file:|url:|site:] [--deep-dive IDs] [--no-deep-dive] [-o OUTPUT] [--export-wiki <vault>] [--push-notion <parent_page_id>]"
 ---

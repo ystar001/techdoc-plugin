@@ -192,6 +192,48 @@ def test_v107_uncited_sentence_not_checked(tmp_path):
     assert _fails(REGISTRY["V107"](_model(tmp_path, body))) == []
 
 
+def test_v107_cite_grammar_same_as_renderer(tmp_path):
+    """v1.13 최종 리뷰 I-1 — V107의 인용 판정은 렌더러 인용 문법(`cite.citation_tokens`)과 같다.
+    줄여 쓴 목록의 뒤 번호(「[REF-136·144]」의 144)·범위 끝 번호는 값이 아니고(오탐), 범위·줄여 쓴 목록·괄호 안 맨 번호·
+    서술형 주어로 부른 문장도 대조한다(미검출)."""
+    from techdoc_core.qc.gates.evidence import cited, values
+
+    _refs_fixture(tmp_path)
+    d = tmp_path / "KeyRef"
+    for rid in ("REF-002", "REF-003", "REF-023", "REF-136", "REF-144", "REF-205", "REF-206", "REF-207", "REF-208"):
+        _write_ref(d, rid, excerpt="다른 자료의 글이다.", year="2019")
+    # 인용 id — 렌더러와 같게 펼친다
+    assert cited("값 [REF-001] [REF-136·144].") == ["REF-001", "REF-136", "REF-144"]
+    assert cited("값 [REF-001, REF-136·144].") == ["REF-001", "REF-136", "REF-144"]
+    assert cited("값 [REF-205~208].") == ["REF-205", "REF-206", "REF-207", "REF-208"]
+    assert cited("값이 줄었다(REF-001).") == ["REF-001"]
+    assert cited("REF-023은 값이 줄었다고 했다.") == ["REF-023"]
+    # 인용 번호는 값이 아니다
+    for s in ("관수량은 18.5% 줄었다 [REF-001] [REF-136·144].", "값 [REF-205~208].", "값 [REF-001, REF-136·144].",
+              "REF-023은 값을 냈다."):
+        assert [v for _r, v, _u in values(s)] == ([] if "18.5" not in s else ["18.5"]), s
+    # 오탐 — 줄여 쓴 목록의 뒤 번호 144를 원고 수치로 읽지 않는다
+    out = REGISTRY["V107"](_model(tmp_path, "관수량은 18.5% 줄었다 [REF-001] [REF-136·144]."))
+    assert _fails(out) == [] and out.targets_read == 1
+    # 미검출 — 인용으로 읽어 대조한다
+    for body in ("관수량은 23% 줄었다 [REF-205~208].", "관수량은 23% 줄었다 [REF-001, REF-136·144].",
+                 "관수량은 23% 줄었다 [REF-001~003].", "관수량은 23% 줄었다(REF-001).",
+                 "REF-023은 관수량이 23% 줄었다고 보고했다."):
+        fails = _fails(REGISTRY["V107"](_model(tmp_path, body)))
+        assert len(fails) == 1 and "근거에 없는 값" in fails[0].msg and "23%" in fails[0].msg, body
+        assert not re.search(r"(?<![\d.])(?:001|003|023|136|144|205|208)(?![\d.])", fails[0].msg.split("(")[0]), body
+
+
+def test_v107_source_description_paren_not_values(tmp_path):
+    """최종 리뷰 I-1 고침 — 번호 바로 뒤 괄호(출처 설명 「REF-001(학술지 15권 43122, 2022년): …」)는 렌더러가 인용 표기로
+    바꾸는 서지 글이라 값으로 대조하지 않는다. 쌍점 뒤 본문 값은 대조한다(M3 대표 회귀 표본에서 다시 지은 합성 글)."""
+    _refs_fixture(tmp_path)
+    ok = "REF-001(가상 학술지 15권 43122, arXiv 2306.08715, 2022년): 관수량은 18.5% 줄었다."
+    assert _fails(REGISTRY["V107"](_model(tmp_path, ok))) == []
+    fails = _fails(REGISTRY["V107"](_model(tmp_path, "REF-001(가상 학술지 15권, 2022년): 관수량은 23% 줄었다.")))
+    assert len(fails) == 1 and "근거에 없는 값: 23%" in fails[0].msg
+
+
 def test_v107_measured_false_positive_forms(tmp_path):
     """정본 측정에서 나온 오탐 꼴(합성 글로 다시 지음) — 괄호·조사 앞 절 번호, 부호를 말로 쓴 값, 만 단위 합성 수,
     약어 뒤 영문 풀이·「반드시」 같은 흔한 낱말은 지적·기록하지 않는다."""

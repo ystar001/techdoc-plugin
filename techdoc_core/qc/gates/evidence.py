@@ -3,12 +3,13 @@
 독자가 참고문헌 쪽에서 되짚을 수 있는 것은 **발췌**(KeyRef `excerpt` 또는 본문 `## 발췌` 절 — 참고문헌의 접은
 상자에 실리는 글)뿐이다. `key_numbers`는 조사자 메모라 독자에게 보이지 않는다.
 
-- **V107**: 카드 산문 문장과 표 줄 가운데 인용 `[REF-x]`가 붙은 것의 수치(`techdoc_core.textnum`으로 정규화, 단위가
+- **V107**: 카드 산문 문장과 표 줄 가운데 인용(렌더러 인용 문법 — `[REF-x]`·범위·줄여 쓴 목록·`(REF-x)`·서술형
+  `REF-x은`)이 붙은 것의 수치(`techdoc_core.textnum`으로 정규화, 단위가
   둘 다 있으면 단위도 맞춤)가 그 REF들의 발췌에 없으면 지적한다. 발췌엔 없고 `key_numbers`에만 있으면
   「발췌에 없음(key_numbers에만) — 독자가 되짚을 수 없음」, 둘 다 없으면 「근거에 없는 값」. 문장 하나에 종류마다
   한 건. 서지 칸(제목·연도·기준 시점)의 숫자는 독자에게 보이므로 받는다.
   · 보지 않는 것: 인용 없는 문장·표 줄(기존 게이트 몫) · 부른 REF 가운데 KeyRef가 없는 문장(V8 몫) · 한 자리 수 ·
-    REF 번호 · 문서 번호(표·그림·식 번호, 절·장·쪽 — 목록·범위 「3.1·3.2절」 포함, 괄호 안에 번호 하나뿐인 「(3.2)」,
+    REF 번호(범위·줄여 쓴 목록 포함)와 번호 바로 뒤 출처 설명 괄호 「REF-013(학술지 15권, 2025년)」 · 문서 번호(표·그림·식 번호, 절·장·쪽 — 목록·범위 「3.1·3.2절」 포함, 괄호 안에 번호 하나뿐인 「(3.2)」,
     「3.2에서 본·보듯」) · 이름 속 번호(붙임표로 이은 「COVID-19」, 영문 문서·표준 번호 「Table 22」·「ISO 14046」) ·
     코드 펜스·표제. 「5.5에서 6.5로」·「(r=0.85)」·「12.5의」 같은 데이터 값은 대조한다.
   · 값 맞춤: 부호는 떼고 본다(「-12.8%」 ↔ 「12.8% 줄었다」), 만 단위 합성 수는 잇는다(「99만 9,000」 ↔ 「999,000」).
@@ -35,6 +36,7 @@ from techdoc_core.qc.card_text import card_texts
 from techdoc_core.qc.model import DocModel
 from techdoc_core.qc.prose import paragraphs
 from techdoc_core.qc.registry import RECORD_KIND, Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.renderers.cite import citation_tokens, cited_ids, item_pattern
 from techdoc_core.textnum import digits, iter_numbers
 
 __all__ = ["CALC_MARK", "KeyRefView", "load_keyref_views", "views_from_references"]
@@ -108,8 +110,9 @@ def views_from_references(refs: Iterable[Mapping]) -> dict[str, KeyRefView] | No
 # 「(계산 방식은 원문 따름)」·「(연간 환산 기준)」처럼 낱말만 든 괄호는 표지가 아니다(Fix round 1, 리뷰 Minor 1)
 CALC_MARK = re.compile(  # 전각 괄호도 받음
     r"[(（][^()（）]*(?:에서\s*(?:셈함|셈한|셈해|계산함|계산한|계산|환산함|환산한|환산)|계산\s*:)[^()（）]*[)）]")  # noqa: RUF001
-_CITE = re.compile(r"\[(REF-\d{3,}(?:\s*[,;·]\s*REF-\d{3,})*)\]")
-_REF_ANY = re.compile(r"REF-\d{3,}(?:\s*[~∼]\s*(?:REF-)?\d{3,})?")  # noqa: RUF001
+# 인용 번호 — 렌더러 인용 문법의 항목 하나(`REF-205`·`REF-205~208`·`REF-136·144`)를 통째로 지운다. 줄여 쓴 목록의
+# 뒤 번호(144)·범위 끝 번호를 원고 수치로 읽지 않는다(v1.13 최종 리뷰 I-1)
+_REF_ANY = re.compile(item_pattern())
 # 문장 끝 — 마침표·물음표·느낌표 뒤 공백(인용은 마침표 앞에 있으므로 인용이 그 문장에 든다)
 _SENT_END = re.compile(r"(?<=[.?!])[」』)\]”*]*\s+")
 # 문서 번호 — 표·그림·식 번호(「표 3-12」·「그림 2.1」), 절·장·쪽·항 번호(「4.5절」·「제3장」·「12쪽」)
@@ -163,14 +166,21 @@ def sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENT_END.split(text) if s.strip()]
 
 
-def cited(sentence: str) -> list[str]:
-    """문장이 인용 꼴 `[REF-x]`(쉼표·가운뎃점으로 여럿)로 부른 REF id — 차례대로, 겹침 없이."""
-    ids: list[str] = []
-    for m in _CITE.finditer(sentence):
-        for rid in re.findall(r"REF-\d{3,}", m.group(1)):
-            if rid not in ids:
-                ids.append(rid)
-    return ids
+def cited(sentence: str, known=None) -> list[str]:
+    """문장이 부른 REF id — 차례대로, 겹침 없이. 렌더러 인용 문법(`cite.cited_ids`) 그대로 읽는다: 대괄호
+    `[REF-x]`(여럿·범위 `REF-205~208`·줄여 쓴 목록 `REF-136·144`), 괄호 안 맨 번호 `(REF-001)`, 서술형 `REF-023은`.
+    인라인 코드 속 번호는 인용이 아니다. known: KeyRef id 모음 — 줄여 쓴 목록의 뒤 번호를 렌더와 같이 고른다
+    (v1.13 최종 리뷰 I-1 — V13·V87·IR·카드 「인용 참고문헌」 줄과 같은 판정)."""
+    return cited_ids(sentence or "", known)
+
+
+def without_source_note(sentence: str, known=None) -> str:
+    """번호 바로 뒤 괄호(출처 설명 `REF-013(학술지 15권, 2025년): …`)를 뺀 글 — 렌더러가 인용 표기로 바꾸는 서지 글이라
+    원고 수치가 아니다(최종 리뷰 I-1 고침, M3 대표 회귀 표본: 권·논문 번호·arXiv 번호가 값으로 읽힘)."""
+    for t in citation_tokens(sentence or "", known):
+        if t.par:
+            sentence = sentence.replace(t.par, " ", 1)
+    return sentence
 
 
 def _unit(u: str) -> str:
@@ -215,10 +225,10 @@ def values(text: str) -> list[tuple[str, str, str]]:
 
 
 def _pool(texts: Iterable[str]) -> dict[str, set[str]]:
-    """값 → 그 값에 붙은 단위 모음(단위 없음은 「」)."""
+    """값 → 그 값에 붙은 단위 모음(단위 없음은 「」). 발췌·서지 칸 속 인용 번호(「REF-023」)는 값이 아니다(최종 리뷰 I-1)."""
     out: dict[str, set[str]] = {}
     for t in texts:
-        for _raw, value, unit in _numbers(t or ""):
+        for _raw, value, unit in _numbers(_REF_ANY.sub(" ", t or "")):
             out.setdefault(value, set()).add(unit)
     return out
 
@@ -297,13 +307,13 @@ def v107_core(model: DocModel) -> GateOutput:
     for cid in sorted(model.cards):
         for key, _title, body in card_texts(model.cards[cid]):
             for ln, sent in _units(body):
-                ids = cited(sent)
+                ids = cited(sent, views)
                 if not ids or any(r not in views for r in ids):
                     continue
                 targets += 1
                 if CALC_MARK.search(sent):
                     continue
-                kn_only, nowhere, names = _check_sentence(sent, [views[r] for r in ids])
+                kn_only, nowhere, names = _check_sentence(without_source_note(sent, views), [views[r] for r in ids])
                 loc = f"{cid}/{key}:{ln}"  # 문단 시작 줄·표 줄 — 같은 문장이 두 자리에 있어도 따로 센다(F111)
                 refs = ", ".join(ids)
                 if kn_only:
@@ -359,6 +369,7 @@ V107 = gate("V107", samples=[
     Sample(_sample("절감 폭은 11.0~26.9%였다 [REF-001].", "관수량은 18.5% 적었다.", ("절감 폭 11.0~26.9%",)), 1),
     Sample(_sample("약 2,100 kg이다(두 해 값에서 셈함) [REF-001].", "수량은 4,200 kg이었다."), 0),
     Sample(_sample("2020~2021년 시범사업이다 [REF-001].", "’20~’21 시범사업."), 0),  # V-94 짧은 연도  # noqa: RUF001
+    Sample(_sample("관수량은 23% 줄었다(REF-001).", "관수량은 18.5% 적었다."), 1),  # 괄호 안 맨 번호도 인용(최종 리뷰 I-1)
 ])(v107_core)
 
 V108 = gate("V108", samples=[

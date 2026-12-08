@@ -155,7 +155,7 @@ high severity 카드 수에 따라 writer 1~3개 호출:
 [writer-revise]
 모드: revise
 대상 ID: "1.1.1" (카드 ID) 또는 "A.2" (별첨 ID)
-revision_instruction: "principle 블록 400자 추가..."
+revision_instruction: "principle 블록이 「왜 그 순서인가」에 답하지 않음(Q-S1 부분) — 근거 REF와 함께 단계를 풀어 쓴다..."
 대상 카드: $OUTPUT_DIR/cards/<카드 ID>_card.json   (옛 standard 원고면 그 원고 파일)
 ReferenceList: $OUTPUT_DIR/reference_list.json
 
