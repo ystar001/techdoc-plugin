@@ -1,9 +1,9 @@
 # TechDoc Plugin
 
-> **AI 기술보고서 자동 생성 Claude Code 플러그인** — v1.12.1 (기획 우선 · 책·발표자료)
+> **AI 기술보고서 자동 생성 Claude Code 플러그인** — v1.13.0 (기획 우선 · 책·발표자료 · 글 품질)
 > 레퍼런스 100% 기반 · 카드 중첩식 섹션 · 별첨 논문 수준 심층분석 · LLM Wiki 통합 · Claude Code 네이티브
 
-[![Version](https://img.shields.io/badge/version-1.12.1-green)]()
+[![Version](https://img.shields.io/badge/version-1.13.0-green)]()
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)]()
 [![License](https://img.shields.io/badge/license-MIT-green)]()
 [![Plugin](https://img.shields.io/badge/claude--code-plugin-purple)]()
@@ -67,7 +67,7 @@ TechDoc은 **AI 기술보고서 자동 생성 + LLM Wiki 누적을 지원하는 
 - ⭐ **LLM Wiki 누적** (D 하이브리드: 옵시디언·MkDocs·표준 마크다운 호환)
 - ⭐ **자체 업데이트** (`/techdoc-update`로 새 버전 자동 갱신)
 
-하도록 설계된 **25종 슬래시 명령 + 3종 Subagent + 34종 프롬프트(+공통 8종·지시문 틀 8종) + 160+ Python 모듈**의 종합 도구입니다. v1.12부터는 **기획서를 먼저 쓰고 사용자가 승인한 뒤에만** 조사·작성·렌더가 진행되고(`/techdoc-plan` → `/techdoc-plan-approve`), 같은 원고로 발표자료(`/techdoc-deck`, 웹 덱·PPTX)를 만듭니다. 수준별 판(일반용·요약본)은 다음 판에서 제공 예정입니다.
+하도록 설계된 **25종 슬래시 명령 + 3종 Subagent + 34종 프롬프트(+공통 8종·지시문 틀 8종) + 170+ Python 모듈**의 종합 도구입니다. v1.12부터는 **기획서를 먼저 쓰고 사용자가 승인한 뒤에만** 조사·작성·렌더가 진행되고(`/techdoc-plan` → `/techdoc-plan-approve`), 같은 원고로 발표자료(`/techdoc-deck`, 웹 덱·PPTX)를 만듭니다. 수준별 판(일반용·요약본)은 다음 판에서 제공 예정입니다.
 
 ## 2. 대상 사용자
 
@@ -115,10 +115,10 @@ TechDoc은 다음 8개 원칙 위에 구현되었습니다.
 
 ```bash
 # 1. ZIP 다운로드
-# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.12.1
+# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.13.0
 
 # 2. 압축 해제
-unzip techdoc-plugin-v1.12.1.zip -d ~/.claude/plugins/techdoc-plugin
+unzip techdoc-plugin-v1.13.0.zip -d ~/.claude/plugins/techdoc-plugin
 
 # 3. Python 의존성
 cd ~/.claude/plugins/techdoc-plugin && pip install -e ".[pdf,docx,deck]"
@@ -504,7 +504,7 @@ TechDoc의 핵심 혁신 — 섹션은 **카드의 집합**이고, 핵심 카드
 
 ### 👥 기능 5 — 도메인 전문가 검토 (`/techdoc-review`)
 
-tech · market · policy · **consistency**(표기 일관성 — 약어·기관명·외래어·참고문헌·glossary) · **design**(디자인 전문가 — 표지·쪽·슬라이드·판별, `prompts/design_review.md`, v1.12 요구 R4) 5개 도메인 중 선택. 호출 때 `scripts.review_rules`가 그 관점의 사람 검토 규칙 id·한 줄을 지시문 자리 `<!-- techdoc:review-rules -->`에 넣는다(F104 ③ — 문장·현장 관점은 아직 reviewer 없음, 「검토 관점 없음」으로 보고). reviewer subagent가 카드·별첨 단위로 `revision_instruction` 생성 → writer가 **외과적 수정** (다른 카드 보존). v1.13부터 reviewer는 **절마다 세 물음**(Q-S1 충분한가·Q-E1 쉬운가·Q-A1 이해를 돕는 방법을 썼나)을 예·부분·아니오로 판정해 검토 JSON `sections[]`(`target`·`perspective`·`questions`·`issues`, 기존 칸 유지)에 싣고, 관점 일곱(분야·현장·정책·문장·디자인·일관성·독자) 가운데 부를 때 고른 관점의 지적만 내며 새 사실을 더하지 않는다(더해야 하면 `adds_fact` + 원문 locator). `review_rules --check-review`가 세 물음 셋·「부분」「아니오」의 `where`·관점·사실 추가 규칙을 보고 어기면 종료 1. `/techdoc-outline` 단계에서 `extract_glossary`가 KeyRef·카드에서 약어·용어를 자동 추출해 `outline.glossary`를 채우며(비면 WARN), `check_quality`가 표기 일관성을 측정한다 (v1.4). `extract_glossary --terms-draft`는 카드에서 용어 대장 초안 `terms_draft.yaml`(약어·정의 자리·같은 뜻 후보 쌍 — 후보와 증거만, 확정은 사람·Claude)을 만든다 (v1.12-e2). 모든 agent·명령·지시문은 머리의 include 표지로 `prompts/_shared/principles.md`(v1.12-k6 **헌장**(정의 문단·효력 순서·산출물 헌장 K 8조)·진행 헌장 PR·참고(핵심 규칙 셋·세 물음)·**P0 최우선 규칙**(줄마다 새 자리 규칙 id) — 「반드시 하지 말 것」·「반드시 할 것」, 정본 `bundles/core/principles.yaml`)를 먼저 읽고, reviewer는 P0 어긋남을 「반드시」로 지적한다. 단계별 지시문 틀은 `prompts/briefs/`, 누락 검사는 `python -m scripts.check_prompts` (v1.12-f2-1 — F103·요구 R1-1).
+tech · market · policy · **consistency**(표기 일관성 — 약어·기관명·외래어·참고문헌·glossary) · **design**(디자인 전문가 — 표지·쪽·슬라이드·판별, `prompts/design_review.md`, v1.12 요구 R4) 5개 도메인 중 선택. 호출 때 `scripts.review_rules`가 그 관점의 사람 검토 규칙 id·한 줄을 지시문 자리 `<!-- techdoc:review-rules -->`에 넣는다(F104 ③ — 문장·현장 관점은 아직 reviewer 없음, 「검토 관점 없음」으로 보고). reviewer subagent가 카드·별첨 단위로 `revision_instruction` 생성 → writer가 **외과적 수정** (다른 카드 보존). v1.13부터 reviewer는 **절마다 세 물음**(Q-S1 충분한가·Q-E1 쉬운가·Q-A1 이해를 돕는 방법을 썼나)을 예·부분·아니오로 판정해 검토 JSON `sections[]`(`target`·`perspective`·`questions`·`issues`, 기존 칸 유지)에 싣고, 관점 일곱(분야·현장·정책·문장·디자인·일관성·독자) 가운데 부를 때 고른 관점의 지적만 내며 새 사실을 더하지 않는다(더해야 하면 `adds_fact` + 원문 locator). `review_rules --check-review`가 세 물음 셋·「부분」「아니오」의 `where`·관점·사실 추가 규칙을 보고 어기면 종료 1. `/techdoc-outline` 단계에서 `extract_glossary`가 KeyRef·카드에서 약어·용어를 자동 추출해 `outline.glossary`를 채우며(비면 WARN), `check_quality`가 표기 일관성을 측정한다 (v1.4). `extract_glossary --terms-draft`는 카드에서 용어 대장 초안 `terms_draft.yaml`(약어·정의 자리·같은 뜻 후보 쌍 — 후보와 증거만, 확정은 사람·Claude)을 만든다 (v1.12-e2). 모든 agent·명령·지시문은 머리의 include 표지로 `prompts/_shared/principles.md`(v1.12-k6 **헌장**(정의 문단·효력 순서·산출물 헌장 K 8조)·진행 헌장 PR·참고(핵심 규칙 셋·세 물음)·**P0 최우선 규칙**(줄마다 새 자리 규칙 id) — 「반드시 하지 말 것」·「반드시 할 것」, 정본 `bundles/core/principles.yaml`)를 먼저 읽고, reviewer는 P0 어긋남을 「반드시」로 지적한다. 단계별 지시문 틀은 `prompts/briefs/`, 누락 검사는 `python -m scripts.check_prompts` (v1.12-f2-1 — F103·요구 R1-1). v1.13부터 `principles.md`의 P0 블록은 걷히고 그 규칙은 단계마다 `compile_brief`가 만드는 규칙 묶음(brief)으로 전달된다.
 
 ### 🔄 기능 6 — 카드 단위 재실행 (`/techdoc-rewrite`)
 
@@ -984,7 +984,7 @@ GitHub Releases에서 자동 다운로드·교체. LLM 호출 없이 결정론�
 ```json
 {
   "name": "techdoc-plugin",
-  "version": "1.12.1",
+  "version": "1.13.0",
   "description": "TechDoc — AI 기술보고서 생성 Cowork Plugin",
   "license": "MIT",
   "commands": "./commands/",
@@ -1208,8 +1208,8 @@ techdoc_auto: true
 
 ```bash
 # 1. Release 다운로드
-# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.12.1
-unzip techdoc-plugin-v1.12.1.zip -d ~/.claude/plugins/techdoc-plugin
+# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.13.0
+unzip techdoc-plugin-v1.13.0.zip -d ~/.claude/plugins/techdoc-plugin
 
 # 2. Python 의존성
 cd ~/.claude/plugins/techdoc-plugin && pip install -e ".[pdf,docx,deck]"
@@ -1287,6 +1287,7 @@ Release에는 flat ZIP 하나만 싣는다. 래퍼 폴더(`techdoc-plugin/`)가 
 
 | 버전 | 주요 변경 | 파일 수 | 코드 |
 |---|---|---|---|
+| **v1.13.0** (2026-12-08) | **글 품질**: 분량 게이트는 기록만·작성 지시문은 품질 세 물음(충분한가·쉬운가·이해를 돕는 방법을 썼나, 정본 `bundles/core/quality_questions.yaml`) · **단계 규칙 주입·전달 영수증**(`compile_brief` — 작성·서식 소급·덱·검토·조사 단계마다 규칙 묶음 brief, 끝 보고 brief_id 영수증, qc `PLG-brief`, `principles.md` P0 블록을 주입으로 대체) · **근거 대조**(KeyRef 확인 수준 `verified`·`locator`·`source_kind`·`as_of`, 연도 미상, qc V107 원고 수치↔발췌·V108 key_numbers↔발췌) · **검토 세 물음**(절마다 판정·관점 일곱·새 사실 금지 `review_rules --check-review`, qc V109 용어 첫 풀이·V110 한계 항·V95 넓힘·V94 번역투 시범) · 발행 전 검증 고침(인용 참고문헌 줄·짧은 연도, V87·V107·V95 오탐) · 게이트 107 → 112종 · 명령 25종 그대로. SCHEMA 0.2.0 유지(KeyRef 새 칸은 선택). | +`compile_brief`·`rules/compile`·qc 게이트 `brief`·`evidence` | 2,949 tests |
 | **v1.12.1** (2026-12-03) | **패치 — 전문가 검증 결함 정리**: 설치 갱신 뒤 `/plugin` 마켓 위치가 사라진 옛 판 폴더를 가리키지 않게 `update_plugin`이 `known_marketplaces.json`도 새 판으로 고침(doctor 22번째 항목 `marketplace location`, 1.12.0에서 올릴 때는 옛 갱신기가 돌아 갱신 뒤 doctor 경고 시 `/techdoc-update --force` 한 번 더) · 공식 Pretendard 1.3.9 WOFF2 동봉(본문 글꼴이 없는 PC에서도 책 PDF 내장 글꼴) · PDF 표제지 부제·기관·해·판, 400px 화면 넘침 · 작성 산출 꼴을 카드 하나로(별첨은 분할 카드 `A.n.L1/L2`)·캡션 예시 · qc 검출 빈틈(도표 설명·약어·독자 글의 「카드」, 모두 경고)·덱 시안 qc `--deck-draft` · 본문 도표 참조 링크 · 안내·도구 다듬기(없는 카드 id·V8 막음·덱 토큰·`qc_report.plan.json`·KeyRef URL 중복) · **`/techdoc-new`** 새 프로젝트 폴더(명령 24 → 25종). SCHEMA 유지. | +1 명령(`new_project`)·+`autopilot/control` | — |
 | **v1.12.0** (2026-12-02) | **기획 우선 게이트**: `/techdoc-plan`(인터뷰·예비 조사·기획서·다관점 검토·완전성 V101~V103) → 사용자 전용 `/techdoc-plan-approve` 뒤에만 조사·작성·렌더·내보내기·autopilot(7번째 트리거 `plan_stale`), 사후 대조 V104 · **발표자료** `/techdoc-deck`(기획서 덱 절 → 콘티 → 사용자 전용 `/techdoc-deck-approve` → 시안 → 설계 YAML → 웹 덱·PPTX, qc V96~V98, 발표 스킬 껍데기 `shell/message-deck`) · **IR 렌더**: 웹북·단일파일 HTML·책 조판 PDF(`--pdf`·원본/배포본 `--release`)·DOCX·MD가 같은 IR에서, 저자-연도 인용·참고문헌 쪽, 렌더 앞 서지 게이트 `--gate`, 차트 블록 → SVG, 동봉 mermaid·MathJax · **디자인 토큰**(값은 토큰 파일에만, `check_design_literals`) · **원칙 주입·P0**(`check_prompts`)·규칙 기록 꼴·헌장 · 용어 대장·문체 금지(V93·V94)·가독성·그림 설명(V95) · 본체 교정기 `qc_fix`·반복 실수 `qc --recurring` · 게이트 90 → 107종 · 명령 20 → 24종. 렌더 기본 형식은 기획서 3절에서. 수준별 판(일반용·요약본)은 다음 판 예정. SCHEMA 유지(절차 BREAKING — 승인된 기획서 필요). | +4 명령·+3 패키지(plan·deck·rules) | 2,400+ tests |
 | **v1.11.0** (2026-11-24) | **품질 게이트 엔진** `/techdoc-qc`: 판정 4값(pass·fail·대상 없음·skip)과 집행 수준 5종을 가르고 대상 0을 통과로 보지 않음(F86) · 시리즈 게이트 본체·문서 종류 층 57종 이식(F85) + 집필 흔적 V87(F87)·같은 틀 되풀이 V88(F88)·코드 네임스페이스 V90(F75)·시각 필드 번호 V89(F82) · `check_quality`·`format_gate`·`verify_cards`를 게이트로 흡수(PLG·VC 29종, CLI는 계약 그대로인 래퍼) — 게이트 90종 · standard 모드 산출물 읽기 · 묶음 `bundles/`(본체 게이트·공개 본체 규칙 298건·문서 종류 `kinds/`) · 범용 기본값(분량 상한 보존형·웹북 기본 테마 `light`, `classic`→`green` 별칭·V68 경고·공개 경계 0) · `build_release` 발행 앞단 점검 · `update_plugin` installPath 갱신(F108) · KeyRef 검증 상한 제거(F106 부분 대응) · 실제 문서 측정 게이트 결함 수정(F109·F110·F112·F116, F111·F113 부분 대응). 신규 모듈 `qc`·`bundle_split`·`check_public_boundary`·`techdoc_core/qc`·`techdoc_core/bundles`. SCHEMA 유지. | +3 스크립트·+2 패키지 | 969 tests |
@@ -1554,6 +1555,6 @@ silent 모드에서도 `output/autopilot.log`에 모든 wake-up 기록.
 ## 기여·문의
 
 - 저장소: [github.com/ystar001/techdoc-plugin](https://github.com/ystar001/techdoc-plugin)
-- 최신 Release: [v1.12.1](https://github.com/ystar001/techdoc-plugin/releases/tag/v1.12.1)
+- 최신 Release: [v1.12.1](https://github.com/ystar001/techdoc-plugin/releases/tag/v1.13.0)
 - 이슈·제안: [GitHub Issues](https://github.com/ystar001/techdoc-plugin/issues)
 - 라이선스: MIT

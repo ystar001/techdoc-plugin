@@ -1,17 +1,17 @@
 # TechDoc Plugin 설치 가이드
 
-> **v1.12.1** — Claude Code 플러그인 · 슬래시 명령 25종 · Python 3.10 이상 · 사용법은 [USAGE.md](USAGE.md)
+> **v1.13.0** — Claude Code 플러그인 · 슬래시 명령 25종 · Python 3.10 이상 · 사용법은 [USAGE.md](USAGE.md)
 
 ---
 
 ## 배포 파일
 
-GitHub Release(`ystar001/techdoc-plugin`, 태그 `v1.12.1`)에는 아래 두 파일이 실린다.
+GitHub Release(`ystar001/techdoc-plugin`, 태그 `v1.13.0`)에는 아래 두 파일이 실린다.
 
 | 파일 | 내용 |
 |---|---|
-| **`techdoc-plugin-v1.12.1.zip`** | flat ZIP — 풀면 `.claude-plugin/`·`commands/`·`scripts/`…가 바로 최상위에 놓인다(래퍼 폴더 없음) |
-| `techdoc-plugin-v1.12.1.zip.sha256` | 무결성 확인용 해시 |
+| **`techdoc-plugin-v1.13.0.zip`** | flat ZIP — 풀면 `.claude-plugin/`·`commands/`·`scripts/`…가 바로 최상위에 놓인다(래퍼 폴더 없음) |
+| `techdoc-plugin-v1.13.0.zip.sha256` | 무결성 확인용 해시 |
 
 래퍼 폴더가 든 ZIP(`-wrapped`)은 Release에 싣지 않는다. 풀 폴더를 먼저 만들고 그 안에 푼다.
 
@@ -24,13 +24,13 @@ GitHub Release(`ystar001/techdoc-plugin`, 태그 `v1.12.1`)에는 아래 두 파
 **Windows (PowerShell)**:
 ```powershell
 New-Item -ItemType Directory -Force $HOME\.claude\plugins\techdoc-plugin
-Expand-Archive techdoc-plugin-v1.12.1.zip -DestinationPath $HOME\.claude\plugins\techdoc-plugin
+Expand-Archive techdoc-plugin-v1.13.0.zip -DestinationPath $HOME\.claude\plugins\techdoc-plugin
 ```
 
 **macOS / Linux**:
 ```bash
 mkdir -p ~/.claude/plugins/techdoc-plugin
-unzip techdoc-plugin-v1.12.1.zip -d ~/.claude/plugins/techdoc-plugin
+unzip techdoc-plugin-v1.13.0.zip -d ~/.claude/plugins/techdoc-plugin
 ```
 
 풀린 구조:
@@ -50,9 +50,9 @@ unzip techdoc-plugin-v1.12.1.zip -d ~/.claude/plugins/techdoc-plugin
 ### 2단계: SHA-256 확인 (선택)
 
 ```bash
-shasum -a 256 -c techdoc-plugin-v1.12.1.zip.sha256
+shasum -a 256 -c techdoc-plugin-v1.13.0.zip.sha256
 # Windows PowerShell — 출력 해시를 .sha256 파일 내용과 비교
-Get-FileHash techdoc-plugin-v1.12.1.zip -Algorithm SHA256
+Get-FileHash techdoc-plugin-v1.13.0.zip -Algorithm SHA256
 ```
 
 ### 3단계: Python 의존성
