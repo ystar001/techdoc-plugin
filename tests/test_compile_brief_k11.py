@@ -225,6 +225,20 @@ def test_k11_v87_flags_bare_ref_outside_citation():
     assert [f for f in tree.findings if "REF-012" in f.msg]
 
 
+@pytest.mark.parametrize("line", [
+    "REF-012(제1차 기본계획, 18쪽): 계획은 세 축을 둔다.",            # 출처 설명 — 번호 바로 뒤 괄호
+    "    REF-152(Allen 외, FAO-56, 1998년) 제1장: 흡수한 물은 거의 모두 잃는다.",  # 근거 상자 안 같은 꼴
+    "REF-023은 두 값을 견주었다.",                                      # 서술형 — 주어 자리
+    "두 해의 값을 견주었다(REF-001).",                                  # 괄호를 다 차지한 맨 번호
+    "두 해의 값을 견주었다(REF-001, p. 3).",                            # 괄호 안 번호 + 쪽 위치
+])
+def test_v87_bare_ref_skips_reader_citation_forms(line):
+    """M3 회귀(v1.13 판 끝) — 렌더러(`renderers.cite`)가 독자 표기로 바꾸고 citation_rules가 허용하는 맨 번호 꼴
+    (출처 설명·서술형·괄호 안)은 낱글 근거 번호가 아니다. 유도 표기 낱글(「(REF-003 값에서 계산)」)만 잡는다."""
+    out = REGISTRY["V87"](sample_model(tree={"a.md": line + "\n"}))
+    assert not [f for f in out.findings if "bare_ref" in f.msg]
+
+
 def test_k11_existing_brief_restores_missing_log(tmp_path):
     """리뷰 Fix 3 — 같은 해시 brief가 있는데 compile_log에 그 id가 없으면(기록이 지워짐) 한 줄 덧붙인다 — 영수증이
     영구히 「모르는 brief_id」가 되지 않게."""

@@ -217,6 +217,21 @@ def test_v107_section_ref_rule_keeps_data_values(tmp_path):
         assert _fails(REGISTRY["V107"](_model(tmp_path, body))) == [], body
 
 
+def test_v107_doc_numbers_lists_and_named_ids(tmp_path):
+    """v1.13 판 끝 대표 회귀 — 목록·범위로 쓴 절·장 번호(「3.1·3.2절」·「3.1~3.3절」·「2.4·7·8장」)의 앞 번호, 붙임표로
+    이은 이름 속 번호(「ABC-56」·「COVID-19」), 영문 문서·표준 번호(「Table 22」·「Paper 56」·
+    「ISO 14046」)는 데이터 값이 아니다. 데이터 값(붙임표 없는 「pH 5.5」·「-12.8%」)은 그대로 대조한다."""
+    _refs_fixture(tmp_path)
+    for body in ("토양 측 추정(3.1·3.2절)과 견준다 [REF-001].", "3.1~3.3절이 신호 하나로 정한다 [REF-001].",
+                 "수원 계측은 2.4·7·8장과 함께 본다 [REF-001].", "ABC-56은 식을 정했다 [REF-001].",
+                 "COVID-19 뒤 수요가 바뀌었다 [REF-001].", "기준은 Paper 56 Table 22의 값이다 [REF-001].",
+                 "지표는 ISO 14046을 따른다 [REF-001]."):
+        assert _fails(REGISTRY["V107"](_model(tmp_path, body))) == [], body
+    for body, val in (("토양 pH 5.5에서 시작했다 [REF-001].", "5.5"), ("관수량 변화는 -23.5%였다 [REF-001].", "23.5")):
+        fails = _fails(REGISTRY["V107"](_model(tmp_path, body)))
+        assert len(fails) == 1 and val in fails[0].msg, body
+
+
 def test_v107_calc_marker_narrow(tmp_path):
     """Fix round 1(리뷰 Minor 1) — 셈한 값 표지는 정한 꼴(「…에서 셈함·계산·환산」·「계산:」)만. 「계산」 낱말이 든
     다른 괄호는 표지가 아니다."""

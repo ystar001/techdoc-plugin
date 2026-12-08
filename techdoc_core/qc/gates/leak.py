@@ -275,10 +275,24 @@ def scan(line: str, model: DocModel) -> list[str]:
 _BRACKET_CITE = re.compile(r"\[[^\[\]\n]*REF-\d+[^\[\]\n]*\]")
 # 경로·파일 이름 속 번호(`KeyRef/REF-001.md`)는 filename 꼴이 이미 잡으므로 뺀다
 _BARE_REF = re.compile(r"(?<![0-9A-Za-z_\-/\\])REF-\d{3,4}(?![0-9A-Za-z_]|\.[A-Za-z])")
+# 렌더러(`renderers.cite._scan`)가 독자 표기로 바꾸고 citation_rules 「APA 본문 인용」이 허용하는 맨 번호 꼴은 인용이다
+# (v1.13 M3 회귀 — 근거 상자의 「REF-152(Allen 외, 1998년) 제1장: …」을 흔적으로 잡던 오탐):
+# 출처 설명 `REF-012(…)` · 서술형 주어 `REF-023은`(조사는 cite `_PARTICLE`과 같다) · 괄호 안 `(REF-001)`·`(REF-001, p. 3)`
+_CITE_AFTER = re.compile(r"\(|(?:으로|은|는|이|가|을|를|과|와|로)(?![가-힣])")
+_INNER_BEFORE = re.compile(r"\([ \t]*$")
+_INNER_AFTER = re.compile(r"[ \t]*[),]")
 
 
 def bare_refs(line: str) -> list[str]:
-    return [m.group(0) for m in _BARE_REF.finditer(_BRACKET_CITE.sub(" ", line))]
+    s = _BRACKET_CITE.sub(" ", line)
+    out = []
+    for m in _BARE_REF.finditer(s):
+        if _CITE_AFTER.match(s, m.end()):
+            continue
+        if _INNER_BEFORE.search(s[:m.start()]) and _INNER_AFTER.match(s, m.end()):
+            continue
+        out.append(m.group(0))
+    return out
 
 
 _NEW_KINDS = ("card_word:", "id_title:", "bare_ref:")
