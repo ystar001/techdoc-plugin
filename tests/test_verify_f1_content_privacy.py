@@ -35,7 +35,9 @@ def test_v04_conclusion_list_rendered_as_last_section():
     assert md.index("## 원리") < md.index("## 결론")
     assert "- 첫째 결론 문장이다." in md and "- 둘째 결론 문장이다." in md
     # 참고문헌 줄보다 앞
-    _t, md = mt.render_group_md("1.1", [_card(conclusion=CONC, references_used=["REF-001"])])
+    # 줄은 본문 인용에서 만든다(V-93) — 본문이 REF-001을 인용
+    cited = {"sec1": {"title": "원리", "body": "교정은 기준값과 비교한다[REF-001]."}}
+    _t, md = mt.render_group_md("1.1", [_card(conclusion=CONC, sections=cited)])
     assert md.index("## 결론") < md.index("**인용 참고문헌")
 
 

@@ -121,6 +121,12 @@ _SECTION_REF = re.compile(
 # 줄여 쓴 연도 끝 「2023~27」의 27 · 날짜의 날 「5월 10일」의 10 (꼴이 갈리는 값 — 연도·달은 그대로 본다)
 _SHORT_YEAR_END = re.compile(r"(?<=\d{4})\s*[~∼]\s*\d{2}(?!\d)")  # noqa: RUF001
 _DAY = re.compile(r"(?<=월)\s*\d{1,2}\s*일")
+# 따옴표(U+2019 또는 U+0027)를 앞에 붙인 짧은 연도 「'20」·「'20~'22」 — 「20YY」로 읽는다(검증 V-94). 50 이상은 19YY.
+# 따옴표 없는 두 자리 수, 낱말·수 바로 뒤의 따옴표(「don't」), 소수·백분율·세 자리 이상 수, 세는 말이 바로 붙은 수
+# (「'20개'」처럼 따옴표로 감싼 수량)는 늘리지 않는다
+_SHORT_YEAR_TICK = re.compile(
+    r"(?<![0-9A-Za-z가-힣])[’'](\d{2})"  # noqa: RUF001
+    r"(?![\d%]|[.,]\d|개|곳|명|건|종|가구|kg|㎏)")
 # 만 단위 합성 수 「99만 9,000」 → 999000 (발췌 「999,000」과 맞춘다)
 _MAN_COMPOUND = re.compile(r"(?<![\d.,])(\d{1,4})만\s*(\d{1,3}(?:,\d{3})|\d{1,4})(?![\d,]|만)")
 # 약어 풀이 괄호 「(IoT, Internet of Things)」 — 약어와 영문 풀이는 용어 풀이라 고유명사 기록에서 뺀다
@@ -166,9 +172,15 @@ def _abs(value: str) -> str:
     return value.lstrip("-+")
 
 
+def _full_year(m: re.Match) -> str:
+    yy = int(m.group(1))
+    return str((2000 if yy < 50 else 1900) + yy)
+
+
 def _numbers(text: str) -> list[tuple[str, str, str]]:
-    """(찾은 글, 부호 뗀 값, 단위) — 만 단위 합성 수를 먼저 하나로 잇는다."""
-    text = _MAN_COMPOUND.sub(_man, text or "")
+    """(찾은 글, 부호 뗀 값, 단위) — 짧은 연도 「'22」를 「2022」로 늘리고(V-94), 만 단위 합성 수를 하나로 잇는다."""
+    text = _SHORT_YEAR_TICK.sub(_full_year, text or "")
+    text = _MAN_COMPOUND.sub(_man, text)
     return [(raw, _abs(tok.value), _unit(tok.unit)) for raw, tok in iter_numbers(text)]
 
 
@@ -324,6 +336,7 @@ V107 = gate("V107", samples=[
     Sample(_sample("관수량은 23% 줄었다 [REF-001].", "관수량은 18.5% 적었다."), 1),
     Sample(_sample("절감 폭은 11.0~26.9%였다 [REF-001].", "관수량은 18.5% 적었다.", ("절감 폭 11.0~26.9%",)), 1),
     Sample(_sample("약 2,100 kg이다(두 해 값에서 셈함) [REF-001].", "수량은 4,200 kg이었다."), 0),
+    Sample(_sample("2020~2021년 시범사업이다 [REF-001].", "’20~’21 시범사업."), 0),  # V-94 짧은 연도  # noqa: RUF001
 ])(v107_core)
 
 V108 = gate("V108", samples=[

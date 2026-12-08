@@ -236,6 +236,35 @@ def test_v107_table_rows_with_citation_checked(tmp_path):
     assert len(fails) == 1 and "key_numbers에만" in fails[0].msg and fails[0].loc.endswith(":4")
 
 
+def test_v107_short_year_with_apostrophe_v94(tmp_path):
+    """검증 V-94 — 발췌의 짧은 연도 「'20~'22」(따옴표 U+2019 또는 U+0027)는 원고 「2020~2022년」과 같은 연도다."""
+    d = tmp_path / "KeyRef"
+    for rid, ex in (("REF-001", "’20~’22 시범사업으로 관수 기기를 보급했다."),  # noqa: RUF001
+                    ("REF-002", "'22~'25 확산 단계에서 보급 농가를 늘린다.")):
+        _write_ref(d, rid, excerpt=ex, year="2024")
+    body = ("2020~2022년 시범사업으로 관수 기기를 보급했다 [REF-001]. "
+            "2022~2025년 확산 단계에서 보급 농가를 늘린다 [REF-002].")
+    assert _fails(REGISTRY["V107"](_model(tmp_path, body))) == []
+    # 원고 쪽 짧은 연도도 같은 연도로 읽는다
+    _write_ref(d, "REF-003", excerpt="2020년부터 2022년까지 시범사업을 했다.", year="2024")
+    assert _fails(REGISTRY["V107"](_model(tmp_path, "’20~’22 시범사업을 했다 [REF-003]."))) == []  # noqa: RUF001
+
+
+def test_v107_short_year_no_new_misses_v94(tmp_path):
+    """V-94 — 짧은 연도 표지(따옴표 U+2019·U+0027)가 없는 두 자리 수는 연도로 늘리지 않고, 발췌에 없는 연도는 여전히 잡는다."""
+    d = tmp_path / "KeyRef"
+    _write_ref(d, "REF-001", excerpt="시범사업에 농가 20곳이 참여했다.", year="2024")
+    fails = _fails(REGISTRY["V107"](_model(tmp_path, "2020년 시범사업에 참여했다 [REF-001].")))
+    assert len(fails) == 1 and "2020" in fails[0].msg
+    _write_ref(d, "REF-002", excerpt="’21 시범사업에 참여했다.", year="2024")  # noqa: RUF001
+    fails = _fails(REGISTRY["V107"](_model(tmp_path, "2020년 시범사업에 참여했다 [REF-002].")))
+    assert len(fails) == 1 and "2020" in fails[0].msg
+    # 따옴표로 감싼 수량 「'20곳'」은 연도가 아니다 — 발췌 「2020년」으로 통과시키지 않는다
+    _write_ref(d, "REF-003", excerpt="2020년 시범사업이 시작됐다.", year="2024")
+    fails = _fails(REGISTRY["V107"](_model(tmp_path, "농가 '20곳'이 참여했다 [REF-003].")))
+    assert len(fails) == 1 and "20" in fails[0].msg
+
+
 def test_v107_unknown_ref_skipped(tmp_path):
     """KeyRef가 없는 REF를 부른 문장은 판정하지 않는다(목록에 없는 인용은 V8 몫)."""
     _refs_fixture(tmp_path)

@@ -352,7 +352,9 @@ def test_render_cli_ir(cards: Path, tmp_path: Path, monkeypatch, capsys):
 # (「정의·범위」·「원리·구조」, 분할 병합은 「1.~4.」 이어 번호)에서 절 제목 원문으로 바뀐 것뿐이다
 # (변경 전 b998d97 해시 c59ea8e9…, 헤딩 줄 외 차이 없음을 diff로 확인). 절 제목·도표·정형 블록이
 # 없는 카드가 바이트 그대로인지는 test_tree_output_unchanged_without_titles_or_visuals_f83이 본다.
-TREE_SNAPSHOT = "9decfd83ba0f18e0205c2d3a513eeb1750c5acf44082eb3186d8869365f2c9fc"
+# v1.13 V-93에서 한 번 더 갱신: 「인용 참고문헌」 줄을 references_used가 아니라 본문 인용 전부로 만든다
+# (옛 해시 9decfd83… — 줄만 옛 꼴로 되돌리면 같은 해시임을 확인. 1.1은 REF-012 → 6건, 나머지는 REF-003 줄이 생김).
+TREE_SNAPSHOT = "3d516fafc77206994dd23c2c04d553854c2d8531501674cba0b9f22a3c182f6e"
 
 
 def _tree_hash(root: Path) -> str:
@@ -377,7 +379,9 @@ def test_tree_output_unchanged(cards: Path, tmp_path: Path):
 
 # 절 제목·시각 필드·정형 블록이 없는 카드는 b4(F83) 뒤에도 --tree 출력이 바이트 그대로여야 한다.
 # 해시는 b4 변경 전 코드(6913039)로 같은 fixture를 렌더한 값.
-TREE_SNAPSHOT_PLAIN = "686e1969925101f92c1d9b4871734b83fa65fc80f004e57b92b72ed521566ef4"
+# v1.13 V-93: 1.1 본문이 [REF-001]을 인용해 「인용 참고문헌 (1건).」 줄이 생긴 것만 다르다
+# (옛 해시 686e1969… — 그 줄을 걷어내면 같은 해시임을 확인).
+TREE_SNAPSHOT_PLAIN = "d407f5a1a8ad094d726db6b792774dd4c9ffe14028b55b8fd941aca4df87e27d"
 
 
 def _plain_cards(d: Path) -> Path:

@@ -142,7 +142,8 @@ F83_CARD = {
     "card_id": "1.1", "title": "관개 제어",
     "sections": {
         "sec1": {"title": "1.1.1 처리 흐름", "body": "첫 문단.\n\n흐름은 그림 1-1과 같다.\n\n마지막 문단."},
-        "sec2": {"title": "1.1.2 원리", "body": "원리 문단. 그림 1-10은 따로 없다."},
+        # 본문 인용[REF-001] — 「인용 참고문헌」 줄은 본문 인용에서 만든다(V-93)
+        "sec2": {"title": "1.1.2 원리", "body": "원리 문단. 그림 1-10은 따로 없다[REF-001]."},
     },
     "diagrams": [
         {"id": "그림 1-1", "caption": "처리 흐름", "mermaid": "graph LR; A-->B"},
@@ -271,3 +272,65 @@ def test_f83_caption_emphasis_chars_escaped(tmp_path):
     WebbookExporter().export(cards, tmp_path / "wb")
     page = next((tmp_path / "wb").rglob("1.1.html")).read_text(encoding="utf-8")
     assert "a*b*c 와 x_y_z 비교" in page and "<em>b</em>" not in page
+
+
+# ── 검증 V-93 — 「인용 참고문헌」 줄은 references_used가 아니라 본문 인용 전부 ──────────
+def _ref_line(md: str) -> str:
+    return next(ln for ln in md.splitlines() if ln.startswith("**인용 참고문헌"))
+
+
+def test_v93_ref_line_lists_all_body_citations():
+    from techdoc_core.renderers.markdown_tree import render_card_md
+
+    card = {"card_id": "1.1", "title": "관개",
+            "quick_summary": {"summary": "요약 글이다[REF-010]."},
+            "sections": {"sec1": {"title": "원리", "body": "가는 이렇다[REF-002]. 나는 저렇다[REF-001]."},
+                         "sec2": {"title": "사례", "body": "다른 사례다[REF-002, REF-003]."}},
+            "references_used": ["REF-001", "REF-099"]}
+    line = _ref_line(render_card_md(card, card_id="1.1"))
+    # 본문이 인용한 넷 전부(요약 상자 포함), references_used에만 있는 REF-099는 넣지 않는다
+    assert line == "**인용 참고문헌 (4건).** REF-001, REF-002, REF-003, REF-010"
+
+
+def test_v93_ref_line_three_body_refs_one_listed():
+    from techdoc_core.renderers.markdown_tree import render_group_md
+
+    card = {"card_id": "1.2", "title": "센서",
+            "sections": {"sec1": {"body": "갑이다[REF-003]. 을이다[REF-001]. 병이다[REF-002]."}},
+            "references_used": ["REF-001"]}
+    line = _ref_line(render_group_md("1.2", [card])[1])
+    assert line == "**인용 참고문헌 (3건).** REF-001, REF-002, REF-003"
+
+
+def test_v93_ref_line_caption_conclusion_and_range():
+    from techdoc_core.renderers.markdown_tree import render_card_md
+
+    card = {"card_id": "1.3", "title": "흐름",
+            "sections": {"sec1": {"body": "범위는 REF-205~207에 정리했다."}},
+            "diagrams": [{"caption": "그림 1-1 흐름 [REF-009]", "mermaid": "graph LR; A-->B"}],
+            "conclusion": ["결론이다[REF-012]."]}
+    line = _ref_line(render_card_md(card, card_id="1.3"))
+    assert line == ("**인용 참고문헌 (5건).** REF-009, REF-012, REF-205, REF-206, REF-207")
+
+
+def test_v93_merged_ref_line_unions_all_split_bodies():
+    from techdoc_core.renderers.markdown_tree import render_merged_md
+
+    cards = [
+        {"card_id": "1.4.L1", "title": "컴퓨팅 — 분할 1/2",
+         "sections": {"sec1": {"body": "앞쪽이다[REF-010]. 또[REF-002]."}},
+         "references_used": ["REF-010"]},
+        {"card_id": "1.4.L2", "title": "컴퓨팅 — 분할 2/2",
+         "sections": {"sec2": {"body": "뒤쪽이다[REF-002]. 그리고[REF-030]."}},
+         "references_used": []},
+    ]
+    line = _ref_line(render_merged_md("1.4", cards))
+    assert line == "**인용 참고문헌 (3건).** REF-002, REF-010, REF-030"
+
+
+def test_v93_no_body_citation_no_ref_line():
+    from techdoc_core.renderers.markdown_tree import render_card_md
+
+    card = {"card_id": "1.5", "title": "빈", "sections": {"sec1": {"body": "인용 없는 글."}},
+            "references_used": ["REF-001"]}
+    assert "인용 참고문헌" not in render_card_md(card, card_id="1.5")

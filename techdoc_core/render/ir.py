@@ -33,7 +33,7 @@ from markdown.extensions.toc import slugify_unicode
 
 from techdoc_core.ordering import (
     chapter_heading,
-    natural_key,
+    natural_key,  # noqa: F401 — 시험이 여기서 가져간다(REF 정렬은 markdown_tree.cited_ref_ids로 옮김)
     ordered_part_keys,
     roman_part,
     sort_ids,
@@ -42,6 +42,7 @@ from techdoc_core.renderers.markdown_tree import (
     MarkdownTreeExporter,
     bucket_cards,
     card_id_of,
+    cited_ref_ids,
     group_by_parent,
     load_card,
     render_group_md,
@@ -208,9 +209,7 @@ def load_ir(ir_dir: Path | str) -> IRBook:
 _CAPTION_ESCAPE_RE = re.compile(r"\\([\\*_])")  # 렌더러가 캡션에 단 `\*`·`\_`·`\\` 풀기
 _IMAGE_RE = re.compile(r'!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)')
 _ITALIC_CAPTION_RE = re.compile(r"^\*([^*].*?)\*$")
-_REF_RE = re.compile(r"(?<![\w-])REF-(\d+)(?:\s*[~∼]\s*(?:REF-)?(\d+))?")  # noqa: RUF001
 _FIG_FENCE_KINDS = {"mermaid": "mermaid", "chart": "chart"}
-_MAX_REF_RANGE = 500  # 오타(REF-001~999)로 수백 건이 생기지 않게 — 그 이상이면 양 끝만
 
 
 def _sections(chapter_id: str, md: str) -> list[IRSection]:
@@ -323,20 +322,8 @@ def _localize_images(md: str, bases: list[Path], assets: dict[str, Path]) -> str
 
 
 def _refs_used(mds: list[str]) -> list[str]:
-    """원고에 쓰인 REF id — `REF-205~208` 범위는 펼친다. 자연 정렬."""
-    found: set[str] = set()
-    for md in mds:
-        for m in _REF_RE.finditer(md):
-            start = m.group(1)
-            found.add(f"REF-{start}")
-            if m.group(2):
-                a, b = int(start), int(m.group(2))
-                if a < b <= a + _MAX_REF_RANGE:
-                    width = len(start)
-                    found.update(f"REF-{n:0{width}d}" for n in range(a + 1, b + 1))
-                else:
-                    found.add(f"REF-{m.group(2)}")
-    return sorted(found, key=natural_key)
+    """원고에 쓰인 REF id — `REF-205~208` 범위는 펼친다. 자연 정렬(카드 「인용 참고문헌」 줄과 같은 규칙)."""
+    return cited_ref_ids(mds)
 
 
 # ── 원천 해시 ────────────────────────────────────────────────────

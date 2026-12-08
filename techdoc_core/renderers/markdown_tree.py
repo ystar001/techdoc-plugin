@@ -22,6 +22,7 @@ from pathlib import Path
 
 from techdoc_core.constants import CAPTION_KINDS
 from techdoc_core.formal_blocks import render_formal_blocks
+from techdoc_core.ordering import natural_key
 from techdoc_core.renderers.paragraph import format_paragraphs
 from techdoc_core.renderers.section_heading import section_key_to_heading
 from techdoc_core.routing_config import (
@@ -578,10 +579,9 @@ def render_card_md(card: dict, heading_level: int = 1, card_id: str | None = Non
     if conc:  # 카드 끝 「결론」 절(검증 V-04) — 참고문헌 줄 앞
         out += [f"{h2} {CONCLUSION_TITLE}", "", conc, ""]
 
-    refs = _ref_ids(card)
-    if refs:
-        out.append(f"**인용 참고문헌 ({len(refs)}건).** {', '.join(refs)}")
-        out.append("")
+    ref_line = _ref_line(out)
+    if ref_line:
+        out += [ref_line, ""]
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -600,7 +600,6 @@ def render_merged_md(parent_id: str, cards: list[dict | Path], heading_level: in
     parent_title = _clean_parent_title(_card_title(first, parent_id))
     out = [f"{h1} {parent_id} — {parent_title}".rstrip(" —"), ""]
 
-    all_refs: list[str] = []
     meta_shown = False
     for c in cards:
         card = load_card(c)
@@ -631,12 +630,10 @@ def render_merged_md(parent_id: str, cards: list[dict | Path], heading_level: in
         conc = conclusion_md(card)
         if conc:  # 분할 조각마다 제 결론을 그 조각 끝에(검증 V-04)
             out += [f"{h2} {CONCLUSION_TITLE}", "", conc, ""]
-        all_refs.extend(_ref_ids(card))
 
-    unique_refs = sorted(set(all_refs))
-    if unique_refs:
-        out.append(f"**인용 참고문헌 ({len(unique_refs)}건).** {', '.join(unique_refs)}")
-        out.append("")
+    ref_line = _ref_line(out)  # 분할 묶음 전체 본문의 인용을 한 줄로(검증 V-93)
+    if ref_line:
+        out += [ref_line, ""]
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -659,18 +656,38 @@ def render_group_md(parent_id: str, group: list[dict | Path]) -> tuple[str, str]
     return title, md
 
 
-def _ref_ids(card: dict) -> list[str]:
-    """카드의 references_used/refs_used → ref id 문자열 리스트."""
-    refs = card.get("references_used") or card.get("refs_used") or []
-    out: list[str] = []
-    for r in refs:
-        if isinstance(r, str):
-            out.append(r)
-        elif isinstance(r, dict):
-            rid = r.get("id") or r.get("ref_id")
-            if rid:
-                out.append(rid)
-    return out
+_REF_RE = re.compile(r"(?<![\w-])REF-(\d+)(?:\s*[~∼]\s*(?:REF-)?(\d+))?")  # noqa: RUF001
+_MAX_REF_RANGE = 500  # 오타(REF-001~999)로 수백 건이 생기지 않게 — 그 이상이면 양 끝만
+
+
+def cited_ref_ids(texts: list[str]) -> list[str]:
+    """글에 인용된 REF id — `REF-205~208` 범위는 펼친다. 자연 정렬(중복 없음).
+
+    카드 끝 「인용 참고문헌」 줄(검증 V-93)과 IR `refs_used`가 같은 규칙을 쓴다.
+    """
+    found: set[str] = set()
+    for text in texts:
+        for m in _REF_RE.finditer(text or ""):
+            start = m.group(1)
+            found.add(f"REF-{start}")
+            if m.group(2):
+                a, b = int(start), int(m.group(2))
+                if a < b <= a + _MAX_REF_RANGE:
+                    width = len(start)
+                    found.update(f"REF-{n:0{width}d}" for n in range(a + 1, b + 1))
+                else:
+                    found.add(f"REF-{m.group(2)}")
+    return sorted(found, key=natural_key)
+
+
+def _ref_line(lines: list[str]) -> str:
+    """카드 md 줄들 → 「인용 참고문헌 (N건).」 줄(검증 V-93). 인용이 없으면 빈 글.
+
+    목록은 렌더가 실은 독자 글(요약 상자·절 본문·개요 정보·캡션·결론)이 실제로 인용한 REF 전부다.
+    `references_used`(작성자가 고른 핵심 출처)에만 있고 본문에 없는 id는 「인용」이 아니므로 넣지 않는다.
+    """
+    refs = cited_ref_ids(["\n".join(lines)])
+    return f"**인용 참고문헌 ({len(refs)}건).** {', '.join(refs)}" if refs else ""
 
 
 # ── 파일명·시리즈 키 ────────────────────────────────────────────
