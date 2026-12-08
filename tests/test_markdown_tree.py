@@ -328,6 +328,28 @@ def test_v93_merged_ref_line_unions_all_split_bodies():
     assert line == "**인용 참고문헌 (3건).** REF-002, REF-010, REF-030"
 
 
+def test_v93_dot_list_and_user_ref_counted():
+    """V-93 고침 1회차(I1·I2) — 줄여 쓴 목록 `REF-136·144`는 두 문헌, `[USER-REF-xxx]`도 인용(REF 뒤에 둔다)."""
+    from techdoc_core.renderers.markdown_tree import render_card_md
+
+    card = {"card_id": "1.6", "title": "목록",
+            "sections": {"sec1": {"body": "갑이다[REF-136·144]. 을이다[USER-REF-003]. 병이다[REF-002]."}}}
+    line = _ref_line(render_card_md(card, card_id="1.6"))
+    assert line == "**인용 참고문헌 (4건).** REF-002, REF-136, REF-144, USER-REF-003"
+
+
+def test_v93_code_path_and_other_doc_numbers_not_counted():
+    """V-93 리뷰 Minor 4 —도표 원문·인라인 코드·그림 경로·다른 문서 번호(「편:REF-162」)는 인용이 아니다."""
+    from techdoc_core.renderers.markdown_tree import render_card_md
+
+    card = {"card_id": "1.7", "title": "경계",
+            "sections": {"sec1": {"body": "인용이다[REF-001]. 코드 `REF-090`. 앞 편:REF-162 참고."}},
+            "diagrams": [{"caption": "그림 1-1 흐름", "mermaid": "graph LR; A[REF-077]-->B"}],
+            "figures": [{"caption": "그림 1-2 사진", "path": "figs/REF-012_a.png"}]}
+    line = _ref_line(render_card_md(card, card_id="1.7"))
+    assert line == "**인용 참고문헌 (1건).** REF-001"
+
+
 def test_v93_no_body_citation_no_ref_line():
     from techdoc_core.renderers.markdown_tree import render_card_md
 

@@ -33,7 +33,6 @@ from markdown.extensions.toc import slugify_unicode
 
 from techdoc_core.ordering import (
     chapter_heading,
-    natural_key,  # noqa: F401 — 시험이 여기서 가져간다(REF 정렬은 markdown_tree.cited_ref_ids로 옮김)
     ordered_part_keys,
     roman_part,
     sort_ids,

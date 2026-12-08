@@ -91,6 +91,21 @@ def test_v13_card_tail_list_mismatch_when_configured():
     assert _n("V13", m) == 2
 
 
+def test_v13_rendered_range_and_dot_list_no_false_positive_v93():
+    """V-93 고침 1회차(I3) — 렌더가 범위·줄여 쓴 목록·USER-REF를 펼쳐 실은 줄을 V13이 같은 규칙으로 센다(오탐 0)."""
+    from techdoc_core.renderers.markdown_tree import render_card_md
+
+    card = {"card_id": "1.1", "title": "가",
+            "sections": {"sec1": {"body": "범위다[REF-205~208]. 목록이다[REF-136·144]. 사용자 자료다[USER-REF-001]."}}}
+    md = render_card_md(card, card_id="1.1")
+    m = sample_model(cards={"1.1": _card(md)}, references=[], extra=_TAIL_LIST_CFG)
+    assert _n("V13", m) == 0
+    # 실제 어긋남은 그대로 잡는다 — 펼친 범위의 한 번호가 목록에서 빠짐
+    body = "범위다[REF-205~207].\n\n**인용 참고문헌 (2건).** REF-205, REF-207"
+    m = sample_model(cards={"1.1": _card(body)}, references=[], extra=_TAIL_LIST_CFG)
+    assert _n("V13", m) == 1
+
+
 def test_v13_card_tail_list_not_builtin():
     # 카드 말미 인용 목록 문구는 시리즈 작성 관례 — 플러그인 기본으로 내장하지 않는다
     body = "근거[REF-001]. 또[REF-002].\n\n**인용 참고문헌 (2건).** REF-001 · REF-003"

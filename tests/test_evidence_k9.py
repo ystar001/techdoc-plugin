@@ -263,6 +263,20 @@ def test_v107_short_year_no_new_misses_v94(tmp_path):
     _write_ref(d, "REF-003", excerpt="2020년 시범사업이 시작됐다.", year="2024")
     fails = _fails(REGISTRY["V107"](_model(tmp_path, "농가 '20곳'이 참여했다 [REF-003].")))
     assert len(fails) == 1 and "20" in fails[0].msg
+    # V-94 리뷰 Minor 1 —바로 붙은 한글 단위·세는 말(「'20대'」·「'15세'」·「'30만 원'」)도 연도가 아니다
+    for body in ("농가는 '20대'가 많았다 [REF-003].", "참여자는 '15세' 이상이다 [REF-003].",
+                 "지원금은 '30만 원'이다 [REF-003]."):
+        fails = _fails(REGISTRY["V107"](_model(tmp_path, body)))
+        assert len(fails) == 1 and "2020" not in fails[0].msg and "2015" not in fails[0].msg, body
+    # 따옴표 붙은 「'20년」(U+2019)은 연도
+    assert _fails(REGISTRY["V107"](_model(tmp_path, "’20년 시범사업이 시작됐다 [REF-003]."))) == []  # noqa: RUF001
+
+
+def test_v107_short_year_message_shows_original_v94(tmp_path):
+    """V-94 리뷰 Minor 2 —지적 메시지는 원고에 적힌 짧은 연도(U+2019 따옴표 + 21)를 함께 보여 준다(원고에서 찾을 수 있게)."""
+    _write_ref(tmp_path / "KeyRef", "REF-001", excerpt="2020년 시범사업.", year="2024")
+    fails = _fails(REGISTRY["V107"](_model(tmp_path, "’21 시범사업이다 [REF-001].")))  # noqa: RUF001
+    assert len(fails) == 1 and "2021(’21)" in fails[0].msg  # noqa: RUF001
 
 
 def test_v107_unknown_ref_skipped(tmp_path):

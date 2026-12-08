@@ -122,11 +122,12 @@ _SECTION_REF = re.compile(
 _SHORT_YEAR_END = re.compile(r"(?<=\d{4})\s*[~∼]\s*\d{2}(?!\d)")  # noqa: RUF001
 _DAY = re.compile(r"(?<=월)\s*\d{1,2}\s*일")
 # 따옴표(U+2019 또는 U+0027)를 앞에 붙인 짧은 연도 「'20」·「'20~'22」 — 「20YY」로 읽는다(검증 V-94). 50 이상은 19YY.
-# 따옴표 없는 두 자리 수, 낱말·수 바로 뒤의 따옴표(「don't」), 소수·백분율·세 자리 이상 수, 세는 말이 바로 붙은 수
-# (「'20개'」처럼 따옴표로 감싼 수량)는 늘리지 않는다
+# 따옴표 없는 두 자리 수, 낱말·수 바로 뒤의 따옴표(「don't」), 소수·백분율·세 자리 이상 수는 늘리지 않는다.
+# 바로 뒤에 글자가 붙으면 「년」과 조사·범위 표지일 때만 연도 — 「'20대」·「'15세」·「'30만 원」·「'20개」·「'20kg」은
+# 따옴표로 감싼 수량이다(V-94 리뷰 Minor 1)
 _SHORT_YEAR_TICK = re.compile(
     r"(?<![0-9A-Za-z가-힣])[’'](\d{2})"  # noqa: RUF001
-    r"(?![\d%]|[.,]\d|개|곳|명|건|종|가구|kg|㎏)")
+    r"(?=$|[^\d%A-Za-z㎏가-힣.,]|[.,](?!\d)|년|부터|까지|에|의|은|는|이|가|도|와|과|로|으로)")
 # 만 단위 합성 수 「99만 9,000」 → 999000 (발췌 「999,000」과 맞춘다)
 _MAN_COMPOUND = re.compile(r"(?<![\d.,])(\d{1,4})만\s*(\d{1,3}(?:,\d{3})|\d{1,4})(?![\d,]|만)")
 # 약어 풀이 괄호 「(IoT, Internet of Things)」 — 약어와 영문 풀이는 용어 풀이라 고유명사 기록에서 뺀다
@@ -179,9 +180,17 @@ def _full_year(m: re.Match) -> str:
 
 def _numbers(text: str) -> list[tuple[str, str, str]]:
     """(찾은 글, 부호 뗀 값, 단위) — 짧은 연도 「'22」를 「2022」로 늘리고(V-94), 만 단위 합성 수를 하나로 잇는다."""
-    text = _SHORT_YEAR_TICK.sub(_full_year, text or "")
+    shown: dict[str, str] = {}  # 늘린 연도 → 원고 글자(지적에 「2021('21)」 꼴로 함께 보인다, V-94 리뷰 Minor 2)
+
+    def expand(m: re.Match) -> str:
+        full = _full_year(m)
+        shown.setdefault(full, m.group(0))
+        return full
+
+    text = _SHORT_YEAR_TICK.sub(expand, text or "")
     text = _MAN_COMPOUND.sub(_man, text)
-    return [(raw, _abs(tok.value), _unit(tok.unit)) for raw, tok in iter_numbers(text)]
+    return [(f"{raw}({shown[raw]})" if raw in shown else raw, _abs(tok.value), _unit(tok.unit))
+            for raw, tok in iter_numbers(text)]
 
 
 def values(text: str) -> list[tuple[str, str, str]]:

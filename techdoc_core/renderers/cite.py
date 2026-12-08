@@ -409,6 +409,21 @@ def cited_ids(md: str, known=None) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
+def item_pattern() -> str:
+    """인용 항목 하나의 정규식 글(`REF-205`·`REF-205~208`·`REF-136·144`) — 다른 모듈이 같은 문법을 쓰게."""
+    return _ITEM
+
+
+def expand_item(text: str, known=None) -> list[str]:
+    """인용 항목 하나 → id 목록(범위·줄여 쓴 목록 펼침) — `_expand_item`의 공개 이름."""
+    return _expand_item(text, known)
+
+
+def strip_code(md: str) -> str:
+    """코드 펜스·인라인 코드를 뺀 글 — 렌더가 인용으로 읽지 않는 자리."""
+    return _INLINE_CODE.sub(" ", _FENCE.sub(" ", md or ""))
+
+
 _CHART_FENCE = re.compile(r"^[ \t]*(`{3,})[ \t]*chart[ \t]*\n(.*?)\n[ \t]*\1`*[ \t]*$", re.M | re.S)
 
 

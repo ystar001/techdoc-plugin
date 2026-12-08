@@ -23,6 +23,10 @@ from pathlib import Path
 from techdoc_core.constants import CAPTION_KINDS
 from techdoc_core.formal_blocks import render_formal_blocks
 from techdoc_core.ordering import natural_key
+from techdoc_core.renderers.cite import cited_ids as cite_cited_ids
+from techdoc_core.renderers.cite import expand_item as cite_expand_item
+from techdoc_core.renderers.cite import item_pattern as cite_item_pattern
+from techdoc_core.renderers.cite import strip_code as cite_strip_code
 from techdoc_core.renderers.paragraph import format_paragraphs
 from techdoc_core.renderers.section_heading import section_key_to_heading
 from techdoc_core.routing_config import (
@@ -656,27 +660,23 @@ def render_group_md(parent_id: str, group: list[dict | Path]) -> tuple[str, str]
     return title, md
 
 
-_REF_RE = re.compile(r"(?<![\w-])REF-(\d+)(?:\s*[~∼]\s*(?:REF-)?(\d+))?")  # noqa: RUF001
-_MAX_REF_RANGE = 500  # 오타(REF-001~999)로 수백 건이 생기지 않게 — 그 이상이면 양 끝만
+# 사용자 자료 인용 `USER-REF-…` — 렌더(cite)는 번호 그대로 싣는다. 항목 문법은 cite와 같다(범위·줄여 쓴 목록)
+_USER_REF_RE = re.compile(rf"(?<![A-Za-z0-9_#=\"'/:\-])USER-({cite_item_pattern()})(?![A-Za-z0-9_])")
 
 
 def cited_ref_ids(texts: list[str]) -> list[str]:
-    """글에 인용된 REF id — `REF-205~208` 범위는 펼친다. 자연 정렬(중복 없음).
+    """글에 인용된 REF id — 독자 렌더(`renderers.cite`)와 같은 인용 문법. 자연 정렬(중복 없음).
 
-    카드 끝 「인용 참고문헌」 줄(검증 V-93)과 IR `refs_used`가 같은 규칙을 쓴다.
+    범위 `REF-205~208`·줄여 쓴 목록 `REF-136·144`는 펼치고(뒤 번호는 적힌 그대로), `USER-REF-…`도 센다
+    (`REF-` 뒤에 둔다). 코드 펜스(mermaid 원문)·인라인 코드·그림 경로·다른 문서 번호(「편:REF-162」)는 인용이
+    아니다. 카드 끝 「인용 참고문헌」 줄(검증 V-93)·IR `refs_used`·qc V13 말미 목록 대조가 같은 함수를 쓴다.
     """
     found: set[str] = set()
     for text in texts:
-        for m in _REF_RE.finditer(text or ""):
-            start = m.group(1)
-            found.add(f"REF-{start}")
-            if m.group(2):
-                a, b = int(start), int(m.group(2))
-                if a < b <= a + _MAX_REF_RANGE:
-                    width = len(start)
-                    found.update(f"REF-{n:0{width}d}" for n in range(a + 1, b + 1))
-                else:
-                    found.add(f"REF-{m.group(2)}")
+        found.update(cite_cited_ids(text or ""))
+        plain = cite_strip_code(text or "")
+        for m in _USER_REF_RE.finditer(plain):
+            found.update(f"USER-{rid}" for rid in cite_expand_item(m.group(1)))
     return sorted(found, key=natural_key)
 
 

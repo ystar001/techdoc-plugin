@@ -149,13 +149,16 @@ def v13_ref_registry(model: DocModel) -> GateOutput:
         out.append(Finding(rid, f"비원전 출처(백과사전 등): {rid} — 본문 인용 {n}회  "
                                 f"{str(r.get('title', ''))[:40]}"))
     tail_re = _card_ref_list_re(model)
+    if tail_re:
+        # 목록·본문을 렌더 줄과 같은 인용 문법으로 센다(범위·줄여 쓴 목록 펼침, USER-REF — 검증 V-93 고침 1회차)
+        from techdoc_core.renderers.markdown_tree import cited_ref_ids
     for cid, card in model.cards.items() if tail_re else ():
         whole = "\n".join(b for _, _, b in card_texts(card))
         m = tail_re.search(whole)
         if not m:
             continue
-        listed = set(re.findall(r"REF-\d{3,4}", m.group(2)))
-        used = set(re.findall(r"REF-\d{3,4}", whole[:m.start()]))
+        listed = set(cited_ref_ids([m.group(2)]))
+        used = set(cited_ref_ids([whole[:m.start()]]))
         for r in sorted(used - listed):
             out.append(Finding(f"{cid}:{r}", f"{cid} 말미 인용 목록에 없음: {r}"))
         for r in sorted(listed - used):

@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from techdoc_core.ordering import natural_key
 from techdoc_core.render import IR_SCHEMA, build_ir_from_cards, build_ir_from_md, load_ir
-from techdoc_core.render.ir import natural_key
 
 MERMAID_BODY = "흐름은 다음과 같다.\n\n```mermaid\ngraph TD; A-->B\n```\n\n*그림 1. 처리 흐름*"
 
