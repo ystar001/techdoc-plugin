@@ -370,6 +370,13 @@ def _scan(s: str, tokens: list[CiteToken], known=None) -> str:
     return "".join(out)
 
 
+def citation_tokens(text: str, known=None) -> list[CiteToken]:
+    """한 덩이 글의 원고 인용을 렌더러와 같은 판정으로 — kind(paren·inner·label·narr)·조사 포함 (qc V87 bare_ref가 쓴다)."""
+    tokens: list[CiteToken] = []
+    _scan(text or "", tokens, known)
+    return tokens
+
+
 def protect_refs(md: str, known=None) -> tuple[str, list[CiteToken]]:
     """markdown 변환 **전에** 인용을 자리표시(`CITETOK<n>CITEEND`)로 바꾼다 (F80②).
 

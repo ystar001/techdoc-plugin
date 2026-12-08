@@ -227,16 +227,30 @@ def test_k11_v87_flags_bare_ref_outside_citation():
 
 @pytest.mark.parametrize("line", [
     "REF-012(제1차 기본계획, 18쪽): 계획은 세 축을 둔다.",            # 출처 설명 — 번호 바로 뒤 괄호
-    "    REF-152(Allen 외, FAO-56, 1998년) 제1장: 흡수한 물은 거의 모두 잃는다.",  # 근거 상자 안 같은 꼴
+    "    REF-007(Kim 외, 2020년) 제1장: 값은 둘이다.",                 # 들여 쓴 상자 안 같은 꼴
     "REF-023은 두 값을 견주었다.",                                      # 서술형 — 주어 자리
     "두 해의 값을 견주었다(REF-001).",                                  # 괄호를 다 차지한 맨 번호
     "두 해의 값을 견주었다(REF-001, p. 3).",                            # 괄호 안 번호 + 쪽 위치
+    "두 해의 값을 견주었다(REF-001; REF-003).",                         # 괄호 안 목록(리뷰 M-1)
+    "두 해(REF-001, REF-003)의 값을 견주었다.",                         # 괄호 안 쉼표 목록(리뷰 M-1)
+    "REF-001·003은 두 값을 견주었다.",                                  # 줄여 쓴 목록 서술형(리뷰 M-1)
+    "REF-001~003은 두 값을 견주었다.",                                  # 범위 서술형(리뷰 M-1)
+    "| 수량 | 생산량 감소 | REF-039 |",                                 # 표 근거 칸 — 칸 전체가 번호뿐
+    "| 품질 | 등급 하락 | REF-570·REF-1572 |",                          # 표 근거 칸 — 목록
+    "| 안보 | 동시 감산 | REF-031, REF-037 |",
 ])
 def test_v87_bare_ref_skips_reader_citation_forms(line):
-    """M3 회귀(v1.13 판 끝) — 렌더러(`renderers.cite`)가 독자 표기로 바꾸고 citation_rules가 허용하는 맨 번호 꼴
-    (출처 설명·서술형·괄호 안)은 낱글 근거 번호가 아니다. 유도 표기 낱글(「(REF-003 값에서 계산)」)만 잡는다."""
+    """v1.13 판 끝 대표 회귀 — 렌더러(`renderers.cite`)가 독자 표기로 바꾸고 citation_rules가 허용하는 맨 번호 꼴
+    (출처 설명·서술형·괄호 안, 목록·범위 포함)은 원고 인용 문법 위반이 아니다. 판정은 렌더러 `_scan`과 같다.
+    유도 표기 낱글(「(REF-003 값에서 계산)」·「REF-012에서 환산」)만 잡는다."""
     out = REGISTRY["V87"](sample_model(tree={"a.md": line + "\n"}))
     assert not [f for f in out.findings if "bare_ref" in f.msg]
+
+
+def test_v87_bare_ref_table_cell_prose_still_flagged():
+    """표 칸 안이라도 번호 뒤에 글이 이어지는 유도 표기 낱글은 잡는다(칸 전체가 번호뿐일 때만 인용)."""
+    out = REGISTRY["V87"](sample_model(tree={"a.md": "| 값 | 7분의 1(REF-003 값에서 계산) |\n"}))
+    assert [f for f in out.findings if "bare_ref" in f.msg]
 
 
 def test_k11_existing_brief_restores_missing_log(tmp_path):

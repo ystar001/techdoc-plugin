@@ -902,11 +902,17 @@ _V95_NUM = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)*)")
 # 문장 속 도표 번호(「표 2.1-1」)·인용 표지는 값이 아니다
 _V95_LABEL_REF = re.compile(rf"{_V95_KIND}\s*[0-9A-Za-z][0-9A-Za-z.\-]*|\[REF-[^\]]*\]")
 _V95_YEAR = re.compile(r"(?:19|20)\d\d")
+# 절·장·항 번호(목록·범위 「3.1·3.2절」·「5.1~5.3절」·「3~10장」 포함)는 값이 아니다 — 「관련 절」 열과 같은 번호를 부른
+# 상호 참조 문장이 값 옮김으로 잡히지 않게(v1.13 판 끝 대표 회귀). 뒤에 조사가 아닌 한글이 이어지면(「20~30 절감」) 번호 아님
+_V95_SECTION_NO = re.compile(
+    r"제?\s*\d+(?:\.\d+)*(?:\s*[~∼·,]\s*\d+(?:\.\d+)*)*\s*(?:절|장|항)"  # noqa: RUF001
+    r"(?=(?:과의|와의|에서의|에서|에의|으로|부터|까지|이다|이며|이고|은|는|이|가|을|를|과|와|에|의|로|도|만)?"
+    r"(?![가-힣]))")
 
 
 def _v95_values(text: str) -> set[str]:
     vals: set[str] = set()
-    for m in _V95_NUM.finditer(_V95_LABEL_REF.sub(" ", text)):
+    for m in _V95_NUM.finditer(_V95_SECTION_NO.sub(" ", _V95_LABEL_REF.sub(" ", text))):
         v = m.group(1).replace(",", "")
         if ("." in v or len(v) >= 2) and not _V95_YEAR.fullmatch(v):
             vals.add(v)

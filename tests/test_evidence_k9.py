@@ -7,8 +7,11 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
+
+import pytest
 
 import techdoc_core.qc.gates  # noqa: F401 — 게이트 등록
 from scripts.build_reflist import build_reflist
@@ -230,6 +233,36 @@ def test_v107_doc_numbers_lists_and_named_ids(tmp_path):
     for body, val in (("토양 pH 5.5에서 시작했다 [REF-001].", "5.5"), ("관수량 변화는 -23.5%였다 [REF-001].", "23.5")):
         fails = _fails(REGISTRY["V107"](_model(tmp_path, body)))
         assert len(fails) == 1 and val in fails[0].msg, body
+
+
+@pytest.mark.parametrize("body,vals", [
+    # 문서·표준 번호 뒤 쉼표로 이은 값은 목록이 아니다(리뷰 I-1)
+    ("기준은 Table 22, 22 mm다 [REF-001].", ["22mm"]),
+    ("Fig. 3, 45%가 줄었다 [REF-001].", ["45%"]),
+    ("ISO 14046, 12% 감소다 [REF-001].", ["12%"]),
+    ("Section 4, 35 kPa다 [REF-001].", ["35"]),
+    ("Eq. 7, 0.408이다 [REF-001].", ["0.408"]),
+    ("Paper 56 Table 22, 1.0~2.0 m다 [REF-001].", ["1.0", "2.0m"]),
+    # 단위·한 글자 뒤 붙임표는 범위·값이다
+    ("깊이는 20cm-40cm다 [REF-001].", ["20cm", "40cm"]),
+    ("10mm-25mm 강우다 [REF-001].", ["10mm", "25mm"]),
+    ("깊이는 20 cm-40 cm다 [REF-001].", ["20cm", "40cm"]),
+    ("토양은 pH-5.5다 [REF-001].", ["5.5"]),
+    ("상관은 R-0.85다 [REF-001].", ["0.85"]),
+    # 「장·절·쪽」 뒤에 한글이 이어지면 단위가 아니다
+    ("2021~2025 장기 관측이다 [REF-001].", ["2021", "2025"]),
+    ("2025·2030 장기 목표다 [REF-001].", ["2025", "2030"]),
+    ("30, 40 장비를 쓴다 [REF-001].", ["30", "40"]),
+    ("관수량 20~30 절감이다 [REF-001].", ["20", "30"]),
+])
+def test_v107_doc_number_exclusion_keeps_data_values(tmp_path, body, vals):
+    """리뷰 I-1 — 문서·표준 번호와 절·장 번호 목록 제외는 그 토큰에만 걸리고, 쉼표 뒤 값·단위 붙임표 범위·「장기·절감」
+    앞 값은 대조한다."""
+    _refs_fixture(tmp_path)
+    fails = _fails(REGISTRY["V107"](_model(tmp_path, body)))
+    assert len(fails) == 1, body
+    for v in vals:
+        assert re.search(rf"(?<![\d.]){re.escape(v)}(?![\d.])", fails[0].msg), (body, v, fails[0].msg)
 
 
 def test_v107_calc_marker_narrow(tmp_path):

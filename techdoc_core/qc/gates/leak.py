@@ -56,6 +56,7 @@ from techdoc_core.qc.registry import (
     gate,
     sample_model,
 )
+from techdoc_core.renderers.cite import citation_tokens
 
 FENCE = re.compile(r"^\s*(?:```|~~~)")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -265,33 +266,31 @@ def scan(line: str, model: DocModel) -> list[str]:
             out.append(f"id_title: 내부 id 제목 「{t}」 — 독자에게는 절 이름으로")
     for tok in bare_refs(line):
         if not allowed(tok):
-            out.append(f"bare_ref: 인용 꼴 밖 근거 번호 「{tok}」 — 근거는 문장 끝 [REF-xxx] 꼴로(렌더러가 지은이·연도로 "
-                       "바꾼다), 셈한 값은 「(두 값에서 셈함) [REF-xxx].」")
+            out.append(f"bare_ref: 원고 인용 문법 밖 근거 번호 「{tok}」 — 근거는 문장 끝 [REF-xxx] 꼴로(서술형 주어 "
+                       "「REF-xxx은」·출처 설명 「REF-xxx(…)」도 인용 꼴), 셈한 값은 「(두 값에서 셈함) [REF-xxx].」")
     return out
 
 
-# 인용 꼴 `[… REF-n …]`(목록·범위 포함) 밖에 낱글로 남은 근거 번호(v1.13 k11 Fix round 2 — 유도 표기 「REF-003 값에서
-# 계산」이 독자 글에 번호를 드러냄). 렌더 트리에서는 렌더러가 인용 꼴을 지은이·연도로 바꾼 뒤라 남은 번호가 곧 흔적이다
-_BRACKET_CITE = re.compile(r"\[[^\[\]\n]*REF-\d+[^\[\]\n]*\]")
-# 경로·파일 이름 속 번호(`KeyRef/REF-001.md`)는 filename 꼴이 이미 잡으므로 뺀다
-_BARE_REF = re.compile(r"(?<![0-9A-Za-z_\-/\\])REF-\d{3,4}(?![0-9A-Za-z_]|\.[A-Za-z])")
-# 렌더러(`renderers.cite._scan`)가 독자 표기로 바꾸고 citation_rules 「APA 본문 인용」이 허용하는 맨 번호 꼴은 인용이다
-# (v1.13 M3 회귀 — 근거 상자의 「REF-152(Allen 외, 1998년) 제1장: …」을 흔적으로 잡던 오탐):
-# 출처 설명 `REF-012(…)` · 서술형 주어 `REF-023은`(조사는 cite `_PARTICLE`과 같다) · 괄호 안 `(REF-001)`·`(REF-001, p. 3)`
-_CITE_AFTER = re.compile(r"\(|(?:으로|은|는|이|가|을|를|과|와|로)(?![가-힣])")
-_INNER_BEFORE = re.compile(r"\([ \t]*$")
-_INNER_AFTER = re.compile(r"[ \t]*[),]")
-
-
 def bare_refs(line: str) -> list[str]:
-    s = _BRACKET_CITE.sub(" ", line)
-    out = []
-    for m in _BARE_REF.finditer(s):
-        if _CITE_AFTER.match(s, m.end()):
+    """원고 인용 문법(citation_rules 「APA 본문 인용」) 밖의 맨 근거 번호 — 번호 노출이 아니라 문법 검사다.
+
+    author_year 렌더러는 맨 번호도 지은이·연도로 바꾸므로 독자 글에 번호가 남지는 않는다(리뷰 M-3). 판정은 렌더러
+    `cite._scan`의 갈래 그대로(리뷰 M-1 — 두 규칙이 갈라지지 않게): 대괄호(paren)·괄호 안(inner, 목록·쪽 위치 포함)·
+    출처 설명(label)·괄호 붙은 서술형·조사 붙은 서술형 주어는 인용 꼴이고, 조사도 괄호도 없는 서술형 갈래 — 유도 표기
+    낱글 「(REF-003 값에서 계산)」·「REF-012에서 환산」 — 만 잡는다. 알려진 미검출(리뷰 M-2): 조사가 붙은 유도 표기
+    「REF-012로 환산했다」·「(REF-003으로 계산)」은 서술형 주어와 꼴로 가르지 못해 놓친다 — 셈 표지가 없으면 V107이
+    「근거에 없는 값」으로 받친다.
+
+    표 줄은 칸마다 본다 — 칸 전체가 근거 번호(목록 포함)뿐인 「근거」 열 칸(`| REF-570·REF-1572 |`)은 렌더러가
+    지은이·연도로 바꾸는 칸 인용이다(v1.13 판 끝 회귀 — 다른 편 표 근거 열 오탐)."""
+    s = line.strip()
+    cells = s.strip("|").split("|") if s.startswith("|") and s.endswith("|") else [line]
+    out: list[str] = []
+    for cell in cells:
+        toks = [t for t in citation_tokens(cell) if t.kind == "narr" and not t.par and not t.particle]
+        if len(cells) > 1 and len(toks) == 1 and cell.strip() == toks[0].raw.strip():
             continue
-        if _INNER_BEFORE.search(s[:m.start()]) and _INNER_AFTER.match(s, m.end()):
-            continue
-        out.append(m.group(0))
+        out += [t.raw for t in toks]
     return out
 
 
