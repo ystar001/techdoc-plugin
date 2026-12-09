@@ -40,6 +40,12 @@ PERSPECTIVE_PROMPTS: dict[str, tuple[str, ...]] = {
     "consistency": ("review_consistency.md",),
 }
 
+# 편집 검토(v1.14, 설계 4.2) — `/techdoc-review --domain prose`는 사람 검토 규칙의 관점이 아니라 편집 결함 다섯을
+# 보는 전용 갈래다. 지시문은 따로 두고, `PERSPECTIVE_PROMPTS["prose"]`는 빈 채로 둔다 — 문장 관점의 사람 검토 규칙은
+# 편집 검토에 맡기지 않고 계속 「검토 관점 없음」으로 보고한다(그 가운데 문단을 없애라는 규칙이 「줄이지 않는다」와 부딪힘).
+EDIT_PERSPECTIVE = "prose"
+EDIT_REVIEW_PROMPT = "review_prose.md"
+
 # 공개판에 싣는 검토자 이름 — 관점마다 하나(대장의 세부 검토자 이름은 비공개 대장에 남는다)
 PUBLIC_REVIEWER: dict[str, str] = {
     "domain": "분야 전문가",

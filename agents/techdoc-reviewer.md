@@ -18,6 +18,7 @@ model: inherit
 - `prompts/review_market.md` — 시장·산업 도메인
 - `prompts/review_policy.md` — 정책 도메인
 - `prompts/review_consistency.md` — 형식 일관성 도메인 (표기·약어·기관명·참고문헌·glossary)
+- `prompts/review_prose.md` — 편집 검토 (`도메인: prose`, v1.14 — 아래 「편집 모드」)
 - `prompts/design_review.md` — 디자인 전문가 관점 (표지·쪽·슬라이드·판별, 지적은 `finding` 꼴 `nature: 디자인`, 요구 R4)
 - `prompts/plan_review.md` — 기획 모드 다관점 검토 (독자·분야 전문가·편집자·디자이너·청중)
 - `prompts/tech_depth.md` — REQ-012~014 설명 수준 기준
@@ -27,7 +28,7 @@ model: inherit
 ## 입력 인자
 
 ```
-도메인: tech | market | policy | consistency | design
+도메인: tech | market | policy | consistency | design | prose
 모드: domain (기본) | plan (기획 검토 — 관점 하나, prompts/plan_review.md)
 원고: 카드 폴더 경로 (`<출력>/cards/` — 작성 산출 정본, 옛 standard 원고 폴더면 document_draft.json 경로)
 ReferenceList: reference_list.json 경로
@@ -51,6 +52,10 @@ ReferenceList: reference_list.json 경로
 메인 세션은 `python -m scripts.review_rules --plan-brief <장 id> --doc <out>` 출력(승인된 기획서에서 그 장의 메시지·주장·근거·시각 계획)을 지시문의 `<!-- techdoc:plan-brief -->` 자리에 넣어 준다. 원고가 그 메시지·주장을 실제로 말하는지, 시각이 「독자가 이해하게 되는 것」을 전하는지 판정해 어긋나면 `nature: 답` 지적을 낸다(qc V104는 장·시각 수만 센다). 기획 밖 내용은 지우라고 하지 않는다 — 「기획 개정 또는 별첨」. 자리가 「기획서 없음」이면 기획 대조를 건너뛴다.
 
 디자인 관점(`design`)은 `design_review.md`를 따른다 — 입력은 디자인 검토 캡처와 qc 실측 결과이고, 지적은 D9 `finding` 꼴(`severity: 반드시|권장|선택`, `nature: 디자인`)로 낸다.
+
+## 편집 모드 — `도메인: prose` (v1.14)
+
+`/techdoc-review --domain prose`에서 편집 검토자로 불린다. 지시문은 `prompts/review_prose.md` 하나이고, 이 모드에서는 위 「절마다 세 물음」·「관점별 사람 검토 규칙」·「기획 대조」와 아래 도메인별 판단 기준·`domain_review.json` 꼴을 쓰지 않는다. 다섯 결함(`figure`·`term`·`production_word`·`variant`·`summary_condition`)만 보고, 검토 범위의 **모든 도표와 모든 핵심요약**을 판정해 `<출력>/edit/parts/r<N>_<묶음 글자>.json`에 쓴다(메인 세션이 합쳐 `edit/edit_review_r<N>.json`을 만들고 `scripts.edit_check`로 훑음·인용을 확인한다). 웹을 검색하지 않고, 사실·수치를 더하거나 글을 줄이거나 늘리라고 지시하지 않는다. 그 원고를 쓴 서브에이전트는 이 모드로 부르지 않는다.
 
 ## 기획 모드 — 다관점 기획 검토 (결정 E24)
 

@@ -1,0 +1,140 @@
+"""v1.14 Task 4 — 편집 검토 지시문(review_prose.md)과 검토·작성 명령의 갈래.
+
+설계 `docs/superpowers/specs/2026-12-09-v1.14-edit-review-design.md` 4.1~4.4. 지시문·명령 문서의 글을 본다 —
+편집 판정 꼴(`EditReview`)과 맞는 산출 예시, 다섯 결함, 분량 지시 없음, `--domain prose` 갈래가 세 물음·관점 규칙을
+부르지 않고 `edit_check --review`·`--after`를 부르는지, 작성 명령이 독자 용어 목록을 만드는지.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from techdoc_core.bundles.review import (
+    EDIT_PERSPECTIVE,
+    EDIT_REVIEW_PROMPT,
+    PERSPECTIVE_PROMPTS,
+    group_review_rules,
+    unassigned_perspectives,
+)
+from techdoc_core.edit import READER_TERMS_FILE
+from techdoc_core.edit.review_file import EDIT_KINDS, FIGURE_VERDICTS, SUMMARY_VERDICTS, EditReview
+
+PLUGIN = Path(__file__).resolve().parent.parent
+PROMPT = PLUGIN / "prompts" / "review_prose.md"
+REVIEW_CMD = PLUGIN / "commands" / "techdoc-review.md"
+WRITE_CMD = PLUGIN / "commands" / "techdoc-write.md"
+
+
+def _read(p: Path) -> str:
+    return p.read_text(encoding="utf-8")
+
+
+def _prose_branch(text: str) -> str:
+    """검토 명령의 편집 검토 갈래 절(`## 편집 검토 갈래` ~ 다음 `## ` 머리)."""
+    m = re.search(r"^## 편집 검토 갈래.*?(?=^## |\Z)", text, re.S | re.M)
+    assert m, "검토 명령에 「## 편집 검토 갈래」 절 없음"
+    return m.group(0)
+
+
+def test_edit_perspective_constants():
+    assert EDIT_PERSPECTIVE == "prose"
+    assert EDIT_REVIEW_PROMPT == "review_prose.md"
+    assert (PLUGIN / "prompts" / EDIT_REVIEW_PROMPT).is_file()
+
+
+def test_prose_prompt_has_five_kinds():
+    t = _read(PROMPT)
+    for k in EDIT_KINDS:
+        assert k in t, k
+    for v in (*FIGURE_VERDICTS, *SUMMARY_VERDICTS):
+        assert v in t, v
+
+
+def test_prose_prompt_output_example_matches_model():
+    """지시문의 산출 예시(JSON)는 편집 판정 꼴 그대로 읽혀야 한다."""
+    t = _read(PROMPT)
+    blocks = [b for b in re.findall(r"```json\n(.*?)```", t, re.S) if '"findings"' in b]
+    assert blocks, "산출 예시 JSON 없음"
+    review = EditReview.model_validate(json.loads(blocks[0]))
+    assert {f.kind for f in review.findings} == set(EDIT_KINDS)
+    assert review.figures and review.summaries and review.terms and review.inputs
+
+
+def test_prose_prompt_rules():
+    t = _read(PROMPT)
+    # 제작 낱말은 부류 물음으로
+    assert "독자가 이 문서를 만든 과정이나 파일 구조를 알아야 뜻이 통하는 말인가" in t
+    # 도표 기준 그대로·설명 없는 도표는 결함 아님
+    assert "QF-007" in t and "QF-008" in t
+    assert "설명 없음" in t and "결함이 아니다" in t
+    # 장은 제목으로, 제목·표 번호는 세지 않음
+    assert "C1.1" in t and "제목" in t
+    # 모든 도표·핵심요약 판정, 웹 검색 금지, 전체 낱말 검토자 모드
+    assert "모든 도표" in t and "모든 핵심요약" in t
+    assert "웹" in t and "검색하지 않는다" in t
+    assert "전체 낱말 검토" in t
+    # 세 물음은 이 관점에서 판정하지 않는다
+    assert "세 물음" in t
+
+
+def test_prose_prompt_no_length_targets():
+    t = _read(PROMPT)
+    for bad in ("자 이상", "자 이내", "분량"):
+        assert bad not in t, bad
+
+
+def test_review_cmd_prose_branch_calls_edit_check():
+    t = _read(REVIEW_CMD)
+    head = t.split("---", 2)[1]
+    hint = next(ln for ln in head.splitlines() if ln.startswith("argument-hint"))
+    assert "prose" in hint
+    branch = _prose_branch(t)
+    assert "python -m scripts.edit_check --doc" in branch
+    assert "--review" in branch and "--after" in branch
+    assert "kept_r" in branch and "handoff_r" in branch
+    assert "review_prose.md" in branch
+    assert "compile_brief --run" in branch and "--perspective prose" in branch
+    # 세 물음·관점 규칙을 부르지 않는다(설계 4.2)
+    assert "--check-review" not in branch
+    assert "review_rules --perspective" not in branch
+    for line in branch.splitlines():
+        if line.startswith("python -m scripts."):
+            assert line.startswith(("python -m scripts.edit_check", "python -m scripts.compile_brief",
+                                    "python -m scripts.plan_gate")), line
+
+
+def test_write_cmd_builds_reader_terms():
+    t = _read(WRITE_CMD)
+    assert READER_TERMS_FILE in t
+    assert "plan|keyref|general" in t
+    # 기획서는 바꾸지 않는다
+    assert "기획서는 바꾸지 않는다" in t
+
+
+def test_section_revise_has_edit_rules():
+    t = _read(PLUGIN / "prompts" / "section_revise.md")
+    assert "kept" in t and "finding_id" in t
+    assert "새 사실" in t and "캡션" in t
+
+
+def test_reviewer_agent_mentions_edit_mode():
+    t = _read(PLUGIN / "agents" / "techdoc-reviewer.md")
+    assert "review_prose.md" in t and "edit_review_r" in t
+
+
+def test_prose_rules_still_unassigned():
+    """사람 검토 규칙 6건(문장 관점)은 편집 검토에 맡기지 않고 「검토 관점 없음」으로 남는다(설계 4.2)."""
+    from techdoc_core.bundles.loader import core_bundle_dir, load_rule_specs
+
+    assert PERSPECTIVE_PROMPTS["prose"] == ()
+    un = unassigned_perspectives(group_review_rules(load_rule_specs([("core", core_bundle_dir())])))
+    assert "prose" in un and un["prose"]
+
+
+def test_check_prompts_passes():
+    out = subprocess.run([sys.executable, "-m", "scripts.check_prompts"], cwd=PLUGIN,
+                         capture_output=True, text=True, encoding="utf-8")
+    assert out.returncode == 0, out.stdout + out.stderr

@@ -71,6 +71,25 @@ cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.select_design --title "$(python -c "import json; print(json.load(open('$OUTLINE_FILE', encoding='utf-8'))['title'])")" --css > "$OUTPUT_DIR/design.css"
 ```
 
+### 4. 독자 용어 목록 (v1.14, 작성자 호출 전)
+
+writer를 부르기 전에 **메인 세션이** 독자 용어 목록 `$OUTPUT_DIR/edit/reader_terms.json`을 만든다. 병렬 writer가 같은 풀이와 같은 표준 낱말로 쓰게 하려는 것이다 — 편집 검토(`/techdoc-review --domain prose`)도 이 목록을 본다.
+
+- **재료**: 승인된 기획서 `$OUTPUT_DIR/plan/기획서.md`의 2절 독자 설명(독자·사전 지식·수준)과 8절 용어표(용어·뜻·버릴 동의어), KeyRef 발췌(`$OUTPUT_DIR/KeyRef/REF-*.md`). 웹을 검색하지 않는다.
+- **고르는 말**: 그 독자의 사전 지식으로는 뜻을 알 수 없는데 원고에 나올 용어·약어. 일상어와 독자가 이미 아는 말은 넣지 않는다.
+- **항목 꼴**: `{"terms": [{"term": "…", "meaning": "…", "variants": ["…"], "source": "plan|keyref|general"}]}`
+  - `meaning`은 낱말의 일반적인 뜻 한 구절 — 수치·성능·효과 주장을 넣지 않는다. 기획서 용어표에 뜻이 있으면 그것(`source: plan`), 없으면 KeyRef 발췌의 정의(`keyref`), 둘 다 없고 뜻이 확실한 일반 용어만 `general`. 뜻이 확실하지 않으면 항목을 만들지 않는다.
+  - `variants`는 같은 뜻으로 섞여 쓰이기 쉬운 다른 말. 기획서 용어표의 버릴 동의어를 `term`으로 삼거나 용어표의 용어를 `variants`에 넣지 않는다 — 부딪히는 항목은 qc가 빼고 알린다.
+- **기획서는 바꾸지 않는다.** 이 목록은 사용자가 승인한 목록이 아니라 기획서 용어표·`terms.yaml`보다 아래 층이다(다시 승인받을 일이 없다).
+- 만든 뒤 꼴을 확인한다 — 알림이 나오면 고쳐 다시 쓴다:
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -c "import sys; from pathlib import Path; from techdoc_core.edit.reader_terms import load_reader_terms; rows, notes = load_reader_terms(Path(sys.argv[1])); [print(n) for n in notes]; print(f'독자 용어 {len(rows)}개'); sys.exit(1 if notes else 0)" "$OUTPUT_DIR"
+```
+
+- 병렬 writer **모두에게 같은 목록**을 넘긴다(아래 호출의 `독자 용어 목록`). 이미 목록이 있으면(재개·다시 쓰기) 새로 만들지 않고 그대로 넘긴다.
+
 ## 섹션 범위 분할 (researcher와 동일 규칙)
 
 outline 섹션 수에 따라:
@@ -118,6 +137,7 @@ Outline: $OUTPUT_DIR/final_outline.json (draft_outline.json 없으면 그것 —
 ReferenceList: $OUTPUT_DIR/reference_list.json
 Style: 서술형
 Glossary: {outline.glossary}
+독자 용어 목록: $OUTPUT_DIR/edit/reader_terms.json (모든 writer에 같은 파일 — 첫 등장 자리에서 meaning으로 풀고, variants 대신 term을 쓴다)
 출력 디렉토리: $OUTPUT_DIR/
 
 참조 프롬프트: prompts/section_write.md, tech_card.md, project_card.md, product_card.md,

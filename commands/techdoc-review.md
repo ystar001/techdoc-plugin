@@ -1,7 +1,7 @@
 ---
 description: Step 8 - reviewer subagent가 도메인별(tech/market/policy) 카드·별첨 검토 후 보완 재작성 오케스트레이션
 allowed-tools: Bash, Read, Write, Agent
-argument-hint: "--input PATH --refs FILE [--domain tech|market|policy|consistency|design] [-o OUTPUT]"
+argument-hint: "--input PATH --refs FILE [--domain tech|market|policy|consistency|design|prose] [-o OUTPUT]"
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
@@ -28,7 +28,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage review
 ## 입력 분석
 - `--input PATH` (필수) — 출력 폴더(카드 꼴 `cards/*_card.json`, 작성 산출 정본 — 검증 V-62). 옛 standard 원고 폴더면 그 안의 `document_draft.json`·`document_final.json` 파일도 받는다(읽기·고치기만, 아래 「옛 standard 원고」 분기)
 - `--refs FILE` (필수, reference_list.json)
-- `--domain tech|market|policy|consistency|design` (기본: tech — design은 디자인 검토 캡처·qc 실측을 입력으로, `prompts/design_review.md`)
+- `--domain tech|market|policy|consistency|design|prose` (기본: tech — design은 디자인 검토 캡처·qc 실측을 입력으로, `prompts/design_review.md` · prose는 편집 검토, 아래 「편집 검토 갈래」)
 - `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
 
 ## 서브에이전트 브리프 조립 (원칙 주입, F103·요구 R1-1)
@@ -61,7 +61,203 @@ python -m scripts.compile_brief --receipt --run "$OUTPUT_DIR" --target "$CARD_ID
 
 - 종료 1(모르는 brief_id)이면 사용자에게 알린다. 끝 보고에 brief_id가 없으면 영수증을 쓰지 않는다. 영수증이 없어도 검토는 막지 않는다(qc `PLG-brief` 경고).
 
+## 편집 검토 갈래 (`--domain prose`, v1.14)
+
+편집자 눈으로 다섯 결함 — 도표 설명이 도표를 글로 옮김(`figure`) · 풀지 않은 용어(`term`) · 제작 과정 낱말(`production_word`) · 한 개념 여러 낱말(`variant`) · 핵심요약에서 빠진 조건(`summary_condition`) — 만 찾아 고친다. 지시문은 `prompts/review_prose.md`, 에이전트는 기존 reviewer·writer다. 내용을 바꾸는 단계(작성·분야 검토·별첨)가 다 끝난 뒤에 돌린다.
+
+이 갈래는 아래 「실행 흐름」을 쓰지 않는다 — 품질 지표(0), 관점별 사람 검토 규칙(0-1), 기획 발췌(0-2), 세 물음 판정과 그 꼴 검사를 하지 않는다. 문장 관점의 사람 검토 규칙은 편집 검토에 맡기지 않고 지금처럼 「검토 관점 없음」으로 보고한다(설계 4.2). 판정은 전용 산출(`edit/edit_review_r<N>.json`)과 전용 확인(`scripts.edit_check`)으로 한다. 편집 검토는 웹을 검색하지 않고, 사실·수치·REF를 바꾸지 않으며, 글을 줄이거나 늘리지 않는다.
+
+회차 `N`은 1부터 최대 2(`MAX_EDIT_ROUNDS`)다. 상태는 언제든 아래로 본다(`none` 시작 전 · `in_progress` 진행 중 · `done` 끝).
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.edit_check --doc "$OUTPUT_DIR" --status
+```
+
+### ① 편집 검토 — 장 묶음마다 reviewer, 최대 3 병렬
+
+- **브리프**: 위 「서브에이전트 브리프 조립」 1의 원칙 출력 전문 + 아래 compile로 만든 단계 규칙 묶음 경로 + 호출 인자. 검토 틀 `prompts/briefs/review.md`의 산출·끝 기준(세 물음 판정)은 이 갈래에 쓰지 않는다 — 목표·산출·끝 기준은 `prompts/review_prose.md`가 정한다.
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage review --perspective prose
+```
+
+- **장 묶음**: 카드 id의 장(첫 `.` 앞 — `C2.1` → `C2`)으로 나눈다. 장 수 ≤ 3이면 묶음 하나, 4~6이면 둘(앞 절반·나머지), 7 이상이면 셋(1~4·5~7·8~). 별첨 카드(`A.`로 시작)는 마지막 묶음에 넣는다. 묶음 글자는 `A`·`B`·`C`.
+- **전체 낱말 검토자**: 묶음이 둘 이상이면 reviewer를 하나 더 같은 메시지에서 부른다(모드 「전체 낱말 검토」, 지적 머리 `W`). 이때 묶음 검토자에게 「전체 낱말 검토자 있음」을 알려 `variant`는 전체 낱말 검토자만 내게 한다.
+- **글 쓴 서브에이전트는 검토자가 되지 않는다** — 새 reviewer 호출로 부른다.
+- 준비: `mkdir -p "$OUTPUT_DIR/edit/parts"`.
+
+```
+[reviewer-prose-A]
+도메인: prose
+모드: 묶음 검토   (전체 낱말 검토자면 「전체 낱말 검토」, 묶음 글자 W)
+회차: 1
+묶음 글자(지적 id 머리): A
+전체 낱말 검토자 있음: 예 | 아니오
+검토 카드: $OUTPUT_DIR/cards/C1.1_card.json, … (이 묶음의 카드 파일 — 절대 경로)
+기획서: $OUTPUT_DIR/plan/기획서.md (2절 독자·수준, 8절 용어표)
+독자 용어 목록: $OUTPUT_DIR/edit/reader_terms.json (없으면 「없음」)
+KeyRef: $OUTPUT_DIR/KeyRef/
+단계 규칙 묶음: {brief_path} (위 compile 출력 첫 줄)
+출력: $OUTPUT_DIR/edit/parts/r1_A.json
+
+참조 프롬프트: prompts/review_prose.md, _shared/data_boundary.md
+작업: review_prose.md의 다섯 결함 판정 — 모든 도표·모든 핵심요약 판정, 웹 검색 없음.
+끝 보고: brief_id · 출력 경로 · 판정·지적 수
+```
+
+- 끝 보고의 brief_id로 영수증을 남긴다(대상 `review-prose`):
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.compile_brief --receipt --run "$OUTPUT_DIR" --target "review-prose" --stage review --perspective prose --brief-id "$BRIEF_ID"
+```
+
+- 묶음 파일을 합쳐 판정 파일 하나를 만든다 — `inputs`의 해시는 디스크의 카드 파일에서 다시 잰다(`$N` = 회차):
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python - "$OUTPUT_DIR" "$N" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+out, n = Path(sys.argv[1]), int(sys.argv[2])
+parts = sorted((out / "edit" / "parts").glob(f"r{n}_*.json"))
+merged = {"round": n, "inputs": [], "figures": [], "summaries": [], "terms": [], "findings": []}
+cards, ids = set(), set()
+for p in parts:
+    d = json.loads(p.read_text(encoding="utf-8"))
+    for i in d.get("inputs", []):
+        cid = i["card_id"]
+        if cid in cards:
+            continue
+        cards.add(cid)
+        f = out / "cards" / f"{cid}_card.json"
+        merged["inputs"].append({"card_id": cid, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()
+                                 if f.is_file() else i.get("sha256", "")})
+    for k in ("figures", "summaries", "terms"):
+        merged[k] += d.get(k, [])
+    for f in d.get("findings", []):
+        if f["id"] in ids:
+            sys.exit(f"[ERR] 지적 id 겹침: {f['id']} ({p.name})")
+        ids.add(f["id"])
+        merged["findings"].append(f)
+(out / "edit" / f"edit_review_r{n}.json").write_text(
+    json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")
+print(f"합침: 묶음 파일 {len(parts)}개 · 카드 {len(merged['inputs'])} · 지적 {len(merged['findings'])}")
+PY
+```
+
+### ② 훑음·인용 확인
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --review
+```
+
+- **종료 0**: 넘길 지적이 `edit/handoff_r<N>.json`(`findings`)에 있다. 인용이 카드 글에 글자 그대로 없거나 `fix`가 원고에 없는 수치를 더하는 지적은 `dropped`로 빠진다(끝 보고에 싣는다). 넘길 지적이 0건이면 스크립트가 빈 결과 `edit/edit_result_r<N>.json`을 쓰고 이 회차는 끝 — ⑦로 간다.
+- **종료 1**: 판정에 빠진 `카드 id·도표`(또는 `카드 id·핵심요약`)가 한 줄씩 나온다. **빠진 것만** 그 카드 묶음의 reviewer에게 다시 판정하게 해 보충 파일 `edit/parts/r<N>_<묶음 글자>2.json`(지적 머리도 `A2` 꼴)에 쓰게 하고, 위 합치기를 다시 돌린 뒤 ②를 다시 돌린다.
+- **종료 4**: 판정 파일 꼴이 틀렸다 — 오류 줄을 그 reviewer에게 보여 다시 쓰게 한다.
+
+### ③ 고침 — 지적받은 카드만 writer revise
+
+- 고치기 전 상태를 남긴다(확인 스크립트가 가장 늦은 백업과 견준다) — writer는 이 고침에서 백업을 새로 만들지 않는다:
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python - "$OUTPUT_DIR" "$N" <<'PY'
+import json, shutil, sys, time
+from pathlib import Path
+out, n = Path(sys.argv[1]), int(sys.argv[2])
+h = json.loads((out / "edit" / f"handoff_r{n}.json").read_text(encoding="utf-8"))
+bk = out / "cards" / "_backup"
+bk.mkdir(parents=True, exist_ok=True)
+ts = time.strftime("%Y%m%d_%H%M%S")
+for cid in sorted({f["target"] for f in h["findings"]}):
+    shutil.copyfile(out / "cards" / f"{cid}_card.json", bk / f"{cid}_card_{ts}_pre_edit_r{n}.json")
+    print(f"백업: {cid}")
+PY
+```
+
+- writer 브리프는 위 「서브에이전트 브리프 조립」 그대로(틀 `prompts/briefs/write.md`, compile `--stage write`, 고친 카드마다 영수증). `handoff_r<N>.json`의 지적을 카드별로 묶어, 카드가 많으면 writer 1~3개에 나눠 한 메시지에서 부른다. 그 카드를 처음 쓴 호출이 아닌 **새 writer 호출**이다.
+
+```
+[writer-edit]
+모드: revise (편집 지적 고침)
+대상 카드와 지적: C2.1 — A-01, A-02 / C2.2 — A-03, A-04, A-05 (handoff_r<N>.json의 지적 전문을 그대로 넘김)
+대상 카드 파일: $OUTPUT_DIR/cards/<카드 ID>_card.json
+독자 용어 목록: $OUTPUT_DIR/edit/reader_terms.json
+기획서: $OUTPUT_DIR/plan/기획서.md (8절 용어표)
+KeyRef: $OUTPUT_DIR/KeyRef/
+
+참조 프롬프트: prompts/section_revise.md(「편집 지적 고침」 절), 해당 카드 타입 지시문
+작업: 지적된 문장만 고친다. 새 사실·수치 금지. 지운 문장에만 있던 REF는 캡션이나 받치는 문장으로 옮긴다.
+      고치지 않은 지적은 끝 보고 kept에 까닭과 함께.
+끝 보고: brief_id · 고친 카드 · kept: {finding_id: 까닭}
+```
+
+### ④ kept 기록 · ⑤ 고침·보존 확인
+
+writer들의 끝 보고 `kept`를 합쳐 `$OUTPUT_DIR/edit/kept_r<N>.json`에 `{"<finding_id>": "<까닭>"}` 꼴로 쓴다(없으면 `{}`). 까닭을 지어내지 않는다 — 끝 보고에 없는 지적은 싣지 않는다.
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --after
+```
+
+- 결과 `edit/edit_result_r<N>.json` `{fixed, kept, retry, remaining, restored, unverified}`. 고친 카드의 REF가 사라지거나 생겼거나, 사라진 수치가 카드·차트 명세에 남지 않았으면 스크립트가 그 카드를 백업으로 되돌리고 `retry`(1회차)나 `remaining`(이미 한 번 되돌린 카드·마지막 회차)에 싣는다.
+- 종료 0 = 남은 것 없음 · 종료 3 = `retry`나 `remaining`이 있음 · 종료 4 = `handoff` 파일을 읽지 못함.
+
+### ⑥ 2회차 — 고친 카드만 다시
+
+1회차 결과에 `fixed`나 `retry`가 있으면 `N=2`로 ①~⑤를 한 번 더 돈다. 2회차 검토 대상은 1회차에 지적을 넘긴 카드다(`edit_check --review`가 훑음 대상으로 삼는 카드와 같다 — 고친 카드와 되돌린 `retry` 카드가 여기 든다). reviewer 하나(묶음 글자 `A`, 「전체 낱말 검토자 있음: 아니오」)로 부르고, 1회차의 `kept_r1.json`을 함께 넘긴다. 1회차 결과에 `fixed`·`retry`가 없으면 2회차를 돌지 않는다. 3회차는 없다.
+
+### ⑦ 남은 지적 보고 — 렌더는 막지 않는다
+
+마지막 회차 뒤 남은 것을 사용자에게 목록으로 보고하고 다음 단계(품질 검증·렌더)로 간다.
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python - "$OUTPUT_DIR" <<'PY'
+import json, re, sys
+from pathlib import Path
+d = Path(sys.argv[1]) / "edit"
+res = sorted(d.glob("edit_result_r*.json"), key=lambda p: int(re.search(r"_r(\d+)", p.name).group(1)))
+if not res:
+    sys.exit("편집 결과 없음")
+last = json.loads(res[-1].read_text(encoding="utf-8"))
+found = {}
+for h in sorted(d.glob("handoff_r*.json")):
+    hd = json.loads(h.read_text(encoding="utf-8"))
+    found.update({f["id"]: f for f in hd.get("findings", [])})
+    for x in hd.get("dropped", []):
+        print(f"- 넘기지 않음 {x['id']}: {x['why']}")
+for i in last.get("remaining", []):
+    f = found.get(i, {})
+    print(f"- 남음 {i} [{f.get('kind', '')}] {f.get('target', '')}: {f.get('quote', '')}")
+for i, why in (last.get("kept") or {}).items():
+    print(f"- 작성자가 고치지 않음 {i}: {why}")
+for cid, bad in (last.get("restored") or {}).items():
+    print(f"- 되돌림 {cid}: {'; '.join(bad)}")
+for cid, why in (last.get("unverified") or {}).items():
+    print(f"- 보존 확인 못 함 {cid}: {why}")
+PY
+```
+
+끝 보고 꼴:
+
+```
+[techdoc-review prose 완료]
+- 회차: 2 · 검토 카드 72 · 도표 판정 33 · 핵심요약 판정 60
+- 지적: 1회차 41건(도표 12 · 용어 15 · 제작 낱말 8 · 여러 낱말 4 · 요약 조건 2) → 고침 37 · 남음 4
+- 남은 지적(사용자 확인): 위 목록 그대로
+파일: $OUTPUT_DIR/edit/edit_review_r1.json · edit_result_r2.json
+다음 단계: /techdoc-qc → /techdoc-render
+```
+
 ## 실행 흐름
+
+아래는 `--domain tech|market|policy|consistency|design` 갈래다. `prose`는 위 「편집 검토 갈래」만 따른다.
 
 ### 0. Phase A — 결정론적 품질 검사 (v1.1.3+)
 
