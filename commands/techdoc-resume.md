@@ -112,7 +112,7 @@ print('재작성 대상:', failed_cards)
 재실행할 단계를 명시하지 않으면 `writer_state.json`에서 마지막 상태를 찾아 자동 판단:
 - research_round_*.json 없음 → `research`부터
 - `cards/*_card.json` 없음(옛 standard 원고 `document_draft.json`도 없음) → `write`부터
-- domain_review.json 없음 → `review`부터 (domain 지정 필요)
+- domain_review_*.json(옛 이름 domain_review.json 포함) 없음 → `review`부터 (domain 지정 필요)
 - `edit/edit_review_r*.json` 없음 → `edit`부터
 - 렌더 출력 없음 → `render`부터
 

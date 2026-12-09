@@ -12,8 +12,8 @@
     python -m scripts.review_rules --perspective design --project <root>
     python -m scripts.review_rules --unassigned [--project <root>]   # 「검토 관점 없음」 목록
     python -m scripts.review_rules --plan-brief <장·카드 id> --doc <out>   # 기획서 발췌(v1.12-p7)
-    python -m scripts.review_rules --check-facts <out>/domain_review.json --doc <out> [--stage review]
-    python -m scripts.review_rules --check-review <out>/domain_review.json --doc <out>   # 절마다 세 물음(v1.13)
+    python -m scripts.review_rules --check-facts <out>/domain_review_<도메인>.json --doc <out> [--stage review]
+    python -m scripts.review_rules --check-review <out>/domain_review_<도메인>.json --doc <out>   # 절마다 세 물음(v1.13)
 
 `--check-review`(v1.13 q4, E35 ③)는 검토 JSON의 `sections[]`(절마다 `target`·`perspective`·`questions`)를 본다 —
 세 물음(Q-S1·Q-E1·Q-A1) 셋이 다 있는지, 답이 예·부분·아니오인지, 「부분」·「아니오」에 `where`가 있는지, 관점이

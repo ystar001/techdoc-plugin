@@ -269,7 +269,7 @@ python -m scripts.review_rules --plan-brief "$CHAPTER_ID" --doc "$OUTPUT_DIR" > 
 원고: $OUTPUT_DIR/cards/   (카드 파일 *_card.json — 옛 standard 원고면 그 원고 파일. 절대 경로 — 아래 모두 같음)
 ReferenceList: $OUTPUT_DIR/reference_list.json
 검토 범위: all (섹션·카드·별첨)
-출력: $OUTPUT_DIR/domain_review.json
+출력: $OUTPUT_DIR/domain_review_$DOMAIN.json   (도메인마다 따로 — 옛 이름 domain_review.json 도 읽는다)
 
 참조 프롬프트: prompts/review_tech.md, tech_depth.md, _shared/no_ai_inference.md, _shared/data_boundary.md
 검토 규칙: $OUTPUT_DIR/review_rules_tech.md 내용을 지시문의 <!-- techdoc:review-rules --> 자리에 넣음
@@ -279,7 +279,7 @@ ReferenceList: $OUTPUT_DIR/reference_list.json
   각 섹션·카드·별첨을 도메인 관점에서 평가 (overall_depth_score 0~10).
   보완 필요 항목에 구체적 revision_instruction 작성.
   Cross-phase 테마 (여러 카드 공통 문제) 탐지.
-  출력: domain_review.json
+  출력: domain_review_$DOMAIN.json
 ```
 
 Reviewer는 **판단만**. 실제 수정은 writer가 수행.
@@ -289,7 +289,7 @@ Reviewer는 **판단만**. 실제 수정은 writer가 수행.
 ```bash
 python -c "
 import json
-r = json.load(open('$OUTPUT_DIR/domain_review.json', encoding='utf-8'))
+r = json.load(open('$OUTPUT_DIR/domain_review_$DOMAIN.json', encoding='utf-8'))
 s = r['summary']
 print(f'overall: {s[\"overall_score\"]}/10')
 print(f'보완 필요: {s[\"status_counts\"].get(\"보완 필요\", 0)}건')
@@ -301,7 +301,7 @@ print(f'High severity: {s[\"severity_counts\"].get(\"high\", 0)}건')
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
-python -m scripts.review_rules --check-review "$OUTPUT_DIR/domain_review.json" --doc "$OUTPUT_DIR" --stage review
+python -m scripts.review_rules --check-review "$OUTPUT_DIR/domain_review_$DOMAIN.json" --doc "$OUTPUT_DIR" --stage review
 ```
 
 세 물음 판정이 빠졌으면 reviewer에게 그 절을 다시 판정하게 한다. 종료 1이면 `[막음]` 줄의 지적은 writer에 넘기지 않는다 — reviewer에게 원문·초록을 열어 `checked`·`locator`를 채우게 하거나(발췌에 값이 없으면 researcher가 KeyRef 발췌를 먼저 보강) 그 지적을 지운다. 다듬기·판·덱·디자인 검토 JSON은 `--stage enrich|edition|deck|design`으로 돌리며, 그 단계의 사실 추가 지적은 모두 막힌다.
@@ -355,7 +355,7 @@ python -c "
 import json
 from datetime import datetime
 log = {'ts': datetime.now().isoformat(), 'domain': '$DOMAIN', 'revisions': [...]}
-open('$OUTPUT_DIR/revision_log.json', 'a', encoding='utf-8').write(json.dumps(log, ensure_ascii=False) + '\n')
+open('$OUTPUT_DIR/revision_log.jsonl', 'a', encoding='utf-8').write(json.dumps(log, ensure_ascii=False) + '\n')
 "
 ```
 
@@ -368,7 +368,7 @@ tech + market + policy 모두 받으려면:
 /techdoc-review --input ... --domain policy
 ```
 
-각각 domain_review_{tech,market,policy}.json에 저장.
+각각 domain_review_{tech,market,policy}.json에 저장(도메인마다 따로 — 서로 덮어쓰지 않는다). 옛 출력 폴더의 `domain_review.json`·`revision_log.json`은 읽기만 하고 고치지 않는다(`techdoc_core.review_paths.find_domain_review`·`revision_log_files`).
 
 ## Low severity 처리
 
@@ -388,7 +388,7 @@ tech + market + policy 모두 받으려면:
 - Cross-phase 테마: "프로젝트 카드 meta 헤더 누락 3건" (researcher 재조사 권장)
 
 파일:
-  $OUTPUT_DIR/domain_review.json
+  $OUTPUT_DIR/domain_review_$DOMAIN.json
   $OUTPUT_DIR/cards/*_card.json (보완한 카드 9장 갱신, 백업 cards/_backup/)
   $OUTPUT_DIR/revision_log.jsonl
 

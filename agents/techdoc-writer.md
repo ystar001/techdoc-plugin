@@ -219,7 +219,7 @@ projects:
 
 ### 시각화 포함 필수
 - **수식**: MathJax LaTeX (`$$...$$` 또는 `\\(...\\)`)
-- **Mermaid**: 본문 ```` ```mermaid ```` 코드 블록 또는 카드 `diagrams`(`{mermaid, caption}`)
+- **Mermaid**: 본문 ```` ```mermaid ```` 코드 블록 또는 카드 `diagrams`(`{mermaid, caption}`). 단계가 많은 흐름도는 가로로 늘이지 말고 세로(`graph TD`)로 그린다(V-96)
 - **matplotlib**: chart 명세 JSON을 `$OUTPUT_DIR/figures/<별첨 id>_charts.json`에 두고(ChartGenerator가 실행) 그린 그림은 별첨 카드 `figures`로
 
 ## Revise 모드: 외과적 수정

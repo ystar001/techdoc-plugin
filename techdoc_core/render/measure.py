@@ -240,8 +240,8 @@ def write_report(report: dict, out_dir) -> Path:
 # ── PDF 그림 배치 (v1.12-d3 — F91 PDF 부분) ─────────────────────────
 # 1회차 인쇄에서 그림마다 잰 값(인쇄된 최소 글자 pt·그림 내용 크기 pt·캡션 높이 pt)으로 놓을 자리를 정한다.
 # 흐름(판면 폭·그림 높이 상한 안)에서 하한(`print.size.min`)을 지키면 흐름, 아니면 90° 돌림(판면을 눕혀
-# 한 쪽)·한 쪽(세로 판면 전체) 가운데 지키는 자리 — 둘 다 되면 바로 선 한 쪽. 어디서도 못 지키면 흐름
-# 그대로 두고 실패로 보고한다 —
+# 한 쪽)·한 쪽(세로 판면 전체) 가운데 지키는 자리 — 둘 다 되면 바로 선 한 쪽. 어디서도 못 지키면 글자가
+# 가장 크게 나오는 자리(v1.14 V-96)에 두고 실패로 보고한다 —
 # 글자를 줄이거나 그림을 쪼개 맞추지 않는다. 한 쪽·돌림 상자는 판면 x FIG_PAGE_FILL(반올림 오차로
 # 쪽이 넘지 않게 남기는 몫 — 구조 비율이지 디자인 값이 아니다).
 PLACEMENTS = ("flow", "rotate90", "own_page")
@@ -267,20 +267,31 @@ def predict_figure(m: dict, tokens) -> dict:
     return {"flow": flow, "rotate90": round(flow * rot, 2), "own_page": round(flow * own, 2)}
 
 
+def pick_placement(pred: dict, floor: float) -> str:
+    """자리별 예상 최소 글자(pt) → 놓을 자리. 순수 함수.
+
+    흐름이 하한을 지키면 흐름. 아니면 하한을 지키는 자리(둘 다 되면 바로 선 한 쪽). 어디서도 못 지키면
+    (v1.14 V-96) 예상 글자가 가장 큰 자리 — 흐름보다 엄격히 클 때만 옮긴다(같으면 흐름).
+    """
+    flow = pred.get("flow")
+    if flow is None or flow >= floor - _PT_EPS:
+        return "flow"
+    ok = [alt for alt in ("own_page", "rotate90")
+          if pred.get(alt) is not None and pred[alt] >= floor - _PT_EPS]
+    if ok:
+        return ok[0]
+    best, best_v = "flow", flow
+    for alt in ("own_page", "rotate90"):
+        v = pred.get(alt)
+        if v is not None and v > best_v + _PT_EPS:
+            best, best_v = alt, v
+    return best
+
+
 def place_figures(measures: list[dict], tokens) -> dict[str, str]:
-    """1회차 실측 → {그림 id: flow | rotate90 | own_page}. 하한 미달이 어디서도 안 풀리면 flow(그대로)."""
+    """1회차 실측 → {그림 id: flow | rotate90 | own_page}. 하한을 못 지키면 글자가 가장 크게 나오는 자리."""
     floor = tokens.pt("print.size.min")
-    out: dict[str, str] = {}
-    for m in measures:
-        p = predict_figure(m, tokens)
-        choice = "flow"
-        if p["flow"] is not None and p["flow"] < floor - _PT_EPS:
-            ok = [alt for alt in ("own_page", "rotate90")
-                  if p.get(alt) is not None and p[alt] >= floor - _PT_EPS]
-            if ok:  # 둘 다 되면 바로 선 한 쪽(돌리지 않아도 읽힌다)
-                choice = ok[0]
-        out[m["fig"]] = choice
-    return out
+    return {m["fig"]: pick_placement(predict_figure(m, tokens), floor) for m in measures}
 
 
 def place_tables(measures: list[dict], tokens) -> dict[str, str]:

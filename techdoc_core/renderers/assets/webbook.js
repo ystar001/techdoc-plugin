@@ -103,9 +103,24 @@
         fam, size, isDark(cs.getPropertyValue('--sheet')) ? 'dark' : 'neutral'));
       var ran = window.mermaid.run({ querySelector: 'pre.mermaid' });
       if (ran && typeof ran.then === 'function') {
-        ran.then(function () { keepSize(); markFailed(null); }, markFailed);
+        ran.then(function () { keepSize(); markFailed(null); markWide(); }, markFailed);
       }
     } catch (e) { markFailed(e); }
+  }
+
+  // ── 가로로 넘치는 그림에만 좌우 이동 안내(`is-wide`, V-96) — 창 크기가 바뀌면 다시 판정 ──
+  function markWide() {
+    doc.querySelectorAll('pre.mermaid, figure.chart-fig').forEach(function (el) {
+      el.classList.toggle('is-wide', el.scrollWidth > el.clientWidth + 1);
+    });
+  }
+  markWide();
+  window.addEventListener('load', markWide);
+  window.addEventListener('resize', markWide);
+  if (window.mermaid && doc.querySelector('pre.mermaid') && window.mermaid.run) {
+    // mermaid는 비동기로 그린다 — 그린 뒤에도 한 번 더(그림이 바뀌면 넘침도 바뀐다)
+    setTimeout(markWide, 600);
+    setTimeout(markWide, 2000);
   }
 
   // ── 검색 결과에서 왔으면(#q=낱말) 첫 자리를 표시하고 그리로 — 같은 쪽 안 이동(hashchange)도 ──

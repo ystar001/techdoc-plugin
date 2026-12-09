@@ -33,6 +33,7 @@ writer subagent가 받는 핵심 프롬프트. 섹션 하나를 **개요 + 카�
 `prompts/tech_card.md` 템플릿 따라 카드 파일 `cards/<card_id>_card.json`을 쓴다(블록 → 절은 그 지시문 「출력 형식」).
 글자 수 목표는 없다 — 품질 세 물음(필요한 설명이 충분한가 · 쉬운가 · 이해를 돕는 방법을 썼나)으로 쓰고 점검한다.
 중요도는 설명의 깊이를 정한다. 길어지면 자르지 않고 별첨으로 옮긴다 (`prompts/card_length_rules.md`, 결정 E35).
+흐름도(mermaid)는 단계가 많으면 가로(`graph LR`)로 길게 늘이지 말고 세로(`graph TD`)로 그린다 — 가로로 길면 좁은 화면·인쇄에서 글자가 작아지거나 옆으로 밀어야 한다(V-96).
 
 ### Step C: 프로젝트 카드 2~3개
 `prompts/project_card.md` 템플릿.

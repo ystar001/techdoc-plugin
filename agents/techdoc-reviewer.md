@@ -33,7 +33,7 @@ model: inherit
 원고: 카드 폴더 경로 (`<출력>/cards/` — 작성 산출 정본, 옛 standard 원고 폴더면 document_draft.json 경로)
 ReferenceList: reference_list.json 경로
 검토 범위: sections (섹션·카드) | appendices (별첨) | all
-출력: domain_review.json 경로
+출력: domain_review_<도메인>.json 경로 (옛 이름 domain_review.json 도 읽힌다)
 ```
 
 ### 절마다 세 물음 · 관점 (v1.13, 결정 E35)
@@ -176,7 +176,7 @@ suggestion에 **어떤 REF**를 어떻게 활용할지 포함. 그래야 writer�
 
 ## 출력 파일 형식
 
-`$OUTPUT_DIR/domain_review.json`:
+`$OUTPUT_DIR/domain_review_<도메인>.json`:
 ```json
 {
   "schema_version": "0.1.0",
@@ -221,5 +221,5 @@ suggestion에 **어떤 REF**를 어떻게 활용할지 포함. 그래야 writer�
   · 별첨 A.2: 벤치마크 지표 5개뿐 (10개+ 목표)
   · ...
 - 공통 테마: "프로젝트 카드 meta 헤더 누락 (3건)" → researcher 재조사 또는 writer 보완
-- 출력: domain_review.json
+- 출력: domain_review_<도메인>.json
 ```

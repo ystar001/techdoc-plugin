@@ -62,7 +62,7 @@ class FactProblem:
 
 
 def _issues(review: Mapping) -> Iterator[tuple[str, int, Mapping]]:
-    """검토 JSON → (대상 id, 지적 번호, 지적). domain_review.json 꼴과 대상 하나 꼴(`issues`) 모두 받는다."""
+    """검토 JSON → (대상 id, 지적 번호, 지적). domain_review_<도메인>.json(옛 domain_review.json) 꼴과 대상 하나 꼴(`issues`) 모두 받는다."""
     units: list[Mapping] = []
     for key in REVIEW_LISTS:
         units += [u for u in review.get(key) or [] if isinstance(u, Mapping)]
