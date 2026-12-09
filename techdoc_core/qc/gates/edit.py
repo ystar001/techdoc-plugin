@@ -28,7 +28,7 @@ GATE_ID = "PLG-edit"
 class EditGateInputs:
     """편집 곁 파일 읽은 값. review_round None = 판정 파일 없음."""
     review_round: int | None = None
-    inputs: dict[str, str] = field(default_factory=dict)   # 마지막 회차 판정 때의 {카드 id: sha256}
+    inputs: dict[str, str] = field(default_factory=dict)   # 카드별 가장 늦은 판정 때의 {카드 id: sha256}
     fixed_cards: frozenset[str] = frozenset()               # (옛 결과 파일) after_hashes 없이 편집 고침이 바꾼 카드 — 통째 제외
     current: dict[str, str] = field(default_factory=dict)   # 지금 {카드 id: sha256}
     after: dict[str, frozenset[str]] = field(default_factory=dict)   # 편집 고침 직후 허용 해시 {카드 id: {sha256}}
@@ -56,25 +56,29 @@ def load_edit_inputs(out_dir: Path, card_ids) -> EditGateInputs:
     reviews = sorted(d.glob("edit_review_r*.json"), key=_round_of) if d.is_dir() else []
     if not reviews:
         return EditGateInputs(None, {}, frozenset(), current)
-    last = reviews[-1]
-    n = _round_of(last)
-    data = _read(last) or {}
-    inputs = {str(i.get("card_id")): str(i.get("sha256", "")) for i in data.get("inputs", []) if isinstance(i, dict)}
+    n = _round_of(reviews[-1])
+    inputs: dict[str, str] = {}        # 카드별 「그 카드가 든 가장 늦은 판정 회차」의 해시(2회차 판정은 지적 대상 카드만 담는다)
+    card_round: dict[str, int] = {}
+    for rv in reviews:
+        for i in (_read(rv) or {}).get("inputs", []):
+            if isinstance(i, dict):
+                inputs[str(i.get("card_id"))] = str(i.get("sha256", ""))
+                card_round[str(i.get("card_id"))] = _round_of(rv)
     fixed: set[str] = set()
     after: dict[str, frozenset[str]] = {}
     for res in d.glob("edit_result_r*.json"):
         r = _round_of(res)
-        if r < n:
-            continue
         data = _read(res) or {}
         ah = data.get("after_hashes")
         if isinstance(ah, dict) and (ah or not data.get("fixed")):
             for cid, h in ah.items():
-                after[str(cid)] = after.get(str(cid), frozenset()) | {str(h)}
+                if r >= card_round.get(str(cid), 0):
+                    after[str(cid)] = after.get(str(cid), frozenset()) | {str(h)}
             continue
         ids = set(data.get("fixed") or [])   # 옛 결과 파일(after_hashes 없음) — 고침 대상 카드는 통째로 제외(하위 호환)
         hand = _read(d / f"handoff_r{r}.json") or {}
-        fixed |= {str(f.get("target")) for f in hand.get("findings", []) if f.get("id") in ids}
+        fixed |= {str(f.get("target")) for f in hand.get("findings", [])
+                  if f.get("id") in ids and r >= card_round.get(str(f.get("target")), 0)}
     return EditGateInputs(n, inputs, frozenset(fixed), current, after)
 
 

@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 
 from techdoc_core.bundles.loader import core_bundle_dir, load_gate_specs
-from techdoc_core.qc.gates.edit import load_edit_inputs
 from techdoc_core.qc.engine import run_selftests
+from techdoc_core.qc.gates.edit import load_edit_inputs
 from techdoc_core.qc.registry import REGISTRY
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,8 +33,9 @@ def _mk(tmp_path, with_review=True, changed=(), fixed=()):
 
 def _findings(tmp_path):
     inp = load_edit_inputs(tmp_path, ["1.1", "1.2"])
-    from techdoc_core.qc.registry import sample_model
     from dataclasses import replace
+
+    from techdoc_core.qc.registry import sample_model
     m = replace(sample_model(cards={"1.1": {}, "1.2": {}}), edit=inp)
     return REGISTRY["PLG-edit"](m).findings
 
@@ -110,7 +111,42 @@ def test_m1_added_card_after_review_warns(tmp_path):
     (tmp_path / "cards" / "A.1.L1_card.json").write_text(json.dumps({"id": "A.1.L1"}), encoding="utf-8")
     inp = load_edit_inputs(tmp_path, ["1.1", "1.2", "A.1.L1"])
     from dataclasses import replace
+
     from techdoc_core.qc.registry import sample_model
     m = replace(sample_model(cards={"1.1": {}, "1.2": {}, "A.1.L1": {}}), edit=inp)
     f = REGISTRY["PLG-edit"](m).findings
+    assert len(f) == 1 and f[0].loc == "A.1.L1" and "추가됨" in f[0].msg
+
+
+def _two_round(tmp_path):
+    """카드 A(1.1)·B(1.2): r1 inputs {A,B}·r1 after {A}, r2 inputs {A}만·r2 after {A} — 정상 2회차 출력."""
+    _mk(tmp_path)
+    e = tmp_path / "edit"
+    h = lambda c: hashlib.sha256((tmp_path / "cards" / f"{c}_card.json").read_bytes()).hexdigest()  # noqa: E731
+    (e / "edit_result_r1.json").write_text(json.dumps({"fixed": [], "after_hashes": {"1.1": h("1.1")}}), encoding="utf-8")
+    (e / "edit_review_r2.json").write_text(json.dumps(
+        {"round": 2, "inputs": [{"card_id": "1.1", "sha256": h("1.1")}]}), encoding="utf-8")
+    (e / "edit_result_r2.json").write_text(json.dumps({"fixed": [], "after_hashes": {"1.1": h("1.1")}}), encoding="utf-8")
+
+
+def test_i1r2_two_rounds_clean(tmp_path):
+    _two_round(tmp_path)
+    assert _findings(tmp_path) == []
+
+
+def test_i1r2_two_rounds_other_card_changed_warns(tmp_path):
+    _two_round(tmp_path)
+    (tmp_path / "cards" / "1.2_card.json").write_text(json.dumps({"id": "1.2", "z": "바뀜"}), encoding="utf-8")
+    f = _findings(tmp_path)
+    assert len(f) == 1 and f[0].loc == "1.2" and "바뀜" in f[0].msg
+
+
+def test_i1r2_two_rounds_new_card_added_warns(tmp_path):
+    _two_round(tmp_path)
+    (tmp_path / "cards" / "A.1.L1_card.json").write_text(json.dumps({"id": "A.1.L1"}), encoding="utf-8")
+    inp = load_edit_inputs(tmp_path, ["1.1", "1.2", "A.1.L1"])
+    from dataclasses import replace
+
+    from techdoc_core.qc.registry import sample_model
+    f = REGISTRY["PLG-edit"](replace(sample_model(cards={"1.1": {}, "1.2": {}, "A.1.L1": {}}), edit=inp)).findings
     assert len(f) == 1 and f[0].loc == "A.1.L1" and "추가됨" in f[0].msg
