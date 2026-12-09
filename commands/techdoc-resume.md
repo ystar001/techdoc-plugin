@@ -1,7 +1,7 @@
 ---
-description: 단계 단위 재실행 - research/write/review/render 중 지정 단계부터 다시 실행. 기존 산출물 자동 로드
+description: 단계 단위 재실행 - research/write/review/edit/render 중 지정 단계부터 다시 실행. 기존 산출물 자동 로드
 allowed-tools: Bash, Read, Write, Agent
-argument-hint: "--from research|write|review|render [--outline FILE] [-o OUTPUT]"
+argument-hint: "--from research|write|review|edit|render [--outline FILE] [-o OUTPUT]"
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
@@ -28,7 +28,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage resume
 - **기존 원고(legacy)**: 기획서 없는 기존 원고 폴더는 이 명령이 막힌다(내용 단계) — 다음 명령은 이전 경로 `/techdoc-plan --from-existing`(골격 `python -m scripts.plan_gate migrate --doc <출력 폴더>`).
 
 ## 입력 분석
-- `--from STEP` (필수, research | write | review | render)
+- `--from STEP` (필수, research | write | review | edit | render)
 - `--outline FILE` (옵션, 기본: `$OUTPUT/final_outline.json` 또는 `draft_outline.json`)
 - `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
 
@@ -73,6 +73,14 @@ if $OUTPUT_DIR/cards/ 존재:
 
 옛 standard 원고 폴더(카드 없음)는 `--input "$OUTPUT_DIR/document_draft.json"`으로 검토한다.
 
+### `--from edit`
+```
+사전 조건: $OUTPUT_DIR/cards/*_card.json 존재
+실행: /techdoc-review --input "$OUTPUT_DIR" --refs ... --domain prose
+```
+
+편집 검토(독자 눈 점검)만 다시 돈다. 이미 `edit/`에 회차 판정이 있으면 이어서 다음 회차로 간다.
+
 ### `--from render`
 ```
 사전 조건: $OUTPUT_DIR/cards/*_card.json 존재
@@ -105,6 +113,7 @@ print('재작성 대상:', failed_cards)
 - research_round_*.json 없음 → `research`부터
 - `cards/*_card.json` 없음(옛 standard 원고 `document_draft.json`도 없음) → `write`부터
 - domain_review.json 없음 → `review`부터 (domain 지정 필요)
+- `edit/edit_review_r*.json` 없음 → `edit`부터
 - 렌더 출력 없음 → `render`부터
 
 ## 백업 정책

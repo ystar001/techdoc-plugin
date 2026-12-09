@@ -5,6 +5,7 @@ from techdoc_core.qc.gates import (  # noqa: F401
     citation,
     codes,
     deck,
+    edit,
     evidence,
     leak,
     legacy_quality,

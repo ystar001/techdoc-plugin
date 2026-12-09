@@ -1,0 +1,75 @@
+"""PLG-edit 게이트·/techdoc 편집 단계·resume --from edit (v1.14 Task 5). 시험 글은 새로 지은 중립 문장."""
+import hashlib
+import json
+from pathlib import Path
+
+from techdoc_core.bundles.loader import core_bundle_dir, load_gate_specs
+from techdoc_core.qc.gates.edit import load_edit_inputs
+from techdoc_core.qc.engine import run_selftests
+from techdoc_core.qc.registry import REGISTRY
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _mk(tmp_path, with_review=True, changed=(), fixed=()):
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    inputs = []
+    for cid in ("1.1", "1.2"):
+        f = cards / f"{cid}_card.json"
+        f.write_text(json.dumps({"id": cid, "sections": {"s1": {"title": "t", "body": "글 하나."}}}), encoding="utf-8")
+        inputs.append({"card_id": cid, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()})
+    if with_review:
+        e = tmp_path / "edit"
+        e.mkdir()
+        (e / "edit_review_r1.json").write_text(json.dumps({"round": 1, "inputs": inputs}), encoding="utf-8")
+        if fixed:
+            (e / "handoff_r1.json").write_text(json.dumps({"findings": [{"id": "E1", "target": fixed[0]}]}), encoding="utf-8")
+            (e / "edit_result_r1.json").write_text(json.dumps({"fixed": ["E1"]}), encoding="utf-8")
+    for cid in changed:
+        (cards / f"{cid}_card.json").write_text(json.dumps({"id": cid, "x": "바뀜"}), encoding="utf-8")
+    return tmp_path
+
+
+def _findings(tmp_path):
+    inp = load_edit_inputs(tmp_path, ["1.1", "1.2"])
+    from techdoc_core.qc.registry import sample_model
+    from dataclasses import replace
+    m = replace(sample_model(cards={"1.1": {}, "1.2": {}}), edit=inp)
+    return REGISTRY["PLG-edit"](m).findings
+
+
+def test_old_output_only_warns(tmp_path):
+    _mk(tmp_path, with_review=False)
+    f = _findings(tmp_path)
+    assert len(f) == 1 and "편집 검토 없음" in f[0].msg
+
+
+def test_changed_after_review_warns(tmp_path):
+    _mk(tmp_path, changed=("1.2",))
+    f = _findings(tmp_path)
+    assert len(f) == 1 and f[0].loc == "1.2" and "바뀜" in f[0].msg
+
+
+def test_fixed_cards_not_flagged(tmp_path):
+    _mk(tmp_path, changed=("1.2",), fixed=("1.2",))
+    assert _findings(tmp_path) == []
+
+
+def test_unchanged_clean(tmp_path):
+    _mk(tmp_path)
+    assert _findings(tmp_path) == []
+
+
+def test_gate_registered_warning():
+    specs = load_gate_specs([("core", core_bundle_dir())])
+    assert specs["PLG-edit"].level == "경고"
+    assert len(specs) == 113
+    assert run_selftests({"PLG-edit": REGISTRY["PLG-edit"]}) == []
+
+
+def test_techdoc_cmd_order():
+    t = (ROOT / "commands/techdoc.md").read_text(encoding="utf-8")
+    assert t.index("### Phase 6: 별첨") < t.index("### Phase 6.5: 편집 검토") < t.index("### Phase 7: 최종 품질 검증")
+    r = (ROOT / "commands/techdoc-resume.md").read_text(encoding="utf-8")
+    assert "review|edit|render" in r.split("\n")[3]

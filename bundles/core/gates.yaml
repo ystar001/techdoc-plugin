@@ -598,6 +598,14 @@
   level: 경고   # 영수증이 없어도 작성을 막지 않는다(설계 3절 6). compile 기록·영수증이 없는 옛 프로젝트는 대상 없음
   exemptable: false   # 카드 위치 지적이지만 면제할 결손이 아니다(메인 세션 절차)
   inputs: [cards]
+- id: PLG-edit
+  title: 편집 검토 확인 — 편집 검토 없음·판정 뒤 바뀐 카드
+  rules: []   # 절차 게이트(v1.14 설계 4.5) — 편집 단계(/techdoc-review --domain prose)가 돌았고 그 뒤 카드가 안 바뀌었는지를 본다
+  layer: 본체
+  core: [품질]
+  level: 경고   # 옛 출력(edit/ 없음)은 이 경고만 받는다. 렌더를 막지 않는다
+  exemptable: false
+  inputs: [cards]
 # ── v1.13 k9+s3: 근거 대조 — 입력 출력 폴더 KeyRef/(없으면 reference_list.json refs). 둘 다 없으면 대상 없음 ──
 - id: V107
   title: 원고 수치 ↔ 인용 REF 발췌 — 발췌에 없음(key_numbers에만)·근거에 없는 값, 고유명사 후보는 기록만

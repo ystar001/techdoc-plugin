@@ -141,6 +141,12 @@ if --no-deep-dive 아니면:
 산출: $OUTPUT/cards/A.<번호>.L1_card.json · …L2_card.json (별첨 카드 — Phase 8 렌더가 별첨 부에 싣는다)
 ```
 
+### Phase 6.5: 편집 검토 (필수 — 끄는 플래그 없음)
+```
+/techdoc-review --input "$OUTPUT" --refs ... --domain prose
+```
+별첨까지 끝난 원고를 독자 눈으로 편집 검토한다(도표 설명·용어 첫 풀이·제작 낱말·표기 변이·핵심요약 조건) — 지적은 편집 고침·보존 확인(`scripts.edit_check`)을 거쳐 판정 파일 `$OUTPUT/edit/`에 남는다. 사실·수치·근거(REF)는 바꾸지 않고 웹도 검색하지 않는다. 이 단계를 끄는 플래그는 없으며, 단계 사이 확인에서 `s`(skip)를 고르면 건너뛴다(건너뛴 출력은 qc `PLG-edit`이 「편집 검토 없음」 경고).
+
 ### Phase 7: 최종 품질 검증
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"

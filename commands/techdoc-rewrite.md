@@ -240,3 +240,5 @@ python -m scripts.check_quality \
 
 다른 카드는 그대로 보존됨. cards/1.1.1_card.json 갱신 완료.
 ```
+
+끝 보고에 안내한다: 카드가 바뀌었으니 편집 검토를 다시 돌린다 — `/techdoc-resume --from edit`(안 돌리면 qc `PLG-edit`이 「편집 검토 뒤 바뀜」 경고).

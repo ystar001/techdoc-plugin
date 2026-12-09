@@ -234,3 +234,5 @@ python -m scripts.generate_chart \
   $OUTPUT_DIR/research_deepdive_1.1.1.json
   $OUTPUT_DIR/cards/A.1.L1_card.json · A.1.L2_card.json (별첨 카드 — 렌더가 A.1 한 장으로)
 ```
+
+끝 보고에 안내한다: 별첨 카드가 늘거나 바뀌었으니 편집 검토를 다시 돌린다 — `/techdoc-resume --from edit`(안 돌리면 qc `PLG-edit` 경고).
