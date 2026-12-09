@@ -133,9 +133,9 @@ def test_card_figures_and_summaries():
 
 
 def test_numbers_in_normalizes():
-    s = numbers_in("예산 1,200 원, 효율 42 %, 3 kg. 표 1.1-2와 3장, 2.1절은 뺀다.")
+    s = numbers_in("예산 1,200 원, 효율 42 %, 3 kg. 표 1.1-2와 제3장, 2.1절은 뺀다.")
     assert {"1200원", "42%", "3kg"} <= s
-    assert not any(x in s for x in ("1.1-2", "3장", "2.1", "2.1절", "1.1", "2"))
+    assert not any(x in s for x in ("1.1-2", "3장", "제3장", "2.1", "2.1절", "1.1", "2"))
 
 
 def test_card_text_collects_card_fields():

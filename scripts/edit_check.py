@@ -63,6 +63,10 @@ def run_review(doc: Path, round_no: int) -> int:
     out = handoff_path(doc, round_no)
     out.write_text(json.dumps({"findings": keep, "dropped": dropped}, ensure_ascii=False, indent=2),
                    encoding="utf-8")
+    if not keep:  # 고칠 것이 없으면 --after를 거치지 않으니 빈 결과를 함께 써 --status가 done이 되게 한다
+        (Path(doc) / "edit" / f"edit_result_r{round_no}.json").write_text(
+            json.dumps({"fixed": [], "kept": {}, "retry": [], "remaining": [], "restored": {},
+                        "unverified": {}}, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[통과] 지적 {len(keep)}건 넘김 · {len(dropped)}건 뺌 → {out}")
     return 0
 
@@ -82,6 +86,7 @@ def run_after(doc: Path, round_no: int) -> int:
     """넘긴 지적마다 고침·kept·남음을 가르고, 카드마다 보존 대조 — 위반이면 백업으로 되돌린다."""
     from techdoc_core.edit import EDIT_DIR
     from techdoc_core.edit.preserve import (
+        MAX_EDIT_ROUNDS,
         card_text,
         chapter_text_of,
         chart_numbers_of,
@@ -122,13 +127,23 @@ def run_after(doc: Path, round_no: int) -> int:
     retry: list[str] = []
     remaining: list[str] = [i for ids in unfixed.values() for i in ids]
     restored: dict[str, list[str]] = {}
+    unverified: dict[str, str] = {}
     for cid, fs in by_card.items():
         card = cards.get(cid)
-        backup = latest_backup(doc, cid)
-        if card is None or backup is None:
+        if card is None:
             continue
-        before = _read_json(backup, None)
+        backup = latest_backup(doc, cid)
+        before = _read_json(backup, None) if backup else None
         if not isinstance(before, dict):
+            # 보존을 확인하지 못한 카드는 고침으로 치지 않는다
+            unverified[cid] = "백업 없음 — 보존을 확인하지 못함"
+            for f in fs:
+                i = str(f["id"])
+                if i in fixed:
+                    fixed.remove(i)
+                kept.pop(i, None)
+                if i not in remaining:
+                    remaining.append(i)
             continue
         restored_flag = any(f["kind"] == "summary_condition" and str(f["id"]) in fixed for f in fs)
         bad = check_preserve(before, card, chart_numbers=chart_numbers_of(doc, cid),
@@ -142,12 +157,13 @@ def run_after(doc: Path, round_no: int) -> int:
             if i in fixed:
                 fixed.remove(i)
             kept.pop(i, None)
-        if cid in prev_restored:
+        if cid in prev_restored or round_no >= MAX_EDIT_ROUNDS:
             remaining += [i for i in ids if i not in remaining]
         else:
             retry += ids
             remaining = [i for i in remaining if i not in ids]
-    result = {"fixed": fixed, "kept": kept, "retry": retry, "remaining": remaining, "restored": restored}
+    result = {"fixed": fixed, "kept": kept, "retry": retry, "remaining": remaining, "restored": restored,
+              "unverified": unverified}
     out = doc / EDIT_DIR / f"edit_result_r{round_no}.json"
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[고침 확인] 고침 {len(fixed)} · kept {len(kept)} · 재시도 {len(retry)} · 남음 {len(remaining)}"

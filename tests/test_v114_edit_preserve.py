@@ -47,7 +47,8 @@ def test_number_moved_to_chart_ok():
 
 
 def test_year_and_chapter_numbers_ignored():
-    assert numbers_in("2024년 3장 1.2절 (Kim, 2020)") == set()
+    assert numbers_in("2024년 제3장 1.2절 (Kim, 2020)", exclude_years=True) == set()
+    assert "2024년" in numbers_in("2024년 기준")
 
 
 def test_ref_lost_violates():
@@ -159,4 +160,61 @@ def test_status_done_when_clean_round1(tmp_path):
     (out / "edit").mkdir(parents=True)
     (out / "edit" / "edit_result_r1.json").write_text(
         json.dumps({"fixed": ["E1"], "kept": {}, "retry": [], "remaining": [], "restored": {}}), encoding="utf-8")
+    assert edit_status(out) == "done"
+
+
+def test_unit_groups_not_confused():
+    assert len(_chk(_c("값은 30만원이다."), _c("값은 30억원이다."))) == 1
+    assert len(_chk(_c("기간은 30시간이다."), _c("기간은 30주이다."))) == 1
+    assert _chk(_c("값은 1,200원이다."), _c("값은 1200원이다.")) == []
+    assert numbers_in("30개의 센서") == {"30개"}
+
+
+def test_year_change_violates():
+    assert _chk(_c("2020년 기준이다."), _c("2021년 기준이다.")) != []
+
+
+def test_plain_jang_counts_as_number():
+    assert _chk(_c("사진 30장을 찍었다."), _c("사진 20장을 찍었다.")) != []
+    assert numbers_in("제3장과 1.2절", exclude_years=True) == set()
+
+
+def test_new_ref_outside_summary_not_allowed():
+    b = _c("본문이다.", summary="요약이다.")
+    a = _c("본문이다 [REF-007].", summary="요약이다 [REF-007].")
+    assert _chk(b, a, summary_restored=True, chapter_text="[REF-007]") != []
+    b2 = _c("본문이다 12대.", summary="요약이다.")
+    a2 = _c("본문이다 12대 그리고 40명.", summary="요약이다 40명.")
+    assert _chk(b2, a2, summary_restored=True, chapter_text="40명") != []
+
+
+def test_no_backup_is_remaining_unverified(tmp_path):
+    out = _setup(tmp_path, Q + " 센서는 12대다.", _f())
+    for b in (out / "cards" / "_backup").glob("*.json"):
+        b.unlink()
+    _write_card(out, "수온 안내는 30%다. 센서는 12대다.")
+    p, r = _run(out)
+    assert p.returncode == 3
+    assert r["fixed"] == [] and r["remaining"] == ["E1"]
+    assert "1.1" in r["unverified"] and "백업 없음" in r["unverified"]["1.1"]
+
+
+def test_last_round_first_violation_is_remaining(tmp_path):
+    out = _setup(tmp_path, Q + " 센서는 12대다.", _f())
+    (out / "edit" / "handoff_r2.json").write_text(
+        json.dumps({"findings": _f(), "dropped": []}, ensure_ascii=False), encoding="utf-8")
+    _write_card(out, "수온 안내다. 센서는 12대다.")
+    p, r = _run(out, 2)
+    assert p.returncode == 3
+    assert r["retry"] == [] and r["remaining"] == ["E1"] and "1.1" in r["restored"]
+
+
+def test_review_with_zero_findings_writes_empty_result(tmp_path):
+    from tests.test_v114_edit_review import _card, _out, _review
+    out = _out(tmp_path, _card(), _review())
+    p = subprocess.run([sys.executable, "-m", "scripts.edit_check", "--doc", str(out), "--round", "1",
+                        "--review"], cwd=PLUGIN, capture_output=True, text=True, encoding="utf-8")
+    assert p.returncode == 0, p.stdout + p.stderr
+    r = json.loads((out / "edit" / "edit_result_r1.json").read_text(encoding="utf-8"))
+    assert r["fixed"] == [] and r["remaining"] == [] and r["retry"] == []
     assert edit_status(out) == "done"

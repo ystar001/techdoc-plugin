@@ -14,36 +14,49 @@ from techdoc_core.constants import CAPTION_KINDS
 from techdoc_core.qc.card_text import card_level_fields, sections_of
 
 # 수치로 세지 않는 것 — 캡션 라벨 번호·REF 번호·「N장」·「N.N절」
-_CAPTION_LABEL = re.compile(rf"{CAPTION_KINDS}\s*[\dA-Za-z][0-9A-Za-z.\-]*")
+_CAPTION_LABEL = re.compile(rf"{CAPTION_KINDS}\s*[\dA-Za-z]+[.\-][0-9A-Za-z.\-]*")
 _REF_ID = re.compile(r"\[REF-[^\]]*\]")
 _SECTION_REF = re.compile(r"\d+(?:\.\d+)+\s*절")
-_CHAPTER_REF = re.compile(r"(?:제\s*)?\d+\s*장")
-# 숫자(천 단위 쉼표·소수) + 붙은 단위(% · 영문 단위 · 한글 한 글자)
-_NUMBER = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(%|[A-Za-z]+|[가-힣])?")
+_CHAPTER_REF = re.compile(r"제\s*\d+\s*장")  # 「30장」(사진 30장)은 수치 — 「제N장」만 장 번호
+# 숫자(천 단위 쉼표·소수) + 붙은 단위 묶음(% · 영문 단위 · 한글 단위 글자 이어진 만큼)
+_NUMBER = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(%|[A-Za-z]+|[가-힣]+)?")
 # 연도 — 「2024년」·인용 괄호의 「, 2020」은 수치로 세지 않는다
 _YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}\s*년|,\s*(?:19|20)\d{2}(?!\d)")
 # 숫자에 붙은 한글 한 글자 중 단위로 세는 것(그 밖의 글자는 조사·어미로 보고 뗀다)
-_KO_UNITS = frozenset("원개명대분초월일배회곳건건점종개톤근평가호쪽번")
+_KO_UNITS = frozenset("원개명대분초월일배회곳건점종톤근평호번쪽만억천조년시간주세살도장")
 MAX_EDIT_ROUNDS = 2
 
 
-def numbers_in(text: str) -> set[str]:
+def _ko_unit(tail: str) -> str:
+    """수치 뒤 한글 덩어리에서 단위 묶음만(`만원`·`시간`) — 단위 글자가 이어지는 만큼, 그 밖(조사·어미)은 뗀다."""
+    n = 0
+    while n < len(tail) and tail[n] in _KO_UNITS:
+        n += 1
+    unit = tail[:n]
+    if len(unit) > 1 and unit.endswith("도"):  # `30개도`의 보조사 「도」 — `30년도`는 `년`으로 맞춘다
+        unit = unit[:-1]
+    return unit
+
+
+def numbers_in(text: str, *, exclude_years: bool = False) -> set[str]:
     """글 속 수치의 정규형 집합 — 천 단위 쉼표 없애고, 숫자와 단위 사이 빈칸 없앰(단위는 붙여 둠).
 
-    판단(Task 3): 단위는 비교에 든다 — `30%`→`30`은 달라진 수치(위반)이고 `1,200`·`1200`, `30 %`·`30%`는
-    같은 수치다. 한글 한 글자는 `_KO_UNITS`의 단위(원·개·분 …)일 때만 단위로 붙이고 그 밖(조사·어미,
-    `1200이다`)은 뗀다. 그래서 `1,200원`과 맨 `1200`은 다르다(단위를 잃은 것 — 보존 대조에서는 위반,
-    인용 확인의 fix는 `bare_values`로 값만 견줘 너그럽게 본다). 연도(`2024년`·`, 2020`)·장 번호·절 번호·
-    캡션 라벨 번호·REF 번호는 뺀다.
+    판단: 단위는 비교에 든다 — `30%`→`30`은 달라진 수치(위반)이고 `1,200`·`1200`, `30 %`·`30%`는
+    같은 수치다. 한글은 단위 글자가 이어진 만큼을 한 단위로 본다(`30만원`≠`30억원`, `30시간`≠`30주`);
+    단위 글자가 아닌 것(조사·어미, `1200이다`)은 뗀다. 애매한 「도」는 단위로 본다(거짓 위반이 거짓 통과보다 낫다).
+    `1,200원`과 맨 `1200`은 다르다(단위를 잃음 — 보존 대조 위반, 인용 확인 fix는 `bare_values`로 값만 견줌).
+    장 번호(`제3장`)·절 번호(`1.2절`)·캡션 라벨 번호·REF 번호는 뺀다. 연도(`2024년`·`, 2020`)는 기본으로
+    센다(`2020년`→`2021년`은 위반) — fix 인용 확인처럼 필요한 곳만 `exclude_years=True`.
     """
     s = _REF_ID.sub(" ", text or "")
-    for rx in (_CAPTION_LABEL, _SECTION_REF, _CHAPTER_REF, _YEAR):
+    rxs = (_CAPTION_LABEL, _SECTION_REF, _CHAPTER_REF) + ((_YEAR,) if exclude_years else ())
+    for rx in rxs:
         s = rx.sub(" ", s)
     out: set[str] = set()
     for m in _NUMBER.finditer(s):
         unit = m.group(3) or ""
-        if len(unit) == 1 and "가" <= unit <= "힣" and unit not in _KO_UNITS:
-            unit = ""
+        if unit and "가" <= unit[0] <= "힣":
+            unit = _ko_unit(unit)
         out.add(m.group(1).replace(",", "") + (m.group(2) or "") + unit)
     return out
 
@@ -54,8 +67,15 @@ def bare_value(num: str) -> str:
     return m.group(0) if m else num
 
 
-def bare_values(text: str) -> set[str]:
-    return {bare_value(n) for n in numbers_in(text)}
+def bare_values(text: str, *, exclude_years: bool = False) -> set[str]:
+    return {bare_value(n) for n in numbers_in(text, exclude_years=exclude_years)}
+
+
+def _summary_split(card: dict) -> tuple[str, str]:
+    """(핵심요약 칸의 글, 그 밖의 카드 글)."""
+    summ = "\n".join(b for k, _t, b in card_level_fields(card) if k == "quick_summary")
+    rest = card_text({k: v for k, v in card.items() if k != "quick_summary"})
+    return summ, rest
 
 
 def _flat(value) -> list[str]:
@@ -100,12 +120,17 @@ def check_preserve(before: dict, after: dict, *, chart_numbers: set[str], chapte
     out: list[str] = []
     rb, ra = refs_in(tb), refs_in(ta)
     chapter_refs = refs_in(chapter_text)
+    sum_after, rest_after = _summary_split(after)
+    sum_refs, rest_refs = refs_in(sum_after), refs_in(rest_after)
     for r in sorted(rb - ra):
         out.append(f"REF 사라짐: {r}")
     for r in sorted(ra - rb):
-        if not (summary_restored and r in chapter_refs):
+        # 예외는 핵심요약 칸에 되살린 REF가 같은 장 본문에 있을 때뿐 — 다른 칸의 새 REF는 안 된다
+        if not (summary_restored and r in chapter_refs and r in sum_refs and r not in rest_refs):
             out.append(f"REF 새로 생김: {r}")
     nb, na = numbers_in(tb), numbers_in(ta)
+    rest_nums = numbers_in(rest_after)
+    sum_nums = numbers_in(sum_after)
     chart_vals = {bare_value(c) for c in chart_numbers}  # 도표 값에는 단위가 없어 값만 견준다
     accounted: set[str] = set()  # 단위만 바뀐 새 수치 — 한 번만 알린다
     for n in sorted(nb - na):
@@ -119,7 +144,7 @@ def check_preserve(before: dict, after: dict, *, chart_numbers: set[str], chapte
             out.append(f"수치 사라짐: {n}")
     chapter_nums = numbers_in(chapter_text)
     for n in sorted(na - nb - accounted):
-        if not (summary_restored and n in chapter_nums):
+        if not (summary_restored and n in chapter_nums and n in sum_nums and n not in rest_nums):
             out.append(f"수치 새로 생김: {n}")
     return out
 

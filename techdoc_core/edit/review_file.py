@@ -128,8 +128,8 @@ def split_findings(review: EditReview, cards: dict[str, dict]) -> tuple[list[dic
         if not f.quote.strip() or _squash(f.quote) not in _squash(text):
             dropped.append({"id": f.id, "why": "인용이 대상 카드의 글에 글자 그대로 없음"})
             continue
-        have = bare_values(text)
-        new = sorted(n for n in numbers_in(f.fix) - numbers_in(text) if bare_value(n) not in have)
+        have = bare_values(text, exclude_years=True)
+        new = sorted(n for n in numbers_in(f.fix, exclude_years=True) - numbers_in(text, exclude_years=True) if bare_value(n) not in have)
         if new:
             dropped.append({"id": f.id, "why": "fix에 원고에 없는 수치가 있음: " + ", ".join(new)})
             continue
