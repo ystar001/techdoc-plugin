@@ -17,6 +17,7 @@ LLM 호출 0회.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -71,7 +72,7 @@ def run_review(doc: Path, round_no: int) -> int:
     if not keep:  # 고칠 것이 없으면 --after를 거치지 않으니 빈 결과를 함께 써 --status가 done이 되게 한다
         (Path(doc) / "edit" / f"edit_result_r{round_no}.json").write_text(
             json.dumps({"fixed": [], "kept": {}, "retry": [], "remaining": [], "restored": {},
-                        "unverified": {}}, ensure_ascii=False, indent=2), encoding="utf-8")
+                        "unverified": {}, "after_hashes": {}}, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[통과] 지적 {len(keep)}건 넘김 · {len(dropped)}건 뺌 → {out}")
     return 0
 
@@ -166,8 +167,14 @@ def run_after(doc: Path, round_no: int) -> int:
         else:
             retry += ids
             remaining = [i for i in remaining if i not in ids]
+    # 고침·되돌림을 마친 직후 대상 카드 해시 — qc PLG-edit이 그 뒤 또 바뀐 카드를 잡는 기준(병합 단계와 같은 방식)
+    after_hashes = {}
+    for cid in by_card:
+        cf = Path(doc) / "cards" / f"{cid}_card.json"
+        if cf.is_file():
+            after_hashes[cid] = hashlib.sha256(cf.read_bytes()).hexdigest()
     result = {"fixed": fixed, "kept": kept, "retry": retry, "remaining": remaining, "restored": restored,
-              "unverified": unverified}
+              "unverified": unverified, "after_hashes": after_hashes}
     out = doc / EDIT_DIR / f"edit_result_r{round_no}.json"
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[고침 확인] 고침 {len(fixed)} · kept {len(kept)} · 재시도 {len(retry)} · 남음 {len(remaining)}"

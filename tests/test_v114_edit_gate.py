@@ -73,3 +73,44 @@ def test_techdoc_cmd_order():
     assert t.index("### Phase 6: 별첨") < t.index("### Phase 6.5: 편집 검토") < t.index("### Phase 7: 최종 품질 검증")
     r = (ROOT / "commands/techdoc-resume.md").read_text(encoding="utf-8")
     assert "review|edit|render" in r.split("\n")[3]
+
+
+def _write_result(tmp_path, card_id, **extra):
+    e = tmp_path / "edit"
+    f = tmp_path / "cards" / f"{card_id}_card.json"
+    res = {"fixed": ["E1"], "after_hashes": {card_id: hashlib.sha256(f.read_bytes()).hexdigest()}}
+    res.update(extra)
+    (e / "edit_result_r1.json").write_text(json.dumps(res), encoding="utf-8")
+
+
+def test_i1_fixed_then_changed_again_warns(tmp_path):
+    _mk(tmp_path, changed=("1.2",), fixed=("1.2",))
+    _write_result(tmp_path, "1.2")
+    assert _findings(tmp_path) == []   # 고침 직후 그대로 -> 0
+    (tmp_path / "cards" / "1.2_card.json").write_text(json.dumps({"id": "1.2", "y": "또 바뀜"}), encoding="utf-8")
+    f = _findings(tmp_path)
+    assert len(f) == 1 and f[0].loc == "1.2" and "바뀜" in f[0].msg
+
+
+def test_i1_after_writes_after_hashes(tmp_path):
+    from scripts import edit_check
+    _mk(tmp_path, changed=("1.2",), fixed=("1.2",))
+    (tmp_path / "edit" / "edit_result_r1.json").unlink()
+    (tmp_path / "edit" / "handoff_r1.json").write_text(json.dumps({"findings": [
+        {"id": "E1", "kind": "term", "target": "1.2", "quote": "없는 문장"}]}), encoding="utf-8")
+    edit_check.run_backup(tmp_path, 1)
+    edit_check.run_after(tmp_path, 1)
+    res = json.loads((tmp_path / "edit" / "edit_result_r1.json").read_text(encoding="utf-8"))
+    f = tmp_path / "cards" / "1.2_card.json"
+    assert res["after_hashes"] == {"1.2": hashlib.sha256(f.read_bytes()).hexdigest()}
+
+
+def test_m1_added_card_after_review_warns(tmp_path):
+    _mk(tmp_path)
+    (tmp_path / "cards" / "A.1.L1_card.json").write_text(json.dumps({"id": "A.1.L1"}), encoding="utf-8")
+    inp = load_edit_inputs(tmp_path, ["1.1", "1.2", "A.1.L1"])
+    from dataclasses import replace
+    from techdoc_core.qc.registry import sample_model
+    m = replace(sample_model(cards={"1.1": {}, "1.2": {}, "A.1.L1": {}}), edit=inp)
+    f = REGISTRY["PLG-edit"](m).findings
+    assert len(f) == 1 and f[0].loc == "A.1.L1" and "추가됨" in f[0].msg
