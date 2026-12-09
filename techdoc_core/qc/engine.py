@@ -102,7 +102,7 @@ def run_qc(model: DocModel, specs: dict[str, GateSpec], funcs: dict[str, Callabl
                "record_items": 0, "pilot_items": 0}
     report = {"schema": "techdoc-qc/1", "plugin": __version__, "root": str(model.root),
               "kind": model.kind, "config_hash": _config_hash(cfg),
-              "warnings": list(cfg.warnings) + list(model.load_errors),
+              "warnings": list(cfg.warnings) + list(model.load_errors) + list(model.terms_notes),
               "selftest_errors": [], "gate_errors": [], "exempted": {}, "duplicates": {},
               "input_empty": False,
               "summary": summary, "results": []}

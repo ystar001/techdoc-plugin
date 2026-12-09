@@ -110,6 +110,7 @@ class TermBook:
     terms: dict[str, Term] = field(default_factory=dict)
     units: list[Unit] = field(default_factory=list)
     sources: list[Path] = field(default_factory=list)  # 읽은 파일(층 순서)
+    reader_variants: dict[str, list[str]] = field(default_factory=dict)  # 독자 용어 → 섞여 쓰이기 쉬운 말(v1.14, V93 확인 목록)
 
     def rejected_index(self) -> dict[str, str]:
         """버린 말 → 핵심어."""

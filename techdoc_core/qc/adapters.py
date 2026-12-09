@@ -320,10 +320,11 @@ def _load_output(cfg: ProjectConfig, errors: list[str] | None = None):
 
 
 def _load_terms(cfg: ProjectConfig, plan=None):
-    """(용어 대장 또는 None, 문체 규칙 목록, 오류) — 대장이 비면 None(V93·V109 대상 없음).
+    """(용어 대장 또는 None, 문체 규칙 목록, 오류, 알림) — 대장이 비면 None(V93·V109 대상 없음).
 
     기획서가 있으면 8절 용어표(용어·뜻·버릴 동의어)를 층 대장(terms.yaml)에 더한다 — 같은 핵심어는 기획서 행이
-    이긴다(검증 V-76). V93·V109가 이 한 대장을 읽는다."""
+    이긴다(검증 V-76). 그 아래에 독자 용어 목록(`edit/reader_terms.json`, v1.14)을 겹친다 — 알림은 오류와 따로
+    돌려준다(오류는 V93·V109를 끈다). V93·V109가 이 한 대장을 읽는다."""
     from techdoc_core.terms import TermsError, load_style, load_terms, plan_term_book
 
     errors: list[str] = []
@@ -341,13 +342,20 @@ def _load_terms(cfg: ProjectConfig, plan=None):
             book = plan_term_book(plan_terms, book, cfg.paths.cards.parent / PLAN_DIR / PLAN_FILE)
         except TermsError as e:
             errors.append(f"용어 대장을 읽지 못함 — 기획서 8절 용어표: {e}")
+    notes: list[str] = []
+    if not errors:
+        from techdoc_core.edit.reader_terms import load_reader_terms, merge_reader_terms
+
+        rows, notes = load_reader_terms(cfg.paths.cards.parent)
+        book, merge_notes = merge_reader_terms(book, rows)
+        notes += merge_notes
     if book is not None and not book.terms and not book.units:
         book = None
     try:
         rules = load_style(cfg)
     except TermsError as e:
         errors.append(f"문체 금지 목록을 읽지 못함 — {e}")
-    return book, rules, errors
+    return book, rules, errors, notes
 
 
 def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
@@ -361,7 +369,7 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         if raw_doc is not None:
             standard = _standard_inputs(out_dir, cfg.paths.references, raw_doc)
     plan, plan_error = load_plan(cfg.paths.cards.parent)
-    termbook, style_rules, terms_errors = _load_terms(cfg, plan)   # 기획서 8절 용어표도(검증 V-76)
+    termbook, style_rules, terms_errors, terms_notes = _load_terms(cfg, plan)   # 기획서 8절 용어표도(검증 V-76)
     trace = None
     if plan is not None:  # 사후 대조(V104) — 기획서 없는 기존 원고(legacy)는 대상 없음
         from techdoc_core.plan.trace import load_trace_inputs
@@ -398,6 +406,7 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         termbook=termbook,
         style_rules=style_rules,
         terms_errors=terms_errors,
+        terms_notes=terms_notes,
         render_fields=tuple(cfg.render_fields),
         plan=plan,
         plan_error=plan_error,

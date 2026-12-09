@@ -81,6 +81,7 @@ class DocModel:
     termbook: object | None = None
     style_rules: list | None = None
     terms_errors: list[str] = field(default_factory=list)  # 대장·문체 목록을 읽지 못한 까닭
+    terms_notes: list[str] = field(default_factory=list)  # 독자 용어 목록 알림(v1.14) — 게이트를 끄지 않고 「알림」으로만
     # 설정 `render.fields` — 프로젝트 렌더러가 기본(`RENDERED_CARD_FIELDS`) 밖에 더 싣는 카드 칸(F117)
     render_fields: tuple[str, ...] = ()
     # 기획서(`<out>/plan/기획서.md` → `techdoc_core.plan.PlanDoc`, v1.12-p2 V101~V103). None = 기획서 없음

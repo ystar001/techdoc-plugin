@@ -280,7 +280,9 @@ _COVER_PROSE = ("tagline", "subtitle")
 
 def _terms_rx(model: DocModel) -> re.Pattern | None:
     book = model.termbook
-    names = sorted({t for t in getattr(book, "terms", {}) or {}}, key=len, reverse=True)
+    # 독자 용어 목록(layer "reader", v1.14)은 가리지 않는다 — 문체 금지 꼴(V94)을 면제하는 길이 되면 안 된다
+    names = sorted({t for t, row in (getattr(book, "terms", {}) or {}).items()
+                    if getattr(row, "layer", "") != "reader"}, key=len, reverse=True)
     names = [t for t in names if len(t) > 1 or not re.match(r"[가-힣]", t)]  # 한 글자 핵심어는 가리지 않음
     return re.compile("|".join(re.escape(t) for t in names)) if names else None
 
@@ -432,6 +434,10 @@ def v93_terms_ledger(model: DocModel) -> GateOutput:
     plain = {r.word: (t, r) for t in book.terms.values() for r in t.rejected
              if r.word not in std_skip}
     word_rx = _word_rx(plain)
+    # 독자 용어 목록의 섞여 쓰이는 말(v1.14) — 판정에 넣지 않고 확인 목록으로만. 대장 버린 말과 겹치면 버린 말이 먼저
+    variant_of = {v: t for t, vs in book.reader_variants.items() for v in vs
+                  if v not in plain and v not in std_skip}
+    variant_rx = _word_rx(variant_of)
     unit_rx, canon = _unit_rx(book.units)
     codes = {t.term: t for t in book.terms.values() if t.kind == "code"}
     code_tok = (re.compile(rf"(?<![A-Za-z0-9])(?:{'|'.join(re.escape(c) for c in codes)})(?![A-Za-z0-9])")
@@ -453,6 +459,11 @@ def v93_terms_ledger(model: DocModel) -> GateOutput:
                     mean = term_meaning(term)
                     items.append(Finding(ln.loc, f"버린 말 「{word}」 — 대장 핵심어 「{term.term}」로 쓴다"
                                                  + (f"(뜻: {mean})" if mean else "")))
+            for m in (variant_rx.finditer(ln.text) if variant_rx else ()):
+                word = m.group(1)
+                if dd.keep(src.layer, ("rv", word, _ctx(ln.text, m))):
+                    items.append(Finding(ln.loc, f"독자 용어 「{variant_of[word]}」와 섞여 쓰이는 말 「{word}」 — "
+                                                 "같은 뜻이면 하나로 쓴다(확인 목록)", RECORD_KIND))
             for m in (unit_rx.finditer(ln.text) if unit_rx else ()):
                 if dd.keep(src.layer, ("u", m.group(1), _ctx(ln.text, m))):
                     items.append(Finding(ln.loc, f"단위 「{m.group(1)}」 — 정본 꼴 「{canon[m.group(1)]}」로 쓴다"))
