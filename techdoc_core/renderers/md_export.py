@@ -205,7 +205,7 @@ class MarkdownExporter:
         md = re.sub(r'<div class="callout[^"]*">(.*?)</div>', lambda m: "\n> " + re.sub(r'<[^>]+>', '', m.group(1)).strip().replace("\n", "\n> ") + "\n", md, flags=re.DOTALL)
 
         # section-summary
-        md = re.sub(r'<div class="section-summary[^"]*">(.*?)</div>', lambda m: "\n> **섹션 요약**\n> " + re.sub(r'<[^>]+>', '', m.group(1)).strip().replace("\n", "\n> ") + "\n", md, flags=re.DOTALL)
+        md = re.sub(r'<div class="section-summary[^"]*">(.*?)</div>', lambda m: "\n> **이 장에서 기억할 것**\n> " + re.sub(r'<[^>]+>', '', m.group(1)).strip().replace("\n", "\n> ") + "\n", md, flags=re.DOTALL)
 
         # key-point
         md = re.sub(r'<div class="key-point[^"]*">(.*?)</div>', lambda m: "\n> **핵심 포인트**\n> " + re.sub(r'<[^>]+>', '', m.group(1)).strip().replace("\n", "\n> ") + "\n", md, flags=re.DOTALL)

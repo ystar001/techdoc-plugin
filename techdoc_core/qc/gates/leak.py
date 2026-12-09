@@ -264,10 +264,34 @@ def scan(line: str, model: DocModel) -> list[str]:
         t = id_title(line)
         if t and not allowed(t):
             out.append(f"id_title: 내부 id 제목 「{t}」 — 독자에게는 절 이름으로")
+    for w in prod_words(line):
+        if not allowed(w):
+            out.append(f"prod_word: 제작 과정 말 「{w}」 — 독자는 문서가 어떻게 만들어졌는지 모른다. "
+                       "장은 제목으로, 자료·조사는 이름으로 부른다")
     for tok in bare_refs(line):
         if not allowed(tok):
             out.append(f"bare_ref: 원고 인용 문법 밖 근거 번호 「{tok}」 — 근거는 문장 끝 [REF-xxx] 꼴로(서술형 주어 "
                        "「REF-xxx은」·출처 설명 「REF-xxx(…)」도 인용 꼴), 셈한 값은 「(두 값에서 셈함) [REF-xxx].」")
+    return out
+
+
+# 제작 과정 말(v1.14 Task 6) — 문서를 만든 과정을 아는 사람만 알아듣는 낱말. 기관·사업 이름(…기획원·…기획단·기획재정…)은
+# 제외한다 — 낱말 머리(「기획재정부」)에서도 통해야 하므로 「기획」 앞이 낱말 머리인 경우와 이름 꼴을 모두 가른다.
+_PROD_WORDS = re.compile(
+    r"(?<![가-힣])(?:이번\s*자료|본조사|섹션\s*요약)"
+    r"|(?<![가-힣A-Za-z0-9])[A-Z]\d{1,2}장"
+    r"|(?<![가-힣])기획(?:에서|\s*때\b)")
+_PLAN_ORG = re.compile(r"기획(?:원|단|재정)")
+
+
+def prod_words(line: str) -> list[str]:
+    """한 줄의 제작 과정 말 — 이번 자료·본조사·섹션 요약·영문 머리 장 id(`C2장`)·「기획에서/기획 때」."""
+    out: list[str] = []
+    for m in _PROD_WORDS.finditer(line):
+        w = m.group(0)
+        if w.startswith("기획") and _PLAN_ORG.match(line, m.start()):
+            continue
+        out.append(re.sub(r"\s+", " ", w))
     return out
 
 
@@ -294,7 +318,7 @@ def bare_refs(line: str) -> list[str]:
     return out
 
 
-_NEW_KINDS = ("card_word:", "id_title:", "bare_ref:")
+_NEW_KINDS = ("card_word:", "id_title:", "bare_ref:", "prod_word:")
 
 
 def _kind(msg: str) -> str:

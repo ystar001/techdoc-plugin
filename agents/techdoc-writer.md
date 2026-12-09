@@ -92,7 +92,8 @@ revision_instruction: "principle 블록 — 처음 읽는 독자가 단계를 �
 - 비교 매트릭스 (N개 기술·제품 × 5~7축)
 - 타임라인 (프로젝트 2개 이상 시)
 - 차트 명세 JSON (ChartGenerator 전달)
-- 섹션 요약 (section-summary 컴포넌트)
+- 이 장에서 기억할 것 (section-summary 컴포넌트 — 독자 제목은 내용에 맞게, 없으면 「이 장에서 기억할 것」)
+- 다른 장·절은 번호 대신 제목으로 부른다(「C2장」「3.2절」 같은 번호 부르기는 독자가 모르는 제작 번호다 — V87)
 
 ### Step F: 카드 파일로 저장
 섹션 하나 = 카드 파일 여러 개(`$OUTPUT_DIR/cards/<card_id>_card.json`). 차례 고정: 개요 → 기술 카드 → 프로젝트 카드 → 제품 카드 → 종합 분석.

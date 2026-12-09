@@ -29,7 +29,7 @@ from techdoc_core.qc.gates.structure import CAP_DEF_CHART, CAP_OPEN, base_id, ca
 from techdoc_core.qc.model import DocModel, OutputModel, OutputPage
 from techdoc_core.qc.numbering import ROMAN, appendix_letters, normalize_captions
 from techdoc_core.qc.prose import strip_en_gloss
-from techdoc_core.qc.registry import PILOT_KIND, Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.qc.registry import ADVISORY_KIND, PILOT_KIND, Finding, GateOutput, Sample, gate, sample_model
 from techdoc_core.text.caption import is_caption_line
 
 
@@ -1011,6 +1011,16 @@ def _v95_pointer(s: str, header: list[str], cap: str) -> bool:
     return sum(1 for c in header if c in subject) >= 2
 
 
+# 가리키기만(v1.14 Task 6) — 문장 전체가 「주어는 표|그림 N과 같다·에 나타냈다·에 정리했다」뿐. 판단이 함께 있는
+# 문장은 끝이 이 꼴이 아니거나(`judged`가 먼저 거른다) 주어가 길다 — 주어는 짧은 명사구만 본다.
+_V95_POINTER_ONLY = re.compile(r"^[^.\n]{1,30}?(?:은|는)\s+" + _V95_POINTER.pattern.lstrip("^"))
+
+
+def _v95_pointer_only(s: str) -> bool:
+    m = _V95_POINTER_ONLY.match(s)
+    return bool(m) and not re.match(r"\s*(?:표|그림|차트|도표)\s*\d", s)
+
+
 def _v95_count(s: str, figs: str) -> bool:
     m = _V95_COUNT.match(s)
     if not m:
@@ -1068,6 +1078,7 @@ def _v95_sentence_hits(group: list[str], figs: str, rules: tuple,
         kind = ("template" if tmpl is not None and tmpl.search(s)
                 else "pointer" if _v95_pointer(s, header, group[0])
                 else "caption" if _v95_cap_echo(s, group[0])
+                else "pointer-only" if _v95_pointer_only(s)
                 else "count" if _v95_count(s, figs)
                 else "structure" if _v95_structure(s, header)
                 else "echo" if echo(s) else None)
@@ -1097,6 +1108,7 @@ def v95_md_blocks(text: str) -> list[tuple[int, str, str]]:
     blocks: list[tuple[int, str, str]] = []
     cur: list | None = None  # [줄 번호, 종류, 줄 목록]
     fence: str | None = None
+    mermaid = False
     box: int | None = None
 
     def close():
@@ -1111,10 +1123,13 @@ def v95_md_blocks(text: str) -> list[tuple[int, str, str]]:
             if fm and fm.group(1)[0] == fence[0] and len(fm.group(1)) >= len(fence):
                 fence = None
                 close()
+            elif cur is not None and mermaid:
+                cur[2].append(ln)  # 흐름도 글은 목록 되풀이 점검(v1.14)용으로만 싣는다
             continue
         if fm:
             close()
             fence = fm.group(1)
+            mermaid = ln.strip()[len(fence):].strip().lower().startswith("mermaid")
             cur = [n, "fig", []]
             continue
         if box is not None:
@@ -1198,6 +1213,7 @@ _V95_WHAT = {
     "template": "도표를 소개하는 안내 틀 문장이다",
     "caption": "캡션을 되풀이한 문장이다",
     "pointer": "머리 칸 이름을 늘어놓고 도표로 넘기는 안내 문장이다",
+    "pointer-only": "판단 없이 도표로 넘기기만 하는 문장이다",
     "count": "표의 항목 수를 세는 서두다",
     "structure": "도표의 짜임(열·행 이름)을 차례로 옮겼다",
     "echo": "도표 안 값을 판단 없이 옮겼다",
@@ -1233,6 +1249,39 @@ def _v95_distant(seq: list[tuple[str, str]], i: int, group: list[str]) -> list[s
     return out
 
 
+_V95_FLOW_HEAD = re.compile(r"^\s*(?:graph|flowchart)\b", re.M)
+_V95_NODE = re.compile(r"(?<![\w])([A-Za-z_]\w*)\s*(?:\[\[?\"?([^\]\"]+)|\(\(?\"?([^)\"]+)|\{\"?([^}\"]+))")
+_V95_LIST_ITEM = re.compile(r"^\s*\d+[.)]\s+(.+)$")
+
+
+def _v95_relisted(seq: list[tuple[str, str]], i: int, where: str) -> list[tuple[str, str]]:
+    """흐름도(`graph`/`flowchart` mermaid) 바로 뒤 번호 목록이 마디 이름을 그대로 다시 늘어놓았나 — **시범**.
+
+    목록 항목 수 ≥ 마디 수-1이고 항목마다 마디 이름을 담을 때만. 캡션 i 곁의 흐름도와 그 뒤 첫 산문 블록을 본다."""
+    cap = seq[i][1]
+    for step in (-1, 1):
+        j = i + step
+        while 0 <= j < len(seq) and seq[j][0] == "fig":
+            fig = seq[j][1]
+            j += step
+            if not _V95_FLOW_HEAD.search(fig):
+                continue
+            names = list(dict.fromkeys((m.group(2) or m.group(3) or m.group(4)).strip()
+                                       for m in _V95_NODE.finditer(fig)))
+            if len(names) < 3:
+                continue
+            k = i + 1
+            while k < len(seq) and seq[k][0] == "fig":
+                k += 1
+            if k >= len(seq) or seq[k][0] != "prose":
+                continue
+            items = [m.group(1) for ln in seq[k][1].split("\n") if (m := _V95_LIST_ITEM.match(ln))]
+            if len(items) >= len(names) - 1 and all(any(n in it for n in names) for it in items):
+                return [(f"{where} {_v95_label(cap)} — 흐름도 바로 뒤 번호 목록이 마디 이름을 그대로 다시 늘어놓았다"
+                         f"(항목 {len(items)}개·마디 {len(names)}개) — {_V95_TAIL}", PILOT_KIND)]
+    return []
+
+
 def _v95_check(seq: list[tuple[str, str]], i: int, where: str, layout, interp,
                rules: tuple, seen: set | None = None) -> list[tuple[str, str]]:
     """캡션 i의 [(지적 글, 지적 종류)] — 묶음 판정(설명 문장이 모두 배치 문장)이면 하나, 아니면 문장 판정(안내 틀·
@@ -1244,9 +1293,11 @@ def _v95_check(seq: list[tuple[str, str]], i: int, where: str, layout, interp,
     hit = _v95_judge(group, layout, interp)
     if hit:
         return [(_v95_msg(where, cap, hit), "")]
-    return [(_v95_sent_msg(where, cap, k, s), PILOT_KIND if k == "far-echo" else "")
+    hits = [(_v95_sent_msg(where, cap, k, s),
+             PILOT_KIND if k == "far-echo" else ADVISORY_KIND if k == "pointer-only" else "")
             for k, s in _v95_sentence_hits(group, _v95_figs(seq, i), rules, interp,
                                            distant=_v95_distant(seq, i, group), seen=seen)]
+    return hits + _v95_relisted(seq, i, where)
 
 
 def _v95_manuscript(model: DocModel, layout, interp, seen: set,
