@@ -276,23 +276,18 @@ def scan(line: str, model: DocModel) -> list[str]:
 
 
 # 제작 과정 말(v1.14 Task 6) — 문서를 만든 과정을 아는 사람만 알아듣는 낱말. 기관·사업 이름(…기획원·…기획단·기획재정…)은
-# 제외한다 — 낱말 머리(「기획재정부」)에서도 통해야 하므로 「기획」 앞이 낱말 머리인 경우와 이름 꼴을 모두 가른다.
+# 제외한다 — 이 낱말들은 뒤에 조사만 허용하므로(`_PROD_JOSA`) 「기획원」·「기획재정부」·「자료집」·「본조사업」·
+# 「A1장비」는 저절로 걸리지 않는다. 「정책 기획에서」처럼 앞에 한글 낱말이 한 칸 띄어 붙은 일반 뜻도 뺀다.
+_PROD_JOSA = r"(?:에서|에|과|와|은|는|이|의|을|를|으로|로|부터|까지|도|만)?(?![가-힣])"
 _PROD_WORDS = re.compile(
-    r"(?<![가-힣])(?:이번\s*자료|본조사|섹션\s*요약)"
-    r"|(?<![가-힣A-Za-z0-9])[A-Z]\d{1,2}장"
-    r"|(?<![가-힣])기획(?:에서|\s*때\b)")
-_PLAN_ORG = re.compile(r"기획(?:원|단|재정)")
+    r"(?<![가-힣])(?:이번\s*자료|본조사|섹션\s*요약)" + _PROD_JOSA
+    + r"|(?<![가-힣A-Za-z0-9])[A-Z]\d{1,2}장" + _PROD_JOSA
+    + r"|(?<![가-힣])(?<![가-힣] )기획(?:에서|\s*때)(?:는|도|만)?(?![가-힣])")
 
 
 def prod_words(line: str) -> list[str]:
     """한 줄의 제작 과정 말 — 이번 자료·본조사·섹션 요약·영문 머리 장 id(`C2장`)·「기획에서/기획 때」."""
-    out: list[str] = []
-    for m in _PROD_WORDS.finditer(line):
-        w = m.group(0)
-        if w.startswith("기획") and _PLAN_ORG.match(line, m.start()):
-            continue
-        out.append(re.sub(r"\s+", " ", w))
-    return out
+    return [re.sub(r"\s+", " ", m.group(0)) for m in _PROD_WORDS.finditer(line)]
 
 
 def bare_refs(line: str) -> list[str]:

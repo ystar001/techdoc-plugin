@@ -85,3 +85,14 @@ def test_prompts_no_section_summary_title():
         assert "섹션 요약" not in re.sub(r"이전 섹션 요약", "", stripped), rel
         assert "이 장에서 기억할 것" in text, rel
         assert "번호 대신 제목" in text, rel
+
+
+def test_v87_prod_word_boundaries_review():
+    """Task 6 리뷰 I1·Minor — 장 id 뒤 경계, 일반 뜻 「기획에서」, 「이번 자료집」·「본조사업」 오탐."""
+    for ok in ("A1장비는 새것이다.", "M3장치를 쓴다.", "Z1장력을 잰다.",
+               "정책 기획에서 정했다.", "사업 기획에서 정했다.",
+               "이번 자료집을 낸다.", "본조사업을 맡는다."):
+        assert _prod(ok + "\n") == [], ok
+    for bad in ("C2장에서 다룬다.", "A1장과 같다.", "B3장의 값이다.", "앞은 C2장.",
+                "기획에서 정한 대로 한다.", "이번 자료에서 보듯", "본조사에서 확인했다."):
+        assert len(_prod(bad + "\n")) == 1, bad
