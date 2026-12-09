@@ -161,22 +161,11 @@ python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --review
 
 ### ③ 고침 — 지적받은 카드만 writer revise
 
-- 고치기 전 상태를 남긴다(확인 스크립트가 가장 늦은 백업과 견준다) — writer는 이 고침에서 백업을 새로 만들지 않는다:
+- 고치기 전 상태를 회차 백업으로 남긴다 — 넘길 지적의 대상 카드마다 `cards/_backup/<카드 id>_card_pre_edit_r<N>.json`(이미 있으면 덮어쓰지 않음). ⑤의 확인은 이 백업만 기준으로 대조하고 되돌린다. **writer는 편집 고침에서는 백업을 만들지 않는다**(명령이 미리 만든다):
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
-python - "$OUTPUT_DIR" "$N" <<'PY'
-import json, shutil, sys, time
-from pathlib import Path
-out, n = Path(sys.argv[1]), int(sys.argv[2])
-h = json.loads((out / "edit" / f"handoff_r{n}.json").read_text(encoding="utf-8"))
-bk = out / "cards" / "_backup"
-bk.mkdir(parents=True, exist_ok=True)
-ts = time.strftime("%Y%m%d_%H%M%S")
-for cid in sorted({f["target"] for f in h["findings"]}):
-    shutil.copyfile(out / "cards" / f"{cid}_card.json", bk / f"{cid}_card_{ts}_pre_edit_r{n}.json")
-    print(f"백업: {cid}")
-PY
+python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --backup
 ```
 
 - writer 브리프는 위 「서브에이전트 브리프 조립」 그대로(틀 `prompts/briefs/write.md`, compile `--stage write`, 고친 카드마다 영수증). `handoff_r<N>.json`의 지적을 카드별로 묶어, 카드가 많으면 writer 1~3개에 나눠 한 메시지에서 부른다. 그 카드를 처음 쓴 호출이 아닌 **새 writer 호출**이다.
@@ -191,8 +180,9 @@ PY
 KeyRef: $OUTPUT_DIR/KeyRef/
 
 참조 프롬프트: prompts/section_revise.md(「편집 지적 고침」 절), 해당 카드 타입 지시문
-작업: 지적된 문장만 고친다. 새 사실·수치 금지. 지운 문장에만 있던 REF는 캡션이나 받치는 문장으로 옮긴다.
-      고치지 않은 지적은 끝 보고 kept에 까닭과 함께.
+작업: 지적된 문장만 고친다(variant만 그 카드 안에서 그 이형 낱말이 나오는 곳 전부). 새 사실·수치 금지.
+      지운 문장에만 있던 REF는 캡션이나 받치는 문장으로 옮긴다. 고치지 않은 지적은 끝 보고 kept에 까닭과 함께.
+      편집 고침에서는 백업을 만들지 않는다(명령이 회차 백업을 미리 만들었다).
 끝 보고: brief_id · 고친 카드 · kept: {finding_id: 까닭}
 ```
 
@@ -205,7 +195,7 @@ cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --after
 ```
 
-- 결과 `edit/edit_result_r<N>.json` `{fixed, kept, retry, remaining, restored, unverified}`. 고친 카드의 REF가 사라지거나 생겼거나, 사라진 수치가 카드·차트 명세에 남지 않았으면 스크립트가 그 카드를 백업으로 되돌리고 `retry`(1회차)나 `remaining`(이미 한 번 되돌린 카드·마지막 회차)에 싣는다.
+- 결과 `edit/edit_result_r<N>.json` `{fixed, kept, retry, remaining, restored, unverified}`. 회차 백업과 견줘 고친 카드의 REF가 사라지거나 생겼거나, 사라진 수치가 카드·차트 명세에 남지 않았으면 스크립트가 그 카드를 회차 백업으로 되돌리고 `retry`(1회차)나 `remaining`(이미 한 번 되돌린 카드·마지막 회차)에 싣는다.
 - 종료 0 = 남은 것 없음 · 종료 3 = `retry`나 `remaining`이 있음 · 종료 4 = `handoff` 파일을 읽지 못함.
 
 ### ⑥ 2회차 — 고친 카드만 다시
@@ -214,34 +204,11 @@ python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --after
 
 ### ⑦ 남은 지적 보고 — 렌더는 막지 않는다
 
-마지막 회차 뒤 남은 것을 사용자에게 목록으로 보고하고 다음 단계(품질 검증·렌더)로 간다.
+마지막 회차 뒤 남은 것을 사용자에게 목록으로 보고하고 다음 단계(품질 검증·렌더)로 간다. 모든 회차를 합쳐 본다 — 마지막 회차의 남은 지적, 앞 회차의 작성자가 고치지 않은 지적(`kept`)·보존을 확인하지 못한 카드(`unverified`)·남은 지적 가운데 뒤 회차에서 같은 자리가 고쳐지지 않은 것, 회차마다 넘기지 않은 지적(`dropped`). 줄마다 회차(`r1`·`r2`)가 붙는다:
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
-python - "$OUTPUT_DIR" <<'PY'
-import json, re, sys
-from pathlib import Path
-d = Path(sys.argv[1]) / "edit"
-res = sorted(d.glob("edit_result_r*.json"), key=lambda p: int(re.search(r"_r(\d+)", p.name).group(1)))
-if not res:
-    sys.exit("편집 결과 없음")
-last = json.loads(res[-1].read_text(encoding="utf-8"))
-found = {}
-for h in sorted(d.glob("handoff_r*.json")):
-    hd = json.loads(h.read_text(encoding="utf-8"))
-    found.update({f["id"]: f for f in hd.get("findings", [])})
-    for x in hd.get("dropped", []):
-        print(f"- 넘기지 않음 {x['id']}: {x['why']}")
-for i in last.get("remaining", []):
-    f = found.get(i, {})
-    print(f"- 남음 {i} [{f.get('kind', '')}] {f.get('target', '')}: {f.get('quote', '')}")
-for i, why in (last.get("kept") or {}).items():
-    print(f"- 작성자가 고치지 않음 {i}: {why}")
-for cid, bad in (last.get("restored") or {}).items():
-    print(f"- 되돌림 {cid}: {'; '.join(bad)}")
-for cid, why in (last.get("unverified") or {}).items():
-    print(f"- 보존 확인 못 함 {cid}: {why}")
-PY
+python -m scripts.edit_check --doc "$OUTPUT_DIR" --report
 ```
 
 끝 보고 꼴:

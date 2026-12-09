@@ -200,6 +200,29 @@ def restore_backup(out_dir: Path, card_id: str) -> bool:
     return True
 
 
+def edit_backup_path(out_dir: Path, card_id: str, round_no: int) -> Path:
+    """편집 회차 백업 — 고치기 전 카드. `--after`의 대조·되돌림 기준은 이 파일 하나다(작성자 백업과 섞이지 않게)."""
+    return Path(out_dir) / "cards" / "_backup" / f"{card_id}_card_pre_edit_r{round_no}.json"
+
+
+def make_edit_backups(out_dir: Path, round_no: int, targets: list[str]) -> tuple[list[str], list[str]]:
+    """대상 카드마다 회차 백업을 만든다 — 이미 있으면 덮어쓰지 않는다. (만든 카드, 이미 있던 카드). 카드가 없으면 OSError."""
+    made: list[str] = []
+    kept: list[str] = []
+    for cid in targets:
+        dst = edit_backup_path(out_dir, cid, round_no)
+        if dst.exists():
+            kept.append(cid)
+            continue
+        src = Path(out_dir) / "cards" / f"{cid}_card.json"
+        if not src.is_file():
+            raise OSError(f"카드 파일 없음: {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        made.append(cid)
+    return made, kept
+
+
 def edit_status(out_dir: Path) -> Literal["none", "in_progress", "done"]:
     """편집 순환의 상태 — 결과 파일이 없으면 판정·넘김 파일이 있어도 `in_progress`, 아무것도 없으면 `none`.
 

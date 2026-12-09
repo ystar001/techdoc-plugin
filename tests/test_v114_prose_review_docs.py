@@ -95,6 +95,10 @@ def test_review_cmd_prose_branch_calls_edit_check():
     assert "python -m scripts.edit_check --doc" in branch
     assert "--review" in branch and "--after" in branch
     assert "kept_r" in branch and "handoff_r" in branch
+    # 백업·남은 지적 보고는 스크립트로(리뷰 I1·I2) — 인라인 백업·보고 python 없음
+    assert "--backup" in branch and "--report" in branch
+    assert "shutil" not in branch and "edit_result_r*.json" not in branch
+    assert "백업을 만들지 않는다" in branch
     assert "review_prose.md" in branch
     assert "compile_brief --run" in branch and "--perspective prose" in branch
     # 세 물음·관점 규칙을 부르지 않는다(설계 4.2)
@@ -131,10 +135,29 @@ def test_prose_rules_still_unassigned():
 
     assert PERSPECTIVE_PROMPTS["prose"] == ()
     un = unassigned_perspectives(group_review_rules(load_rule_specs([("core", core_bundle_dir())])))
-    assert "prose" in un and un["prose"]
+    assert un.get("prose")
 
 
 def test_check_prompts_passes():
     out = subprocess.run([sys.executable, "-m", "scripts.check_prompts"], cwd=PLUGIN,
                          capture_output=True, text=True, encoding="utf-8")
     assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_writer_edit_no_backup_everywhere():
+    """편집 고침에서는 writer가 백업을 만들지 않는다 — 명령이 회차 백업을 미리 만든다(리뷰 I1)."""
+    for p in (PLUGIN / "agents" / "techdoc-writer.md", PLUGIN / "prompts" / "section_revise.md"):
+        assert "편집 고침에서는 백업을 만들지 않는다" in _read(p), p.name
+    out_sec = _read(PLUGIN / "prompts" / "section_revise.md").split("## 출력 형식", 1)[1]
+    assert "편집 고침에서는 백업을 만들지 않는다" in out_sec
+
+
+def test_variant_fix_scope_whole_card():
+    """variant만 고침 범위가 그 카드 안 이형 낱말 전부(리뷰 I3)."""
+    for p in (PROMPT, PLUGIN / "prompts" / "section_revise.md"):
+        assert "이형 낱말이 나오는 곳 전부" in _read(p), p.name
+
+
+def test_write_cmd_reader_terms_check_requires_file():
+    t = _read(WRITE_CMD)
+    assert "is_file()" in t and "독자 용어 목록 없음" in t

@@ -252,7 +252,7 @@ projects:
 - `writer_state.json`의 `appendices` 행 갱신
 
 ### Revise 모드
-- 대상 카드 파일(`$OUTPUT_DIR/cards/<card_id>_card.json`)만 고치고, 고치기 전 상태를 `$OUTPUT_DIR/cards/_backup/`에 남긴다
+- 대상 카드 파일(`$OUTPUT_DIR/cards/<card_id>_card.json`)만 고치고, 고치기 전 상태를 `$OUTPUT_DIR/cards/_backup/`에 남긴다 — 단 **편집 고침에서는 백업을 만들지 않는다**(`/techdoc-review --domain prose`: 명령이 회차 백업 `_backup/<card_id>_card_pre_edit_r<N>.json`을 미리 만들고, 확인 스크립트가 그 백업과만 견준다 — `prompts/section_revise.md` 「편집 지적 고침」)
 
 ## 메인 세션에 반환할 요약
 ```

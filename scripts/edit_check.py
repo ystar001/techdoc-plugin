@@ -2,6 +2,9 @@
 
 사용법:
     python -m scripts.edit_check --doc <out> --round N --review
+    python -m scripts.edit_check --doc <out> --round N --backup   # 고치기 전 회차 백업
+    python -m scripts.edit_check --doc <out> --round N --after    # 고침·보존 확인(회차 백업과 대조)
+    python -m scripts.edit_check --doc <out> --report             # 모든 회차의 남은 지적
 
 `<out>/edit/edit_review_r<N>.json`을 읽어 ① 꼴(pydantic) ② 훑음(카드마다 도표·핵심요약 판정이 다 있는지)
 ③ 인용 확인(지적의 인용이 그 카드 글에 글자 그대로 있는지, fix가 원고에 없는 수치를 더하지 않는지)을 본다.
@@ -15,6 +18,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -91,8 +96,7 @@ def run_after(doc: Path, round_no: int) -> int:
         chapter_text_of,
         chart_numbers_of,
         check_preserve,
-        latest_backup,
-        restore_backup,
+        edit_backup_path,
     )
     from techdoc_core.edit.review_file import handoff_path
     from techdoc_core.qc.adapters import _load_cards
@@ -132,8 +136,8 @@ def run_after(doc: Path, round_no: int) -> int:
         card = cards.get(cid)
         if card is None:
             continue
-        backup = latest_backup(doc, cid)
-        before = _read_json(backup, None) if backup else None
+        backup = edit_backup_path(doc, cid, round_no)  # 회차 백업만 — 작성자가 더 만든 백업은 기준이 아니다
+        before = _read_json(backup, None) if backup.is_file() else None
         if not isinstance(before, dict):
             # 보존을 확인하지 못한 카드는 고침으로 치지 않는다
             unverified[cid] = "백업 없음 — 보존을 확인하지 못함"
@@ -150,7 +154,7 @@ def run_after(doc: Path, round_no: int) -> int:
                              chapter_text=chapter_text_of(cards, cid), summary_restored=restored_flag)
         if not bad:
             continue
-        restore_backup(doc, cid)
+        shutil.copyfile(backup, Path(doc) / "cards" / f"{cid}_card.json")
         restored[cid] = bad
         ids = [str(f["id"]) for f in fs]
         for i in ids:
@@ -173,6 +177,85 @@ def run_after(doc: Path, round_no: int) -> int:
     return 3 if (retry or remaining) else 0
 
 
+def run_backup(doc: Path, round_no: int) -> int:
+    """넘길 지적의 대상 카드마다 회차 백업 `cards/_backup/<id>_card_pre_edit_r<N>.json` — 이미 있으면 그대로 둔다."""
+    from techdoc_core.edit.preserve import make_edit_backups
+    from techdoc_core.edit.review_file import handoff_path
+
+    handoff = _read_json(handoff_path(doc, round_no), None)
+    if not isinstance(handoff, dict) or not isinstance(handoff.get("findings"), list):
+        print(f"[ERR] handoff_r{round_no}.json을 읽지 못함 — 먼저 --review", file=sys.stderr)
+        return 4
+    targets = sorted({str(f["target"]) for f in handoff["findings"] if isinstance(f, dict) and "target" in f})
+    try:
+        made, had = make_edit_backups(doc, round_no, targets)
+    except OSError as e:
+        print(f"[ERR] 백업 실패: {e}", file=sys.stderr)
+        return 4
+    print(f"[백업] {round_no}회차 — 새로 {len(made)} · 이미 있음 {len(had)}"
+          + (": " + ", ".join(made) if made else ""))
+    return 0
+
+
+def _round_of(path: Path) -> int:
+    return int(re.search(r"_r(\d+)\.json$", path.name).group(1))
+
+
+def run_report(doc: Path) -> int:
+    """모든 회차를 합친 남은 지적 — 줄마다 회차(r1/r2) 표시.
+
+    마지막 회차의 remaining + 앞 회차의 kept·unverified·remaining 가운데 뒤 회차에서 같은 자리(대상 카드·인용)가
+    fixed되지 않은 것 + 회차마다 넘기지 않은 지적(dropped). 지적 id는 회차마다 새로 매기므로 자리로 견준다.
+    """
+    d = Path(doc) / "edit"
+    results = sorted(d.glob("edit_result_r*.json"), key=_round_of) if d.is_dir() else []
+    if not results:
+        print("[ERR] 편집 결과(edit_result_r*.json)가 없음", file=sys.stderr)
+        return 4
+    rounds = [_round_of(p) for p in results]
+    res = {n: (_read_json(p, {}) or {}) for n, p in zip(rounds, results, strict=True)}
+    hand = {n: (_read_json(d / f"handoff_r{n}.json", {}) or {}) for n in rounds}
+    found = {n: {str(f["id"]): f for f in hand[n].get("findings", []) if isinstance(f, dict)} for n in rounds}
+
+    def spot(f: dict) -> tuple[str, str]:
+        return str(f.get("target", "")), _squash(str(f.get("quote", "")))
+
+    fixed_spots = {n: {spot(found[n][i]) for i in res[n].get("fixed", []) if i in found[n]} for n in rounds}
+    fixed_cards = {n: {s[0] for s in fixed_spots[n]} for n in rounds}
+
+    def resolved_later(n: int, f: dict) -> bool:
+        return any(spot(f) in fixed_spots[m] for m in rounds if m > n)
+
+    last = rounds[-1]
+    lines: list[str] = []
+    for n in rounds:
+        r, fs = res[n], found[n]
+        for x in hand[n].get("dropped", []):
+            lines.append(f"r{n} 넘기지 않음 {x.get('id', '')}: {x.get('why', '')}")
+        for i in r.get("remaining", []):
+            f = fs.get(i, {})
+            if n != last and resolved_later(n, f):
+                continue
+            lines.append(f"r{n} 남음 {i} [{f.get('kind', '')}] {f.get('target', '')}: {f.get('quote', '')}")
+        for i, why in (r.get("kept") or {}).items():
+            f = fs.get(i, {})
+            if n != last and resolved_later(n, f):
+                continue
+            lines.append(f"r{n} 작성자가 고치지 않음 {i} [{f.get('kind', '')}] {f.get('target', '')}: {why}")
+        for cid, why in (r.get("unverified") or {}).items():
+            later_ok = any(cid in fixed_cards[m] and cid not in (res[m].get("unverified") or {})
+                           for m in rounds if m > n)
+            if not later_ok:
+                lines.append(f"r{n} 보존 확인 못 함 {cid}: {why}")
+    if not lines:
+        print(f"[편집 보고] 남은 지적 없음 (회차 {last})")
+        return 0
+    print(f"[편집 보고] 회차 {last}까지 남은 것 {len(lines)}줄")
+    for ln in lines:
+        print(ln)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ensure_utf8_streams()
     ap = argparse.ArgumentParser(prog="edit_check", description="편집 검토 판정 확인")
@@ -181,17 +264,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--review", action="store_true", help="판정 파일 확인(훑음·인용)")
     ap.add_argument("--after", action="store_true", help="고침·보존 확인(되돌림)")
     ap.add_argument("--status", action="store_true", help="편집 순환 상태 한 줄(none|in_progress|done)")
+    ap.add_argument("--backup", action="store_true", help="고치기 전 회차 백업(넘길 지적의 대상 카드)")
+    ap.add_argument("--report", action="store_true", help="모든 회차를 합친 남은 지적 목록")
     args = ap.parse_args(argv)
     if args.status:
         from techdoc_core.edit.preserve import edit_status
         print(edit_status(Path(args.doc)))
         return 0
-    if not (args.review or args.after):
-        print("[ERR] 동작을 고르세요: --review · --after · --status", file=sys.stderr)
+    if args.report:
+        return run_report(Path(args.doc))
+    if not (args.review or args.after or args.backup):
+        print("[ERR] 동작을 고르세요: --review · --backup · --after · --report · --status", file=sys.stderr)
         return 2
     if args.round_no is None:
         print("[ERR] --round N이 필요합니다", file=sys.stderr)
         return 2
+    if args.backup:
+        return run_backup(Path(args.doc), args.round_no)
     if args.after:
         return run_after(Path(args.doc), args.round_no)
     return run_review(Path(args.doc), args.round_no)

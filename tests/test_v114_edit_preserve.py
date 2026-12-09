@@ -75,7 +75,7 @@ def _setup(tmp_path, body_before, findings, kept=None, prev=None):
     (out / "edit").mkdir()
     card = _c(body_before)
     (out / "cards" / "1.1_card.json").write_text(json.dumps(card, ensure_ascii=False), encoding="utf-8")
-    (out / "cards" / "_backup" / "1.1_card_20261209_100000_pre_edit.json").write_text(
+    (out / "cards" / "_backup" / "1.1_card_pre_edit_r1.json").write_text(
         json.dumps(card, ensure_ascii=False), encoding="utf-8")
     (out / "edit" / "handoff_r1.json").write_text(
         json.dumps({"findings": findings, "dropped": []}, ensure_ascii=False), encoding="utf-8")
@@ -91,6 +91,12 @@ def _f(quote=Q):
 
 def _write_card(out, body):
     (out / "cards" / "1.1_card.json").write_text(json.dumps(_c(body), ensure_ascii=False), encoding="utf-8")
+
+
+def _backup(out, rnd):
+    p = subprocess.run([sys.executable, "-m", "scripts.edit_check", "--doc", str(out), "--round", str(rnd),
+                        "--backup"], cwd=PLUGIN, capture_output=True, text=True, encoding="utf-8")
+    assert p.returncode == 0, p.stdout + p.stderr
 
 
 def _run(out, rnd=1):
@@ -119,6 +125,7 @@ def test_after_reverts_then_remaining(tmp_path):
     # 2회차: 이전 결과에서 되돌려졌던 카드가 또 위반
     (out / "edit" / "handoff_r2.json").write_text(
         json.dumps({"findings": _f(), "dropped": []}, ensure_ascii=False), encoding="utf-8")
+    _backup(out, 2)  # 2회차 고치기 전 회차 백업(되돌린 카드)
     _write_card(out, "수온 안내다. 센서는 12대다.")
     p, r = _run(out, 2)
     assert p.returncode == 3
@@ -203,6 +210,7 @@ def test_last_round_first_violation_is_remaining(tmp_path):
     out = _setup(tmp_path, Q + " 센서는 12대다.", _f())
     (out / "edit" / "handoff_r2.json").write_text(
         json.dumps({"findings": _f(), "dropped": []}, ensure_ascii=False), encoding="utf-8")
+    _backup(out, 2)
     _write_card(out, "수온 안내다. 센서는 12대다.")
     p, r = _run(out, 2)
     assert p.returncode == 3

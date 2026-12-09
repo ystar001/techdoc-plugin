@@ -81,11 +81,11 @@ writer를 부르기 전에 **메인 세션이** 독자 용어 목록 `$OUTPUT_DI
   - `meaning`은 낱말의 일반적인 뜻 한 구절 — 수치·성능·효과 주장을 넣지 않는다. 기획서 용어표에 뜻이 있으면 그것(`source: plan`), 없으면 KeyRef 발췌의 정의(`keyref`), 둘 다 없고 뜻이 확실한 일반 용어만 `general`. 뜻이 확실하지 않으면 항목을 만들지 않는다.
   - `variants`는 같은 뜻으로 섞여 쓰이기 쉬운 다른 말. 기획서 용어표의 버릴 동의어를 `term`으로 삼거나 용어표의 용어를 `variants`에 넣지 않는다 — 부딪히는 항목은 qc가 빼고 알린다.
 - **기획서는 바꾸지 않는다.** 이 목록은 사용자가 승인한 목록이 아니라 기획서 용어표·`terms.yaml`보다 아래 층이다(다시 승인받을 일이 없다).
-- 만든 뒤 꼴을 확인한다 — 알림이 나오면 고쳐 다시 쓴다:
+- 만든 뒤 꼴을 확인한다 — 파일이 없거나 알림이 나오면(종료 1) 만들거나 고쳐 다시 쓴다:
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
-python -c "import sys; from pathlib import Path; from techdoc_core.edit.reader_terms import load_reader_terms; rows, notes = load_reader_terms(Path(sys.argv[1])); [print(n) for n in notes]; print(f'독자 용어 {len(rows)}개'); sys.exit(1 if notes else 0)" "$OUTPUT_DIR"
+python -c "import sys; from pathlib import Path; from techdoc_core.edit import READER_TERMS_FILE; from techdoc_core.edit.reader_terms import load_reader_terms; out = Path(sys.argv[1]); (out / READER_TERMS_FILE).is_file() or sys.exit('독자 용어 목록 없음: ' + str(out / READER_TERMS_FILE)); rows, notes = load_reader_terms(out); [print(n) for n in notes]; print(f'독자 용어 {len(rows)}개'); sys.exit(1 if notes else 0)" "$OUTPUT_DIR"
 ```
 
 - 병렬 writer **모두에게 같은 목록**을 넘긴다(아래 호출의 `독자 용어 목록`). 이미 목록이 있으면(재개·다시 쓰기) 새로 만들지 않고 그대로 넘긴다.
