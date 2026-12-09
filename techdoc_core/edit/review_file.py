@@ -1,0 +1,118 @@
+"""편집 판정 파일 꼴과 넘길 지적 가르기 (v1.14 Task 2).
+
+reviewer가 `<out>/edit/edit_review_r<N>.json`에 쓴 판정을 결정론으로 확인한다 — 꼴(pydantic)·훑음 빠짐·
+인용 확인. LLM 호출 0회.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel
+
+from techdoc_core.edit import EDIT_DIR
+from techdoc_core.edit.inventory import card_figures, card_summaries
+from techdoc_core.edit.preserve import card_text, numbers_in
+
+EDIT_KINDS = ("figure", "term", "production_word", "variant", "summary_condition")
+FIGURE_VERDICTS = ("판단 있음", "짜임 옮김", "값 옮김", "설명 없음")
+SUMMARY_VERDICTS = ("조건 보존", "조건 빠짐")
+
+
+class EditInput(BaseModel):
+    card_id: str
+    sha256: str
+
+
+class FigureJudgement(BaseModel):
+    card_id: str
+    figure: str
+    verdict: Literal[FIGURE_VERDICTS]
+    quote: str = ""
+
+
+class SummaryJudgement(BaseModel):
+    card_id: str
+    verdict: Literal[SUMMARY_VERDICTS]
+    missing: str | None = None
+    where: str | None = None
+
+
+class TermJudgement(BaseModel):
+    card_id: str
+    term: str
+    quote: str = ""
+    why: str = ""
+    gloss: str = ""
+
+
+class EditFinding(BaseModel):
+    id: str
+    kind: Literal[EDIT_KINDS]
+    target: str  # 카드 id
+    quote: str
+    why: str
+    fix: str
+    severity: Literal["high", "medium", "low"] = "high"
+
+
+class EditReview(BaseModel):
+    round: int
+    inputs: list[EditInput] = []
+    figures: list[FigureJudgement] = []
+    summaries: list[SummaryJudgement] = []
+    terms: list[TermJudgement] = []
+    findings: list[EditFinding] = []
+
+
+def edit_review_path(out_dir: Path, round_no: int) -> Path:
+    return Path(out_dir) / EDIT_DIR / f"edit_review_r{round_no}.json"
+
+
+def handoff_path(out_dir: Path, round_no: int) -> Path:
+    return Path(out_dir) / EDIT_DIR / f"handoff_r{round_no}.json"
+
+
+def missing_coverage(review: EditReview, cards: dict[str, dict]) -> list[str]:
+    """훑음에서 빠진 `카드 id·도표` 줄 목록 — 대상은 inputs의 카드(없으면 모든 카드)."""
+    ids = [i.card_id for i in review.inputs] or list(cards)
+    figs = {(j.card_id, j.figure) for j in review.figures}
+    sums = {j.card_id for j in review.summaries}
+    out: list[str] = []
+    for cid in ids:
+        card = cards.get(cid)
+        if card is None:
+            continue
+        for name in card_figures(card):
+            if (cid, name) not in figs:
+                out.append(f"{cid}·{name}")
+        for _s in card_summaries({**card, "card_id": cid}):
+            if cid not in sums:
+                out.append(f"{cid}·핵심요약")
+    return out
+
+
+def _squash(s: str) -> str:
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def split_findings(review: EditReview, cards: dict[str, dict]) -> tuple[list[dict], list[dict]]:
+    """(넘길 지적, 넘기지 않는 지적 `{id, why}`) — 인용이 카드 글에 없거나 fix가 원고에 없는 수치를 더하면 뺀다."""
+    keep: list[dict] = []
+    dropped: list[dict] = []
+    for f in review.findings:
+        card = cards.get(f.target)
+        if card is None:
+            dropped.append({"id": f.id, "why": f"대상 카드 {f.target!r}가 없음"})
+            continue
+        text = card_text(card)
+        if not f.quote.strip() or _squash(f.quote) not in _squash(text):
+            dropped.append({"id": f.id, "why": "인용이 대상 카드의 글에 글자 그대로 없음"})
+            continue
+        new = sorted(numbers_in(f.fix) - numbers_in(text))
+        if new:
+            dropped.append({"id": f.id, "why": "fix에 원고에 없는 수치가 있음: " + ", ".join(new)})
+            continue
+        keep.append(f.model_dump())
+    return keep, dropped
