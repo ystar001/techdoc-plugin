@@ -93,6 +93,8 @@ def test_v109_sees_reader_term(tmp_path):
                            "variants": [], "source": "general"}])
     res = _run(root, "V109")["results"][0]
     assert res["count"] == 1
+    (root / "output" / READER_TERMS_FILE).unlink()   # 목록이 없으면 같은 본문은 0건
+    assert _run(root, "V109")["results"][0]["count"] == 0
 
 
 def test_v93_variants_are_checklist_only():
@@ -122,3 +124,12 @@ def test_v94_not_exempted():
     m1.termbook, _ = merge_reader_terms(None, [_row("설계에 있어서", "겹침 시험")])
     assert len(v94_style_prohibitions(m0).findings) == 1
     assert len(v94_style_prohibitions(m1).findings) == 1
+
+
+def test_reader_rows_clash_only_with_ledger_not_each_other():
+    a = _row("대기", variants=["지연"])
+    b = _row("지연", variants=["대기"])
+    r1, n1 = merge_reader_terms(_book(), [a, b])
+    r2, n2 = merge_reader_terms(_book(), [b, a])
+    assert set(r1.terms) == set(r2.terms) == {"응답 시간", "대기", "지연"}
+    assert n1 == n2 == []

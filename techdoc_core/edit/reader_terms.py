@@ -46,6 +46,7 @@ def merge_reader_terms(book: TermBook | None,
     out = TermBook(terms=dict(book.terms) if book else {}, units=list(book.units) if book else [],
                    sources=list(book.sources) if book else [],
                    reader_variants={k: list(v) for k, v in (book.reader_variants if book else {}).items()})
+    ledger = set(book.terms) if book else set()  # 충돌은 대장 항목과만 본다(목록 순서에 좌우되지 않게)
     rejected = out.rejected_index()
     notes: list[str] = []
     added = False
@@ -55,7 +56,7 @@ def merge_reader_terms(book: TermBook | None,
         if row.term in rejected:
             notes.append(f"독자 용어 「{row.term}」 — 대장이 버린 말(핵심어 「{rejected[row.term]}」)이라 뺌")
             continue
-        clash = next((v for v in row.variants if v in out.terms), None)
+        clash = next((v for v in row.variants if v in ledger), None)
         if clash is not None:
             notes.append(f"독자 용어 「{row.term}」 — 다른 말 「{clash}」이 대장 핵심어라 뺌")
             continue
