@@ -67,16 +67,117 @@ def run_review(doc: Path, round_no: int) -> int:
     return 0
 
 
+def _squash(s: str) -> str:
+    return " ".join(s.split())
+
+
+def _read_json(path: Path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def run_after(doc: Path, round_no: int) -> int:
+    """넘긴 지적마다 고침·kept·남음을 가르고, 카드마다 보존 대조 — 위반이면 백업으로 되돌린다."""
+    from techdoc_core.edit import EDIT_DIR
+    from techdoc_core.edit.preserve import (
+        card_text,
+        chapter_text_of,
+        chart_numbers_of,
+        check_preserve,
+        latest_backup,
+        restore_backup,
+    )
+    from techdoc_core.edit.review_file import handoff_path
+    from techdoc_core.qc.adapters import _load_cards
+
+    handoff = _read_json(handoff_path(doc, round_no), None)
+    if not isinstance(handoff, dict) or not isinstance(handoff.get("findings"), list):
+        print(f"[ERR] handoff_r{round_no}.json을 읽지 못함", file=sys.stderr)
+        return 4
+    findings = handoff["findings"]
+    kept_in = _read_json(doc / EDIT_DIR / f"kept_r{round_no}.json", {})
+    prev = _read_json(doc / EDIT_DIR / f"edit_result_r{round_no - 1}.json", {}) if round_no > 1 else {}
+    prev_restored = set((prev.get("restored") or {}) if isinstance(prev, dict) else {})
+
+    errors: list[str] = []
+    cards = _load_cards(Path(doc) / "cards", errors)
+    fixed: list[str] = []
+    kept: dict[str, str] = {}
+    unfixed: dict[str, list[str]] = {}  # 카드 id -> 아직 안 고친 지적 id (kept 아님)
+    by_card: dict[str, list[dict]] = {}
+    for f in findings:
+        fid, target = str(f["id"]), str(f["target"])
+        by_card.setdefault(target, []).append(f)
+        card = cards.get(target)
+        text = card_text(card) if card else ""
+        if card is None or _squash(str(f["quote"])) not in _squash(text):
+            fixed.append(fid)
+        elif fid in kept_in:
+            kept[fid] = str(kept_in[fid])
+        else:
+            unfixed.setdefault(target, []).append(fid)
+
+    retry: list[str] = []
+    remaining: list[str] = [i for ids in unfixed.values() for i in ids]
+    restored: dict[str, list[str]] = {}
+    for cid, fs in by_card.items():
+        card = cards.get(cid)
+        backup = latest_backup(doc, cid)
+        if card is None or backup is None:
+            continue
+        before = _read_json(backup, None)
+        if not isinstance(before, dict):
+            continue
+        restored_flag = any(f["kind"] == "summary_condition" and str(f["id"]) in fixed for f in fs)
+        bad = check_preserve(before, card, chart_numbers=chart_numbers_of(doc, cid),
+                             chapter_text=chapter_text_of(cards, cid), summary_restored=restored_flag)
+        if not bad:
+            continue
+        restore_backup(doc, cid)
+        restored[cid] = bad
+        ids = [str(f["id"]) for f in fs]
+        for i in ids:
+            if i in fixed:
+                fixed.remove(i)
+            kept.pop(i, None)
+        if cid in prev_restored:
+            remaining += [i for i in ids if i not in remaining]
+        else:
+            retry += ids
+            remaining = [i for i in remaining if i not in ids]
+    result = {"fixed": fixed, "kept": kept, "retry": retry, "remaining": remaining, "restored": restored}
+    out = doc / EDIT_DIR / f"edit_result_r{round_no}.json"
+    out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[고침 확인] 고침 {len(fixed)} · kept {len(kept)} · 재시도 {len(retry)} · 남음 {len(remaining)}"
+          f" · 되돌림 {len(restored)} → {out}")
+    for cid, bad in restored.items():
+        print(f"  되돌림 {cid}: " + "; ".join(bad))
+    return 3 if (retry or remaining) else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ensure_utf8_streams()
     ap = argparse.ArgumentParser(prog="edit_check", description="편집 검토 판정 확인")
     ap.add_argument("--doc", required=True, help="출력 폴더(cards/·edit/가 있는 곳)")
-    ap.add_argument("--round", type=int, required=True, dest="round_no", help="검토 회차")
+    ap.add_argument("--round", type=int, default=None, dest="round_no", help="검토 회차")
     ap.add_argument("--review", action="store_true", help="판정 파일 확인(훑음·인용)")
+    ap.add_argument("--after", action="store_true", help="고침·보존 확인(되돌림)")
+    ap.add_argument("--status", action="store_true", help="편집 순환 상태 한 줄(none|in_progress|done)")
     args = ap.parse_args(argv)
-    if not args.review:
-        print("[ERR] 동작을 고르세요: --review", file=sys.stderr)
+    if args.status:
+        from techdoc_core.edit.preserve import edit_status
+        print(edit_status(Path(args.doc)))
+        return 0
+    if not (args.review or args.after):
+        print("[ERR] 동작을 고르세요: --review · --after · --status", file=sys.stderr)
         return 2
+    if args.round_no is None:
+        print("[ERR] --round N이 필요합니다", file=sys.stderr)
+        return 2
+    if args.after:
+        return run_after(Path(args.doc), args.round_no)
     return run_review(Path(args.doc), args.round_no)
 
 
