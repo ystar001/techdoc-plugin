@@ -96,3 +96,11 @@ def test_v87_prod_word_boundaries_review():
     for bad in ("C2장에서 다룬다.", "A1장과 같다.", "B3장의 값이다.", "앞은 C2장.",
                 "기획에서 정한 대로 한다.", "이번 자료에서 보듯", "본조사에서 확인했다."):
         assert len(_prod(bad + "\n")) == 1, bad
+
+
+def test_v87_prod_word_double_josa():
+    """Task 6 리뷰 2회차 — 겹 조사(에서는·에서도)도 세 갈래 모두 잡는다."""
+    for bad in ("C2장에서는 다룬다.", "C2장에서도 다룬다.", "이번 자료에서는 보듯", "본조사에서도 확인했다.",
+                "기획에서는 정한 대로 한다."):
+        assert len(_prod(bad + "\n")) == 1, bad
+    assert _prod("A1장비는 새것이다.\n") == []
