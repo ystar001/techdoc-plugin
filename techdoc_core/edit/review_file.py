@@ -5,6 +5,7 @@ reviewer가 `<out>/edit/edit_review_r<N>.json`에 쓴 판정을 결정론으로 
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Literal
@@ -74,9 +75,26 @@ def handoff_path(out_dir: Path, round_no: int) -> Path:
     return Path(out_dir) / EDIT_DIR / f"handoff_r{round_no}.json"
 
 
-def missing_coverage(review: EditReview, cards: dict[str, dict]) -> list[str]:
-    """훑음에서 빠진 `카드 id·도표` 줄 목록 — 대상은 inputs의 카드(없으면 모든 카드)."""
-    ids = [i.card_id for i in review.inputs] or list(cards)
+def coverage_targets(out_dir: Path, round_no: int, cards: dict[str, dict]) -> list[str]:
+    """훑음 대상 카드 — reviewer가 쓴 inputs와 무관하게 정한다.
+
+    1회차는 cards/의 모든 카드. 2회차부터는 직전 회차 handoff의 지적 대상 카드(작성자가 고친 카드),
+    직전 handoff가 없거나 못 읽으면 모든 카드.
+    """
+    if round_no >= 2:
+        prev = handoff_path(out_dir, round_no - 1)
+        try:
+            data = json.loads(prev.read_text(encoding="utf-8"))
+            tg = {str(f["target"]) for f in data["findings"]}
+            return [cid for cid in cards if cid in tg]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return list(cards)
+
+
+def missing_coverage(review: EditReview, cards: dict[str, dict], targets: list[str]) -> list[str]:
+    """훑음에서 빠진 `카드 id·도표` 줄 목록 — 대상 `targets`는 디스크 카드에서 정한다(coverage_targets)."""
+    ids = targets
     figs = {(j.card_id, j.figure) for j in review.figures}
     sums = {j.card_id for j in review.summaries}
     out: list[str] = []

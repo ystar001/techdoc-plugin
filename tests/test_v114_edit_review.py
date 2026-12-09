@@ -143,3 +143,34 @@ def test_card_text_collects_card_fields():
     c["figures"] = [{"path": "a.png", "caption": "그림 1.1-1. 흐름도"}]
     t = card_text(c)
     assert "관측 항목과 주기" in t and "수온을 10분마다 잰다" in t and "흐름도" in t
+
+
+def test_round1_targets_all_cards_not_inputs(tmp_path):
+    """inputs에서 카드를 빼도 1회차 훑음은 그 카드의 도표 판정을 요구한다."""
+    out = _out(tmp_path, _card(), _review(figures=[], summaries=[]))
+    rv = json.loads((out / "edit" / "edit_review_r1.json").read_text(encoding="utf-8"))
+    rv["inputs"] = []
+    (out / "edit" / "edit_review_r1.json").write_text(json.dumps(rv, ensure_ascii=False), encoding="utf-8")
+    code, text = _run(out)
+    assert code == 1 and "표 1.1-1" in text
+
+
+def test_round2_targets_only_previous_handoff_cards(tmp_path):
+    out = _out(tmp_path, _card(), _review(figures=[], summaries=[]))
+    (out / "edit" / "edit_review_r2.json").write_text(
+        json.dumps(_review(figures=[], summaries=[]) | {"round": 2}, ensure_ascii=False), encoding="utf-8")
+    (out / "edit" / "handoff_r1.json").write_text(
+        json.dumps({"findings": [], "dropped": []}), encoding="utf-8")
+    code, _ = _run(out, 2)
+    assert code == 0
+    (out / "edit" / "handoff_r1.json").write_text(
+        json.dumps({"findings": [_finding()], "dropped": []}, ensure_ascii=False), encoding="utf-8")
+    code, _ = _run(out, 2)
+    assert code == 1
+
+
+def test_inputs_unknown_card_exit4(tmp_path):
+    rv = _review()
+    rv["inputs"].append({"card_id": "9.9", "sha256": "0"})
+    code, _ = _run(_out(tmp_path, _card(), rv))
+    assert code == 4

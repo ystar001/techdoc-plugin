@@ -5,6 +5,7 @@
 
 `<out>/edit/edit_review_r<N>.json`을 읽어 ① 꼴(pydantic) ② 훑음(카드마다 도표·핵심요약 판정이 다 있는지)
 ③ 인용 확인(지적의 인용이 그 카드 글에 글자 그대로 있는지, fix가 원고에 없는 수치를 더하지 않는지)을 본다.
+훑음 대상은 1회차 = 모든 카드, 2회차부터 = 직전 handoff의 지적 대상 카드(없으면 모든 카드).
 통과하면 넘길 지적만 `<out>/edit/handoff_r<N>.json`(`{"findings": [...], "dropped": [{id, why}]}`)에 쓴다.
 
 종료 코드: 0 통과 · 1 훑음 빠짐(빠진 `카드 id·도표`를 한 줄씩) · 2 인자 오류 · 4 파일 꼴·읽기 오류.
@@ -25,6 +26,7 @@ from scripts._cli_utf8 import ensure_utf8_streams
 def run_review(doc: Path, round_no: int) -> int:
     from techdoc_core.edit.review_file import (
         EditReview,
+        coverage_targets,
         edit_review_path,
         handoff_path,
         missing_coverage,
@@ -50,7 +52,7 @@ def run_review(doc: Path, round_no: int) -> int:
             print(f"[ERR] inputs의 카드 {inp.card_id!r}가 cards/에 없음", file=sys.stderr)
             return 4
 
-    missing = missing_coverage(review, cards)
+    missing = missing_coverage(review, cards, coverage_targets(doc, round_no, cards))
     if missing:
         print(f"[훑음 빠짐] {len(missing)}건 — 판정에 없는 카드·도표:")
         for line in missing:
