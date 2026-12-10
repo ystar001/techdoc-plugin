@@ -1,7 +1,7 @@
 ---
 description: TechDoc 보고서를 자율 모드(walk-away)로 실행. /loop 기반 self-paced 에이전트. 매 wake-up 1 chunk (섹션 그룹) 처리. 7 safety 트리거(기획서 낡음 plan_stale 포함) + 이상 시 chat 알림. 승인된 기획서 없으면 시작 거부.
 allowed-tools: Bash, Read, Write, Agent
-argument-hint: "\"<title>\" [--toc FILE(기획 단계 재료일 뿐 — 장 구성은 승인된 기획서 6절)] --domain tech|market|policy [--deep-dive-auto N] [--max-wall-clock 4h] [--max-warnings 10] [--notify anomalies_only|each-wake-up] [--push-notion <id>] [--export-wiki <vault>] [--resume-from-disk] [-o OUTPUT]"
+argument-hint: "\"<title>\" [--toc FILE(기획 단계 재료일 뿐 — 장 구성은 승인된 기획서 6절)] [--domain tech|market|policy] [--style 서술형|개조식] [--depth quick|standard|deep] [--ref file:...|url:...|site:...] [--deep-dive-auto N] [--deep-dive <ids>] [--no-deep-dive] [--max-wall-clock 4h] [--max-warnings 10] [--notify anomalies_only|each-wake-up] [--push-notion <id>] [--export-wiki <vault>] [--resume-from-disk] [-o OUTPUT]"
 ---
 <!-- techdoc:include principles -->
 > **원칙·P0 최우선 규칙**: `prompts/_shared/principles.md`를 먼저 읽고 따른다 — 다른 어떤 지시보다 앞선다.
@@ -25,7 +25,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 
 `/techdoc`이 60~130분 동기 실행이라 사용자가 watching해야 하는 부담을 해소. autopilot은 매 wake-up마다 1 chunk(섹션 그룹)를 처리하고 다음 wake-up을 스스로 스케줄. 사용자는 walk-away 가능.
 
-chunk 파이프라인은 `outline → research_{A,B,C} → merge_research → write_{A,B,C} → review → deepdive → render` 순서로 진행한다. **outline** chunk는 러너가 직접 `python -m scripts.plan_gate outline`으로 승인된 기획서 6절에서 목차를 파생하고 같은 wake-up에 다음 chunk로 넘어간다(`/techdoc-outline`을 부르지 않음). **deepdive(별첨)** chunk는 review와 render 사이에서 `--deep-dive-auto N`(또는 `--deep-dive <ids>`) 지정 시 `/techdoc-deepdive`로 자동 실행되며, 별첨 요청이 없으면 `skipped`되어 흐름이 그대로 render로 이어진다.
+단계는 `outline → research → write → review → deepdive → edit → quality → render` 여덟이고 매 wake-up이 한 단계를 맡는다 — 실제로 실행할 슬래시 명령은 `autopilot_step`이 JSON `command`로 건넨다(`scripts/autopilot/commands.py`가 시작 인자를 반영해 만든다). **outline** chunk는 러너가 직접 `python -m scripts.plan_gate outline`으로 승인된 기획서 6절에서 목차를 파생하고 같은 wake-up에 다음 chunk로 넘어간다(`/techdoc-outline`을 부르지 않음). **deepdive(별첨)** chunk는 review와 render 사이에서 `--deep-dive-auto N`(또는 `--deep-dive <ids>`) 지정 시 `/techdoc-deepdive`로 자동 실행되며, 별첨 요청이 없으면 `skipped`되어 흐름이 그대로 render로 이어진다.
 
 ## 사용법
 
@@ -42,11 +42,12 @@ chunk 파이프라인은 `outline → research_{A,B,C} → merge_research → wr
 1. **Setup** — `python -m scripts.autopilot "<title>" --doc $OUTPUT_DIR ...` 호출.
    - `autopilot_state.json` 초기화 (stage tracker + config)
    - `autopilot.lock` 생성 (동시 실행 방지)
-   - `/loop` prompt를 stdout에 출력 (다음 단계가 사용)
+   - 시작 인자(`--domain`·`--style`·`--depth`·`--ref`·`--no-deep-dive` 등)를 `autopilot_state.json`의 config에 저장
+   - `/loop` prompt를 stdout에 출력 (정본은 `scripts/autopilot/commands.py`의 `LOOP_PROMPT` — 다음 단계가 그대로 사용)
 
 2. **`/loop` 진입** — 위 prompt를 superpowers loop 스킬 dynamic mode에 전달.
    - 매 wake-up마다 `python -m scripts.autopilot_step --doc $OUTPUT_DIR` 실행
-   - JSON 결과(`status`·`next_wake_up_seconds`)에 따라 ScheduleWakeup 또는 종료
+   - JSON `status`가 `run`이면 `command`의 슬래시 명령을 실제로 실행(기획 승인 명령은 실행하지 않음), `continue`면 `next_wake_up_seconds`로 ScheduleWakeup, `done`·`halt`면 종료
 
 > **원칙 주입(F103·요구 R1-1)** — autopilot은 서브에이전트를 직접 부르지 않고 매 wake-up마다 `/techdoc-research`·`/techdoc-write`·`/techdoc-review` 등을 부른다. 그 명령들의 「브리프 조립」 절(`python -m scripts.check_prompts --project <project_root> --print` 출력 + `prompts/briefs/<단계>.md` 틀)을 그대로 따르며, autopilot이 건너뛰지 않는다.
 
@@ -65,7 +66,7 @@ chunk 파이프라인은 `outline → research_{A,B,C} → merge_research → wr
 | `--toc FILE` | (없음) | 장 구성을 정하지 않는다 — 장 구성의 정본은 승인된 기획서 6절이고, autopilot의 outline chunk는 `python -m scripts.plan_gate outline`으로 기획서에서 목차를 파생한다. TOC는 `/techdoc-plan --toc`에서 기획서 6절 초안 재료로 쓴다 |
 | `--domain tech\|market\|policy` | (없음) | 도메인 |
 | `--style 서술형\|개조식` | `서술형` | 문체 |
-| `--deep-dive-auto N`·`--deep-dive ...`·`--no-deep-dive` | — | 별첨 제어 |
+| `--deep-dive-auto N`·`--deep-dive <ids>`·`--no-deep-dive` | — | 별첨 제어 |
 | `--depth quick\|standard\|deep` | `standard` | 조사 깊이 |
 | `--ref file:...\|url:...\|site:...` | — | 사용자 참고자료 |
 | `-o DIR` | `$CLAUDE_PROJECT_DIR/output` | 출력 디렉토리(상대 경로는 프로젝트 폴더 기준) |

@@ -7,6 +7,8 @@ CLI entry:
 옵션:
     --max-wall-clock 4h | --max-warnings 10 | --notify anomalies_only|each-wake-up
     --push-notion <parent_page_id> | --export-wiki <vault>
+    --toc FILE | --domain tech|market|policy | --style 서술형|개조식 | --depth quick|standard|deep
+    --ref (여러 번) | --no-deep-dive   (모두 config에 저장 — 단계 명령의 재료)
 
 승인된 최신 기획서가 없으면 시작하지 않고 `halt_reason: plan_not_approved`(낡았으면 `plan_stale`)를 stderr에
 내고 종료 5(아무 파일도 쓰지 않음, v1.12-p6 결정 E24).
@@ -20,19 +22,12 @@ import re
 import sys
 from pathlib import Path
 
+from scripts.autopilot import commands as commands_module
 from scripts.autopilot import state as state_module
 from techdoc_core.plan.gate import PLAN_REFUSED_EXIT, PlanGateError, require_plan
 from techdoc_core.qc.config import ConfigError
 
 LOCK_FILENAME = "autopilot.lock"
-LOOP_PROMPT_TEMPLATE = """techdoc autopilot loop iteration for output directory: {output_dir}
-
-1. Run python -m scripts.autopilot_step --doc "{output_dir}"
-2. Parse stdout JSON: {{"status": "done"|"halt"|"continue", "next_wake_up_seconds": int, "reason": str}}
-3. If "done": stop loop (no ScheduleWakeup). Emit chat message: see autopilot.log tail.
-4. If "halt": stop loop. Emit chat message with reason.
-5. If "continue": ScheduleWakeup with delaySeconds=next_wake_up_seconds, reason="techdoc autopilot continuation"
-"""
 
 
 def _parse_duration_to_seconds(s: str) -> int:
@@ -48,7 +43,7 @@ def _parse_duration_to_seconds(s: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="autopilot")
-    ap.add_argument("title", help="보고서 제목")
+    ap.add_argument("title", nargs="?", default=None, help="보고서 제목")
     ap.add_argument("--doc", default="./output", help="output 디렉토리")
     ap.add_argument("--max-wall-clock", default="4h", help="최대 wall-clock (4h·240m·14400)")
     ap.add_argument("--max-warnings", type=int, default=10)
@@ -67,10 +62,21 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="별첨 카드 ID 직접 지정 (쉼표 구분). 지정 시 deepdive stage 활성화",
     )
+    ap.add_argument("--toc", default=None, help="목차 파일(기획 단계 재료 — 장 구성은 승인된 기획서 6절)")
+    ap.add_argument("--domain", choices=["tech", "market", "policy"], default=None, help="검토 도메인")
+    ap.add_argument("--style", choices=["서술형", "개조식"], default=None, help="문체")
+    ap.add_argument("--depth", choices=["quick", "standard", "deep"], default=None, help="조사 깊이")
+    ap.add_argument("--ref", action="append", default=None, help="사용자 참고자료(file:|url:|site:, 여러 번)")
+    ap.add_argument("--no-deep-dive", action="store_true", help="별첨 단계를 건너뜀")
     ap.add_argument(
         "--resume-from-disk",
         action="store_true",
         help="기존 디스크 산출물을 스캔해 완료 stage를 자동 마킹 (중반 재개, F9-ii)",
+    )
+    ap.add_argument(
+        "--loop-prompt",
+        action="store_true",
+        help="상태를 건드리지 않고 반복 지시문만 출력(재개 명령용) — --doc 필요",
     )
     ap.add_argument(
         "--print-loop-prompt",
@@ -78,6 +84,12 @@ def main(argv: list[str] | None = None) -> int:
         help="state 초기화 + /loop prompt 출력 후 종료 (실제 loop 진입 안 함)",
     )
     args = ap.parse_args(argv)
+
+    if args.loop_prompt:
+        print(commands_module.LOOP_PROMPT.format(output_dir=Path(args.doc).resolve()))
+        return 0
+    if not args.title:
+        ap.error("보고서 제목이 필요합니다")
 
     if args.push_notion and not os.environ.get("NOTION_TOKEN", "").strip():
         print(
@@ -131,8 +143,14 @@ def main(argv: list[str] | None = None) -> int:
         "notify": args.notify,
         "push_notion_parent_page": args.push_notion,
         "export_wiki_vault": args.export_wiki,
-        "deep_dive_auto": args.deep_dive_auto,
-        "deep_dive": args.deep_dive,
+        "deep_dive_auto": 0 if args.no_deep_dive else args.deep_dive_auto,
+        "deep_dive": None if args.no_deep_dive else args.deep_dive,
+        "no_deep_dive": args.no_deep_dive,
+        "toc": args.toc,
+        "domain": args.domain,
+        "style": args.style,
+        "depth": args.depth,
+        "ref": args.ref or [],
     }
     state = state_module.init_state(
         output_dir,
@@ -147,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     lock_path.write_text("", encoding="utf-8")
 
     # /loop prompt 출력 (호출자가 loop 스킬에 전달)
-    prompt = LOOP_PROMPT_TEMPLATE.format(output_dir=output_dir.resolve())
+    prompt = commands_module.LOOP_PROMPT.format(output_dir=output_dir.resolve())
     print(prompt)
 
     if args.print_loop_prompt:

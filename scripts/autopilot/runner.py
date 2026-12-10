@@ -21,7 +21,7 @@ from scripts.autopilot import chunks, notify, triggers
 from scripts.autopilot import state as state_module
 from techdoc_core.plan.gate import PlanGateError, require_plan
 
-__all__ = ["CHUNK_TO_COMMAND_HINT", "default_dispatcher", "run_iteration"]
+__all__ = ["run_iteration"]
 
 
 def _cleanup_lock(output_dir: Path) -> None:
@@ -190,44 +190,3 @@ def run_iteration(
     next_wake = 1200 if result_status == "rate_limited" else 60  # 20분 대기(quota) vs 즉시
 
     return {"status": "continue", "next_wake_up_seconds": next_wake}
-
-
-# ---------------------------------------------------------------------------
-# Chunk → 슬래시 명령 매핑 (메인 loop prompt가 실행)
-# ---------------------------------------------------------------------------
-
-CHUNK_TO_COMMAND_HINT: dict[str, str] = {
-    "outline": "python -m scripts.plan_gate outline --doc <out> (러너가 직접 — 승인된 기획서 6절에서 파생)",
-    "research": "/techdoc-research (명령 안에서 셋을 병렬로 돌림)",
-    "write": "/techdoc-write (명령 안에서 셋을 병렬로 돌림)",
-    "review": "/techdoc-review --domain <값>",
-    "deepdive": "/techdoc-deepdive (importance=high 카드 자동 선정, --deep-dive-auto N)",
-    "edit": "/techdoc-review --domain prose",
-    "quality": "python -m scripts.check_quality <out> (러너가 직접)",
-    "render": "/techdoc-render",
-}
-
-
-def default_dispatcher(chunk_id: str, output_dir: Path) -> dict:
-    """기본 dispatcher — MVP에서는 hint 반환만 (실제 LLM 작업은 loop prompt가 처리).
-
-    Future v1.3.x: 메인 loop prompt가 이 hint를 받아 슬래시 명령 invoke + result 기록.
-    """
-    hint = CHUNK_TO_COMMAND_HINT.get(chunk_id, "")
-    out = {
-        "result": "success",  # MVP — 실제 실행 결과는 loop prompt에서 갱신
-        "duration_s": 0,
-        "quality_fail": 0,
-        "quality_warn": 0,
-        "command_hint": hint,
-    }
-    # 단계 규칙 묶음(k11) — 같은 실행의 chunk는 같은 brief를 다시 쓴다. compile이 실패해도 chunk는 막지 않는다
-    # (영수증이 없으면 qc PLG-brief가 경고만 낸다)
-    try:
-        brief = chunks.chunk_brief(output_dir, chunk_id)
-    except Exception as e:  # 규칙 묶음 오류로 autopilot을 멈추지 않는다
-        out["brief_error"] = str(e)
-    else:
-        if brief is not None:
-            out["brief_path"] = str(brief.path)
-    return out

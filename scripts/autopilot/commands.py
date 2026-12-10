@@ -1,0 +1,116 @@
+"""자율 모드 단계별 실제 슬래시 명령과 반복 지시문 (v1.14, 설계 10.1·10.2) — 한 곳.
+
+`stage_command`가 단계마다 wake-up이 실행할 슬래시 명령 한 줄(또는 둘)을 만든다. 스크립트가 직접 하는
+단계(outline·quality)는 None. 인자는 각 `commands/techdoc-*.md` argument-hint에 있는 것만 쓴다.
+`LOOP_PROMPT`는 반복 지시문의 유일한 정본 — 시작 스크립트·재개 명령이 이것을 출력한다. LLM 호출 0회.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+# 시작 인자 중 config에 저장하는 키(명령 문서 인자표와 같은 뜻)
+START_ARG_KEYS = ("toc", "domain", "style", "depth", "ref", "no_deep_dive")
+
+LOOP_PROMPT = """techdoc autopilot loop iteration for output directory: {output_dir}
+
+1. python -m scripts.autopilot_step --doc "{output_dir}" 를 실행한다(플러그인 폴더에서).
+2. stdout JSON의 status를 읽는다.
+   - "run": command 값의 슬래시 명령을 그대로 실제 실행한다. 그 명령이 사용자 확인을 물으면 기본값으로 진행한다.
+     기획 승인 명령은 어떤 경우에도 실행하지 않는다(승인은 사용자 전용). 명령이 끝나면(성공·실패 무관) ScheduleWakeup
+     delaySeconds=60, reason="techdoc autopilot continuation".
+   - "continue": ScheduleWakeup delaySeconds=next_wake_up_seconds, reason="techdoc autopilot continuation".
+   - "done" 또는 "halt": 루프를 멈추고 reason·autopilot.log 끝부분을 사용자에게 보고한다.
+"""
+
+
+def _q(path: Path | str) -> str:
+    return f'"{path}"'
+
+
+def _read_json(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def deepdive_targets(out_dir: Path, config: dict) -> list[str]:
+    """별첨 대상 카드 id 목록 — `--deep-dive` 지정이 있으면 그것, 아니면 importance=high 카드 앞에서 N개."""
+    explicit = [t.strip() for t in str(config.get("deep_dive") or "").split(",") if t.strip()]
+    if explicit:
+        return explicit
+    n = int(config.get("deep_dive_auto") or 0)
+    if n <= 0:
+        return []
+    cards = Path(out_dir) / "cards"
+    found: list[str] = []
+    for f in sorted(cards.glob("*_card.json")) if cards.is_dir() else []:
+        data = _read_json(f)
+        if isinstance(data, dict) and data.get("importance") == "high":
+            found.append(str(data.get("id") or f.name[: -len("_card.json")]))
+    return found[:n]
+
+
+def _appendix_done_sources(out_dir: Path) -> set[str]:
+    data = _read_json(Path(out_dir) / "writer_state.json")
+    done: set[str] = set()
+    for a in (data or {}).get("appendices") or [] if isinstance(data, dict) else []:
+        if not isinstance(a, dict) or not a.get("id"):
+            continue
+        if (Path(out_dir) / "cards" / f"{a['id']}.L1_card.json").is_file():
+            done.add(str(a.get("source_card_id") or a["id"]))
+            done.add(str(a["id"]))
+    return done
+
+
+def _refs_args(refs) -> list[str]:
+    if not refs:
+        return []
+    items = [refs] if isinstance(refs, str) else list(refs)
+    return [f"--ref {_q(r)}" if " " in str(r) else f"--ref {r}" for r in items]
+
+
+def stage_command(stage: str, out_dir: Path, config: dict) -> str | None:
+    """단계에서 실행할 슬래시 명령. outline·quality(스크립트가 직접)와 실행할 것이 없는 deepdive는 None."""
+    out = Path(out_dir)
+    config = config or {}
+    outline = _q(out / "draft_outline.json")
+    refs = _q(out / "reference_list.json")
+    o = f"-o {_q(out)}"
+    if stage == "research":
+        parts = [f"/techdoc-research --outline {outline}"]
+        if config.get("depth"):
+            parts.append(f"--depth {config['depth']}")
+        parts += _refs_args(config.get("ref"))
+        return " ".join([*parts, o])
+    if stage == "write":
+        parts = [f"/techdoc-write --outline {outline} --refs {refs}"]
+        if config.get("style"):
+            parts.append(f"--style {config['style']}")
+        return " ".join([*parts, o])
+    if stage == "review":
+        domain = config.get("domain")
+        if not domain:
+            return None
+        return f"/techdoc-review --input {_q(out)} --refs {refs} --domain {domain} {o}"
+    if stage == "deepdive":
+        if config.get("no_deep_dive"):
+            return None
+        done = _appendix_done_sources(out)
+        for t in deepdive_targets(out, config):
+            if t not in done:
+                return f"/techdoc-deepdive {t} {o}"
+        return None
+    if stage == "edit":
+        return f"/techdoc-review --input {_q(out)} --refs {refs} --domain prose {o}"
+    if stage == "render":
+        lines = [f"/techdoc-render --cards-dir {_q(out / 'cards')} --refs {refs} {o}"]
+        if config.get("push_notion_parent_page"):
+            lines.append(
+                f"/techdoc-export-notion --parent-page {config['push_notion_parent_page']} --doc {_q(out)}")
+        if config.get("export_wiki_vault"):
+            lines.append(f"/techdoc-export-wiki --vault {_q(config['export_wiki_vault'])} --doc {_q(out)}")
+        return "\n".join(lines)
+    return None

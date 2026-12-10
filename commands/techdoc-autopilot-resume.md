@@ -63,14 +63,8 @@ if lock_path.exists():
 print(f'resume: halt_reason \"{prev}\" 클리어. /loop 재진입 진행.')
 "
 
-# /loop prompt 출력 (autopilot.py와 같은 형식)
-LOOP_PROMPT="techdoc autopilot loop iteration for output directory: $OUT
-
-1. Run python -m scripts.autopilot_step --doc \"$OUT\"
-2. Parse stdout JSON: status, next_wake_up_seconds, reason
-3. If \"done\" or \"halt\": stop loop.
-4. If \"continue\": ScheduleWakeup with delaySeconds=next_wake_up_seconds, reason=\"techdoc autopilot continuation\"
-"
-echo "$LOOP_PROMPT"
-echo "위 prompt를 /loop dynamic mode로 전달하세요."
+# /loop prompt 출력 — 반복 지시문은 한 곳(scripts/autopilot/commands.py)에서만 만든다
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.autopilot --loop-prompt --doc "$OUT"
+echo "위 출력(prompt)을 /loop dynamic mode로 전달하세요."
 ```

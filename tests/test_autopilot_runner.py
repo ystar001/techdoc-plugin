@@ -81,41 +81,6 @@ def test_run_iteration_rate_limited_uses_longer_delay(tmp_path):
     assert result["next_wake_up_seconds"] >= 1200
 
 
-def test_default_dispatcher_returns_command_hint(tmp_path):
-    """기본 dispatcher는 chunk_id에 매핑된 명령 hint 반환."""
-    from scripts.autopilot.runner import default_dispatcher
-
-    result = default_dispatcher("outline", tmp_path)
-    assert "result" in result
-    assert "command_hint" in result or result["result"] in ("success", "partial", "failure", "rate_limited")
-
-
-def test_run_iteration_with_default_dispatcher_records_attempt(tmp_path):
-    """default_dispatcher 사용 시에도 state 갱신 동작."""
-    from scripts.autopilot.runner import default_dispatcher, run_iteration
-    from scripts.autopilot.state import init_state, save_state
-
-    state = init_state(tmp_path, title="T", config={}, num_section_groups=2)
-    save_state(tmp_path, state)
-
-    result = run_iteration(tmp_path, dispatcher=default_dispatcher)
-    assert result["status"] == "continue"
-    saved = json.loads((tmp_path / "autopilot_state.json").read_text(encoding="utf-8"))
-    assert len(saved["wake_ups"]) == 1
-
-
-# ---------------------------------------------------------------------------
-# F9-i: deepdive command hint
-# ---------------------------------------------------------------------------
-
-
-def test_deepdive_command_hint_present():
-    from scripts.autopilot.runner import CHUNK_TO_COMMAND_HINT
-
-    assert "deepdive" in CHUNK_TO_COMMAND_HINT
-    assert "techdoc-deepdive" in CHUNK_TO_COMMAND_HINT["deepdive"]
-
-
 # ---------------------------------------------------------------------------
 # Task 10: autopilot.py CLI entry
 # ---------------------------------------------------------------------------
