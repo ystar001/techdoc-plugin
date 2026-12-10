@@ -213,6 +213,7 @@ def run_after(doc: Path, round_no: int) -> int:
         check_preserve,
         check_preserve_detail,
         edit_backup_path,
+        numbers_with_findings,
         quote_sentences,
         revert_fields,
         sentence_stream,
@@ -288,6 +289,7 @@ def run_after(doc: Path, round_no: int) -> int:
     restored: dict[str, dict] = {}
     unverified: dict[str, str] = {}
     befores: dict[str, dict] = {}
+    excused_nums: dict[str, dict[str, str]] = {}   # 카드 → {지적 문장과 함께 지운 수치: 지적 id}
     for cid, fs in by_card.items():
         card = cards.get(cid)
         backup = edit_backup_path(doc, cid, round_no, cdir)  # 회차 백업만 — 작성자가 더 만든 백업은 기준이 아니다
@@ -325,8 +327,11 @@ def run_after(doc: Path, round_no: int) -> int:
             else:
                 status[i], why[i] = "remaining", "문장 그대로 — 지적 자리의 문장이 고치기 전과 같다"
         restored_flag = any(f["kind"] == "summary_condition" and status[str(f["id"])] == "fixed" for f in fs)
+        excused = numbers_with_findings(before, card, fs)   # 지적 문장과 함께 지운 수치(측정 3)
+        if excused:
+            excused_nums[cid] = excused
         kw = {"chart_numbers": chart_numbers_of(doc, cid), "chapter_text": chapter_text_of(cards, cid),
-              "summary_restored": restored_flag}
+              "summary_restored": restored_flag, "excused_numbers": set(excused)}
         detail = check_preserve_detail(before, card, **kw)
         if not detail:
             continue
@@ -384,7 +389,7 @@ def run_after(doc: Path, round_no: int) -> int:
             after_hashes[cid] = hashlib.sha256(cf.read_bytes()).hexdigest()
     result = {"fixed": fixed, "kept": kept, "retry": retry, "remaining": remaining, "restored": restored,
               "unverified": unverified, "after_hashes": after_hashes, "carry": carry, "ref_attached": ref_attached,
-              "ref_attached_caption": ref_attached_caption}
+              "ref_attached_caption": ref_attached_caption, "numbers_with_findings": excused_nums}
     if out.is_file():   # 같은 회차 재실행 — 앞 결과를 덮기 전에 남긴다
         shutil.copyfile(out, out.with_name(f"edit_result_r{round_no}.prev.json"))
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -393,6 +398,8 @@ def run_after(doc: Path, round_no: int) -> int:
     for cid, r in restored.items():
         where = "카드 통째" if r["scope"] == "card" else "칸 " + ", ".join(r["paths"])
         print(f"  되돌림 {cid} ({where}): " + "; ".join(r["why"]))
+    for cid, nums in excused_nums.items():   # 막지 않는다 — 지우라고 한 문장 속 숫자(측정 3)
+        print(f"[알림] 지적 문장과 함께 지운 수치: {cid} " + " · ".join(f"{n}({i})" for n, i in nums.items()))
     for ln in ledger_notes:   # 막지 않는다 — 정당한 삭제일 수 있다
         print(f"[알림] {ln}")
     for x in ref_attached:   # 막지 않는다 — 그 문장 내용이 그 REF 발췌에 있는지 다음 회차 검토자·사용자가 본다
@@ -651,14 +658,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--review", action="store_true", help="판정 파일 확인(훑음·인용)")
     ap.add_argument("--after", action="store_true", help="고침·보존 확인(되돌림)")
     ap.add_argument("--status", action="store_true", help="편집 순환 상태 한 줄(none|in_progress|done)")
+    ap.add_argument("--json", action="store_true",
+                    help="--status를 JSON으로 — {status, round, remaining_total}(마지막 결과 회차·남은 지적 수)")
     ap.add_argument("--backup", action="store_true", help="고치기 전 회차 백업(넘길 지적의 대상 카드)")
     ap.add_argument("--report", action="store_true", help="모든 회차를 합친 남은 지적 목록")
     ap.add_argument("--restart", action="store_true",
                     help="처음부터 다시 — 앞 회차 파일·회차 백업을 edit/_prev_<시각>/로 옮김(지우지 않음)")
     args = ap.parse_args(argv)
     if args.status:
-        from techdoc_core.edit.preserve import edit_status
-        print(edit_status(Path(args.doc)))
+        from techdoc_core.edit.preserve import edit_remaining, edit_status
+        st = edit_status(Path(args.doc))
+        if args.json:   # 기계 읽기 — 마지막 회차 남은 지적 수(측정 3)
+            print(json.dumps({"status": st, **edit_remaining(Path(args.doc))}, ensure_ascii=False))
+        else:
+            print(st)
         return 0
     if args.report:
         return run_report(Path(args.doc))

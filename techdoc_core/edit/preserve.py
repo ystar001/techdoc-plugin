@@ -201,7 +201,7 @@ def idents_in(text: str) -> set[str]:
 
 
 def check_preserve(before: dict, after: dict, *, chart_numbers: set[str], chapter_text: str,
-                   summary_restored: bool) -> list[str]:
+                   summary_restored: bool, excused_numbers: frozenset[str] | set[str] = frozenset()) -> list[str]:
     """고치기 전·후 카드를 견줘 위반 까닭 목록(빈 목록 = 통과) — 설계 4.4.
 
     ① REF 집합이 같다. 예외: 핵심요약에 조건을 되살린 경우 새 REF가 같은 장 본문(`chapter_text`)에 있으면 됨.
@@ -211,12 +211,15 @@ def check_preserve(before: dict, after: dict, *, chart_numbers: set[str], chapte
     """
     return [msg for msg, _tok in check_preserve_detail(before, after, chart_numbers=chart_numbers,
                                                        chapter_text=chapter_text,
-                                                       summary_restored=summary_restored)]
+                                                       summary_restored=summary_restored,
+                                                       excused_numbers=excused_numbers)]
 
 
 def check_preserve_detail(before: dict, after: dict, *, chart_numbers: set[str], chapter_text: str,
-                          summary_restored: bool) -> list[tuple[str, set[str]]]:
-    """`check_preserve`와 같되 위반마다 (까닭, 까닭이 된 REF·수치 정규형 집합) — 칸 단위 되돌림이 쓴다."""
+                          summary_restored: bool, excused_numbers: frozenset[str] | set[str] = frozenset(),
+                          ) -> list[tuple[str, set[str]]]:
+    """`check_preserve`와 같되 위반마다 (까닭, 까닭이 된 REF·수치 정규형 집합) — 칸 단위 되돌림이 쓴다.
+    `excused_numbers`(측정 3 — 지적 문장과 함께 지운 수치, `numbers_with_findings`)는 사라져도 위반으로 보지 않는다."""
     tb, ta = card_text(before), card_text(after)
     out: list[tuple[str, set[str]]] = []
     rb, ra = refs_in(tb), refs_in(ta)
@@ -244,7 +247,7 @@ def check_preserve_detail(before: dict, after: dict, *, chart_numbers: set[str],
     chart_vals = {bare_value(c) for c in chart_numbers}  # 도표 값에는 단위가 없어 값만 견준다
     accounted: set[str] = set()  # 단위만 바뀐 새 수치 — 한 번만 알린다
     for n in sorted(nb - na):
-        if bare_value(n) in chart_vals:
+        if bare_value(n) in chart_vals or n in excused_numbers:
             continue
         v = bare_value(n)
         if n[len(v):] in _YEARISH_UNITS and _YEAR_VALUE.fullmatch(v):
@@ -266,6 +269,55 @@ def check_preserve_detail(before: dict, after: dict, *, chart_numbers: set[str],
     out += ref_attribution(before, after)
     for name in figure_calls_lost(before, after):
         out.append((f"도표 부름 사라짐: {name}", {_call_token(name)}))
+    return out
+
+
+# ---------------------------------------------------------------- 지적 문장과 함께 지운 수치 (측정 3)
+
+MIN_EXCUSE_QUOTE = 8   # 이보다 짧은 quote는 문장으로 보지 않는다 — 숫자 하나만 짚은 지적으로 수치를 지우지 못하게
+_EXCUSE_KINDS = ("production_word", "figure")
+
+
+def _figure_numbers(card: dict) -> set[str]:
+    """카드의 표 칸·캡션에 남은 수치(값+단위 정규형) — 마크다운 표 줄(`|`로 시작)·캡션 정의줄·캡션 칸·`tables` 칸."""
+    from techdoc_core.text.caption import is_caption_line
+
+    lines: list[str] = []
+    for path, raw in leaves(card).items():
+        if path.endswith("/caption") or path.startswith("/tables"):
+            lines.append(raw)
+            continue
+        lines += [ln for ln in raw.splitlines() if ln.lstrip().startswith("|") or is_caption_line(ln)]
+    return numbers_in("\n".join(lines))
+
+
+def numbers_with_findings(before: dict, after: dict, findings: list[dict]) -> dict[str, str]:
+    """편집 뒤 카드에서 사라진 수치 가운데, 지우라고 한 지적 문장 안에 있던 것 → 지적 id (측정 3, 5.9).
+
+    - `production_word`(작성 틀 문장 — 「20년 역사 개관은 …」): quote 안의 수치면 허용. 지우라고 한 문장 속 숫자라
+      사실이 아니다.
+    - `figure`(도표 값을 글로 옮긴 문장): quote 안의 수치이고, 같은 값이 편집 뒤 카드의 표 칸·캡션에 남았을 때만 —
+      값+단위 정규형이 같거나, 표 칸이 단위 없는 맨값이면 값이 같을 때(단위는 표 머리에 있다).
+    - quote가 없거나 `MIN_EXCUSE_QUOTE`자보다 짧으면 허용하지 않는다. 그 밖의 수치 소실은 그대로 위반이다."""
+    gone = numbers_in(card_text(before)) - numbers_in(card_text(after))
+    if not gone:
+        return {}
+    figs = None
+    out: dict[str, str] = {}
+    for f in findings:
+        kind, quote = str(f.get("kind") or ""), str(f.get("quote") or "")
+        if kind not in _EXCUSE_KINDS or len(squash(quote)) < MIN_EXCUSE_QUOTE:
+            continue
+        for n in sorted(gone & numbers_in(quote)):
+            if n in out:
+                continue
+            if kind == "figure":
+                if figs is None:
+                    figs = _figure_numbers(after)
+                v = bare_value(n)
+                if not (n in figs or any(x == bare_value(x) == v for x in figs)):
+                    continue
+            out[n] = str(f.get("id") or "")
     return out
 
 
@@ -626,6 +678,21 @@ def edit_status(out_dir: Path) -> Literal["none", "in_progress", "done"]:
             or any(isinstance(c, dict) and c.get("status") == "dropped" for c in data.get("carry") or [])
             ) if isinstance(data, dict) else True
     return "in_progress" if busy else "done"
+
+
+def edit_remaining(out_dir: Path) -> dict:
+    """마지막 결과 회차와 그 회차 남은 지적 수 `{round, remaining_total}` — 결과가 없거나 못 읽으면 회차 0·남음 0."""
+    results = result_files(Path(out_dir) / "edit")
+    if not results:
+        return {"round": 0, "remaining_total": 0}
+    last = results[-1]
+    n = int(re.search(r"_r(\d+)\.json$", last.name).group(1))
+    try:
+        data = json.loads(last.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    rem = data.get("remaining") if isinstance(data, dict) else None
+    return {"round": n, "remaining_total": len(rem) if isinstance(rem, list) else 0}
 
 
 # ---------------------------------------------------------------- 근거 새로 붙음 (Task 8f)
