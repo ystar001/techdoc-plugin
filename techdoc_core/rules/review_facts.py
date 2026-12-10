@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from techdoc_core.bundles.review import PERSPECTIVE_ALIASES, PERSPECTIVES, READER_PERSPECTIVE
-from techdoc_core.keyref_normalize import keyref_excerpt, normalize_keyref, split_keyref
+from techdoc_core.keyref_normalize import iter_keyrefs, keyref_excerpt, normalize_keyref
 from techdoc_core.schemas import VERIFIED_RANK
 from techdoc_core.textnum import digits, iter_numbers
 
@@ -75,15 +75,20 @@ def _issues(review: Mapping) -> Iterator[tuple[str, int, Mapping]]:
                 yield tid, i, issue
 
 
-def _keyref(doc: Path, ref: str) -> tuple[str, str | None] | None:
-    """(발췌 — 없으면 본문, 적힌 확인 수준 또는 None) — KeyRef 파일이 없으면 None."""
-    path = doc / "KeyRef" / f"{ref}.md"
-    if not path.is_file():
+def _keyref_index(doc: Path) -> dict[str, tuple[dict | None, str]]:
+    """{REF id: (frontmatter, 본문)} — 정본 찾기(`iter_keyrefs`, frontmatter `id`·옛 `REF-001.md` 이름)."""
+    return {rid: (fm, body) for rid, _p, fm, body in iter_keyrefs(doc / "KeyRef", legacy_names=True)}
+
+
+def _keyref(index: Mapping[str, tuple[dict | None, str]], ref: str) -> tuple[str, str | None] | None:
+    """(발췌 — 없으면 본문, 적힌 확인 수준 또는 None) — KeyRef가 없으면 None. 「REF-7」은 「REF-007」로도 찾는다."""
+    hit = index.get(ref)
+    if hit is None:
         num = ref.split("-", 1)[1]
-        path = doc / "KeyRef" / f"REF-{int(num):03d}.md"
-    if not path.is_file():
+        hit = index.get(f"REF-{int(num):03d}")
+    if hit is None:
         return None
-    fm, body = split_keyref(path.read_text(encoding="utf-8"))
+    fm, body = hit
     level = None
     if fm and fm.get("verified") is not None:
         norm, _notes = normalize_keyref({"verified": fm["verified"]})
@@ -112,6 +117,7 @@ def check_review(review: Mapping, *, doc: Path, stage: str = "review") -> list[F
         raise ValueError(f"모르는 검토 단계 {stage!r} — {STAGES}")
     doc = Path(doc)
     out: list[FactProblem] = []
+    index: dict[str, tuple[dict | None, str]] | None = None  # KeyRef는 사실 추가 지적이 있을 때 한 번만 읽는다
     for tid, i, issue in _issues(review):
         if issue.get("adds_fact") is not True:
             continue
@@ -133,7 +139,9 @@ def check_review(review: Mapping, *, doc: Path, stage: str = "review") -> list[F
         if not refs:
             bad("adds_fact 지적에 인용 REF 없음 — 더하는 사실의 REF를 locator에 적는다")
             continue
-        found = {r: _keyref(doc, r) for r in refs}
+        if index is None:
+            index = _keyref_index(doc)
+        found = {r: _keyref(index, r) for r in refs}
         missing = [r for r, e in found.items() if e is None]
         if missing:
             bad(f"인용 REF의 KeyRef 파일 없음: {', '.join(missing)}")

@@ -17,6 +17,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - ④ `halt_reason`이 남아 있으면 아무것도 내보내지 않음, 상태 파일이 없으면 `state_corruption`(완료로 보지 않음), 실행 중 기획서 낡음은 상태에 기록하고 종료 5
   - ⑤ `autopilot_state.json` schema 0.1.0 → 0.2.0 — 옛 상태는 `autopilot_state.v0.1.bak.json`으로 백업한 뒤 디스크 산출물로 다시 판정
   - ⑥ 새 `scripts/autopilot/control.py resume` — halt_reason·정지 깃발·잠금을 지우고 멈춘 단계의 실패 수를 0으로 돌려 산출물로 다시 판정, `status`가 단계별 실패 수·멈춤 까닭을 보임
+  - ⑦ 실측에서 드러난 판정 결함 고침 — 조사 완료 판정이 KeyRef를 파일 이름(`REF-001.md`)이 아니라 frontmatter `id`로 찾는다(정본 이름 `<번호>_<출처 줄임>.md`, 옛 이름도 받음; 찾기 정본 `keyref_normalize.iter_keyrefs`를 qc 근거 대조·검토 사실 검사와 함께 씀) · 자율 모드 시작은 승인된 최신 기획서만 보고 아직 파생하지 않은 목차는 첫 단계 outline에 맡긴다(파생 목차가 낡았으면 「다음:」은 다시 파생만 안내) · 같은 단계를 다시 낼 때 「다시 내기: … 지우지 말고, 빠진 것만 채운다(판정 까닭: …)」 한 줄, `/techdoc-research` 다시 실행 규약 · status에 `attempt`·`failures`의 뜻 · 조사 지시문 틀 산출 이름을 `research_round_<그룹>.json`으로
   - 기획 승인은 사용자 전용이라 자율 모드는 승인 명령을 내보내지 않는다. 문서: `/techdoc-autopilot`·`-status`·`-resume` 명령 문서, CLAUDE.md 8절, README 두 곳. 시험 `tests/test_plan_pipeline.py::test_r_plan_autopilot_trigger_count_8`(옛 `..._count_7`의 이름·문서 단언을 여덟으로) 외 `tests/test_v114_autopilot*.py`
 
 ### Added (v1.14 — 편집 검토)

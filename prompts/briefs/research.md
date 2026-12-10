@@ -17,7 +17,7 @@
 
 ## 산출
 
-- `{output}/KeyRef/REF-*.md` (KeyRef 스키마 그대로) · `research_{그룹}.json`
+- `{output}/KeyRef/<번호>_<출처 줄임>.md` (KeyRef 스키마 그대로 — 이름은 `keyref_schema.md` 「파일명 규칙」, REF id는 frontmatter `id`) · `{output}/research_round_{그룹}.json` (`merge_research`가 읽는 이름)
 - 끝에 한 줄 보고: brief_id · 새 KeyRef 수 · 못 찾은 물음 · 출처 비율
 
 ## 끝 기준

@@ -57,7 +57,12 @@ def status_lines(state: dict, out: Path) -> list[str]:
     lines += [f"  {k:.<22} [{_MARKS.get(v, '?')}] {v}" for k, v in stages.items()]
     attempts = {k: v for k, v in (state.get("attempts") or {}).items() if v}
     if attempts:
+        from scripts.autopilot.runner import MAX_STAGE_ATTEMPTS
+
         lines.append("failures: " + ", ".join(f"{k} {v}" for k, v in attempts.items()))
+        # step 출력의 attempt와 뜻이 다르다(실측 P3) — 두 값을 한 줄로 적는다
+        lines.append(f"          (failures = 산출물로 판정해 미완이었던 수 · step의 attempt = 그 단계를 이번에 몇 번째 "
+                     f"내보내는가 = failures + 1 · failures가 {MAX_STAGE_ATTEMPTS}에 닿으면 멈춤)")
     if state.get("halt_detail"):
         lines.append(f"halt detail: {state['halt_detail']}")
     lines.append("")

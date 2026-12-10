@@ -864,11 +864,16 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
         what = "없음" if pj is None else "기획서.md와 다름"
         return res(False, "stale", f"{PLAN_DIR}/{PLAN_JSON} {what}",
                    f"python -m scripts.plan_gate parse --doc {qdoc}", **kw)
+    # 자율 모드 시작은 승인된 최신 기획서만 본다 — 파생 파일이 아예 없는 것은 첫 단계 outline이 할 일이다
+    # (러너가 `plan_gate outline`으로 직접 파생). 파생 파일이 있는데 낡은 것은 그대로 막는다(v1.14 Task 11b).
+    if stage == "autopilot" and not any((out / t).is_file() for t in DERIVED_TARGETS):
+        derived = False
     stale_derived = _derived_problems(p, out, sha) if derived else []
     if stale_derived:
+        # 기획서·승인은 최신이다 — 파생만 다시 하면 풀린다(개정·재승인은 승인이 낡았을 때만 안내, Task 11b)
         return res(False, "stale", "; ".join(stale_derived),
-                   f"기획서에서 다시 파생(python -m scripts.plan_gate outline --doc {qdoc} — 손으로 고칠 것은 "
-                   "기획서 개정으로) — " + revise_cmd, **kw)
+                   f"python -m scripts.plan_gate outline --doc {qdoc}  (기획서에서 다시 파생 — 손으로 고친 "
+                   f"목차는 {PLAN_DIR}/history에 보관된다)", **kw)
     problem = _stage_problem(plan, stage, formats, level)
     if problem:
         return res(False, "stage_requirement", problem, "기획서에 더한 뒤 " + revise_cmd, **kw)

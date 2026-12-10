@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import copy
 import re
+from collections.abc import Iterator
+from pathlib import Path
 from typing import get_args
 
 import yaml
@@ -199,6 +201,37 @@ def split_keyref(text: str) -> tuple[dict | None, str]:
     except yaml.YAMLError:
         return None, text
     return (fm if isinstance(fm, dict) else None), text[m.end():]
+
+
+_LEGACY_NAME = re.compile(r"^REF-\d+$")
+
+
+def iter_keyrefs(keyref_dir, *, legacy_names: bool = False) -> Iterator[tuple[str, Path, dict | None, str]]:
+    """`KeyRef/*.md` → (REF id, 경로, frontmatter, 본문) — KeyRef를 찾는 정본 한 곳(v1.14 Task 11b).
+
+    id는 frontmatter `id`다. 파일 이름에 기대지 않는다 — 정본 규약 `<번호>_<출처 줄임>.md`(`keyref_schema.md`
+    「파일명 규칙」)도 옛 `REF-001.md`도 같다. `legacy_names=True`면 머리가 없거나 `id`가 없는 옛 `REF-<번호>.md`도
+    파일 이름을 id로 받는다(완료 판정·검토 사실 검사처럼 「파일이 있는가」를 보는 쪽). 같은 id는 이름 차례로 처음
+    것만, 못 읽는 파일은 건너뛴다. 폴더가 없으면 아무것도 내지 않는다."""
+    keyref_dir = Path(keyref_dir)
+    if not keyref_dir.is_dir():
+        return
+    seen: set[str] = set()
+    for p in sorted(keyref_dir.glob("*.md")):
+        try:
+            fm, body = split_keyref(p.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
+        if fm and fm.get("id"):
+            rid = str(fm["id"])
+        elif legacy_names and _LEGACY_NAME.match(p.stem):
+            rid = p.stem
+        else:
+            continue
+        if rid in seen:
+            continue
+        seen.add(rid)
+        yield rid, p, fm, body
 
 
 def body_excerpt(body: str) -> str | None:

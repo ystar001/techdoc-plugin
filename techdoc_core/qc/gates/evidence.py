@@ -76,21 +76,10 @@ def _view(rid: str, loc: str, fm: Mapping, excerpt: str) -> KeyRefView:
 
 def load_keyref_views(keyref_dir: Path) -> dict[str, KeyRefView] | None:
     """출력 폴더의 `KeyRef/*.md` → {REF id: 보기}. 폴더가 없거나 읽을 KeyRef가 없으면 None(대상 없음)."""
-    from techdoc_core.keyref_normalize import keyref_excerpt, split_keyref
+    from techdoc_core.keyref_normalize import iter_keyrefs, keyref_excerpt
 
-    keyref_dir = Path(keyref_dir)
-    if not keyref_dir.is_dir():
-        return None
-    out: dict[str, KeyRefView] = {}
-    for p in sorted(keyref_dir.glob("*.md")):
-        try:
-            fm, body = split_keyref(p.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
-            continue
-        if not fm or not fm.get("id"):
-            continue
-        rid = str(fm["id"])
-        out.setdefault(rid, _view(rid, f"KeyRef/{p.name}", fm, keyref_excerpt(fm, body)))
+    out = {rid: _view(rid, f"KeyRef/{p.name}", fm, keyref_excerpt(fm, body))
+           for rid, p, fm, body in iter_keyrefs(keyref_dir)}
     return out or None
 
 

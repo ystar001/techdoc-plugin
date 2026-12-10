@@ -21,7 +21,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 
 - **실패면 이 명령의 다른 단계를 실행하지 않고 이유와 next_command만 보고**한다 — 출력의 `plan_gate <단계>: <이유>` 줄과 `다음:` 줄을 그대로 사용자에게 전하고 멈춘다(종료 1 막음 · 2 기획서 없음 · 4 설정 오류). 막힌 채로 아래 단계를 「일단」 진행하지 않는다.
 - 게이트를 끄는 플래그·환경 변수는 없다. 승인 도장은 사용자가 `/techdoc-plan-approve`를 직접 입력할 때만 찍힌다 — 이 명령과 서브에이전트는 승인을 실행하지 않고, 승인 토큰을 셈하거나 옮겨 적지 않는다(P0-14).
-- 승인 뒤 목차(`draft_outline.json`)는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가 기획서 6절에서 만든다. 손으로 고친 목차는 낡음(`stale`)으로 거부되니 목차를 바꾸려면 기획서를 개정한다.
+- 승인 뒤 목차(`draft_outline.json`)는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가 기획서 6절에서 만든다. 자율 모드 시작은 승인된 최신 기획서만 보고, 목차가 **아직 없으면** 막지 않는다 — 첫 단계 outline이 파생한다. 목차가 **있는데 기획서에서 만든 뒤 바뀌었으면** 낡음(`stale`)으로 거부하고 `다음:` 줄은 다시 파생(`plan_gate outline`)만 안내한다. 목차 자체를 바꾸려면 기획서를 개정한다.
 
 `/techdoc`이 60~130분 동기 실행이라 사용자가 watching해야 하는 부담을 해소. autopilot은 매 wake-up마다 한 단계를 맡아 실제 슬래시 명령으로 내보내고 다음 wake-up을 스스로 스케줄. 사용자는 walk-away 가능.
 
@@ -32,7 +32,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 ### 실행 규약 — 내보내고, 다음 wake-up이 산출물로 판정
 
 1. `run`을 받은 세션은 `command`(여러 줄이면 줄마다 차례로)를 실제로 실행한다. 단계는 `in_progress`로 기록되고 시작 시각이 남는다. 기획 승인 명령은 내보내지도 실행하지도 않는다(승인은 사용자 전용).
-2. 다음 wake-up은 진행 중 단계를 `done.stage_done`으로 판정한다. 완료면 `completed`·시도 수 0, 아니면 시도 수 +1로 같은 명령을 다시 내보낸다. 별첨 대상 하나가 끝나 남은 대상이 바뀌면 실패가 아니라 진척으로 보고 시도 수를 0으로 둔다.
+2. 다음 wake-up은 진행 중 단계를 `done.stage_done`으로 판정한다. 완료면 `completed`·시도 수 0, 아니면 시도 수 +1로 같은 명령을 다시 내보낸다. 다시 내보낼 때는 명령 뒤에 `다시 내기: 이전 시도의 산출물이 있다: 지우지 말고, 빠진 것만 채운다(판정 까닭: …)` 한 줄이 붙는다(`commands.RETRY_LINE`) — 명령이 아니라 그 명령을 실행할 때 지킬 지시다. step 출력의 `attempt`는 그 단계를 이번에 몇 번째 내보내는가(= 실패 수 + 1), `/techdoc-autopilot-status`의 `failures`는 판정해서 미완이었던 수다. 별첨 대상 하나가 끝나 남은 대상이 바뀌면 실패가 아니라 진척으로 보고 시도 수를 0으로 둔다.
 3. **같은 단계를 3번 판정했는데 산출물이 완료 조건에 못 미치면 멈춘다** — `halt_reason: stage_failures_exceeded`(`MAX_STAGE_ATTEMPTS = 3`), 멈춘 단계와 까닭은 `halt_stage`·`halt_detail`에 남는다.
 4. `halt_reason`이 남아 있으면 `autopilot_step`은 아무것도 내보내지 않고 그 사유만 되돌린다 — `/techdoc-autopilot-resume`이 지워야 다시 돈다. 상태 파일이 없으면 시작 전으로 보고 `state_corruption`으로 멈춘다(완료로 보지 않음).
 5. 상태 파일은 schema `0.2.0`이다. 옛 상태(`0.1.0`)는 `autopilot_state.v0.1.bak.json`으로 백업한 뒤 디스크 산출물로 단계를 다시 판정한다.
@@ -40,7 +40,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 | 단계 | 내보내는 것 | 완료 조건(산출물) |
 |---|---|---|
 | `outline` | 러너가 직접 `plan_gate outline` | `draft_outline.json` (덱 단독 기획서면 건너뜀) |
-| `research` | `/techdoc-research` | `reference_list.json`의 REF마다 `KeyRef/<id>.md` |
+| `research` | `/techdoc-research` | `reference_list.json`의 REF마다 KeyRef(frontmatter `id`로 찾음 — 정본 이름 `KeyRef/<번호>_<출처 줄임>.md`, 옛 `REF-001.md`도 받음) |
 | `write` | `/techdoc-write` | 목차의 장마다 카드 파일, 작성 중으로 남은 카드 0 |
 | `review` | `/techdoc-review --domain <도메인>` | 도메인 검토 JSON 꼴 검사 통과 (`--domain` 없으면 건너뜀) |
 | `deepdive` | `/techdoc-deepdive <카드>` (대상마다) | 대상마다 별첨 카드 (요청 없으면 건너뜀) |
@@ -115,7 +115,7 @@ autopilot은 인터뷰도 승인도 할 수 없다(사용자 답이 필요하다
 | `plan_stale` | 실행 중 기획서가 승인판과 달라짐(해시·판·`plan.json`·파생 목차) — 매 wake-up 앞에서 본다. 실행 중 낡음이면 상태에 `halt_reason`을 남기고 종료 5 |
 | `stage_failures_exceeded` | 같은 단계를 내보냈는데 3번 판정까지 산출물이 완료 조건에 못 미침 (`MAX_STAGE_ATTEMPTS = 3`) |
 
-halt 시 chat 알림 + state 보존. `/techdoc-autopilot-resume`으로 재개. `plan_stale`이면 재개 전에 기획서 개정(`/techdoc-plan --revise`) → 사용자가 다시 승인해야 한다 — 재개도 게이트를 다시 본다. `stage_failures_exceeded`이면 `/techdoc-autopilot-status`의 `halt detail`로 까닭을 보고, 원인을 고친 뒤(또는 그대로) `/techdoc-autopilot-resume` — 멈춘 단계의 실패 수가 0이 되고 산출물로 다시 판정한다.
+halt 시 chat 알림 + state 보존. `/techdoc-autopilot-resume`으로 재개. `plan_stale`이면 재개 전에 `python -m scripts.plan_gate check --doc <출력 폴더> --stage autopilot`의 `다음:` 줄을 따른다 — 기획서가 승인 뒤 바뀌었으면 개정(`/techdoc-plan --revise`) → 사용자가 다시 승인, 파생 목차만 낡았으면 `plan_gate outline`으로 다시 파생. 재개도 게이트를 다시 본다. `stage_failures_exceeded`이면 `/techdoc-autopilot-status`의 `halt detail`로 까닭을 보고, 원인을 고친 뒤(또는 그대로) `/techdoc-autopilot-resume` — 멈춘 단계의 실패 수가 0이 되고 산출물로 다시 판정한다.
 
 ## 종료 코드
 

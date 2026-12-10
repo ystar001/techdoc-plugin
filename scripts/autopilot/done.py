@@ -64,7 +64,11 @@ def _research_done(out: Path, state: dict) -> tuple[bool, str]:
     ids = [str(r.get("id")) for r in refs or [] if isinstance(r, dict) and r.get("id")]
     if not ids:
         return False, "reference_list.json이 없거나 REF가 0건"
-    missing = [i for i in ids if not (out / "KeyRef" / f"{i}.md").is_file()]
+    # KeyRef는 frontmatter `id`로 찾는다 — 정본 이름 `<번호>_<출처 줄임>.md`, 옛 `REF-001.md`도 받음(Task 11b)
+    from techdoc_core.keyref_normalize import iter_keyrefs
+
+    have = {rid for rid, *_ in iter_keyrefs(out / "KeyRef", legacy_names=True)}
+    missing = [i for i in ids if i not in have]
     if missing:
         return False, f"KeyRef 파일 없음 {len(missing)}건: " + ", ".join(missing[:5])
     return _OK

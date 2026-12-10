@@ -19,11 +19,17 @@ LOOP_PROMPT = """techdoc autopilot loop iteration for output directory: {output_
 1. cd "${{CLAUDE_PLUGIN_ROOT}}" 한 뒤 python -m scripts.autopilot_step --doc "{output_dir}" 를 실행한다.
 2. stdout JSON의 status를 읽는다.
    - "run": command 값의 슬래시 명령을 그대로 실제 실행한다(여러 줄이면 줄마다 차례로 실행). 그 명령이 사용자 확인을 물으면 기본값으로 진행한다.
+     「다시 내기:」로 시작하는 줄은 명령이 아니라 바로 위 명령을 실행할 때 지킬 지시다 — 같은 단계를 다시 내보낸 것이니
+     이전 시도의 산출물을 지우지 말고, 판정 까닭에 적힌 빠진 것만 채운다.
      기획 승인 명령은 어떤 경우에도 실행하지 않는다(승인은 사용자 전용). 명령이 끝나면(성공·실패 무관) ScheduleWakeup
      delaySeconds=60, reason="techdoc autopilot continuation".
    - "continue": ScheduleWakeup delaySeconds=next_wake_up_seconds, reason="techdoc autopilot continuation".
    - "done" 또는 "halt": 루프를 멈추고 reason·autopilot.log 끝부분을 사용자에게 보고한다.
 """
+
+
+# 같은 단계를 다시 내보낼 때(attempt ≥ 2) 명령 뒤에 붙이는 한 줄 — 까닭은 `done.stage_done`이 돌려준 그대로
+RETRY_LINE = "다시 내기: 이전 시도의 산출물이 있다: 지우지 말고, 빠진 것만 채운다(판정 까닭: {why})"
 
 
 def _q(path: Path | str) -> str:
@@ -81,11 +87,19 @@ def _refs_args(refs) -> list[str]:
 
 
 def stage_command(stage: str, out_dir: Path, config: dict,
-                  targets: list[str] | None = None) -> str | None:
+                  targets: list[str] | None = None, *, attempt: int = 1, why: str = "") -> str | None:
     """단계에서 실행할 슬래시 명령. outline·quality(스크립트가 직접)와 실행할 것이 없는 deepdive는 None.
 
     `targets`는 러너가 deepdive를 처음 내보낼 때 고정한 별첨 대상(state["deepdive_targets"]) — 주면 그 목록에서
-    첫 미완 대상, 안 주면 지금 config로 고른다."""
+    첫 미완 대상, 안 주면 지금 config로 고른다. `attempt` ≥ 2(같은 단계를 다시 내보냄)면 끝에 `RETRY_LINE` 한 줄
+    — `why`는 `done.stage_done`이 돌려준 까닭 그대로(Task 11b)."""
+    command = _bare_command(stage, out_dir, config, targets)
+    if command is None or attempt < 2:
+        return command
+    return command + "\n" + RETRY_LINE.format(why=why or "까닭 없음")
+
+
+def _bare_command(stage: str, out_dir: Path, config: dict, targets: list[str] | None) -> str | None:
     out = Path(out_dir)
     config = config or {}
     outline = _q(out / "draft_outline.json")

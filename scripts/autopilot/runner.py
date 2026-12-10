@@ -95,8 +95,9 @@ def _wake(state: dict, stage: str, result: str, **extra) -> None:
                                         "result": result, **extra})
 
 
-def _command(output_dir: Path, state: dict, stage: str) -> str | None:
-    """단계 명령 한 줄(또는 여러 줄). deepdive는 처음 내보낼 때 대상을 state에 고정해 그 목록에서 첫 미완 대상."""
+def _command(output_dir: Path, state: dict, stage: str, *, attempt: int = 1, why: str = "") -> str | None:
+    """단계 명령 한 줄(또는 여러 줄). deepdive는 처음 내보낼 때 대상을 state에 고정해 그 목록에서 첫 미완 대상.
+    `attempt` ≥ 2면 다시 내기 한 줄(`commands.RETRY_LINE`)이 붙는다 — 대상 비교·`last_command`에는 붙지 않은 것을 쓴다."""
     config = state.get("config") or {}
     targets = None
     if stage == "deepdive":
@@ -104,14 +105,17 @@ def _command(output_dir: Path, state: dict, stage: str) -> str | None:
             state["deepdive_targets"] = ([] if config.get("no_deep_dive")
                                          else commands.deepdive_targets(output_dir, config))
         targets = list(state["deepdive_targets"])
-    return commands.stage_command(stage, output_dir, config, targets=targets)
+    return commands.stage_command(stage, output_dir, config, targets=targets, attempt=attempt, why=why)
 
 
-def _emit(output_dir: Path, state: dict, stage: str, command: str) -> dict:
+def _emit(output_dir: Path, state: dict, stage: str, command: str, why: str = "") -> dict:
+    """`attempt` = 이 단계를 이번에 몇 번째로 내보내는가 = 판정 실패 수(`attempts`) + 1."""
     attempt = int((state.get("attempts") or {}).get(stage, 0)) + 1
     state_module.update_stage(state, stage, "in_progress")
     state.setdefault("stage_started", {})[stage] = time.time()
-    state.setdefault("last_command", {})[stage] = command
+    state.setdefault("last_command", {})[stage] = command  # 다시 내기 줄이 붙기 전 — 대상 바뀜 비교용
+    if attempt >= 2:
+        command = _command(output_dir, state, stage, attempt=attempt, why=why) or command
     _wake(state, stage, "run", attempt=attempt)
     state_module.save_state(output_dir, state)
     notify.append_log(output_dir, f"run stage={stage} attempt={attempt}: {command.splitlines()[0]}")
@@ -213,7 +217,7 @@ def run_iteration(output_dir: Path, *, plan_checked: bool = False) -> dict:
                 # 진행 중인데 내보낼 명령이 없다(완료 조건과 명령의 판단이 어긋남) — 건너뜀으로 덮지 않고 실패로 셈
                 state_module.save_state(output_dir, state)
                 return {"status": "continue", "next_wake_up_seconds": 60}
-            return _emit(output_dir, state, current, command)
+            return _emit(output_dir, state, current, command, why)
 
     # Phase 3: 다음 단계 — outline·quality는 스크립트가 직접, 나머지는 명령으로 내보냄
     while True:
