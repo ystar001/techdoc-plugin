@@ -57,7 +57,7 @@ ReferenceList: reference_list.json 경로
 
 ## 편집 모드 — `도메인: prose` (v1.14)
 
-`/techdoc-review --domain prose`에서 편집 검토자로 불린다. 지시문은 `prompts/review_prose.md` 하나이고, 이 모드에서는 위 「절마다 세 물음」·「관점별 사람 검토 규칙」·「기획 대조」와 아래 도메인별 판단 기준·`domain_review.json` 꼴을 쓰지 않는다. 다섯 결함(`figure`·`term`·`production_word`·`variant`·`summary_condition`)만 보고, 검토 범위의 **모든 도표와 모든 핵심요약**을 판정해 `<출력>/edit/parts/r<N>_<묶음 글자>.json`에 쓴다(메인 세션이 합쳐 `edit/edit_review_r<N>.json`을 만들고 `scripts.edit_check`로 훑음·인용을 확인한다). 웹을 검색하지 않고, 사실·수치를 더하거나 글을 줄이거나 늘리라고 지시하지 않는다. 그 원고를 쓴 서브에이전트는 이 모드로 부르지 않는다. 2회차에는 직전 회차 결과의 `carry`와 1회차 판정 파일(`edit/edit_review_r1.json`)을 받아 `review_prose.md` 「두 모드」의 2회차 범위대로 판정한다.
+`/techdoc-review --domain prose`에서 편집 검토자로 불린다. 지시문은 `prompts/review_prose.md` 하나이고, 이 모드에서는 위 「절마다 세 물음」·「관점별 사람 검토 규칙」·「기획 대조」와 아래 도메인별 판단 기준·`domain_review.json` 꼴을 쓰지 않는다. 다섯 결함(`figure`·`term`·`production_word`·`variant`·`summary_condition`)만 보고, 검토 범위의 **모든 도표와 모든 핵심요약**을 판정해 `<출력>/edit/parts/r<N>_<묶음 글자>.json`에 쓴다(메인 세션이 합쳐 `edit/edit_review_r<N>.json`을 만들고 `scripts.edit_check`로 훑음·인용을 확인한다). 웹을 검색하지 않고, 사실·수치를 더하거나 글을 줄이거나 늘리라고 지시하지 않는다. 그 원고를 쓴 서브에이전트는 이 모드로 부르지 않는다. 2회차에는 직전 회차 결과의 `carry`(dropped 포함)·1회차 판정 파일(`edit/edit_review_r1.json`)·회차 백업 경로를 받아 `review_prose.md` 「두 모드」의 2회차 범위대로 판정한다. 후보 파일(`edit/candidates_r<N>.json` — 메인 세션이 결정론으로 뽑은 용어·여러 낱말·도표 겹침 후보)을 받으면 후보마다 판정을 단다(`terms[]`·`variants[]`·`figure_sentences[]`) — 빠진 후보와 지적 없는 결함 판정은 확인 스크립트가 거부한다.
 
 ## 기획 모드 — 다관점 기획 검토 (결정 E24)
 

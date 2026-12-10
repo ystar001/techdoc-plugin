@@ -219,3 +219,103 @@ def test_review_prose_ambiguities():
     assert "이번 자료" in t and "이번에 연" in t and "이번 기에" in t
     assert "1회차와 달리 보는 까닭" in t                                                    # 7
     assert "carry" in t and "다시 판정" in t                                                # 6
+
+
+# ---------------------------------------------------------------- v1.14 Task 8c — 후보 판정·판정 기준 문구
+
+def _term_sec(t: str) -> str:
+    return t.split("### 2. 독자가 모를 용어", 1)[1].split("### 3.", 1)[0]
+
+
+def test_8c_e1_term_rules():
+    from techdoc_core.edit.review_file import TERM_VERDICTS
+
+    sec = _term_sec(_t("prompts/review_prose.md"))
+    assert "단위 기호·통계 기호·면적 단위도 용어다" in sec
+    assert "표 칸·표 머리에 처음 나온 말은 표 바로 앞 문장이나 캡션에서 풀어야 한다" in sec
+    assert "표 뒤 본문" in sec and "늦은 풀이" in sec
+    assert "제도·사업 종류 이름" in sec
+    assert "「사전 지식 안」으로 넘기지 않는다" in sec
+    assert "풀이에 원고에 없는 수치를 넣지 않는다" in sec and "말로 푼다" in sec
+    assert "candidates_r<N>.json" in sec and "terms[]" in sec
+    assert "한글 전문어" in sec
+    for v in TERM_VERDICTS:
+        assert v in sec, v
+
+
+def test_8c_e2_variant_rules():
+    from techdoc_core.edit.review_file import VARIANT_VERDICTS
+
+    t = _t("prompts/review_prose.md")
+    sec = t.split("### 4. 한 개념을 여러 낱말로 부름", 1)[1].split("### 5.", 1)[0]
+    assert "중심 개념" in sec and "variants[]" in sec and "카드를 건너는 변이" in sec
+    for v in VARIANT_VERDICTS:
+        assert v in sec, v
+
+
+def test_8c_e3_word_reviewer_always():
+    b = _branch_8b()
+    assert "묶음 수와 상관없이 늘" in b and "variant" in b
+    t = _t("prompts/review_prose.md")
+    modes = t.split("## 두 모드", 1)[1].split("## 지적 쓰는 법", 1)[0]
+    assert "묶음 수와 상관없이 늘" in modes
+    assert "묶음 검토자는 `variant`를 내지 않는다" in modes
+
+
+def test_8c_e4_figure_examples_and_sentences():
+    t = _t("prompts/review_prose.md")
+    sec = t.split("### 1. 도표 설명이 도표를 글로 옮김", 1)[1].split("### 2.", 1)[0]
+    for w in ("경향 읽기", "읽는 법 안내", "행 짜임 소개", "자리마다", "값 읽기 절만", "figure_sentences[]",
+              "figure_overlaps"):
+        assert w in sec, w
+
+
+def test_8c_e5_summary_conditions():
+    t = _t("prompts/review_prose.md")
+    sec = t.split("### 5. 핵심요약에서 조건이 빠짐", 1)[1].split("## 두 모드", 1)[0]
+    assert "출처 종류" in sec and "보도자료" in sec and "나라" in sec
+
+
+def test_8c_e6_round2_scope_and_backup_path():
+    t = _t("prompts/review_prose.md")
+    assert "1회차에 고친 모든 자리" in t and "handoff_r1.json" in t
+    b = _branch_8b()
+    call = b.split("[reviewer-prose-A]", 1)[1].split("```", 1)[0]
+    assert "_card_pre_edit_r<N-1>.json" in call
+
+
+def test_8c_e7_candidates_step_and_call():
+    b = _branch_8b()
+    assert 'python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --candidates' in b
+    assert b.index("--candidates") < b.index("[reviewer-prose-A]")
+    call = b.split("[reviewer-prose-A]", 1)[1].split("```", 1)[0]
+    assert "후보 파일: $OUTPUT_DIR/edit/candidates_r<N>.json" in call
+    # 합치기는 새 판정 칸도 모은다
+    assert '"variants"' in b and '"figure_sentences"' in b
+
+
+def test_8c_e8_writer_state_untouched():
+    b = _branch_8b()
+    w = b.split("[writer-edit]", 1)[1].split("```", 1)[0]
+    assert "writer_state.json을 바꾸지 않는다" in w
+
+
+def test_8c_e9_citation_position_on_merge():
+    t = _t("prompts/section_revise.md")
+    sec = t.split("## 편집 지적 고침", 1)[1].split("## 출력 형식", 1)[0]
+    assert "각 주장 문장 끝 마침표 바로 앞에 그대로 둔다" in sec
+
+
+def test_8c_dropped_carry_documented():
+    t = _t("prompts/review_prose.md")
+    assert "dropped" in t and "까닭을 피한 꼴로 다시 낼 수 있다" in t
+    b = _branch_8b()
+    assert "dropped" in b.split("### ④", 1)[1]
+
+
+def test_8c_output_example_has_new_fields():
+    t = _t("prompts/review_prose.md")
+    blocks = [x for x in re.findall(r"```json\n(.*?)```", t, re.S) if '"findings"' in x]
+    rv = EditReview.model_validate(json.loads(blocks[0]))
+    assert rv.variants and rv.figure_sentences
+    assert all(j.verdict for j in rv.terms)
