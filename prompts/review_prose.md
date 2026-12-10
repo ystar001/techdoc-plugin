@@ -23,7 +23,7 @@
 - 용어: 기획서 8절 용어표(용어·뜻·버릴 동의어)와 독자 용어 목록 `<출력>/edit/reader_terms.json`(`{term, meaning, variants, source}`). 기획서 용어표가 목록보다 앞선다.
 - 근거 발췌: `<출력>/KeyRef/REF-*.md` — 용어의 뜻을 확인할 때만 연다.
 - 모드: 「묶음 검토」 또는 「전체 낱말 검토」(아래), 회차 `N`, 지적 id 머리(묶음 글자 — 예: `A`).
-- 후보 파일: `<출력>/edit/candidates_r<N>.json` — 메인 세션이 `edit_check --candidates`로 결정론적으로 뽑은 판정 후보다. `terms`(카드마다 처음 나온 약어·라틴 낱말·단위·통계 기호·표 머리 낱말·괄호 풀이 낱말 `{card_id, term, first_where, glossed_at_first}`), `variants`(문서 전체의 띄어쓰기·붙임표만 다른 꼴, 같은 괄호 풀이를 단 다른 낱말 묶음 `{group, why}`), `figure_overlaps`(도표 칸의 값·행 머리 낱말이 본문 문장에 다시 나오는 문장 `{card_id, figure, sentence}`). **후보마다 판정을 하나씩 단다** — 빠진 후보가 있으면 확인 스크립트가 파일을 거부한다(종료 1). 후보는 판정 대상일 뿐 결함이라는 뜻이 아니고, 후보 밖의 결함도 찾는다.
+- 후보 파일: `<출력>/edit/candidates_r<N>.json` — 메인 세션이 `edit_check --candidates`로 결정론적으로 뽑은 판정 후보다. `terms`(카드마다 처음 나온 약어·라틴 낱말·덜 흔한 단위·통계 기호·표 머리 낱말·본문에 다시 나오는 표 첫 열 낱말·괄호 풀이 낱말 `{card_id, term, source, first_where, glossed_at_first}`), `variants`(문서 전체의 띄어쓰기·붙임표만 다른 꼴, 같은 괄호 풀이를 단 다른 낱말 묶음 `{group, why}`), `figure_overlaps`(도표 칸의 값·행 머리 낱말이 본문 문장에 다시 나오는 문장 `{card_id, figure, sentence}`). **후보마다 판정을 하나씩 단다** — 빠진 후보가 있으면 확인 스크립트가 파일을 거부한다(종료 1). 용어는 첫 자리에서 풀리지 않은(`glossed_at_first: false`) 후보만 판정이 강제된다. 후보는 판정 대상일 뿐 결함이라는 뜻이 아니고, 후보 밖의 결함도 찾는다.
 - 2회차면 직전 회차 결과 `edit/edit_result_r1.json`의 `carry`(kept·remaining·retry·dropped 지적마다 `{id, target, kind, quote, fix, status, why}` — kept의 `why`는 작성자 까닭, dropped의 `why`는 확인 스크립트가 넘기지 않은 까닭), 1회차 판정 파일 `edit/edit_review_r1.json`, 1회차 넘김 파일 `edit/handoff_r1.json`, 회차 백업 `cards/_backup/<카드 id>_card_pre_edit_r1.json`(고치기 전 카드 — 읽기만) 경로.
 
 ## 다섯 결함
@@ -71,7 +71,7 @@
 - **고유 이름이라도 제도·사업 종류 이름**(어떤 지원 제도·지도 사업인지)은 무엇인지 문맥에 없으면 푼다.
 - 기획서 2절(독자)이 깊이 모른다고 적은 분야의 낱말은 「사전 지식 안」으로 넘기지 않는다 — 그 분야의 기본어도 판정한다.
 - 결함 아님: 독자 설명의 사전 지식 안에 드는 말, 일상어, 같은 문장 안에서 풀린 말, 기관·제품 이름(무엇인지는 문맥이 말해 준다).
-- **후보 판정**: 후보 파일(`candidates_r<N>.json`)의 `terms` 후보마다 `terms[]`에 판정을 단다 — 하나도 빼지 않는다. `glossed_at_first`는 스크립트가 괄호·정의 꼴로 본 값일 뿐이니 글을 읽고 판정한다. 한글 전문어(한자어)는 결정론으로 못 잡아 후보에 없으니 검토자가 직접 찾아 함께 판정한다.
+- **후보 판정**: 후보 파일(`candidates_r<N>.json`)의 `terms` 후보 가운데 `glossed_at_first: false`인 후보마다 `terms[]`에 판정을 단다 — 하나도 빼지 않는다(풀린 후보는 판정해도 되고 넘겨도 된다). `glossed_at_first`는 스크립트가 괄호·정의 꼴로 본 값일 뿐이니 글을 읽고 판정한다. 한글 전문어(한자어)는 결정론으로 못 잡아 후보에 없으니 검토자가 직접 찾아 함께 판정한다.
 
 | 판정(`verdict`) | 뜻 | 지적 |
 |---|---|---|

@@ -319,3 +319,12 @@ def test_8c_output_example_has_new_fields():
     rv = EditReview.model_validate(json.loads(blocks[0]))
     assert rv.variants and rv.figure_sentences
     assert all(j.verdict for j in rv.terms)
+
+
+def test_8c_r1_dropped_round2_and_candidates_exit_codes():
+    b = _branch_8b()
+    six = b.split("### ⑥", 1)[1].split("### ⑦", 1)[0]
+    assert "dropped" in six and "대상 카드" in six
+    zero = b.split("### ⓪", 1)[1].split("### ①", 1)[0]
+    assert "**종료 2**" in zero and "**종료 4**" in zero and "glossed_at_first" in zero
+    assert "carry`에 넘기지 않은 지적(`dropped`)이 있으면" in b

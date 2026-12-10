@@ -176,7 +176,7 @@ def check_preserve_detail(before: dict, after: dict, *, chart_numbers: set[str],
         if bare_value(n) in chart_vals:
             continue
         v = bare_value(n)
-        if n[len(v):] in _YEARISH_UNITS:
+        if n[len(v):] in _YEARISH_UNITS and _YEAR_VALUE.fullmatch(v):
             # 연도·범위 꼴(Task 8c) — 같은 값이 연도(`2020년`)·범위(`2020~`·`2020-2022`)·맨값 꼴로 남았으면 사라짐 아님
             same = [x for x in na if bare_value(x) == v and x[len(v):] in _YEARISH_UNITS]
             if same:
@@ -198,6 +198,7 @@ def check_preserve_detail(before: dict, after: dict, *, chart_numbers: set[str],
 
 # 단위 차이로 보지 않는 꼴 — 연도 단위 「년」과 단위 없음(범위 기호 `~`·줄표는 numbers_in이 단위로 붙이지 않는다)
 _YEARISH_UNITS = frozenset({"", "년"})
+_YEAR_VALUE = re.compile(r"1[89]\d\d|20\d\d")  # 연도 꼴 값만 — 「30」→「30년」은 여전히 단위 바뀜
 
 
 def _ref_sentences(card: dict) -> list[tuple[set[str], set[str]]]:
@@ -432,7 +433,7 @@ def make_edit_backups(out_dir: Path, round_no: int, targets: list[str]) -> tuple
 def edit_status(out_dir: Path) -> Literal["none", "in_progress", "done"]:
     """편집 순환의 상태 — 결과 파일이 없으면 판정·넘김 파일이 있어도 `in_progress`, 아무것도 없으면 `none`.
 
-    `done` = 마지막 결과가 빈 결과(넘긴 지적 0건 — fixed·kept·retry·remaining 모두 없음), 또는 `MAX_EDIT_ROUNDS`회차
+    `done` = 마지막 결과가 빈 결과(넘긴 지적 0건 — fixed·kept·retry·remaining 모두 없고 carry에 dropped도 없음), 또는 `MAX_EDIT_ROUNDS`회차
     결과가 있음(남은 지적은 기록). 마지막 회차 전에 지적이 하나라도 있었으면 `in_progress` — 명령 ⑥대로 다음 회차
     검토자가 고친 자리·carry를 다시 판정한다.
     """
@@ -449,5 +450,7 @@ def edit_status(out_dir: Path) -> Literal["none", "in_progress", "done"]:
         data = json.loads(last.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return "in_progress"
-    busy = any(data.get(k) for k in ("fixed", "kept", "retry", "remaining")) if isinstance(data, dict) else True
+    busy = (any(data.get(k) for k in ("fixed", "kept", "retry", "remaining"))
+            or any(isinstance(c, dict) and c.get("status") == "dropped" for c in data.get("carry") or [])
+            ) if isinstance(data, dict) else True
     return "in_progress" if busy else "done"

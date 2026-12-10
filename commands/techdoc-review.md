@@ -69,7 +69,7 @@ python -m scripts.compile_brief --receipt --run "$OUTPUT_DIR" --target "$CARD_ID
 
 이 갈래는 아래 「실행 흐름」을 쓰지 않는다 — 품질 지표(0), 관점별 사람 검토 규칙(0-1), 기획 발췌(0-2), 세 물음 판정과 그 꼴 검사를 하지 않는다. 문장 관점의 사람 검토 규칙은 편집 검토에 맡기지 않고 지금처럼 「검토 관점 없음」으로 보고한다(설계 4.2). 판정은 전용 산출(`edit/edit_review_r<N>.json`)과 전용 확인(`scripts.edit_check`)으로 한다. 편집 검토는 웹을 검색하지 않고, 사실·수치·REF를 바꾸지 않으며, 글을 줄이거나 늘리지 않는다.
 
-회차 `N`은 1부터 최대 2(`MAX_EDIT_ROUNDS`)다. 상태는 언제든 아래로 본다(`none` 시작 전 · `in_progress` 진행 중 — 마지막 회차 전 결과에 `fixed`·`kept`·`retry`·`remaining` 가운데 하나라도 있으면 아래 ⑥대로 다음 회차를 돈다 · `done` 끝 — 마지막 결과가 빈 결과이거나 2회차 결과가 있음).
+회차 `N`은 1부터 최대 2(`MAX_EDIT_ROUNDS`)다. 상태는 언제든 아래로 본다(`none` 시작 전 · `in_progress` 진행 중 — 마지막 회차 전 결과에 `fixed`·`kept`·`retry`·`remaining` 가운데 하나라도 있거나 `carry`에 넘기지 않은 지적(`dropped`)이 있으면 아래 ⑥대로 다음 회차를 돈다 · `done` 끝 — 마지막 결과가 빈 결과(dropped도 없음)이거나 2회차 결과가 있음).
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
@@ -86,7 +86,9 @@ python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --candidates
 ```
 
 - **종료 0**: `edit/candidates_r<N>.json`을 썼다 — ①로 간다.
+- **종료 2**: 인자 오류(`--round` 없음 등) — 명령 줄을 고쳐 다시 돌린다.
 - **종료 4**: 카드를 읽지 못했다 — 오류 줄을 사용자에게 알리고 멈춘다.
+- 출력 끝 줄에 용어 후보의 출처별 수와 첫 자리 미풀림 수가 나온다. 훑음 강제(②)는 첫 자리에서 풀리지 않은(`glossed_at_first: false`) 용어 후보만 — 풀린 후보는 파일에 남지만 판정하지 않아도 된다.
 
 ### ① 편집 검토 — 장 묶음마다 reviewer, 최대 3 병렬
 
@@ -231,7 +233,7 @@ python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --after
 
 ### ⑥ 2회차 — 고친 카드만 다시
 
-1회차에 넘긴 지적이 있으면(결과에 `fixed`·`kept`·`retry`·`remaining` 가운데 하나라도) `N=2`로 ⓪~⑤를 한 번 더 돈다. 2회차 검토 대상은 1회차에 지적을 넘긴 카드다(`edit_check --review`가 훑음 대상으로 삼는 카드와 같다 — 고친 카드와 되돌린 `retry` 카드가 여기 든다). reviewer 하나(묶음 글자 `A`, 「전체 낱말 검토자 있음: 아니오」 — 이 회차는 `variant`도 맡는다)로 부르고, ① 호출 꼴대로 2회차 후보 파일, `edit_result_r1.json`의 `carry`(dropped 포함), 1회차 판정 파일 `edit_review_r1.json`, 1회차 넘김 `handoff_r1.json`과 회차 백업 경로를 함께 넘긴다 — 검토자는 1회차에 고친 모든 자리(`handoff_r1.json` 지적 가운데 `fixed` 전부)를 백업과 견줘 확인한다. 마지막 회차가 아니므로 1회차의 `remaining`·`kept` 지적은 이렇게 2회차 검토자에게 넘겨 다시 판정받는다(kept는 까닭이 맞지 않을 때만 다시 지적, remaining은 다시 판정). 1회차 결과가 빈 결과(넘길 지적 0건)면 2회차를 돌지 않는다 — `--status`도 이 규약대로 1회차에 지적이 있었으면 `in_progress`, 빈 결과면 `done`이다. 3회차는 없다 — 마지막 회차의 `remaining`·`kept`는 ⑦에서 사용자에게 보고한다.
+1회차에 넘긴 지적이 있거나 넘기지 않은 지적(`dropped`)이 있으면(결과에 `fixed`·`kept`·`retry`·`remaining` 가운데 하나라도, 또는 `carry`에 dropped) `N=2`로 ⓪~⑤를 한 번 더 돈다. 2회차 검토 대상은 1회차에 지적을 넘긴 카드와 dropped 지적의 대상 카드다(`edit_check --review`가 훑음 대상으로 삼는 카드와 같다 — 고친 카드, 되돌린 `retry` 카드, 까닭을 피한 꼴로 다시 낼 dropped 카드가 여기 든다). reviewer 하나(묶음 글자 `A`, 「전체 낱말 검토자 있음: 아니오」 — 이 회차는 `variant`도 맡는다)로 부르고, ① 호출 꼴대로 2회차 후보 파일, `edit_result_r1.json`의 `carry`(dropped 포함), 1회차 판정 파일 `edit_review_r1.json`, 1회차 넘김 `handoff_r1.json`과 회차 백업 경로를 함께 넘긴다 — 검토자는 1회차에 고친 모든 자리(`handoff_r1.json` 지적 가운데 `fixed` 전부)를 백업과 견줘 확인한다. 마지막 회차가 아니므로 1회차의 `remaining`·`kept` 지적은 이렇게 2회차 검토자에게 넘겨 다시 판정받는다(kept는 까닭이 맞지 않을 때만 다시 지적, remaining은 다시 판정). 1회차 결과가 빈 결과(넘길 지적 0건이고 dropped도 없음)면 2회차를 돌지 않는다 — `--status`도 이 규약대로 1회차에 지적이나 dropped가 있었으면 `in_progress`, 빈 결과면 `done`이다. 3회차는 없다 — 마지막 회차의 `remaining`·`kept`는 ⑦에서 사용자에게 보고한다.
 
 ### ⑦ 남은 지적 보고 — 렌더는 막지 않는다
 

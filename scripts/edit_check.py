@@ -12,7 +12,7 @@
 `<out>/edit/edit_review_r<N>.json`을 읽어 ① 꼴(pydantic) ② 훑음(카드마다 도표·핵심요약 판정이 다 있는지,
 후보 파일이 있으면 후보마다 판정이 있고 결함 판정에 같은 자리 지적이 있는지) ③ 인용 확인(지적의 인용이 그 카드 글에 글자 그대로 있는지, fix가 원고에 없는 수치를 더하지 않는지)을 본다.
 훑음 대상은 1회차 = 모든 카드, 2회차부터 = 직전 handoff의 지적 대상 카드(없으면 모든 카드).
-통과하면 넘길 지적만 `<out>/edit/handoff_r<N>.json`(`{"findings": [...], "dropped": [{id, why}]}`)에 쓴다.
+통과하면 넘길 지적만 `<out>/edit/handoff_r<N>.json`(`{"findings": [...], "dropped": [{id, target, kind, quote, fix, why}], "untouched": [...]}`)에 쓴다.
 
 종료 코드: 0 통과 · 1 훑음 빠짐(빠진 `카드 id·도표`·후보를 한 줄씩) · 2 인자 오류 · 4 파일 꼴·읽기 오류.
 LLM 호출 0회.
@@ -37,6 +37,7 @@ def run_review(doc: Path, round_no: int) -> int:
         EditReview,
         coverage_targets,
         edit_review_path,
+        glossed_disagreements,
         handoff_path,
         missing_coverage,
         split_findings,
@@ -70,6 +71,9 @@ def run_review(doc: Path, round_no: int) -> int:
         if not isinstance(cands, dict):
             print(f"[ERR] 후보 파일을 읽지 못함: {cpath.name}", file=sys.stderr)
             return 4
+    disagree = glossed_disagreements(review, cands)
+    if disagree:   # 막지 않는다 — 검토자 판정이 앞선다
+        print(f"[참고] 스크립트 미풀림인데 「풀림」 판정 {disagree}건")
     missing = missing_coverage(review, cards, coverage_targets(doc, round_no, cards), cands)
     if missing:
         print(f"[훑음 빠짐] {len(missing)}건 — 판정에 없는 카드·도표·후보, 지적 없는 결함 판정:")
@@ -292,6 +296,12 @@ def run_candidates(doc: Path, round_no: int) -> int:
     path, data = write_candidates(doc, round_no, cards)
     print(f"[후보] {round_no}회차 — 대상 카드 {len(data['targets'])} · 용어 {len(data['terms'])}"
           f" · 여러 낱말 묶음 {len(data['variants'])} · 도표 겹침 문장 {len(data['figure_overlaps'])} → {path}")
+    from techdoc_core.edit.candidates import TERM_SOURCES
+
+    by_src = {s: sum(1 for t in data["terms"] if t.get("source") == s) for s in TERM_SOURCES}
+    unglossed = sum(1 for t in data["terms"] if not t.get("glossed_at_first"))
+    print("  용어 출처별 " + " · ".join(f"{s} {n}" for s, n in by_src.items())
+          + f" · 첫 자리 미풀림(판정 강제) {unglossed}")
     return 0
 
 

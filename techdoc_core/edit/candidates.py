@@ -54,27 +54,59 @@ def _split_tables(body: str) -> list[tuple[str, str]]:
     return [(k, "\n".join(ls)) for k, ls in out if "\n".join(ls).strip()]
 
 
-def reading_units(card: dict) -> list[tuple[str, str, str]]:
-    """카드 글을 독자가 읽는 차례로 `[(자리, 종류 text|table|caption, 글)]`.
+def _paragraph_chunks(body: str) -> list[tuple[str, str]]:
+    """본문을 (종류, 글) 조각으로 — 표 조각, 글은 빈 줄로 나눈 문단마다(도표 캡션을 문단 뒤에 끼우려고)."""
+    out: list[tuple[str, str]] = []
+    for kind, chunk in _split_tables(body):
+        if kind == "table":
+            out.append((kind, chunk))
+        else:
+            out += [("text", p) for p in re.split(r"\n[ \t]*\n", chunk) if p.strip()]
+    return out
 
-    제목 → 카드 수준 칸(핵심요약은 카드 맨 위 상자라 본문보다 앞) → 절마다 제목·본문(표 조각은 놓인 자리대로)
-    → `figures`·`diagrams` 캡션 → 그 밖의 독자 칸(맺음·서식 블록·표 칸·메타)."""
+
+def reading_units(card: dict) -> list[tuple[str, str, str]]:
+    """카드 글을 독자가 읽는 차례로 `[(자리, 종류 text|table|caption, 글)]` — 렌더러(`markdown_tree.render_card_md`,
+    웹북이 쓰는 장 md)의 놓임과 같게 맞춘다.
+
+    제목 → 카드 수준 칸(핵심요약 상자는 카드 맨 위) → 카드 `meta`(「개요 정보」 절, 본문 앞) → 절마다 제목·본문
+    (표 조각은 놓인 자리대로, `figures`→`diagrams` 캡션은 그 캡션 번호를 처음 부르는 문단 바로 뒤, 부르는 문단이
+    없으면 모든 절 뒤) → 맺음·서식 블록·표 칸·분할 요약."""
+    from techdoc_core.renderers.markdown_tree import _caption_number, _mentions, visual_caption
+
     out: list[tuple[str, str, str]] = []
     title = str(card.get("title") or "")
     if title.strip():
         out.append(("제목", "text", title))
     for key, _t, body in card_level_fields(card):
         out.append((_LEVEL_NAMES.get(key, key), "text", body))
+    meta = "\n".join(_flat(card.get("meta")))
+    if meta.strip():
+        out.append(("meta", "text", meta))
+    body_units: list[tuple[str, str, str]] = []
     for key, title, body in sections_of(card):
         if title.strip():
-            out.append((f"{key} 제목", "text", title))
-        for kind, chunk in _split_tables(body):
-            out.append((f"{key} 표" if kind == "table" else key, kind, chunk))
+            body_units.append((f"{key} 제목", "text", title))
+        for kind, chunk in _paragraph_chunks(body):
+            body_units.append((f"{key} 표" if kind == "table" else key, kind, chunk))
+    after: dict[int, list[tuple[str, str, str]]] = {}
+    tail: list[tuple[str, str, str]] = []
     for key in ("figures", "diagrams"):
         for i, it in enumerate(card.get(key) or []):
-            if isinstance(it, dict) and str(it.get("caption") or "").strip():
-                out.append((f"{key}[{i}] 캡션", "caption", str(it["caption"])))
-    for key in ("conclusion", "formal_blocks", "tables", "meta", "split_summary"):
+            if not (isinstance(it, dict) and str(it.get("caption") or "").strip()):
+                continue
+            unit = (f"{key}[{i}] 캡션", "caption", str(it["caption"]))
+            num = _caption_number(visual_caption(it))
+            spot = None
+            if num is not None:
+                spot = next((j for j, (_w, k, t) in enumerate(body_units)
+                             if k == "text" and t.strip() and _mentions(t, num)), None)
+            (after.setdefault(spot, []) if spot is not None else tail).append(unit)
+    for j, u in enumerate(body_units):
+        out.append(u)
+        out += after.get(j, [])
+    out += tail
+    for key in ("conclusion", "formal_blocks", "tables", "split_summary"):
         txt = "\n".join(_flat(card.get(key)))
         if txt.strip():
             out.append((key, "text", txt))
@@ -126,28 +158,68 @@ def _cell_word(cell: str) -> str:
 # ---------------------------------------------------------------- 용어 후보
 
 _LATIN = re.compile(r"(?<![A-Za-z])[A-Za-z][A-Za-z0-9]*")
-_NUM_UNIT = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?\s?([A-Za-z]+[0-9²³]?)(?![A-Za-z0-9])")
+_NUM_UNIT = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?\s?([A-Za-z]+(?:/[A-Za-z]+)?[0-9²³]?)(?![A-Za-z0-9/])")
 _AREA = re.compile(r"(?<![\w.])\d+\s?a(?![A-Za-z0-9])")
 _STATS = (
     ("R²", re.compile(r"(?<![A-Za-z])R(?:²|\^2)")),
     ("p 값", re.compile(r"(?<![A-Za-z])p\s?(?:값|-?value|[<=>≤≥]\s?0?\.\d)")),
     ("F", re.compile(r"(?<![A-Za-z])F\s?(?:값|[=(]\s?\d)")),
 )
-# 괄호 풀이 꼴 X(Y) — X는 괄호 바로 앞 낱말 하나, Y는 숫자·REF·도표 번호가 아닌 말
+# 괄호 꼴 X(Y) — X는 괄호 바로 앞 낱말 하나. Y가 X의 풀이 꼴인지는 `_gloss_y`가 가른다
 _PAREN = re.compile(r"([가-힣A-Za-z][가-힣A-Za-z0-9]*)\s?\(([^()\n]{2,60})\)")
 _AFTER_PAREN = re.compile(r"^(?:\*\*|__)?\s?\((?!\s*(?:REF|그림|표|\d))[^()\n]{2,}\)")
 _BEFORE_PAREN = re.compile(r"[가-힣A-Za-z][^()\n]{1,60}\(\s*$")
 _DEF = re.compile(r"^(?:\*\*|__)?(?:이란|란|(?:이)?라(?:\s?함은|고\s?(?:한다|부른다|하는|부르는))"
                   r"|(?:은|는)\s[^.!?\n]{2,120}?\s?(?:말한다|뜻한다|가리킨다|일컫는다|이른다)"
                   r"|\s*[—–:]\s)")  # noqa: RUF001 — 줄표(em·en)·쌍점
+_LATIN_ABBR = re.compile(r"[A-Za-z][A-Za-z0-9\-]*")
+_LATIN_PHRASE = re.compile(r"[A-Za-z][A-Za-z0-9\-]*(?:\s+[A-Za-z][A-Za-z0-9\-]*)+")
+_LIST_SEP = re.compile(r"[,，·/、;]|\s(?:및|또는|와|과)\s|등$")  # noqa: RUF001 — 전각 쉼표
+_COND_END = re.compile(r"(?:때|경우|기준|이상|이하|이전|이후|전|후|중|시)$")
 
 
-def _gloss_y(y: str) -> str:
-    """괄호 속 글이 풀이로 쓰일 꼴이면 접은 글, 아니면 빈 글(숫자·REF·도표 번호·「예」 덧말)."""
+def _common_units() -> frozenset[str]:
+    """흔한 단위 사전 `bundles/core/dicts/common_units.json` — 읽지 못하면 빈 집합(후보가 늘 뿐)."""
+    try:
+        from techdoc_core.bundles.loader import core_bundle_dir
+
+        data = json.loads((core_bundle_dir() / "dicts" / "common_units.json").read_text(encoding="utf-8"))
+        return frozenset(str(u) for u in data.get("units") or [])
+    except (OSError, ValueError, AttributeError):
+        return frozenset()
+
+
+_COMMON_UNITS = _common_units()
+
+
+def _is_latin(x: str) -> bool:
+    return bool(_LATIN_ABBR.fullmatch(x))
+
+
+def _x_ok(x: str) -> bool:
+    """괄호 앞 낱말이 후보가 될 꼴 — 라틴 낱말(글자 둘 이상) 또는 두 음절 이상 한글 낱말, 도표 종류 이름은 아님."""
+    if x in ("표", "그림", "차트", "사진"):
+        return False
+    return sum(c.isalpha() for c in x) >= 2
+
+
+def _gloss_y(x: str, y: str) -> str:
+    """X(Y)의 Y가 X의 풀이 꼴이면 접은 Y, 아니면 빈 글(Task 8c 리뷰 — 목록·조건·사람 이름 괄호는 풀이 아님).
+
+    풀이 꼴: 라틴 약어 하나(`토양유기탄소(SOC)`) · 라틴 풀이(라틴 낱말 이음) · X가 라틴이면 한글 이름(`SOC(토양유기탄소)`)
+    · X가 한글이면 여러 낱말로 된 정의 꼴(조건 끝말 「때·경우·이상…」은 아님). 숫자·REF·도표 번호·나열 기호가 들면 아님."""
     y = squash(y)
-    if re.search(r"\d", y) or re.match(r"(?:REF|그림|표|예|주|참고)\b", y) or not re.search(r"[가-힣A-Za-z]", y):
+    if re.search(r"\d", y) or re.match(r"(?:REF|그림|표|예|주|참고)(?![가-힣A-Za-z])", y) or _LIST_SEP.search(y):
         return ""
-    return y
+    if _is_latin(y) and sum(c.isalpha() for c in y) >= 2:
+        return y
+    if _LATIN_PHRASE.fullmatch(y):
+        return y
+    if not re.search(r"[가-힣]", y):
+        return ""
+    if _is_latin(x):   # 약어·라틴 낱말의 한글 이름
+        return y
+    return y if " " in y and not _COND_END.search(y) else ""
 
 
 def _glossed(text: str, a: int, b: int) -> bool:
@@ -159,47 +231,85 @@ def _glossed(text: str, a: int, b: int) -> bool:
 
 
 def _word_rx(word: str) -> re.Pattern:
-    if re.fullmatch(r"[A-Za-z0-9]+", word):
-        return re.compile(rf"(?<![A-Za-z]){re.escape(word)}(?![A-Za-z0-9])")
+    if re.fullmatch(r"[A-Za-z0-9/]+", word):
+        return re.compile(rf"(?<![A-Za-z]){re.escape(word)}(?![A-Za-z0-9/])")
     return re.compile(rf"(?<![가-힣A-Za-z0-9]){re.escape(word)}")
 
 
+def _head_ok(word: str) -> bool:
+    """표 머리 칸 낱말 가운데 후보로 낼 꼴 — 라틴·숫자가 든 꼴(`100립중`) 또는 세 음절 이상 한글 낱말 하나.
+    두 음절 한글 일반 낱말(「연도」·「면적」)과 여러 낱말 칸 이름은 뺀다(결정론으로 가를 수 있는 만큼)."""
+    if re.search(r"[A-Za-z0-9]", word):
+        return True
+    return " " not in word and len(word) >= 3
+
+
+def _blank(text: str, spans: list[tuple[int, int]]) -> str:
+    for a, b in spans:
+        text = text[:a] + " " * (b - a) + text[b:]
+    return text
+
+
+TERM_SOURCES = ("latin", "unit", "stat", "table_head", "table_row", "paren")
+
+
 def term_candidates(card_id: str, card: dict) -> list[dict]:
-    """카드 하나의 용어 후보 `{card_id, term, first_where, glossed_at_first}` — 읽는 차례의 첫 자리 차례로."""
+    """카드 하나의 용어 후보 `{card_id, term, source, first_where, glossed_at_first}` — 읽는 차례의 첫 자리 차례로.
+
+    `source`: latin(라틴 낱말) · unit(숫자 뒤 단위, 흔한 단위 사전 밖) · stat(통계 기호) · table_head(표 머리) ·
+    table_row(표 첫 열 — 그 카드 본문에 다시 나올 때만) · paren(괄호 풀이 꼴 X(Y)의 X). 풀이 괄호 속 라틴 낱말은
+    X의 풀이라 후보로 내지 않는다 — Y가 약어 하나면 그 약어는 후보로 두고 풀린 것으로 본다."""
     units = reading_units(card)
-    masked = [_mask(t) for _w, _k, t in units]
+    masked: list[str] = []
+    plain: list[str] = []   # 풀이 괄호를 가리기 전 — X(Y) 꼴을 읽는 데 쓴다
+    for _w, _k, t in units:
+        m_text = _mask(t)
+        spans = [m.span(2) for m in _PAREN.finditer(m_text)
+                 if _gloss_y(m.group(1), m.group(2)) and not _is_latin(squash(m.group(2)))]
+        plain.append(m_text)
+        masked.append(_blank(m_text, spans))
+    body = "\n".join(mt for (_w, k, _t), mt in zip(units, masked, strict=True) if k != "table")
     rxs: dict[str, re.Pattern] = {}
-    table_only: set[str] = set()   # 표 머리·첫 열 규칙으로만 들어온 낱말 — 첫 자리가 표일 때만 후보
-    other: set[str] = set()
+    source: dict[str, str] = {}
 
-    def add(term: str, rx: re.Pattern, *, table: bool = False) -> None:
+    def add(term: str, rx: re.Pattern, src: str) -> None:
         rxs.setdefault(term, rx)
-        (table_only if table else other).add(term)
+        source.setdefault(term, src)
 
-    for (_w, kind, _t), m_text in zip(units, masked, strict=True):
-        for m in _LATIN.finditer(m_text):
-            tok = m.group(0)
-            if sum(c.isalpha() for c in tok) >= 2:
-                add(tok, _word_rx(tok))
+    for (_w, kind, _t), m_text, p_text in zip(units, masked, plain, strict=True):
+        unit_spans: list[tuple[int, int]] = []
         for m in _NUM_UNIT.finditer(m_text):
             unit = m.group(1)
-            if re.search(r"[0-9²³]$", unit) and len(unit) >= 2:
-                add(unit, re.compile(rf"(?<![A-Za-z]){re.escape(unit)}(?![A-Za-z0-9])"))
+            unit_spans.append(m.span(1))
+            if unit in _COMMON_UNITS:
+                continue
+            if "/" in unit or re.search(r"[0-9²³]$", unit) or sum(c.isalpha() for c in unit) >= 2:
+                add(unit, _word_rx(unit), "unit")
         if _AREA.search(m_text):
-            add("\x00area", _AREA)
+            add("\x00area", _AREA, "unit")
         for name, rx in _STATS:
             if rx.search(m_text):
-                add(name, rx)
-        for m in _PAREN.finditer(m_text):
-            if _gloss_y(m.group(2)) and m.group(1) not in ("표", "그림"):
-                add(m.group(1), _word_rx(m.group(1)))
+                add(name, rx, "stat")
+        for m in _LATIN.finditer(m_text):
+            tok = m.group(0)
+            if tok in _COMMON_UNITS or any(a <= m.start() < b for a, b in unit_spans):
+                continue
+            if sum(c.isalpha() for c in tok) >= 2:
+                add(tok, _word_rx(tok), "latin")
+        for m in _PAREN.finditer(p_text):
+            x = m.group(1)
+            if _x_ok(x) and _gloss_y(x, m.group(2)):
+                add(x, _word_rx(x), "paren")
         if kind == "table":
             rows = _table_rows(m_text)
-            cells = (rows[0] if rows else []) + [r[0] for r in rows[1:] if r]
-            for c in cells:
+            for c in rows[0] if rows else []:
                 w = _cell_word(c)
-                if w:
-                    add(w, _word_rx(w), table=True)
+                if w and _head_ok(w):
+                    add(w, _word_rx(w), "table_head")
+            for r in rows[1:]:
+                w = _cell_word(r[0]) if r else ""
+                if w and _word_rx(w).search(body):   # 첫 열 낱말은 그 카드 본문에 다시 나올 때만
+                    add(w, _word_rx(w), "table_row")
     found: list[tuple[int, int, str, re.Match]] = []
     for term, rx in rxs.items():
         for i, m_text in enumerate(masked):
@@ -210,10 +320,10 @@ def term_candidates(card_id: str, card: dict) -> list[dict]:
     out: list[dict] = []
     for i, _pos, term, m in sorted(found, key=lambda x: (x[0], x[1], x[2])):
         where, kind, text = units[i]
-        if term not in other and kind != "table":
-            continue  # 표 머리 낱말이 표보다 앞 글에 이미 나왔다
+        if source[term].startswith("table") and kind != "table":
+            continue  # 표 머리·첫 열 낱말이 표보다 앞 글에 이미 나왔다
         shown = squash(m.group(0)).replace(" ", "") if term == "\x00area" else term
-        out.append({"card_id": card_id, "term": shown, "first_where": where,
+        out.append({"card_id": card_id, "term": shown, "source": source[term], "first_where": where,
                     "glossed_at_first": _glossed(text, m.start(), m.end())})
     return out
 
@@ -239,8 +349,14 @@ def _vkey(s: str) -> str:
     return re.sub(r"[\s\-]", "", s)
 
 
+# 창에서 빼는 꼴(Task 8c 리뷰) — 의존명사 한 음절이 든 창, 서술 어미로 끝나는 창(「일이다」·「일이 다」)
+_BOUND_NOUNS = frozenset(("수", "번", "것", "때", "등", "데", "줄", "뿐", "바", "채", "듯", "만큼", "적"))
+_PRED_ENDS = ("다", "며", "는", "하고", "되고", "이고", "하면", "되면", "하여", "해서", "하게", "되어")
+
+
 def _surfaces(text: str) -> list[str]:
-    """빈칸 하나로 이어진 낱말 1~3개 창의 표면형(마지막 낱말은 조사를 뗀 꼴)."""
+    """빈칸 하나로 이어진 낱말 1~3개 창의 표면형(마지막 낱말은 조사를 뗀 꼴). 의존명사 한 음절이 든 창과
+    서술 어미로 끝나는 창은 뺀다 — 띄어쓰기 묶음이 문장 끝 꼴로 차지 않게."""
     toks = list(_TOK.finditer(text))
     out: list[str] = []
     for i in range(len(toks)):
@@ -252,7 +368,10 @@ def _surfaces(text: str) -> list[str]:
                              for a, b in pairwise(seq)):
                 break
             words = [t.group(0) for t in seq]
-            out.append(" ".join([*words[:-1], _stem(words[-1])]))
+            last = _stem(words[-1])
+            if any(w in _BOUND_NOUNS or _stem(w) in _BOUND_NOUNS for w in words) or last.endswith(_PRED_ENDS):
+                continue
+            out.append(" ".join([*words[:-1], last]))
     return out
 
 
@@ -269,8 +388,9 @@ def variant_candidates(cards: dict[str, dict], standards=(), only: set[str] | No
                 if len(k) >= 2 and s not in surf.setdefault(k, []):
                     surf[k].append(s)
             for m in _PAREN.finditer(m_text):
-                x, y = m.group(1), _gloss_y(m.group(2))
-                if not y or x in ("표", "그림") or _vkey(x) == _vkey(y):
+                x = m.group(1)
+                y = _gloss_y(x, m.group(2))
+                if not y or not _x_ok(x) or _vkey(x) == _vkey(y):
                     continue
                 if x not in by_y.setdefault(y, []):
                     by_y[y].append(x)

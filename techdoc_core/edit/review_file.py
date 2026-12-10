@@ -101,7 +101,8 @@ def handoff_path(out_dir: Path, round_no: int) -> Path:
 def coverage_targets(out_dir: Path, round_no: int, cards: dict[str, dict]) -> list[str]:
     """훑음 대상 카드 — reviewer가 쓴 inputs와 무관하게 정한다.
 
-    1회차는 cards/의 모든 카드. 2회차부터는 직전 회차 handoff의 지적 대상 카드(작성자가 고친 카드),
+    1회차는 cards/의 모든 카드. 2회차부터는 직전 회차 handoff의 지적 대상 카드(작성자가 고친 카드)와 넘기지 않은
+    지적(dropped)의 대상 카드,
     직전 handoff가 없거나 못 읽으면 모든 카드.
     """
     if round_no >= 2:
@@ -109,6 +110,8 @@ def coverage_targets(out_dir: Path, round_no: int, cards: dict[str, dict]) -> li
         try:
             data = json.loads(prev.read_text(encoding="utf-8"))
             tg = {str(f["target"]) for f in data["findings"]}
+            # 넘기지 않은 지적(dropped)의 대상 카드도 — 2회차가 까닭을 피한 꼴로 다시 낼 수 있게(Task 8c 리뷰)
+            tg |= {str(d["target"]) for d in data.get("dropped") or [] if isinstance(d, dict) and d.get("target")}
             return [cid for cid in cards if cid in tg]
         except (OSError, ValueError, KeyError, TypeError):
             pass
@@ -183,6 +186,8 @@ def _missing_candidates(review: EditReview, cards: dict[str, dict], ids: set[str
     out: list[str] = []
     judged_terms = {(j.card_id, _tkey(j.term)) for j in review.terms if j.verdict is not None}
     for c in cands.get("terms") or []:
+        if c.get("glossed_at_first"):   # 처음 자리에서 풀린 후보는 판정을 강제하지 않는다(파일엔 남김, Task 8c 리뷰)
+            continue
         cid, term = str(c.get("card_id", "")), str(c.get("term", ""))
         if cid in ids and (cid, _tkey(term)) not in judged_terms:
             out.append(f"{cid}·용어 {term}")
@@ -196,6 +201,15 @@ def _missing_candidates(review: EditReview, cards: dict[str, dict], ids: set[str
                                   and _contains_either(j.sentence, sent) for j in review.figure_sentences):
             out.append(f"{cid}·{fig} 문장 「{_short(sent)}」")
     return out
+
+
+def glossed_disagreements(review: EditReview, cands: dict | None) -> int:
+    """스크립트가 첫 자리 미풀림으로 본 후보를 검토자가 「풀림」으로 판정한 수 — 막지 않고 알리기만 한다."""
+    if not cands:
+        return 0
+    unglossed = {(str(c.get("card_id", "")), _tkey(str(c.get("term", ""))))
+                 for c in cands.get("terms") or [] if not c.get("glossed_at_first")}
+    return sum(1 for j in review.terms if j.verdict == "풀림" and (j.card_id, _tkey(j.term)) in unglossed)
 
 
 def _unmatched_verdicts(review: EditReview) -> list[str]:

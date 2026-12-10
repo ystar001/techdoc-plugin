@@ -402,3 +402,110 @@ def test_after_reads_old_dropped_form(tmp_path):
     assert p.returncode in (0, 3), p.stdout + p.stderr
     carry = _r(out / "edit" / "edit_result_r1.json")["carry"]
     assert any(c["id"] == "A-09" and c["status"] == "dropped" for c in carry)
+
+
+# ---------------------------------------------------------------- Task 8c 리뷰 1회차 — 후보 잡음 좁힘
+
+def test_r1_latin_inside_gloss_paren_not_candidates():
+    t = _terms(_card(summary="", sec1="시간영역 반사법(time domain reflectometry)으로 물기를 잰다.", sec2=""))
+    assert not {"time", "domain", "reflectometry"} & set(t)
+    assert t["반사법"]["glossed_at_first"] is True and t["반사법"]["source"] == "paren"
+
+
+def test_r1_common_units_excluded_rare_kept():
+    t = _terms(_card(summary="", sec1="비가 3 mm 오면 5 kg을 덜 주고 20 ℃ 아래면 멈춘다. 2 dS/m에서 30 kPa로 맞춘다.",
+                     sec2=""))
+    assert not {"mm", "kg"} & set(t)
+    assert t["dS/m"]["source"] == "unit" and t["kPa"]["source"] == "unit"
+    assert "dS" not in t
+
+
+def test_r1_table_row_word_only_if_in_body():
+    body = TABLE.replace("| 남쪽 밭 | 15 | 31 |", "| 남쪽 밭 | 15 | 31 |\n| 동쪽 밭 | 17 | 33 |") + \
+        "북쪽 밭은 물을 더 준다.\n"
+    t = _terms(_card(summary="", sec1="", sec2=body))
+    assert t["북쪽 밭"]["source"] == "table_row"
+    assert "동쪽 밭" not in t and "남쪽 밭" not in t
+
+
+def test_r1_table_head_general_word_excluded():
+    body = "**표 1.1-1.** 밭 목록\n\n| 연도 | 면적 | 위조점 | EC |\n|---|---|---|---|\n| 2020 | 3 | 12 | 1 |\n"
+    t = _terms(_card(summary="", sec1="", sec2=body))
+    assert "연도" not in t and "면적" not in t
+    assert t["위조점"]["source"] == "table_head" and "EC" in t
+
+
+def test_r1_paren_list_or_name_not_gloss():
+    c = _card(summary="", sec1="시험 지역(서울, 부산, 대구)에서 잰다. 담당(홍길동)이 맡는다.", sec2="")
+    t = _terms(c)
+    assert "지역" not in t and "담당" not in t
+    c2 = _card(cid="1.2", summary="", sec1="시험 지역(광주, 대전)에서도 잰다.", sec2="")
+    assert not any("지역" in g["group"] for g in variant_candidates({"1.1": c, "1.2": c2}))
+
+
+def test_r1_spacing_predicate_and_bound_noun_excluded():
+    c = _card(summary="", sec1="그것은 큰 일이다. 이 일이 다 끝났다. 물을 줄 수 있다. 물을 줄수 있다.", sec2="")
+    groups = variant_candidates({"1.1": c})
+    assert not any("일이다" in "".join(g["group"]).replace(" ", "") for g in groups)
+    assert not any("줄수" in "".join(g["group"]).replace(" ", "") for g in groups)
+
+
+def test_r1_source_field_and_cli_counts(tmp_path):
+    cands = term_candidates("1.1", _card())
+    assert all(c["source"] in ("latin", "unit", "stat", "table_head", "table_row", "paren") for c in cands)
+    out = _out(tmp_path, {"1.1": _card()})
+    p = _cli(out, "--round", "1", "--candidates")
+    assert p.returncode == 0 and "출처별" in p.stdout and "unit" in p.stdout
+
+
+def test_r1_coverage_only_unglossed(tmp_path):
+    card = _card()
+    rv, cands = _full_review(card)
+    assert any(c["glossed_at_first"] for c in cands["terms"])
+    glossed = {c["term"] for c in cands["terms"] if c["glossed_at_first"]}
+    rv["terms"] = [t for t in rv["terms"] if t["term"] not in glossed]
+    p = _cli(_review_out(tmp_path, card, rv, cands), "--round", "1", "--review")
+    assert p.returncode == 0, p.stdout + p.stderr
+
+
+def test_r1_note_when_unglossed_judged_glossed(tmp_path):
+    card = _card()
+    rv, cands = _full_review(card)
+    for t in rv["terms"]:
+        if t["term"] == "kPa":
+            t["verdict"] = "풀림"
+    p = _cli(_review_out(tmp_path, card, rv, cands), "--round", "1", "--review")
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "[참고]" in p.stdout and "「풀림」 판정 1건" in p.stdout
+
+
+def test_r1_year_exception_only_for_year_values():
+    assert any("30" in m for m in _chk("값은 30이다.", "값은 30년이다."))
+
+
+def test_r1_dropped_keeps_status_in_progress_and_round2_target(tmp_path):
+    from techdoc_core.edit.preserve import edit_status
+    from techdoc_core.edit.review_file import coverage_targets
+
+    out = _out(tmp_path, {"1.1": _c("센서는 12대다."), "1.2": _c("물은 아침에 준다.")})
+    rv = {"round": 1, "findings": [{"id": "A-01", "kind": "term", "target": "1.2", "quote": "없는 문장이다.",
+                                    "why": "w", "fix": "f"}]}
+    _w(out / "edit" / "edit_review_r1.json", rv)
+    assert _cli(out, "--round", "1", "--review").returncode == 0
+    assert edit_status(out) == "in_progress"
+    cards = {"1.1": _c("센서는 12대다."), "1.2": _c("물은 아침에 준다.")}
+    assert coverage_targets(out, 2, cards) == ["1.2"]
+
+
+def test_r1_caption_units_follow_renderer_placement():
+    from techdoc_core.edit.candidates import reading_units
+
+    c = {"card_id": "1.1", "title": "t", "quick_summary": "요약이다.", "meta": {"period": "2020"},
+         "sections": {"sec1": {"title": "", "body": "그림 1.1-1에서 보듯 흙이 젖었다."},
+                      "sec2": {"title": "", "body": "물은 아침에 준다."}},
+         "figures": [{"path": "a.png", "caption": "그림 1.1-1. 흙 지도"},
+                     {"path": "b.png", "caption": "그림 1.1-2. 밭 사진"}]}
+    where = [w for w, _k, _t in reading_units(c)]
+    assert where.index("핵심요약") < where.index("meta") < where.index("sec1")
+    assert where.index("sec1") < where.index("figures[0] 캡션") < where.index("sec2")
+    assert where.index("sec2") < where.index("figures[1] 캡션")   # 언급 없는 도표는 절 뒤
