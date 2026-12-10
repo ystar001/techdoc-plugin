@@ -212,6 +212,49 @@ def glossed_disagreements(review: EditReview, cands: dict | None) -> int:
     return sum(1 for j in review.terms if j.verdict == "풀림" and (j.card_id, _tkey(j.term)) in unglossed)
 
 
+def ledger_violations(review: EditReview, book) -> list[str]:
+    """여러 낱말 「같은 개념」 판정의 표준 낱말이 용어 대장을 어긴 줄(Task 8d) — 묶음에 대장 표준 용어가 있는데
+    `standard`가 그 용어가 아님, 또는 `standard`가 대장이 버린 꼴(뜻 한정 없는 버릴 동의어). 대장이 없으면 빈 목록.
+    낱말은 띄어쓰기를 접어 견준다(「의미검색」도 대장 용어 「의미 검색」의 자리)."""
+    if book is None:
+        return []
+    terms = {_tkey(t): t for t in book.terms}
+    rejected = {_tkey(r.word): t.term for t in book.terms.values() for r in t.rejected if not r.only_in_sense}
+    out: list[str] = []
+    for j in review.variants:
+        if j.verdict != "같은 개념":
+            continue
+        words = "/".join(w for w in dict.fromkeys(j.group) if w)
+        led = list(dict.fromkeys(terms[_tkey(w)] for w in j.group if _tkey(w) in terms))
+        if led and j.standard not in led:
+            out.append(f"여러 낱말·{words} — 묶음에 용어 대장 표준 용어 「{'」·「'.join(led)}」가 있는데 "
+                       f"standard가 「{j.standard}」(대장 용어를 표준으로)")
+        elif _tkey(j.standard) in rejected and j.standard not in led:
+            out.append(f"여러 낱말·{words} — standard 「{j.standard}」는 용어 대장이 버린 꼴"
+                       f"(표준 「{rejected[_tkey(j.standard)]}」)")
+    return out
+
+
+def prior_knowledge_without_why(review: EditReview) -> int:
+    """「사전 지식 안」 판정 가운데 `why`(기획서 2절 독자 사전 지식 근거)가 빈 수 — 막지 않고 알리기만(Task 8d)."""
+    return sum(1 for j in review.terms if j.verdict == "사전 지식 안" and not j.why.strip())
+
+
+def term_words_of(finding: dict, review: EditReview | None) -> list[str]:
+    """term 지적이 가리키는 용어 — 같은 판정 파일에서 같은 카드의 결함 판정(늦은 풀이·풀이 없음) 용어 가운데 quote가
+    품은 것. 없으면 quote가 낱말 하나 꼴(문장 아님)일 때 그 낱말(Task 8d)."""
+    q = _tkey(str(finding.get("quote", "")))
+    words = []
+    if review is not None:
+        words = [j.term for j in review.terms if j.card_id == str(finding.get("target"))
+                 and j.verdict in TERM_FAULTS and _tkey(j.term) and _tkey(j.term) in q]
+    if not words:
+        raw = _squash(str(finding.get("quote", "")))
+        if raw and len(raw) <= 20 and not re.search(r"[.!?]$|다$", raw):
+            words = [raw]
+    return list(dict.fromkeys(words))
+
+
 def _unmatched_verdicts(review: EditReview) -> list[str]:
     """결함 판정에 같은 자리 지적이 없는 줄 — 같은 카드·같은 kind·quote가 그 낱말/문장을 품는지로 맞춘다."""
     out: list[str] = []

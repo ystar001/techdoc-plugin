@@ -5,9 +5,10 @@
 - `terms` — 카드마다 독자가 읽는 차례(제목 → 핵심요약 → 절 제목·본문, 표·캡션은 놓인 자리대로)로 훑어 처음
   나온 라틴 문자 약어·낱말, 숫자 뒤 라틴 단위(`kPa`·`m3`)·면적 단위(`10a`)·통계 기호(`R²`·`p 값`·`F`), 본문보다
   표에 먼저 나온 표 머리·첫 열 낱말, 괄호 풀이 꼴 `X(Y)`의 X. 첫 자리에 풀이가 붙었는지(`glossed_at_first`)를 단다.
-  한글 전문어(한자어)는 결정론으로 못 잡아 넣지 않는다 — 지시문이 맡는다.
+  한글 전문어(한자어)는 같은 카드 뒤에서 풀이 꼴(「X는 …를 말한다/…이다」·`X(풀이)`)이 붙는데 그보다 앞에 풀이
+  없이 나온 것만 잡는다(`late_gloss`, Task 8d) — 나머지는 지시문이 맡는다.
 - `variants` — 문서 전체에서 띄어쓰기·붙임표만 다른 꼴, 같은 괄호 풀이를 단 다른 낱말·같은 낱말의 다른 풀이,
-  표준 낱말(기획서 용어표·독자 용어 목록)과 띄어쓰기·붙임표만 다른 꼴.
+  표준 낱말(용어 대장 — V93과 같은 정본)과 띄어쓰기·붙임표만 다른 꼴. 절 제목 칸에만 나온 꼴은 뺀다.
 - `figure_overlaps` — 도표 칸의 수치·행 머리 낱말이 본문 문장에 둘 이상 다시 나오는 문장(문장마다 하나).
 
 판정은 검토자(LLM)가 한다 — 여기서는 후보만 뽑는다. LLM 호출 0회.
@@ -171,6 +172,8 @@ _AFTER_PAREN = re.compile(r"^(?:\*\*|__)?\s?\((?!\s*(?:REF|그림|표|\d))[^()\n
 _BEFORE_PAREN = re.compile(r"[가-힣A-Za-z][^()\n]{1,60}\(\s*$")
 _DEF = re.compile(r"^(?:\*\*|__)?(?:이란|란|(?:이)?라(?:\s?함은|고\s?(?:한다|부른다|하는|부르는))"
                   r"|(?:은|는)\s[^.!?\n]{2,120}?\s?(?:말한다|뜻한다|가리킨다|일컫는다|이른다)"
+                  # 「X는 … N이다」 정의 문장(Task 8d) — 숫자 없는 한 문장, 「것이다·때문이다」 꼴은 아님
+                  r"|(?:은|는)\s[^.!?\n\d]{2,80}?(?<!것)(?<!때문)(?<!뿐)이다(?=[.!?]|\s*$)"
                   r"|\s*[—–:]\s)")  # noqa: RUF001 — 줄표(em·en)·쌍점
 _LATIN_ABBR = re.compile(r"[A-Za-z][A-Za-z0-9\-]*")
 _LATIN_PHRASE = re.compile(r"[A-Za-z][A-Za-z0-9\-]*(?:\s+[A-Za-z][A-Za-z0-9\-]*)+")
@@ -250,24 +253,71 @@ def _blank(text: str, spans: list[tuple[int, int]]) -> str:
     return text
 
 
-TERM_SOURCES = ("latin", "unit", "stat", "table_head", "table_row", "paren")
+TERM_SOURCES = ("latin", "unit", "stat", "table_head", "table_row", "paren", "late_gloss")
+
+# 문장 머리 낱말(목록 기호·꾸밈표 뒤) — 「X는 …를 말한다/…이다」 정의 문장의 X 자리
+_SENT_HEAD = re.compile(r"(?:^|(?<=[.!?])[ \t]+)[ \t]*(?:[-*][ \t]+|\d+\.[ \t]+)?(?:\*\*|__)?"
+                        r"([가-힣][가-힣A-Za-z0-9]*)", re.M)
+# 정의 문장 머리에 와도 용어가 아닌 낱말 — 지시어·틀 낱말(판단: 뜻을 풀 낱말이 아니다)
+_NOT_TERMS = frozenset(("이것", "그것", "이번", "여기", "이때", "목적", "목표", "문제", "차이", "핵심", "요점", "까닭",
+                        "이유", "원인", "장점", "단점", "특징", "한계", "의미", "효과", "과제", "전망", "결론", "방향"))
 
 
-def term_candidates(card_id: str, card: dict) -> list[dict]:
-    """카드 하나의 용어 후보 `{card_id, term, source, first_where, glossed_at_first}` — 읽는 차례의 첫 자리 차례로.
-
-    `source`: latin(라틴 낱말) · unit(숫자 뒤 단위, 흔한 단위 사전 밖) · stat(통계 기호) · table_head(표 머리) ·
-    table_row(표 첫 열 — 그 카드 본문에 다시 나올 때만) · paren(괄호 풀이 꼴 X(Y)의 X). 풀이 괄호 속 라틴 낱말은
-    X의 풀이라 후보로 내지 않는다 — Y가 약어 하나면 그 약어는 후보로 두고 풀린 것으로 본다."""
+def _masked_units(card: dict) -> tuple[list[tuple[str, str, str]], list[str], list[str]]:
+    """(읽는 차례 조각, 가린 글, 풀이 괄호를 가리기 전 글) — 가린 글은 REF·캡션 번호·주소와 풀이 괄호 Y(라틴 약어 하나는
+    남김)를 같은 길이 빈칸으로 바꾼 것. 자리(오프셋)는 원래 글과 같다."""
     units = reading_units(card)
     masked: list[str] = []
-    plain: list[str] = []   # 풀이 괄호를 가리기 전 — X(Y) 꼴을 읽는 데 쓴다
+    plain: list[str] = []
     for _w, _k, t in units:
         m_text = _mask(t)
         spans = [m.span(2) for m in _PAREN.finditer(m_text)
                  if _gloss_y(m.group(1), m.group(2)) and not _is_latin(squash(m.group(2)))]
         plain.append(m_text)
         masked.append(_blank(m_text, spans))
+    return units, masked, plain
+
+
+def term_glossed_at_first(card: dict, term: str) -> bool | None:
+    """카드에서 `term`이 읽는 차례로 처음 나온 자리에 풀이 꼴(괄호·정의 문장·줄표)이 붙었는가 — 후보 추출의
+    `glossed_at_first`와 같은 판정(Task 8d, `--after`가 term 지적 고침을 가를 때 같이 쓴다). 낱말이 없으면 None."""
+    units, masked, _plain = _masked_units(card)
+    rx = _word_rx(term)
+    for (_w, _k, text), m_text in zip(units, masked, strict=True):
+        m = rx.search(m_text)
+        if m:
+            return _glossed(text, m.start(), m.end())
+    return None
+
+
+def _late_gloss_words(masked: list[str], plain: list[str]) -> set[str]:
+    """카드 안에서 풀이 꼴이 붙는 한글 낱말 — 정의 문장 머리(「X는 …를 말한다/…이다」, 조사를 뗀 X)와 한글 괄호 풀이
+    `X(Y)`의 X. 그보다 앞에 풀이 없이 나왔는지는 `term_candidates`가 첫 자리로 가른다."""
+    out: set[str] = set()
+    for m_text, p_text in zip(masked, plain, strict=True):
+        for m in _SENT_HEAD.finditer(m_text):
+            tok = m.group(1)
+            for j in ("은", "는", "이란", "란"):
+                x = tok[: -len(j)] if tok.endswith(j) and len(tok) - len(j) >= 2 else ""
+                if x and x not in _NOT_TERMS and x not in _GENERIC_HEADS \
+                        and _glossed(m_text, m.start(1), m.start(1) + len(x)):
+                    out.add(x)
+                    break
+        for m in _PAREN.finditer(p_text):
+            x = m.group(1)
+            if re.fullmatch(r"[가-힣]{2,}", x) and x not in _NOT_TERMS and _gloss_y(x, m.group(2)):
+                out.add(x)
+    return out
+
+
+def term_candidates(card_id: str, card: dict) -> list[dict]:
+    """카드 하나의 용어 후보 `{card_id, term, source, first_where, glossed_at_first}` — 읽는 차례의 첫 자리 차례로.
+
+    `source`: latin(라틴 낱말) · unit(숫자 뒤 단위, 흔한 단위 사전 밖) · stat(통계 기호) · table_head(표 머리) ·
+    table_row(표 첫 열 — 그 카드 본문에 다시 나올 때만) · paren(괄호 풀이 꼴 X(Y)의 X) · late_gloss(같은 카드 뒤에서
+    풀이 꼴이 붙는 한글 낱말인데 그보다 앞에 풀이 없이 먼저 나옴 — Task 8d). 풀이 괄호 속 라틴 낱말은 X의 풀이라
+    후보로 내지 않는다 — Y가 약어 하나면 그 약어는 후보로 두고 풀린 것으로 본다."""
+    units, masked, plain = _masked_units(card)
     body = "\n".join(mt for (_w, k, _t), mt in zip(units, masked, strict=True) if k != "table")
     rxs: dict[str, re.Pattern] = {}
     source: dict[str, str] = {}
@@ -310,6 +360,9 @@ def term_candidates(card_id: str, card: dict) -> list[dict]:
                 w = _cell_word(r[0]) if r else ""
                 if w and _word_rx(w).search(body):   # 첫 열 낱말은 그 카드 본문에 다시 나올 때만
                     add(w, _word_rx(w), "table_row")
+    late = _late_gloss_words(masked, plain)
+    for x in sorted(late):
+        add(x, _word_rx(x), "late_gloss")
     found: list[tuple[int, int, str, re.Match]] = []
     for term, rx in rxs.items():
         for i, m_text in enumerate(masked):
@@ -323,8 +376,16 @@ def term_candidates(card_id: str, card: dict) -> list[dict]:
         if source[term].startswith("table") and kind != "table":
             continue  # 표 머리·첫 열 낱말이 표보다 앞 글에 이미 나왔다
         shown = squash(m.group(0)).replace(" ", "") if term == "\x00area" else term
-        out.append({"card_id": card_id, "term": shown, "source": source[term], "first_where": where,
-                    "glossed_at_first": _glossed(text, m.start(), m.end())})
+        glossed = _glossed(text, m.start(), m.end())
+        src = source[term]
+        if term in late and src in ("paren", "late_gloss"):
+            if glossed:
+                if src == "late_gloss":
+                    continue   # 처음 자리에서 풀린 한글 낱말 — 후보 아님
+            else:
+                src = "late_gloss"
+        out.append({"card_id": card_id, "term": shown, "source": src, "first_where": where,
+                    "glossed_at_first": glossed})
     return out
 
 
@@ -376,17 +437,23 @@ def _surfaces(text: str) -> list[str]:
 
 
 def variant_candidates(cards: dict[str, dict], standards=(), only: set[str] | None = None) -> list[dict]:
-    """문서 전체의 여러 낱말 후보 `{group, why}` — `only`가 있으면 그 카드 글에 낱말이 나오는 묶음만."""
+    """문서 전체의 여러 낱말 후보 `{group, why}` — `only`가 있으면 그 카드 글에 낱말이 나오는 묶음만.
+
+    띄어쓰기·붙임표 묶음은 원고 글에 나온 꼴만 센다 — 절 제목 칸(`sections.*.title`, 틀에서 온 이름)에만 나온 꼴은
+    빼서, 틀 제목의 붙여 쓴 꼴이 본문 띄어쓰기의 짝으로 묶이지 않게 한다(Task 8d)."""
     surf: dict[str, list[str]] = {}
     by_y: dict[str, list[str]] = {}
     by_x: dict[str, list[str]] = {}
+    in_prose: set[str] = set()   # 절 제목 틀 밖(원고 글)에 나온 꼴 — 틀 제목에만 나온 꼴은 묶음에서 뺀다(Task 8d)
     for cid in cards:
-        for _w, _k, text in reading_units(cards[cid]):
+        for where, _k, text in reading_units(cards[cid]):
             m_text = _mask(text)
             for s in _surfaces(m_text):
                 k = _vkey(s)
                 if len(k) >= 2 and s not in surf.setdefault(k, []):
                     surf[k].append(s)
+                if not where.endswith(" 제목"):
+                    in_prose.add(s)
             for m in _PAREN.finditer(m_text):
                 x = m.group(1)
                 y = _gloss_y(x, m.group(2))
@@ -398,7 +465,8 @@ def variant_candidates(cards: dict[str, dict], standards=(), only: set[str] | No
                     by_x[x].append(y)
     groups: list[dict] = []
     std = {_vkey(w): w for w in (str(s).strip() for s in standards) if w}
-    for k, forms in surf.items():
+    for k, all_forms in surf.items():
+        forms = [f for f in all_forms if f in in_prose]
         w = std.get(k)
         if w is not None and [f for f in forms if f != w]:
             groups.append({"group": [w, *[f for f in forms if f != w]],
@@ -506,24 +574,30 @@ def figure_overlaps(card_id: str, card: dict) -> list[dict]:
 
 # ---------------------------------------------------------------- 묶기
 
-def _standard_words(out_dir: Path) -> list[str]:
-    """표준 낱말 — 기획서 8절 용어표의 용어와 독자 용어 목록의 `term`(읽지 못하면 빈 목록)."""
-    words: list[str] = []
+def ledger_book(out_dir: Path):
+    """용어 대장(`TermBook`) 또는 None — V93·V109가 읽는 그 정본(`qc.adapters._load_terms`: 층 대장 terms.yaml +
+    기획서 8절 용어표 + 독자 용어 목록)을 그대로 읽는다(Task 8d). `--doc` 폴더를 출력 폴더로, 그 부모를 프로젝트
+    뿌리로 본다. 대장을 못 읽으면(오류) None — 편집 검토는 옛 흐름으로 간다."""
+    from techdoc_core.qc.adapters import _load_terms
+    from techdoc_core.qc.adapters_plan import load_plan
+    from techdoc_core.qc.config import ConfigError, _default_paths, default_config, load_config
+
+    out = Path(out_dir)
+    root = out.parent
     try:
-        from techdoc_core.qc.adapters_plan import load_plan
+        cfg = load_config(root)
+    except ConfigError:
+        cfg = default_config(root)
+    cfg.paths = _default_paths(root, out)
+    plan, _err = load_plan(out)
+    book, _rules, errors, _notes = _load_terms(cfg, plan)
+    return None if errors else book
 
-        plan, _err = load_plan(out_dir)
-        for row in getattr(getattr(plan, "style", None), "terms", None) or []:
-            t = str(getattr(row, "term", "") or "").strip()
-            if t:
-                words.append(t)
-    except Exception:  # 기획서를 못 읽어도 후보 추출은 막지 않는다
-        pass
-    from techdoc_core.edit.reader_terms import load_reader_terms
 
-    rows, _notes = load_reader_terms(out_dir)
-    words += [r.term for r in rows if r.term not in words]
-    return words
+def _standard_words(out_dir: Path) -> list[str]:
+    """표준 낱말 — 용어 대장(`ledger_book`)의 표준 용어(읽지 못하면 빈 목록)."""
+    book = ledger_book(out_dir)
+    return list(book.terms) if book is not None else []
 
 
 def build_candidates(out_dir: Path, round_no: int, cards: dict[str, dict]) -> dict:

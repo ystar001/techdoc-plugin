@@ -39,7 +39,9 @@ def run_review(doc: Path, round_no: int) -> int:
         edit_review_path,
         glossed_disagreements,
         handoff_path,
+        ledger_violations,
         missing_coverage,
+        prior_knowledge_without_why,
         split_findings,
     )
     from techdoc_core.qc.adapters import _load_cards
@@ -74,10 +76,21 @@ def run_review(doc: Path, round_no: int) -> int:
     disagree = glossed_disagreements(review, cands)
     if disagree:   # 막지 않는다 — 검토자 판정이 앞선다
         print(f"[참고] 스크립트 미풀림인데 「풀림」 판정 {disagree}건")
+    no_why = prior_knowledge_without_why(review)
+    if no_why:   # 막지 않는다 — 근거(기획서 2절)를 대라는 알림
+        print(f"[참고] why(기획서 2절 근거)가 빈 「사전 지식 안」 판정 {no_why}건")
     missing = missing_coverage(review, cards, coverage_targets(doc, round_no, cards), cands)
     if missing:
         print(f"[훑음 빠짐] {len(missing)}건 — 판정에 없는 카드·도표·후보, 지적 없는 결함 판정:")
         for line in missing:
+            print(line)
+        return 1
+    from techdoc_core.edit.candidates import ledger_book
+
+    bad = ledger_violations(review, ledger_book(doc))
+    if bad:
+        print(f"[대장 어김] {len(bad)}건 — 여러 낱말 표준은 용어 대장(기획서 8절 용어표) 용어로:")
+        for line in bad:
             print(line)
         return 1
 
@@ -148,7 +161,9 @@ def run_after(doc: Path, round_no: int) -> int:
 
     고침 판정(Task 8b): 회차 백업 카드에서 지적 quote를 품은 문장을 찾아, 그 문장이 지금 카드 글에 글자 그대로
     (공백 접음) 남아 있으면 안 고침, 아니면 고침 — 덧붙여 고친 것(용어 풀이·요약 조건)도 고침이다. 잘못 고친 것을
-    가리는 일은 다음 회차 검토자 몫이다. `remaining` = 지적 자리의 문장이 그대로이고 kept도 아님(되돌림·보존 확인
+    가리는 일은 다음 회차 검토자 몫이다. term 지적은 문장이 그대로여도 그 용어의 첫 자리 앞(같은 문장 포함)에 풀이 꼴이
+    새로 생겼으면 고침이다(Task 8d — 후보 추출의 `glossed_at_first`와 같은 판정). 고치기 전보다 카드의 용어 대장 표준
+    용어 건수가 줄면 [알림] 한 줄(막지 않음). `remaining` = 지적 자리의 문장이 그대로이고 kept도 아님(되돌림·보존 확인
     못 함 포함) — 회차와 무관. `carry` = kept·remaining·retry 지적 전문과 까닭,
     그리고 그 회차 handoff의 dropped(`status: dropped`, 뺀 까닭) — 다음 회차 검토자 입력.
     """
@@ -190,6 +205,19 @@ def run_after(doc: Path, round_no: int) -> int:
     for f in findings:
         by_card.setdefault(str(f["target"]), []).append(f)
 
+    from techdoc_core.edit.candidates import ledger_book, term_glossed_at_first
+    from techdoc_core.edit.review_file import EditReview, edit_review_path, term_words_of
+
+    try:
+        review = EditReview.model_validate(json.loads(edit_review_path(doc, round_no).read_text(encoding="utf-8")))
+    except (OSError, ValueError, ValidationError):
+        review = None
+
+    def newly_glossed(before: dict, cur: dict, f: dict) -> bool:
+        """term 지적 — 그 용어의 첫 자리 앞(같은 문장 포함)에 풀이 꼴이 새로 생겼으면 고침(Task 8d)."""
+        return f.get("kind") == "term" and any(
+            term_glossed_at_first(cur, w) and not term_glossed_at_first(before, w) for w in term_words_of(f, review))
+
     def unchanged(before: dict, cur: dict, quote: str) -> bool:
         sents = quote_sentences(before, quote)
         if sents is None:   # 잎에 걸친 인용 — 옛 판정(인용이 남았는가)
@@ -199,6 +227,7 @@ def run_after(doc: Path, round_no: int) -> int:
 
     restored: dict[str, dict] = {}
     unverified: dict[str, str] = {}
+    befores: dict[str, dict] = {}
     for cid, fs in by_card.items():
         card = cards.get(cid)
         if card is None:
@@ -214,9 +243,10 @@ def run_after(doc: Path, round_no: int) -> int:
                 status[str(f["id"])] = "remaining"
                 why[str(f["id"])] = "보존 확인 못 함 — 회차 백업 없음"
             continue
+        befores[cid] = before
         for f in fs:
             i = str(f["id"])
-            if not unchanged(before, card, str(f["quote"])):
+            if not unchanged(before, card, str(f["quote"])) or newly_glossed(before, card, f):
                 status[i] = "fixed"
             elif i in kept_in:
                 status[i], why[i] = "kept", str(kept_in[i])
@@ -253,6 +283,7 @@ def run_after(doc: Path, round_no: int) -> int:
             status[i] = "remaining" if final else "retry"
             why[i] = "되돌림: " + "; ".join(bad)
 
+    ledger_notes = _ledger_drops(ledger_book(doc) if befores else None, befores, cards)
     ids = [str(f["id"]) for f in findings]
     fixed = [i for i in ids if status.get(i) == "fixed"]
     kept = {i: why[i] for i in ids if status.get(i) == "kept"}
@@ -278,7 +309,25 @@ def run_after(doc: Path, round_no: int) -> int:
     for cid, r in restored.items():
         where = "카드 통째" if r["scope"] == "card" else "칸 " + ", ".join(r["paths"])
         print(f"  되돌림 {cid} ({where}): " + "; ".join(r["why"]))
+    for ln in ledger_notes:   # 막지 않는다 — 정당한 삭제일 수 있다
+        print(f"[알림] {ln}")
     return 3 if (retry or remaining) else 0
+
+
+def _ledger_drops(book, befores: dict[str, dict], cards: dict[str, dict]) -> list[str]:
+    """고치기 전(회차 백업)보다 카드의 용어 대장 표준 용어 건수가 준 줄(Task 8d) — 대장이 없으면 빈 목록."""
+    if book is None:
+        return []
+    from techdoc_core.edit.preserve import card_text, squash
+
+    out: list[str] = []
+    for cid, before in befores.items():
+        a, b = squash(card_text(before)), squash(card_text(cards.get(cid) or {}))
+        for term in book.terms:
+            n0, n1 = a.count(term), b.count(term)
+            if n1 < n0:
+                out.append(f"{cid} 용어 대장 표준 용어 「{term}」 {n0}→{n1}곳 — 표준 용어를 지운 고침인지 확인")
+    return out
 
 
 def run_candidates(doc: Path, round_no: int) -> int:
@@ -335,7 +384,8 @@ def run_report(doc: Path) -> int:
     마지막 회차의 remaining + 앞 회차의 kept·unverified·remaining 가운데 뒤 회차에서 같은 자리(대상 카드·인용)가
     fixed되지 않은 것 + 회차마다 넘기지 않은 지적(dropped). 지적 id는 회차마다 새로 매기므로 자리로 견준다.
     남음 줄 끝에 carry의 까닭(문장 그대로·되돌림·보존 확인 못 함)을 붙이고, 2회차 이후 handoff의 `untouched`
-    (직전 회차에 손대지 않은 글의 새 지적) 수를 [참고] 한 줄로 알린다.
+    (직전 회차에 손대지 않은 글의 새 지적) 수를 [참고] 한 줄로 알린다. 남은 term 지적 가운데 뒤 회차 판정 파일이
+    같은 카드·같은 용어를 「풀림」으로 판정한 것은 남음에서 빼고 [검토자 해소]로 따로 센다(Task 8d).
     """
     d = Path(doc) / "edit"
     results = sorted(d.glob("edit_result_r*.json"), key=_round_of) if d.is_dir() else []
@@ -356,8 +406,23 @@ def run_report(doc: Path) -> int:
     def resolved_later(n: int, f: dict) -> bool:
         return any(spot(f) in fixed_spots[m] for m in rounds if m > n)
 
+    # 뒤 회차 검토자가 같은 카드·같은 용어를 「풀림」으로 판정한 자리(Task 8d) — 남음에서 빼고 「검토자 해소」로 센다
+    glossed_later: dict[int, set[tuple[str, str]]] = {}
+    for rp in sorted(d.glob("edit_review_r*.json"), key=_round_of):
+        data = _read_json(rp, {}) or {}
+        glossed_later[_round_of(rp)] = {
+            (str(j.get("card_id", "")), re.sub(r"\s+", "", str(j.get("term", ""))))
+            for j in data.get("terms") or [] if isinstance(j, dict) and j.get("verdict") == "풀림" and j.get("term")}
+
+    def reviewer_resolved(n: int, f: dict) -> bool:
+        if f.get("kind") != "term":
+            return False
+        tg, q = str(f.get("target", "")), re.sub(r"\s+", "", str(f.get("quote", "")))
+        return any(c == tg and t in q for m, spots in glossed_later.items() if m > n for c, t in spots)
+
     last = rounds[-1]
     lines: list[str] = []
+    resolved: list[str] = []
     notes: list[str] = []   # handoff의 untouched — 결과 파일이 아직 없는 회차도 본다
     for hp in sorted(d.glob("handoff_r*.json"), key=_round_of):
         unt = [str(x) for x in ((_read_json(hp, {}) or {}).get("untouched") or [])]
@@ -371,6 +436,9 @@ def run_report(doc: Path) -> int:
         for i in r.get("remaining", []):
             f = fs.get(i, {})
             if n != last and resolved_later(n, f):
+                continue
+            if reviewer_resolved(n, f):
+                resolved.append(f"r{n} {i} [{f.get('kind', '')}] {f.get('target', '')}")
                 continue
             tail = f" ({carry_why[i]})" if carry_why.get(i) else ""
             lines.append(f"r{n} 남음 {i} [{f.get('kind', '')}] {f.get('target', '')}: {f.get('quote', '')}{tail}")
@@ -390,6 +458,8 @@ def run_report(doc: Path) -> int:
         print(f"[편집 보고] 회차 {last}까지 남은 것 {len(lines)}줄")
         for ln in lines:
             print(ln)
+    if resolved:   # 남은 지적이 아니다 — 뒤 회차 검토자가 「풀림」으로 판정했다
+        print(f"[검토자 해소] {len(resolved)}건: " + ", ".join(resolved))
     for ln in notes:   # 기록만 — 남은 지적이 아니라 회차 사이 판정이 흔들렸는지 볼 참고
         print(f"[참고] {ln}")
     return 0
