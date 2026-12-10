@@ -1,27 +1,34 @@
-"""단일 wake-up 흐름 (v1.3.0).
+"""단일 wake-up 흐름 (v1.3.0, v1.14에서 「내보내고, 다음에 산출물로 판정」 규약 — 설계 10.2).
 
-run_iteration(output_dir, dispatcher) → dict:
-  {"status": "done"} 또는
-  {"status": "halt", "reason": "..."} 또는
+run_iteration(output_dir) → dict, 꼴 넷:
+  {"status": "run", "stage", "command", "attempt"}  — 세션이 command(슬래시 명령)를 실제로 실행한다
   {"status": "continue", "next_wake_up_seconds": int}
+  {"status": "done"}
+  {"status": "halt", "reason": ..., ["stage", "detail"]}
 
-dispatcher 인터페이스: (chunk_id, output_dir) -> {"result", "duration_s", "quality_fail", "quality_warn"}.
-result ∈ {"success", "failure", "partial", "rate_limited"}.
+차례: 기획 게이트·멈춤 조건 → 진행 중(in_progress) 단계가 있으면 산출물로 판정(`done.stage_done`) — 완료면
+completed·실패 수 0, 아니면 실패 수 +1(MAX_STAGE_ATTEMPTS에 닿으면 halt `stage_failures_exceeded`), 아니면 같은
+명령을 다시 내보냄 → 다음 단계: outline은 기획서에서 직접 파생, quality는 `run_quality_check`로 직접, 나머지는
+in_progress·시작 시각 기록 뒤 run. 완료는 세션의 「했다」가 아니라 디스크 산출물로만 정한다.
+기획 승인은 사용자 전용 — 러너는 승인 명령을 내보내거나 승인 파일을 만들지 않는다.
 """
 
 from __future__ import annotations
 
 import contextlib
+import io
 import time
-from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scripts.autopilot import chunks, notify, triggers
+from scripts.autopilot import chunks, commands, done, notify, triggers
 from scripts.autopilot import state as state_module
 from techdoc_core.plan.gate import PlanGateError, require_plan
 
-__all__ = ["run_iteration"]
+__all__ = ["MAX_STAGE_ATTEMPTS", "run_iteration"]
+
+# 같은 단계를 내보냈는데 산출물이 이만큼 안 나오면 멈춘다(사용자 결정 D1)
+MAX_STAGE_ATTEMPTS = 3
 
 
 def _cleanup_lock(output_dir: Path) -> None:
@@ -45,12 +52,19 @@ def _plan_gate_reason(output_dir: Path) -> str | None:
     return None
 
 
-def _halt(output_dir: Path, state: dict, reason: str, phase: str) -> dict:
+def _halt(output_dir: Path, state: dict, reason: str, phase: str, *,
+          stage: str | None = None, detail: str | None = None) -> dict:
     state_module.mark_halted(state, reason)
+    state["halt_detail"] = detail
     state_module.save_state(output_dir, state)
-    notify.append_log(output_dir, f"HALT {phase}: {reason}")
+    notify.append_log(output_dir, f"HALT {phase}: {reason}" + (f" — {detail}" if detail else ""))
     _cleanup_lock(output_dir)
-    return {"status": "halt", "reason": reason}
+    res = {"status": "halt", "reason": reason}
+    if stage:
+        res["stage"] = stage
+    if detail:
+        res["detail"] = detail
+    return res
 
 
 def _derive_outline(output_dir: Path, state: dict) -> str | None:
@@ -72,18 +86,75 @@ def _derive_outline(output_dir: Path, state: dict) -> str | None:
     return None
 
 
-def run_iteration(
-    output_dir: Path,
-    dispatcher: Callable[[str, Path], dict] | None,
-    *,
-    plan_checked: bool = False,
-) -> dict:
-    """단일 wake-up 처리. 트리거→다음 chunk 결정→dispatcher 호출→state 갱신.
+
+
+def _wake(state: dict, stage: str, result: str, **extra) -> None:
+    state_module.append_wake_up(state, {"ts": datetime.now(timezone.utc).isoformat(), "stage": stage,
+                                        "result": result, **extra})
+
+
+def _command(output_dir: Path, state: dict, stage: str) -> str | None:
+    """단계 명령 한 줄(또는 여러 줄). deepdive는 처음 내보낼 때 대상을 state에 고정해 그 목록에서 첫 미완 대상."""
+    config = state.get("config") or {}
+    targets = None
+    if stage == "deepdive":
+        if state.get("deepdive_targets") is None:
+            state["deepdive_targets"] = ([] if config.get("no_deep_dive")
+                                         else commands.deepdive_targets(output_dir, config))
+        targets = list(state["deepdive_targets"])
+    return commands.stage_command(stage, output_dir, config, targets=targets)
+
+
+def _emit(output_dir: Path, state: dict, stage: str, command: str) -> dict:
+    attempt = int((state.get("attempts") or {}).get(stage, 0)) + 1
+    state_module.update_stage(state, stage, "in_progress")
+    state.setdefault("stage_started", {})[stage] = time.time()
+    state.setdefault("last_command", {})[stage] = command
+    _wake(state, stage, "run", attempt=attempt)
+    state_module.save_state(output_dir, state)
+    notify.append_log(output_dir, f"run stage={stage} attempt={attempt}: {command.splitlines()[0]}")
+    return {"status": "run", "stage": stage, "command": command, "attempt": attempt}
+
+
+def _skip(output_dir: Path, state: dict, stage: str, why: str) -> None:
+    state_module.update_stage(state, stage, "skipped")
+    state_module.save_state(output_dir, state)
+    notify.append_log(output_dir, f"{stage} skipped — {why}")
+
+
+def _run_quality(output_dir: Path, state: dict) -> tuple[str | None, str]:
+    """quality 단계 — 스크립트가 직접 `run_quality_check`. 반환: (halt 사유 또는 None(완료), 까닭 한 줄)."""
+    from scripts.check_quality import run_quality_check
+
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            report = run_quality_check(output_dir)
+    except Exception as e:  # broad-catch: 측정이 깨져도 추적 대신 멈춤 사유 한 줄
+        return "quality_fail", f"품질 측정 실패: {type(e).__name__}: {e}"
+    q_fail = int(report.get("total_fail", 0) or 0)
+    q_warn = int(report.get("total_warning", 0) or 0)
+    _wake(state, "quality", "measured", quality_fail=q_fail, quality_warn=q_warn)
+    notify.append_log(output_dir, f"quality measured fail={q_fail} warn={q_warn}")
+    reason = triggers.check_quality_fail(report, (state.get("config") or {}).get("max_warnings", 10))
+    if reason is None:
+        state_module.update_stage(state, "quality", "completed")
+    state_module.save_state(output_dir, state)
+    return reason, f"check_quality FAIL {q_fail}·WARNING {q_warn}"
+
+
+def _in_progress_stage(state: dict) -> str | None:
+    stages = state.get("stages") or {}
+    return next((s for s in done.STAGE_ORDER if stages.get(s) == "in_progress"), None)
+
+
+def run_iteration(output_dir: Path, *, plan_checked: bool = False) -> dict:
+    """단일 wake-up 처리 — 게이트·멈춤 조건 → 진행 중 단계 판정 → 다음 단계 내보냄.
 
     `plan_checked=True`는 부르는 쪽(`autopilot_step`)이 이번 wake-up의 진입 게이트를 이미 통과했다는 뜻 —
-    같은 판정을 다시 셈하지 않는다(리뷰 1차 M7). chunk 작업 뒤의 낡음 검사는 그대로 한다."""
+    같은 판정을 다시 셈하지 않는다(리뷰 1차 M7). 단계 작업은 wake-up 사이에 세션이 하므로, 한 단계는 내보낸
+    wake-up의 진입 게이트와 판정하는 다음 wake-up의 진입 게이트 사이에 놓인다(앞뒤 한 번씩)."""
     output_dir = Path(output_dir)
-    state = state_module.load_state(output_dir)
+    state = state_module.load_state(output_dir)  # 옛 꼴이면 백업 뒤 디스크로 다시 판정
 
     # Phase 0: 기획 게이트(v1.12-p6, 결정 E24) — 승인된 최신 기획서가 없으면 시작·계속하지 않는다.
     # 낡음 = plan_stale, 그 밖의 막음 = plan_not_approved. 재개(resume)도 매 wake-up 이 검사를 다시 거친다.
@@ -92,101 +163,67 @@ def run_iteration(
         if plan_reason:
             return _halt(output_dir, state, plan_reason, "pre-flight")
 
-    # Phase 1: pre-flight triggers (manual_stop·wall_clock·state_corruption·card_failures) — 기획은 Phase 0이 봄
+    # Phase 1: 멈춤 조건(manual_stop·state_corruption·wall_clock·card_failures) — 기획은 Phase 0이 봄
     pre_trigger = triggers.evaluate_all(state, output_dir, quality_report=None, plan=False)
     if pre_trigger:
-        state_module.mark_halted(state, pre_trigger)
-        state_module.save_state(output_dir, state)
-        notify.append_log(output_dir, f"HALT pre-flight: {pre_trigger}")
-        _cleanup_lock(output_dir)
-        return {"status": "halt", "reason": pre_trigger}
+        return _halt(output_dir, state, pre_trigger, "pre-flight")
 
-    # Phase 2: 다음 chunk 선택 — outline은 기획서에서 파생하고 바로 다음 chunk로
-    next_chunk = chunks.pick_next_chunk(state)
-    if next_chunk == "outline":
-        reason = _derive_outline(output_dir, state)
-        if reason:
-            return _halt(output_dir, state, reason, "outline")
-        state_module.save_state(output_dir, state)
-        next_chunk = chunks.pick_next_chunk(state)
-    if next_chunk is None:
-        state_module.mark_completed(state)
-        state_module.save_state(output_dir, state)
-        notify.append_log(output_dir, "complete")
-        _cleanup_lock(output_dir)
-        return {"status": "done"}
+    attempts = state.setdefault("attempts", {})
 
-    # Phase 3: dispatcher 호출
-    if dispatcher is None:
-        notify.append_log(output_dir, f"NO_DISPATCHER chunk={next_chunk} (test mode)")
-        return {"status": "continue", "next_wake_up_seconds": 60}
+    # Phase 2: 진행 중 단계 — 산출물로만 판정
+    current = _in_progress_stage(state)
+    if current:
+        ok, why = done.stage_done(output_dir, current, state)
+        if ok:
+            state_module.update_stage(state, current, "completed")
+            attempts[current] = 0
+            _wake(state, current, "completed")
+            state_module.save_state(output_dir, state)
+            notify.append_log(output_dir, f"complete stage={current}" + (f" ({why})" if why else ""))
+        else:
+            command = _command(output_dir, state, current)
+            if command is None:
+                _skip(output_dir, state, current, f"실행할 명령 없음 — {why}")
+            else:
+                last = (state.get("last_command") or {}).get(current)
+                if last is not None and command != last:
+                    attempts[current] = 0  # 대상이 바뀜(별첨 하나 끝남) — 실패가 아니라 진척
+                    notify.append_log(output_dir, f"progress stage={current} — 남은 것: {why}")
+                else:
+                    attempts[current] = int(attempts.get(current, 0)) + 1
+                    _wake(state, current, "not_done", reason=why)
+                    notify.append_log(output_dir, f"not done stage={current} "
+                                                  f"({attempts[current]}/{MAX_STAGE_ATTEMPTS}): {why}")
+                    if attempts[current] >= MAX_STAGE_ATTEMPTS:
+                        return _halt(output_dir, state, triggers.STAGE_FAILURES_EXCEEDED, "stage",
+                                     stage=current,
+                                     detail=f"{current} 단계를 {MAX_STAGE_ATTEMPTS}번 내보냈지만 산출물이 "
+                                            f"완료 조건에 못 미침 — {why}")
+                return _emit(output_dir, state, current, command)
 
-    state_module.update_stage(state, next_chunk, "in_progress")
-    state_module.save_state(output_dir, state)
-    notify.append_log(output_dir, f"start chunk={next_chunk}")
-
-    start = time.monotonic()
-    try:
-        dispatch_result = dispatcher(next_chunk, output_dir)
-    except Exception as e:  # broad-catch intentional: dispatcher is user code
-        notify.append_log(output_dir, f"DISPATCHER_ERROR chunk={next_chunk} err={e}")
-        state_module.update_stage(state, next_chunk, "failed")
-        state_module.save_state(output_dir, state)
-        return {"status": "continue", "next_wake_up_seconds": 60}
-
-    duration = dispatch_result.get("duration_s", int(time.monotonic() - start))
-    result_status = dispatch_result.get("result", "success")
-    q_fail = dispatch_result.get("quality_fail", 0)
-    q_warn = dispatch_result.get("quality_warn", 0)
-
-    # state 갱신
-    if result_status == "success":
-        state_module.update_stage(state, next_chunk, "completed")
-    elif result_status == "failure":
-        state_module.update_stage(state, next_chunk, "failed")
-    elif result_status == "partial":
-        state_module.update_stage(state, next_chunk, "completed")  # 부분 성공도 진행
-    elif result_status == "rate_limited":
-        state_module.update_stage(state, next_chunk, "pending")  # 다음 wake-up 재시도
-
-    # C2: consecutive_card_failures 갱신
-    if result_status == "failure":
-        state["consecutive_card_failures"] = state.get("consecutive_card_failures", 0) + 1
-    elif result_status == "success":
-        state["consecutive_card_failures"] = 0  # 연속 실패 초기화
-
-    state_module.append_wake_up(state, {
-        "ts": datetime.now(timezone.utc).isoformat(),
-        "chunk": next_chunk,
-        "duration_s": duration,
-        "result": result_status,
-        "quality_fail": q_fail,
-        "quality_warn": q_warn,
-    })
-
-    # Phase 4: post-dispatch quality 트리거 (quality_fail·quality_warn_exceeded)
-    quality_report = {"total_fail": q_fail, "total_warning": q_warn}
-    post_trigger = triggers.check_quality_fail(
-        quality_report,
-        state.get("config", {}).get("max_warnings", 10),
-    )
-    state_module.save_state(output_dir, state)
-    notify.append_log(
-        output_dir,
-        f"complete chunk={next_chunk} duration={duration}s result={result_status} "
-        f"quality(fail={q_fail},warn={q_warn})",
-    )
-
-    # chunk 작업 동안 기획서가 바뀌었으면(7번째 트리거) 다음 chunk로 넘어가지 않는다
-    post_trigger = post_trigger or triggers.check_plan_stale(output_dir)
-    if post_trigger:
-        state_module.mark_halted(state, post_trigger)
-        state_module.save_state(output_dir, state)
-        notify.append_log(output_dir, f"HALT post-quality: {post_trigger}")
-        _cleanup_lock(output_dir)
-        return {"status": "halt", "reason": post_trigger}
-
-    # Phase 5: 다음 wake-up 시점
-    next_wake = 1200 if result_status == "rate_limited" else 60  # 20분 대기(quota) vs 즉시
-
-    return {"status": "continue", "next_wake_up_seconds": next_wake}
+    # Phase 3: 다음 단계 — outline·quality는 스크립트가 직접, 나머지는 명령으로 내보냄
+    while True:
+        nxt = chunks.pick_next_chunk(state)
+        if nxt is None:
+            state_module.mark_completed(state)
+            state_module.save_state(output_dir, state)
+            notify.append_log(output_dir, "complete")
+            _cleanup_lock(output_dir)
+            return {"status": "done"}
+        if nxt == "outline":
+            reason = _derive_outline(output_dir, state)
+            if reason:
+                return _halt(output_dir, state, reason, "outline")
+            state_module.save_state(output_dir, state)
+            continue
+        if nxt == "quality":
+            reason, detail = _run_quality(output_dir, state)
+            if reason:
+                return _halt(output_dir, state, reason, "quality", stage="quality", detail=detail)
+            continue
+        command = _command(output_dir, state, nxt)
+        if command is None:
+            _skip(output_dir, state, nxt, "실행할 명령 없음(검토 도메인·별첨 대상 없음)")
+            continue
+        attempts[nxt] = 0
+        return _emit(output_dir, state, nxt, command)

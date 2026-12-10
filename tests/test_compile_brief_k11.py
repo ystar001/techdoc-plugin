@@ -484,15 +484,16 @@ def test_k11_stale_brief_flagged(tmp_path):
 
 # ── autopilot ──
 
-def test_k11_autopilot_chunks_reuse_brief(tmp_path):
+def test_k11_autopilot_wakeups_reuse_brief(tmp_path):
+    """v1.14: 러너는 brief를 만들지 않고 각 명령이 compile한다 — wake-up을 건너 같은 단계면 같은 파일·같은 id."""
     from scripts.autopilot import chunks
 
+    assert not hasattr(chunks, "chunk_brief")  # 운영 호출자가 없어 지움(v1.14 Task 11)
     out = _out(tmp_path)
-    a = chunks.chunk_brief(out, "write")
-    b = chunks.chunk_brief(out, "deepdive")
-    assert a is not None and a.path == b.path and a.brief_id == b.brief_id
-    assert chunks.chunk_brief(out, "research").path.name.startswith("research.")
-    assert chunks.chunk_brief(out, "render") is None
+    a = compile_brief(out, "write")
+    b = compile_brief(out, "write")
+    assert a.path == b.path and a.brief_id == b.brief_id
+    assert compile_brief(out, "research").path.name.startswith("research.")
     assert len([r for r in read_compile_log(out) if r["stage"] == "write"]) == 1
 
 

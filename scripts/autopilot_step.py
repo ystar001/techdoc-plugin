@@ -1,6 +1,8 @@
 """Autopilot의 단일 step 실행 — /loop prompt가 매 wake-up마다 호출.
 
-stdout에 JSON 결과 출력: {"status": ..., "next_wake_up_seconds"?: int, "reason"?: str}.
+stdout에 러너 결과 JSON을 그대로 출력(꼴 넷 — run·continue·done·halt, `scripts/autopilot/runner.py`).
+`run`이면 세션이 `command`의 슬래시 명령을 실제로 실행하고, 완료 여부는 다음 wake-up이 산출물로 판정한다.
+종료 0(halt도 0). 기획 게이트가 막을 때만 종료 5.
 
 호출 형식: python -m scripts.autopilot_step --doc <output_dir>.
 
@@ -35,8 +37,8 @@ def main(argv: list[str] | None = None) -> int:
                           "next_command": r.next_command}, ensure_ascii=False))
         return PLAN_REFUSED_EXIT
 
-    # 진입 게이트는 위에서 봤다 — 러너가 같은 판정을 다시 셈하지 않게 넘긴다(chunk 뒤 낡음 검사는 러너가 함)
-    result = run_iteration(Path(args.doc), dispatcher=None, plan_checked=True)  # Task 11이 stage_command 기반 run 응답으로 바꾼다
+    # 진입 게이트는 위에서 봤다 — 러너가 같은 판정을 다시 셈하지 않게 넘긴다
+    result = run_iteration(Path(args.doc), plan_checked=True)
     print(json.dumps(result, ensure_ascii=False))
     return 0
 

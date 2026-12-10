@@ -9,7 +9,7 @@ def test_load_state_returns_empty_when_missing(tmp_path):
     from scripts.autopilot.state import load_state
 
     state = load_state(tmp_path)
-    assert state["schema_version"] == "0.1.0"
+    assert state["schema_version"] == "0.2.0"  # v1.14 단계 여덟·attempts·stage_started
     assert state["title"] is None
     assert state["stages"] == {}
     assert state["wake_ups"] == []

@@ -80,8 +80,12 @@ def _refs_args(refs) -> list[str]:
     return [f"--ref {_q(r)}" for r in items]
 
 
-def stage_command(stage: str, out_dir: Path, config: dict) -> str | None:
-    """단계에서 실행할 슬래시 명령. outline·quality(스크립트가 직접)와 실행할 것이 없는 deepdive는 None."""
+def stage_command(stage: str, out_dir: Path, config: dict,
+                  targets: list[str] | None = None) -> str | None:
+    """단계에서 실행할 슬래시 명령. outline·quality(스크립트가 직접)와 실행할 것이 없는 deepdive는 None.
+
+    `targets`는 러너가 deepdive를 처음 내보낼 때 고정한 별첨 대상(state["deepdive_targets"]) — 주면 그 목록에서
+    첫 미완 대상, 안 주면 지금 config로 고른다."""
     out = Path(out_dir)
     config = config or {}
     outline = _q(out / "draft_outline.json")
@@ -107,7 +111,7 @@ def stage_command(stage: str, out_dir: Path, config: dict) -> str | None:
         if config.get("no_deep_dive"):
             return None
         done = _appendix_done_sources(out)
-        for t in deepdive_targets(out, config):
+        for t in (deepdive_targets(out, config) if targets is None else targets):
             if t not in done:
                 return f"/techdoc-deepdive {t} {o}"
         return None

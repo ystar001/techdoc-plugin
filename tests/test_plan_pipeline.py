@@ -68,7 +68,7 @@ def test_r_plan_autopilot_refuses_and_halts_on_stale(tmp_path, capsys, approved_
 
     # ② 러너도 시작 전에 게이트를 본다(상태가 이미 있어도) — halt_reason: plan_not_approved
     save_state(bare, init_state(bare, title="T", config={}, num_section_groups=2))
-    res = run_iteration(bare, dispatcher=None)
+    res = run_iteration(bare)
     assert res == {"status": "halt", "reason": "plan_not_approved"}
     assert json.loads((bare / "autopilot_state.json").read_text(encoding="utf-8"))[
         "halt_reason"] == "plan_not_approved"
@@ -79,15 +79,13 @@ def test_r_plan_autopilot_refuses_and_halts_on_stale(tmp_path, capsys, approved_
     assert rc == 0 and "autopilot_step" in prompt
     (out / "autopilot.lock").unlink()
 
-    # ④ 실행 중(chunk 작업 동안) 기획서가 바뀌면 plan_stale halt + 알림(로그) + 잠금 해제
+    # ④ 실행 중(단계를 내보낸 뒤 세션이 일하는 동안) 기획서가 바뀌면 다음 wake-up이 판정 전에 plan_stale halt
+    #    + 알림(로그) + 잠금 해제 (v1.14: 단계 작업은 wake-up 사이에 세션이 한다)
     md = out / "plan" / "기획서.md"
-
-    def edit_plan(chunk_id, output_dir):
-        md.write_bytes(md.read_bytes().replace("차분하고 믿음직한".encode(), "차분하고 든든한".encode()))
-        return {"result": "success", "duration_s": 1, "quality_fail": 0, "quality_warn": 0}
-
     (out / "autopilot.lock").write_text("", encoding="utf-8")
-    res = run_iteration(out, dispatcher=edit_plan)
+    assert run_iteration(out)["status"] == "run"
+    md.write_bytes(md.read_bytes().replace("차분하고 믿음직한".encode(), "차분하고 든든한".encode()))
+    res = run_iteration(out)
     assert res == {"status": "halt", "reason": "plan_stale"}
     st = json.loads((out / "autopilot_state.json").read_text(encoding="utf-8"))
     assert st["halt_reason"] == "plan_stale"
@@ -96,7 +94,7 @@ def test_r_plan_autopilot_refuses_and_halts_on_stale(tmp_path, capsys, approved_
     # 다음 wake-up(재개 포함)도 게이트를 다시 본다 — 낡은 채로 이어가지 않음
     st["halt_reason"] = None
     (out / "autopilot_state.json").write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
-    assert run_iteration(out, dispatcher=None) == {"status": "halt", "reason": "plan_stale"}
+    assert run_iteration(out) == {"status": "halt", "reason": "plan_stale"}
 
     # ⑤ autopilot 코드는 승인을 부르지 않는다(import·호출·명령 글자 모두 없음)
     pat = re.compile(r"\bapprove\b")
@@ -106,11 +104,12 @@ def test_r_plan_autopilot_refuses_and_halts_on_stale(tmp_path, capsys, approved_
 
 
 def test_r_plan_autopilot_trigger_count_7(tmp_path, approved_plan):
+    """7번째 트리거 plan_stale 그대로(v1.14에서 8번째 stage_failures_exceeded가 뒤에 붙음)."""
     from scripts.autopilot import triggers
     from scripts.autopilot.state import init_state
 
-    assert len(triggers.TRIGGERS) == 7 and len(set(triggers.TRIGGERS)) == 7
-    assert triggers.TRIGGERS[-1] == "plan_stale"
+    assert len(triggers.TRIGGERS) == 8 and len(set(triggers.TRIGGERS)) == 8
+    assert triggers.TRIGGERS[6] == "plan_stale"
     out = approved_plan(tmp_path / "out")
     state = init_state(out, title="T", config={}, num_section_groups=2)
     assert triggers.evaluate_all(state, out, {"total_fail": 0, "total_warning": 0}) is None
@@ -327,14 +326,10 @@ def test_r_plan_autopilot_outline_chunk_derives_from_plan(tmp_path, approved_pla
 
     out = approved_plan(tmp_path / "out")
     save_state(out, init_state(out, title="T", config={}, num_section_groups=2))
-    calls: list[str] = []
 
-    def rec(chunk_id, output_dir):
-        calls.append(chunk_id)
-        return {"result": "success", "duration_s": 1, "quality_fail": 0, "quality_warn": 0}
-
-    assert run_iteration(out, dispatcher=rec)["status"] == "continue"
-    assert calls == ["research"]  # outline은 dispatcher(옛 /techdoc-outline)로 가지 않는다
+    res = run_iteration(out)
+    # outline은 명령(옛 /techdoc-outline)으로 내보내지 않는다 — 첫 run은 research
+    assert res["status"] == "run" and res["stage"] == "research"
     st = json.loads((out / "autopilot_state.json").read_text(encoding="utf-8"))
     assert st["stages"]["outline"] == "completed"
     assert check_gate(out, "research", outline=out / "draft_outline.json").ok
@@ -342,9 +337,9 @@ def test_r_plan_autopilot_outline_chunk_derives_from_plan(tmp_path, approved_pla
     assert "TOC 파일 경로 (`/techdoc`과 동일)" not in doc and "기획서 6절" in doc
 
 
-@pytest.mark.skip(reason="v1.14 Task 10: 옛 dispatcher 삭제로 chunk 뒤 검사에 닿지 않음 — Task 11 run_iteration 재작성 때 되살림")
 def test_r_plan_autopilot_gate_once_per_side(tmp_path, monkeypatch, capsys, approved_plan):
-    """M7: 한 wake-up에 게이트는 앞(진입) 한 번 + chunk 뒤 한 번 — 같은 판정을 겹쳐 셈하지 않는다."""
+    """M7: 한 단계는 앞(내보내는 wake-up의 진입) 한 번 + 뒤(판정하는 다음 wake-up의 진입) 한 번 게이트 사이에 놓인다
+    — 한 wake-up 안에서 같은 판정을 겹쳐 셈하지 않는다(v1.14: run → 다음 wake-up 판정)."""
     from scripts import autopilot_step
     from scripts.autopilot.state import init_state, save_state
     from techdoc_core.plan import gate
@@ -361,8 +356,19 @@ def test_r_plan_autopilot_gate_once_per_side(tmp_path, monkeypatch, capsys, appr
         return real(*a, **k)
 
     monkeypatch.setattr(gate, "_check", counting)
+    # 앞: 진입 게이트 한 번 → research를 내보냄
     assert autopilot_step.main(["--doc", str(out)]) == 0
-    assert json.loads(capsys.readouterr().out)["status"] == "continue"
+    res = json.loads(capsys.readouterr().out)
+    assert res["status"] == "run" and res["stage"] == "research"
+    assert n["c"] == 1
+    # 세션이 단계를 함(가짜 산출물)
+    (out / "KeyRef").mkdir()
+    (out / "KeyRef" / "REF-001.md").write_text("가짜 발췌.", encoding="utf-8")
+    (out / "reference_list.json").write_text(json.dumps({"refs": [{"id": "REF-001"}]}), encoding="utf-8")
+    # 뒤: 다음 wake-up의 진입 게이트 한 번 → research 완료 판정 → write를 내보냄
+    assert autopilot_step.main(["--doc", str(out)]) == 0
+    res = json.loads(capsys.readouterr().out)
+    assert res["status"] == "run" and res["stage"] == "write"
     assert n["c"] == 2
 
 

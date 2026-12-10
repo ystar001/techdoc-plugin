@@ -62,12 +62,17 @@ def build_halt_message(state: dict, log_path: str) -> str:
     total_chunks = len(state.get("stages", {}))
     last_chunk = "?"
     if state.get("wake_ups"):
-        last_chunk = state["wake_ups"][-1].get("chunk", "?")
+        last = state["wake_ups"][-1]
+        last_chunk = last.get("stage") or last.get("chunk", "?")
 
-    return (
+    msg = (
         f"[techdoc-autopilot HALT] \"{title}\" "
         f"reason={reason}, "
         f"completed_chunks={completed_chunks}/{total_chunks}, "
         f"last_chunk={last_chunk}, "
         f"log={log_path}"
     )
+    # 까닭 한 줄(같은 단계 3번 실패·품질 FAIL 등) — 무엇이 모자라 멈췄는지
+    if state.get("halt_detail"):
+        msg += f"\n까닭: {state['halt_detail']}"
+    return msg

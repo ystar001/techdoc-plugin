@@ -34,20 +34,28 @@ def test_quality_warn_within_threshold(tmp_path):
     assert reason is None  # 10 == 10 (초과 아님)
 
 
-def test_card_failures_exceeded():
+def _ws_with_failed(tmp_path, n: int) -> None:
+    import json
+
+    cards = [{"id": f"9.1.{i}", "status": "failed"} for i in range(n)] + [{"id": "9.2.1", "status": "done"}]
+    (tmp_path / "writer_state.json").write_text(
+        json.dumps({"schema_version": "0.2.0", "section_states": {"9": {"cards": cards}}}), encoding="utf-8")
+
+
+def test_card_failures_exceeded(tmp_path):
+    """v1.14: 값은 writer_state.json의 실패 카드 수."""
     from scripts.autopilot.triggers import check_card_failures
 
-    state = {"consecutive_card_failures": 6}
-    reason = check_card_failures(state, max_failures=5)
-    assert reason == "card_failures_exceeded"
+    _ws_with_failed(tmp_path, 6)
+    assert check_card_failures(tmp_path, max_failures=5) == "card_failures_exceeded"
 
 
-def test_card_failures_within_threshold():
+def test_card_failures_within_threshold(tmp_path):
     from scripts.autopilot.triggers import check_card_failures
 
-    state = {"consecutive_card_failures": 5}
-    reason = check_card_failures(state, max_failures=5)
-    assert reason is None
+    _ws_with_failed(tmp_path, 5)
+    assert check_card_failures(tmp_path, max_failures=5) is None
+    assert check_card_failures(tmp_path / "없음", max_failures=0) is None  # writer_state 없음 = 0
 
 
 def test_wall_clock_exceeded():
@@ -132,7 +140,6 @@ def test_evaluate_all_returns_first_trigger_found(tmp_path):
             .isoformat()
         ),
         "config": {"max_wall_clock_seconds": 14400, "max_warnings": 10, "max_consecutive_card_failures": 5},
-        "consecutive_card_failures": 0,
     }
     quality_report = {"total_fail": 0, "total_warning": 0}
     reason = evaluate_all(state, tmp_path, quality_report)
@@ -151,7 +158,6 @@ def test_evaluate_all_returns_none_when_clean(tmp_path, approved_plan):
     state = {
         "started_at": datetime.now(timezone.utc).isoformat(),
         "config": {"max_wall_clock_seconds": 14400, "max_warnings": 10, "max_consecutive_card_failures": 5},
-        "consecutive_card_failures": 0,
     }
     quality_report = {"total_fail": 0, "total_warning": 0}
     reason = evaluate_all(state, tmp_path, quality_report)

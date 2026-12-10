@@ -53,12 +53,17 @@ def status_lines(state: dict, out: Path) -> list[str]:
     done = sum(1 for v in stages.values() if v in ("completed", "skipped"))
     lines += [f"progress: {done}/{len(stages)}", ""]
     lines += [f"  {k:.<22} [{_MARKS.get(v, '?')}] {v}" for k, v in stages.items()]
+    attempts = {k: v for k, v in (state.get("attempts") or {}).items() if v}
+    if attempts:
+        lines.append("failures: " + ", ".join(f"{k} {v}" for k, v in attempts.items()))
+    if state.get("halt_detail"):
+        lines.append(f"halt detail: {state['halt_detail']}")
     lines.append("")
     wakes = state.get("wake_ups", []) or []
     if wakes:
         last = wakes[-1]
-        lines.append(f"last wake-up: chunk={last.get('chunk')} duration={last.get('duration_s')}s "
-                     f"result={last.get('result')}")
+        lines.append(f"last wake-up: stage={last.get('stage') or last.get('chunk')} "
+                     f"result={last.get('result')} at={last.get('ts')}")
     lines.append(f"log: {(out / 'autopilot.log').resolve()}")
     return lines
 

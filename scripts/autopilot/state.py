@@ -1,15 +1,24 @@
-"""autopilot_state.json read/write (v1.3.0)."""
+"""autopilot_state.json read/write (v1.3.0, v1.14에서 schema 0.2.0).
+
+0.2.0은 단계 여덟(done.STAGE_ORDER)·단계별 실패 수 `attempts`·시작 시각 `stage_started`를 갖는다. 옛 꼴(0.1.0
+또는 research_A 같은 옛 단계 키)의 「완료」는 믿을 수 없어서(v1.13까지 러너는 일을 시키지 않고 완료로 적었다)
+`load_state`가 백업한 뒤 디스크 산출물로 단계를 다시 판정한다(설계 10.4).
+"""
 
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scripts.autopilot.done import STAGE_ORDER, stage_done
+from scripts.autopilot import notify
+from scripts.autopilot.done import LEGACY_STAGES, STAGE_ORDER, stage_done
 
-STATE_SCHEMA_VERSION = "0.1.0"
+STATE_SCHEMA_VERSION = "0.2.0"
+LEGACY_SCHEMA_VERSION = "0.1.0"
 STATE_FILENAME = "autopilot_state.json"
+LEGACY_BACKUP_FILENAME = "autopilot_state.v0.1.bak.json"
 
 # 단계 여덟(v1.14, 설계 10.3) — 목록·완료 조건은 done.py 한 곳
 ALL_STAGE_IDS = STAGE_ORDER
@@ -23,7 +32,8 @@ def _empty_state() -> dict:
         "config": {},
         "stages": {},
         "wake_ups": [],
-        "consecutive_card_failures": 0,
+        "attempts": {},
+        "stage_started": {},
         "halt_reason": None,
         "completed_at": None,
     }
@@ -58,6 +68,11 @@ def init_state(
     state["started_at"] = datetime.now(timezone.utc).isoformat()
     state["title"] = title
     state["config"] = dict(config)
+    state["stages"] = _initial_stages(output_dir, config, resume_from_disk)
+    return state
+
+
+def _initial_stages(output_dir: Path, config: dict, from_disk: bool) -> dict[str, str]:
     stages: dict[str, str] = {s: "pending" for s in STAGE_ORDER}
     # review는 도메인이 있을 때만, deepdive(별첨)는 요청 시만 — 아니면 skipped (F9-i)
     if not config.get("domain"):
@@ -65,27 +80,58 @@ def init_state(
     wants_deepdive = bool(config.get("deep_dive_auto") or config.get("deep_dive"))
     if not wants_deepdive:
         stages["deepdive"] = "skipped"
-    if resume_from_disk:
+    if from_disk:
         for s in scan_completed_stages(output_dir, {"config": config}):
             if stages.get(s) == "pending":
                 stages[s] = "completed"
-    state["stages"] = stages
+    return stages
+
+
+def is_legacy(data: dict) -> bool:
+    """옛 꼴(schema 0.1.0·schema 없음, 또는 옛 단계 키) — 단계 기록을 믿지 않는다."""
+    if data.get("schema_version") in (None, LEGACY_SCHEMA_VERSION):
+        return True
+    return any(k in LEGACY_STAGES for k in (data.get("stages") or {}))
+
+
+def rejudge_legacy(output_dir: Path, data: dict) -> dict:
+    """옛 상태를 `autopilot_state.v0.1.bak.json`으로 백업하고 단계를 디스크 산출물로 다시 만든다.
+
+    config·started_at·title·wake_ups·halt_reason은 보존, 완료 시각은 지운다(다시 판정하므로). 저장·로그 한 줄."""
+    out = Path(output_dir)
+    src = out / STATE_FILENAME
+    if src.is_file():
+        shutil.copyfile(src, out / LEGACY_BACKUP_FILENAME)
+    config = dict(data.get("config") or {})
+    state = _empty_state()
+    for k in ("started_at", "title", "wake_ups", "halt_reason"):
+        if data.get(k) is not None:
+            state[k] = data[k]
+    state["config"] = config
+    state["stages"] = _initial_stages(out, config, True)
+    save_state(out, state)
+    done_now = [s for s, v in state["stages"].items() if v == "completed"]
+    notify.append_log(out, f"옛 상태(schema {data.get('schema_version')}) → {LEGACY_BACKUP_FILENAME}로 백업, "
+                           f"단계를 산출물로 다시 판정(완료: {', '.join(done_now) or '없음'})")
     return state
 
 
 def load_state(output_dir: Path) -> dict:
-    """state.json 로드. 파일 없으면 빈 state 반환."""
+    """state.json 로드. 파일 없으면 빈 state 반환. 옛 꼴이면 백업 뒤 디스크로 다시 판정(`rejudge_legacy`)."""
     path = Path(output_dir) / STATE_FILENAME
     if not path.exists():
         return _empty_state()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        # schema_version 누락 보정
-        if "schema_version" not in data:
-            data["schema_version"] = STATE_SCHEMA_VERSION
-        return data
     except (OSError, json.JSONDecodeError):
         return _empty_state()
+    if not isinstance(data, dict):
+        return _empty_state()
+    if is_legacy(data):
+        return rejudge_legacy(output_dir, data)
+    data.setdefault("attempts", {})
+    data.setdefault("stage_started", {})
+    return data
 
 
 def save_state(output_dir: Path, state: dict) -> None:
