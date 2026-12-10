@@ -67,7 +67,7 @@ TechDoc은 **AI 기술보고서 자동 생성 + LLM Wiki 누적을 지원하는 
 - ⭐ **LLM Wiki 누적** (D 하이브리드: 옵시디언·MkDocs·표준 마크다운 호환)
 - ⭐ **자체 업데이트** (`/techdoc-update`로 새 버전 자동 갱신)
 
-하도록 설계된 **25종 슬래시 명령 + 3종 Subagent + 34종 프롬프트(+공통 8종·지시문 틀 8종) + 170+ Python 모듈**의 종합 도구입니다. v1.12부터는 **기획서를 먼저 쓰고 사용자가 승인한 뒤에만** 조사·작성·렌더가 진행되고(`/techdoc-plan` → `/techdoc-plan-approve`), 같은 원고로 발표자료(`/techdoc-deck`, 웹 덱·PPTX)를 만듭니다. 수준별 판(일반용·요약본)은 다음 판에서 제공 예정입니다.
+하도록 설계된 **25종 슬래시 명령 + 3종 Subagent + 35종 프롬프트(+공통 8종·지시문 틀 8종) + 170+ Python 모듈**의 종합 도구입니다. v1.12부터는 **기획서를 먼저 쓰고 사용자가 승인한 뒤에만** 조사·작성·렌더가 진행되고(`/techdoc-plan` → `/techdoc-plan-approve`), 같은 원고로 발표자료(`/techdoc-deck`, 웹 덱·PPTX)를 만듭니다. 수준별 판(일반용·요약본)은 다음 판에서 제공 예정입니다.
 
 ## 2. 대상 사용자
 
@@ -193,7 +193,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── techdoc-writer.md                        # 카드·별첨 작성
 │   └── techdoc-reviewer.md                      # 도메인 검토
 │
-├── prompts/                                     # 34종 프롬프트(+공통 8종·지시문 틀 8종)
+├── prompts/                                     # 35종 프롬프트(+공통 8종·지시문 틀 8종)
 │   ├── _shared/                                 # 공통 (8종, principles.md(원칙·P0)·data_boundary.md 포함)
 │   ├── briefs/                                  # v1.12 단계별 지시문 틀 8종(plan·outline·research·write·review·render·deck·edition — edition은 다음 판의 수준별 판용, F103)
 │   ├── tech_card.md  project_card.md  product_card.md
@@ -202,6 +202,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── research_sites.md  research_queries.md
 │   ├── webbook_cover.md                         # v1.12 웹북 책 표지 설계
 │   ├── review_tech.md  review_market.md  review_policy.md  review_consistency.md
+│   ├── review_prose.md                          # v1.14 편집 검토(독자 눈 다섯 결함 — 도표 옮김·용어·제작 낱말·여러 낱말·요약 조건)
 │   ├── design_review.md                         # v1.12 디자인 전문가 검토(표지·쪽·슬라이드·판별·덱 다섯 물음, 요구 R4·결정 E25)
 │   ├── deck_storyboard.md  deck_spec.md         # v1.12-h5 덱 콘티(기획서 덱 흐름·쓰임새 입력)·설계 YAML 지시문 (E23·E25)
 │   └── ... (기타 프롬프트)
@@ -1173,6 +1174,7 @@ techdoc_auto: true
 | `/techdoc-qc` 교정기 제안 | — | — | fail 게이트마다 맞는 본체 교정기를 `[교정기 제안]` 줄·`qc_report.json` `fix_suggestions`로 — 실행하지 않음 (v1.12-f2-2) |
 | `/techdoc-qc <root> --recurring [qc_report.json …]` | (끔) | 보고 경로들(없으면 root 아래 `qc_report*.json`) | **반복 실수 후보**(요구 R1-3) — 게이트를 돌리지 않고 보고 여럿에서 같은 규칙이 서로 다른 문서 `extra.recurring.min_docs`(기본 3) 이상 또는 한 문서의 판·회차 `min_editions`(기본 2) 이상 지적되면 후보로 `recurring_report.json`·`.md`에. 분량 게이트(명세 `measure: size`)는 「분량 게이트 — P0 승격 대상 아님」, 이미 P0인 규칙은 「이미 P0 — 그래도 되풀이됨」으로 따로. 판 이름(`--edition`) 없는 보고는 문서마다 한 판. P0 초안·보기 자리·교정기를 싣고 **보고만**(principles.yaml은 사람이 고친 뒤 `check_prompts --sync-p0`). `--doc`·`--edition`은 보통 실행 때 보고에 문서·판 이름을 적는다 (v1.12-f2-3) |
 | `python -m scripts.qc_fix <root>` | dry-run | `--apply` | 본체 교정기 실행 — 기본은 파일을 쓰지 않고 지적만. `--fixers FX-…`(쉼표) · `--ledger <json·yaml>`(FX-ledger 대장, 줄이는 행은 `delete: true`) · `--abbr-dict <json>`(층 사전 위에 덮음) · `--accept FIX-…`(근거 없는 제안 가운데 승인한 지적 id만 적용 — 문서 자체·확정 대장이 근거인 것만 `--apply`가 쓴다. id는 내용 주소, 지금 제안에 없는 id는 거부) · `--json <out>` · `--list`. 적용은 원자 쓰기·처음 원본 `<이름>.bak`·실패 시 되돌림 (v1.12-f2-2) |
+| `python -m scripts.edit_check --doc <out> --restart` (v1.14) | — | 플래그 | 편집 검토를 처음부터 다시 — `edit/`의 회차 파일(`reader_terms.json`은 그대로)과 회차 백업을 `edit/_prev_<시각>/`로 옮기고(지우지 않음) 상태를 `none`으로. 같은 회차 `--after` 재실행은 앞 결과를 `edit_result_r<N>.prev.json`으로 남기고 되돌림 기록을 이어받는다 |
 
 ### Wiki 옵션 (v1.1.0 신규)
 
@@ -1203,7 +1205,7 @@ techdoc_auto: true
 | `--deep-dive-auto N` · `--deep-dive <ids>` · `--no-deep-dive` | 별첨 없음 | deepdive 단계 대상(자동 선정은 중요도 high 본문 카드) |
 | `--max-wall-clock` · `--max-warnings` | 4h · 10 | 안전 트리거 문턱 |
 | `--push-notion <id>` · `--export-wiki <vault>` | (끔) | render 단계 뒤 내보내기 |
-| `--resume-from-disk` | (끔) | 기존 산출물로 단계 완료를 다시 판정해 이어 감 |
+| `--resume-from-disk` | (끔) | 기존 산출물로 단계 완료를 다시 판정해 이어 감. 상태 파일·KeyRef·카드가 이미 있는 출력 폴더는 이 옵션 없이 시작하지 않는다(종료 1) |
 
 같은 단계를 3번 판정까지 산출물이 안 나오면 `stage_failures_exceeded`로 멈춘다. edit 단계는 `/techdoc-review --domain prose`, quality 단계는 `/techdoc-qc`(막음 0), render 단계는 `/techdoc-render --title <기획서 제목>`이다.
 
@@ -1214,7 +1216,7 @@ techdoc_auto: true
 | `research` | Step 2 자료 조사부터 |
 | `write` | Step 5 섹션 작성부터 (가장 흔함) |
 | `review` | Step 8 도메인 검토부터 |
-| `edit` | 편집 검토부터 — `edit/`에 회차 판정이 있으면 이어서 다음 회차 (v1.14) |
+| `edit` | 편집 검토부터 — `edit_check --status`와 `edit/` 파일로 이어 도는 회차·단계를 정함(최대 2회차, 표는 `/techdoc-review` 「재진입」), 처음부터는 `edit_check --restart` (v1.14) |
 | `render` | Step 12 렌더링부터 |
 
 ---
@@ -1306,7 +1308,7 @@ Release에는 flat ZIP 하나만 싣는다. 래퍼 폴더(`techdoc-plugin/`)가 
 
 | 버전 | 주요 변경 | 파일 수 | 코드 |
 |---|---|---|---|
-| **v1.14.0** (2026-12-10, 발행 대기) | **편집 검토·자율 모드**: **편집 검토가 기본 단계**(`/techdoc-review --domain prose` — 도표 설명이 짜임·값을 옮김·풀지 않은 용어·제작 낱말·여러 낱말·핵심요약 조건 빠짐만 고치고 사실·수치·REF는 그대로, 회차 2, `/techdoc` Phase 6.5·`/techdoc-resume --from edit`) · 단계 ⓪~⑦과 `scripts/edit_check.py`(후보 추출·전수 판정·회차 백업·보존 대조·칸 단위 되돌림·남은 지적 보고) · 독자 용어 목록을 용어 대장 아래 층으로(V109·V93) · 근거 새로 붙음 알림·도표 부름 보존 · qc `PLG-edit` · **v1.13.0까지 자율 모드는 단계 이름만 돌고 보고서를 만들지 않았다 — 이제 단계 여덟마다 실제 명령을 내보내고 산출물로 완료 판정**(quality = qc 막음 0, 같은 단계 3번 실패면 `stage_failures_exceeded`, `autopilot_state` 0.2.0) · 원인 고침(「이 장에서 기억할 것」·V87 제작 낱말·V95 넓힘·가로로 긴 흐름도·검토 파일 이름) · 검토 사실 검사 KeyRef 정본 이름(F128) · 게이트 112 → 113종 · 명령 25종 그대로. 측정 `docs/superpowers/verification/REPORT-v1.14.md`. SCHEMA 0.2.0 유지. | +`edit_check`·`techdoc_core/edit`·`review_paths`·`autopilot/{done,commands}`·qc 게이트 `edit` | 3,310 tests |
+| **v1.14.0** (2026-12-10, 발행 대기) | **편집 검토·자율 모드**: **편집 검토가 기본 단계**(`/techdoc-review --domain prose` — 도표 설명이 짜임·값을 옮김·풀지 않은 용어·제작 낱말·여러 낱말·핵심요약 조건 빠짐만 고치고 사실·수치·REF는 그대로, 회차 2, `/techdoc` Phase 6.5·`/techdoc-resume --from edit`) · 단계 ⓪~⑦과 `scripts/edit_check.py`(후보 추출·전수 판정·회차 백업·보존 대조·칸 단위 되돌림·남은 지적 보고) · 독자 용어 목록을 용어 대장 아래 층으로(V109·V93) · 근거 새로 붙음 알림·도표 부름 보존 · qc `PLG-edit` · **v1.13.0까지 자율 모드는 단계 이름만 돌고 보고서를 만들지 않았다 — 이제 단계 여덟마다 실제 명령을 내보내고 산출물로 완료 판정**(quality = qc 막음 0, 같은 단계 3번 실패면 `stage_failures_exceeded`, `autopilot_state` 0.2.0) · 원인 고침(「이 장에서 기억할 것」·V87 제작 낱말·V95 넓힘·가로로 긴 흐름도·검토 파일 이름) · 검토 사실 검사 KeyRef 정본 이름(F128) · 최종 리뷰 고침(깨진 카드 보존·`--after` 재실행 멱등·`edit_check --restart`·자율 모드 시작 보호·상태 파일 사본) · 게이트 112 → 113종 · 명령 25종 그대로 · 프롬프트 35종. 측정 `docs/superpowers/verification/REPORT-v1.14.md`. SCHEMA 0.2.0 유지. | +`edit_check`·`techdoc_core/edit`·`review_paths`·`autopilot/{done,commands}`·qc 게이트 `edit` | 3,324 tests |
 | **v1.13.0** (2026-12-08) | **글 품질**: 분량 게이트는 기록만·작성 지시문은 품질 세 물음(충분한가·쉬운가·이해를 돕는 방법을 썼나, 정본 `bundles/core/quality_questions.yaml`) · **단계 규칙 주입·전달 영수증**(`compile_brief` — 작성·서식 소급·덱·검토·조사 단계마다 규칙 묶음 brief, 끝 보고 brief_id 영수증, qc `PLG-brief`, `principles.md` P0 블록을 주입으로 대체) · **근거 대조**(KeyRef 확인 수준 `verified`·`locator`·`source_kind`·`as_of`, 연도 미상, qc V107 원고 수치↔발췌·V108 key_numbers↔발췌) · **검토 세 물음**(절마다 판정·관점 일곱·새 사실 금지 `review_rules --check-review`, qc V109 용어 첫 풀이·V110 한계 항·V95 넓힘·V94 번역투 시범) · 발행 전 검증 고침(인용 참고문헌 줄·짧은 연도, V87·V107·V95 오탐) · 게이트 107 → 112종 · 명령 25종 그대로. SCHEMA 0.2.0 유지(KeyRef 새 칸은 선택). | +`compile_brief`·`rules/compile`·qc 게이트 `brief`·`evidence` | 2,949 tests |
 | **v1.12.1** (2026-12-03) | **패치 — 전문가 검증 결함 정리**: 설치 갱신 뒤 `/plugin` 마켓 위치가 사라진 옛 판 폴더를 가리키지 않게 `update_plugin`이 `known_marketplaces.json`도 새 판으로 고침(doctor 22번째 항목 `marketplace location`, 1.12.0에서 올릴 때는 옛 갱신기가 돌아 갱신 뒤 doctor 경고 시 `/techdoc-update --force` 한 번 더) · 공식 Pretendard 1.3.9 WOFF2 동봉(본문 글꼴이 없는 PC에서도 책 PDF 내장 글꼴) · PDF 표제지 부제·기관·해·판, 400px 화면 넘침 · 작성 산출 꼴을 카드 하나로(별첨은 분할 카드 `A.n.L1/L2`)·캡션 예시 · qc 검출 빈틈(도표 설명·약어·독자 글의 「카드」, 모두 경고)·덱 시안 qc `--deck-draft` · 본문 도표 참조 링크 · 안내·도구 다듬기(없는 카드 id·V8 막음·덱 토큰·`qc_report.plan.json`·KeyRef URL 중복) · **`/techdoc-new`** 새 프로젝트 폴더(명령 24 → 25종). SCHEMA 유지. | +1 명령(`new_project`)·+`autopilot/control` | — |
 | **v1.12.0** (2026-12-02) | **기획 우선 게이트**: `/techdoc-plan`(인터뷰·예비 조사·기획서·다관점 검토·완전성 V101~V103) → 사용자 전용 `/techdoc-plan-approve` 뒤에만 조사·작성·렌더·내보내기·autopilot(7번째 트리거 `plan_stale`), 사후 대조 V104 · **발표자료** `/techdoc-deck`(기획서 덱 절 → 콘티 → 사용자 전용 `/techdoc-deck-approve` → 시안 → 설계 YAML → 웹 덱·PPTX, qc V96~V98, 발표 스킬 껍데기 `shell/message-deck`) · **IR 렌더**: 웹북·단일파일 HTML·책 조판 PDF(`--pdf`·원본/배포본 `--release`)·DOCX·MD가 같은 IR에서, 저자-연도 인용·참고문헌 쪽, 렌더 앞 서지 게이트 `--gate`, 차트 블록 → SVG, 동봉 mermaid·MathJax · **디자인 토큰**(값은 토큰 파일에만, `check_design_literals`) · **원칙 주입·P0**(`check_prompts`)·규칙 기록 꼴·헌장 · 용어 대장·문체 금지(V93·V94)·가독성·그림 설명(V95) · 본체 교정기 `qc_fix`·반복 실수 `qc --recurring` · 게이트 90 → 107종 · 명령 20 → 24종. 렌더 기본 형식은 기획서 3절에서. 수준별 판(일반용·요약본)은 다음 판 예정. SCHEMA 유지(절차 BREAKING — 승인된 기획서 필요). | +4 명령·+3 패키지(plan·deck·rules) | 2,400+ tests |

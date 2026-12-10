@@ -413,6 +413,6 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         plan_error=plan_error,
         plan_trace=trace,
         briefs=load_brief_inputs(cfg.paths.cards.parent),
-        edit=load_edit_inputs(cfg.paths.cards.parent, cards),
+        edit=load_edit_inputs(cfg.paths.cards.parent, cards, cfg.paths.cards),
         keyrefs=keyrefs,
     )

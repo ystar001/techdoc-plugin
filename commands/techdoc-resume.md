@@ -79,7 +79,30 @@ if $OUTPUT_DIR/cards/ 존재:
 실행: /techdoc-review --input "$OUTPUT_DIR" --refs ... --domain prose
 ```
 
-편집 검토(독자 눈 점검)만 다시 돈다. 이미 `edit/`에 회차 판정이 있으면 이어서 다음 회차로 간다.
+편집 검토(독자 눈 점검)만 다시 돈다. 회차는 최대 2이고, 어디서부터 이어 도는지는 `--status`와 `edit/` 파일로 정한다(`/techdoc-review` 「재진입」과 같은 표):
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.edit_check --doc "$OUTPUT_DIR" --status
+```
+
+| `--status` | `edit/` 파일(`N` = 가장 큰 회차) | 이어 할 일 |
+|---|---|---|
+| `none` | 회차 파일 없음 | 1회차 ⓪부터 |
+| `in_progress` | `candidates_r<N>.json`만 | N회차 ①(판정)부터 |
+| `in_progress` | `edit_review_r<N>.json` 있음 · `handoff_r<N>.json` 없음 | N회차 ②(훑음·인용 확인)부터 |
+| `in_progress` | `handoff_r<N>.json` 있음 · `edit_result_r<N>.json` 없음 | N회차 ③ 백업(이미 있으면 그대로)·④·⑤ |
+| `in_progress` | `edit_result_r1.json`에 지적·dropped 있음 | ⑥ 2회차 ⓪부터 |
+| `done` | 빈 결과, 또는 `edit_result_r2.json` | 끝 — ⑦ 보고만. 3회차는 없다. 다시 돌리려면 「처음부터 다시」 |
+
+**처음부터 다시** — 카드가 편집 검토 뒤 바뀌었거나(qc `PLG-edit` 「편집 검토 뒤 바뀜·추가됨」) 끝난 편집 검토를 다시 돌릴 때는 앞 회차 파일을 지우지 않고 옮긴 뒤 1회차부터 돈다:
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.edit_check --doc "$OUTPUT_DIR" --restart
+```
+
+`edit/`의 회차 파일(`parts/` 포함 — 작성 단계가 만든 `reader_terms.json`은 그대로)과 회차 백업 `<카드 폴더>/_backup/*_card_pre_edit_r*.json`이 `edit/_prev_<시각>/`(백업은 그 아래 `backup/`)으로 옮겨지고 `--status`가 `none`이 된다. 같은 회차 ⑤(`--after`)를 다시 돌리는 것은 괜찮다 — 앞 결과는 `edit_result_r<N>.prev.json`으로 남고, 되돌림 기록(`restored`)과 되돌림 까닭의 `retry`·`remaining`은 이어받는다.
 
 ### `--from render`
 ```

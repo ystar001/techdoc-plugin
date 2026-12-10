@@ -531,27 +531,76 @@ def chapter_text_of(cards: dict[str, dict], card_id: str) -> str:
     return "\n".join(card_text(c) for cid, c in cards.items() if cid != card_id and chapter_of(cid) == ch)
 
 
-def edit_backup_path(out_dir: Path, card_id: str, round_no: int) -> Path:
-    """편집 회차 백업 — 고치기 전 카드. `--after`의 대조·되돌림 기준은 이 파일 하나다(작성자 백업과 섞이지 않게)."""
-    return Path(out_dir) / "cards" / "_backup" / f"{card_id}_card_pre_edit_r{round_no}.json"
+def edit_backup_path(out_dir: Path, card_id: str, round_no: int, cards_dir: Path | None = None) -> Path:
+    """편집 회차 백업 — 고치기 전 카드. `--after`의 대조·되돌림 기준은 이 파일 하나다(작성자 백업과 섞이지 않게).
+    `cards_dir`가 없으면 `<출력>/cards`."""
+    cdir = Path(cards_dir) if cards_dir is not None else Path(out_dir) / "cards"
+    return cdir / "_backup" / f"{card_id}_card_pre_edit_r{round_no}.json"
 
 
-def make_edit_backups(out_dir: Path, round_no: int, targets: list[str]) -> tuple[list[str], list[str]]:
+def make_edit_backups(out_dir: Path, round_no: int, targets: list[str],
+                      cards_dir: Path | None = None) -> tuple[list[str], list[str]]:
     """대상 카드마다 회차 백업을 만든다 — 이미 있으면 덮어쓰지 않는다. (만든 카드, 이미 있던 카드). 카드가 없으면 OSError."""
+    cdir = Path(cards_dir) if cards_dir is not None else Path(out_dir) / "cards"
     made: list[str] = []
     kept: list[str] = []
     for cid in targets:
-        dst = edit_backup_path(out_dir, cid, round_no)
+        dst = edit_backup_path(out_dir, cid, round_no, cdir)
         if dst.exists():
             kept.append(cid)
             continue
-        src = Path(out_dir) / "cards" / f"{cid}_card.json"
+        src = cdir / f"{cid}_card.json"
         if not src.is_file():
             raise OSError(f"카드 파일 없음: {src}")
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
         made.append(cid)
     return made, kept
+
+
+_RESULT_NAME = re.compile(r"edit_result_r(\d+)\.json")
+
+
+def result_files(edit_dir: Path) -> list[Path]:
+    """회차 결과 `edit_result_r<N>.json`만 회차 차례로 — 재실행 사본(`edit_result_r<N>.prev.json`)은 빼고 본다."""
+    d = Path(edit_dir)
+    if not d.is_dir():
+        return []
+    files = [p for p in d.glob("edit_result_r*.json") if _RESULT_NAME.fullmatch(p.name)]
+    return sorted(files, key=lambda p: int(_RESULT_NAME.fullmatch(p.name).group(1)))
+
+
+_KEEP_ON_RESTART = "reader_terms.json"   # 작성 단계 산출(편집 회차 파일 아님)
+
+
+def restart_edit(out_dir: Path, cards_dir: Path | None = None, stamp: str | None = None) -> Path:
+    """편집 검토를 처음부터 다시 돌릴 준비 — `edit/`의 곁 파일(앞 재시작 폴더 `_prev_*`와 작성 단계가 만든
+    `reader_terms.json`은 두고)과 회차 백업
+    (`<카드 폴더>/_backup/*_card_pre_edit_r*.json`)을 `edit/_prev_<시각>/`(백업은 그 아래 `backup/`)으로 옮긴다.
+    지우지 않는다. 옮긴 폴더를 돌려준다. 이어서 1회차부터 돈다(`edit_status`가 `none`)."""
+    from datetime import datetime, timezone
+
+    out = Path(out_dir)
+    d = out / "edit"
+    cdir = Path(cards_dir) if cards_dir is not None else out / "cards"
+    stamp = stamp or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    dst = d / f"_prev_{stamp}"
+    n = 1
+    while dst.exists():
+        n += 1
+        dst = d / f"_prev_{stamp}_{n}"
+    moves: list[tuple[Path, Path]] = []
+    if d.is_dir():
+        moves += [(p, dst / p.name) for p in sorted(d.iterdir())
+                  if not p.name.startswith("_prev_") and p.name != _KEEP_ON_RESTART]
+    bdir = cdir / "_backup"
+    if bdir.is_dir():
+        moves += [(p, dst / "backup" / p.name) for p in sorted(bdir.glob("*_card_pre_edit_r*.json"))]
+    dst.mkdir(parents=True)
+    for src, to in moves:
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(to))
+    return dst
 
 
 def edit_status(out_dir: Path) -> Literal["none", "in_progress", "done"]:
@@ -562,8 +611,7 @@ def edit_status(out_dir: Path) -> Literal["none", "in_progress", "done"]:
     검토자가 고친 자리·carry를 다시 판정한다.
     """
     d = Path(out_dir) / "edit"
-    results = sorted(d.glob("edit_result_r*.json"),
-                     key=lambda p: int(re.search(r"_r(\d+)\.json$", p.name).group(1)))
+    results = result_files(d)
     if not results:
         return "in_progress" if d.is_dir() and any(d.glob("*_r*.json")) else "none"
     last = results[-1]

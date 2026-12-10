@@ -56,7 +56,8 @@ def test_v114_8e_review_pairs_by_surface(tmp_path):
     _w(out / "cards" / "1.1_card.json", _c(STAT))
     assert _cli(out, "--round", "1", "--candidates").returncode == 0
     _w(out / "edit" / "edit_review_r1.json",
-       {"round": 1, "terms": [{"card_id": "1.1", "term": "p 값", "verdict": "풀이 없음", "why": "w"}],
+       {"round": 1, "inputs": [{"card_id": "1.1", "sha256": ""}],
+        "terms": [{"card_id": "1.1", "term": "p 값", "verdict": "풀이 없음", "why": "w"}],
         "findings": [_f("A-01", STAT, fix="p 값을 첫 자리에서 푼다")]})
     p = _cli(out, "--round", "1", "--review")
     assert p.returncode == 0, p.stdout + p.stderr

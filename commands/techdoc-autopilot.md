@@ -35,7 +35,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 2. 다음 wake-up은 진행 중 단계를 `done.stage_done`으로 판정한다. 완료면 `completed`·시도 수 0, 아니면 시도 수 +1로 같은 명령을 다시 내보낸다. 다시 내보낼 때는 명령 뒤에 `다시 내기: 이전 시도의 산출물이 있다: 지우지 말고, 빠진 것만 채운다(판정 까닭: …)` 한 줄이 붙는다(`commands.RETRY_LINE`) — 명령이 아니라 위 명령 모두를 실행할 때 지킬 지시다. step 출력의 `attempt`는 그 단계를 이번에 몇 번째 내보내는가(= 실패 수 + 1), `/techdoc-autopilot-status`의 `failures`는 판정해서 미완이었던 수다. 별첨 대상 하나가 끝나 남은 대상이 바뀌면 실패가 아니라 진척으로 보고 시도 수를 0으로 둔다.
 3. **같은 단계를 3번 판정했는데 산출물이 완료 조건에 못 미치면 멈춘다** — `halt_reason: stage_failures_exceeded`(`MAX_STAGE_ATTEMPTS = 3`), 멈춘 단계와 까닭은 `halt_stage`·`halt_detail`에 남는다.
 4. `halt_reason`이 남아 있으면 `autopilot_step`은 아무것도 내보내지 않고 그 사유만 되돌린다 — `/techdoc-autopilot-resume`이 지워야 다시 돈다. 상태 파일이 없으면 시작 전으로 보고 `state_corruption`으로 멈춘다(완료로 보지 않음).
-5. 상태 파일은 schema `0.2.0`이다. 옛 상태(`0.1.0`)는 `autopilot_state.v0.1.bak.json`으로 백업한 뒤 디스크 산출물로 단계를 다시 판정한다.
+5. 상태 파일은 schema `0.2.0`이다. 옛 상태(`0.1.0`)는 `autopilot_state.v0.1.bak.json`(그 이름이 이미 있으면 시각 붙인 이름)으로 백업한 뒤 디스크 산출물로 단계를 다시 판정한다. 깨진 상태 파일은 덮기 전에 `autopilot_state.corrupt.<시각>.json`으로 남긴다(config 복구용).
 6. 끝나면(`done`) 기획서 3절에 덱(`web_deck`·`pptx`)이 있을 때 「덱은 사용자 단계로 남음: /techdoc-deck」, 웹북이 있을 때 「표지 설계(cover.json)는 사용자 단계」 줄을 완료 결과(`user_steps`)·완료 알림·`autopilot.log`·`/techdoc-autopilot-status`(`user step:`)에 싣는다. 단계는 더하지 않는다 — 덱 콘티 승인은 사용자 전용이다. 로그 시각은 UTC(`Z`)다.
 
 | 단계 | 내보내는 것 | 완료 조건(산출물) |
@@ -46,7 +46,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 | `review` | `/techdoc-review --domain <도메인>` | 도메인 검토 JSON 꼴 검사 통과 (`--domain` 없으면 건너뜀) |
 | `deepdive` | `/techdoc-deepdive <카드>` (대상마다) | 대상마다 별첨 카드 + `reference_list.json`이 KeyRef와 맞음(research와 같은 대조 — 별첨 카드는 다 있는데 참고문헌만 뒤처지면 러너가 `build_reflist`를 직접 돌려 같은 wake-up에 다시 판정, 버려진 KeyRef가 있으면 `reflist_skipped`로 멈춤) (요청 없으면 건너뜀) |
 | `edit` | `/techdoc-review --domain prose` (편집 검토) | 편집 검토 상태 `done` |
-| `quality` | 러너가 `check_quality` 트리거(`quality_fail`·`quality_warn_exceeded`)로 거른 뒤 `/techdoc-qc <설정 루트>`(`techdoc.project.yaml`이 있는 출력 폴더, 없으면 부모 — 기획 게이트와 같음) | 그 설정의 `qc_report.json` 위치에 보고가 있고 막음 0, quality 단계 시작과 마지막 카드 변경보다 새로움 — 막음이 남으면 게이트·건수·카드 위치·`/techdoc-rewrite <카드> --instruction "…"` 꼴·교정기 dry-run 줄(적용은 사용자 몫)을 다시 내기 줄과 `halt_detail`에 싣고, 3번이면 멈춤 |
+| `quality` | 러너가 `check_quality` 트리거(`quality_fail`·`quality_warn_exceeded`)로 거른 뒤 `/techdoc-qc <설정 루트>`(`techdoc.project.yaml`이 있는 출력 폴더, 없으면 부모 — 기획 게이트와 같음) | 그 설정의 `qc_report.json` 위치에 보고가 있고 막음 0, quality 단계 시작과 마지막 카드 변경보다 새로움 — 막음이 남으면 게이트·건수·카드 위치·`/techdoc-rewrite <카드> --instruction "…"` 꼴·교정기 dry-run 줄(적용은 사용자 몫)을 다시 내기 줄과 `halt_detail`에 싣고, 3번이면 멈춤. 부모 설정의 `paths.cards`가 다른 출력 폴더를 가리키면 그 보고로 완료를 정하지 않는다(「qc가 다른 출력 폴더를 봄」) |
 | `render` | `/techdoc-render --title <기획서 제목>` (기획서 제목이 없으면 상태 제목, + `--push-notion`·`--export-wiki` 지정 시 내보내기 명령) | 기획서 3절 형식마다 이번 단계 시작 뒤에 만든 결과 파일 |
 
 ## 사용법
@@ -97,13 +97,17 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 | `--notify anomalies_only\|each-wake-up` | `anomalies_only` | 알림 모드 |
 | `--push-notion <id>` | (없음) | render 단계에서 Notion publish |
 | `--export-wiki <vault>` | (없음) | render 단계에서 wiki export |
-| `--resume-from-disk` | `false` | 기존 디스크 산출물(outline·reference_list·cards·reviews·document_final)을 스캔해 완료 stage를 자동 마킹(중반 재개) |
+| `--resume-from-disk` | `false` | 단계 여덟을 런타임과 같은 완료 판정(`done.stage_done` — 위 「완료 조건」 표)으로 디스크 산출물에서 다시 판정해 완료 stage를 자동 마킹(중반 재개). 건너뜀은 완료로 세지 않고, render는 시작 기록이 없어 다시 돈다. 출력 폴더에 상태 파일·KeyRef·카드가 이미 있으면 이 옵션 없이는 시작하지 않는다(아래 「시작 조건」) |
 
 ## 시작 조건 — 승인된 기획서 (결정 E24)
 
+**기존 진행 흔적 보호** — 출력 폴더에 `autopilot_state.json`이나 산출물(`KeyRef/*.md`·`cards/*_card.json`)이 이미 있는데 `--resume-from-disk` 없이 시작하면 상태를 새로 쓰지 않고(잠금도 안 만듦) 종료 1로 거부한다 — 모든 단계를 pending으로 되돌려 산출물을 다시 만들게 하지 않으려는 것이다. 이어 하려면 같은 명령에 `--resume-from-disk`를 붙이고, 멈춘 자율 모드는 `/techdoc-autopilot-resume`, 새로 하려면 다른 출력 폴더를 쓴다. 승인된 기획서(와 파생 목차)만 있는 폴더는 그대로 시작한다.
+
 autopilot은 인터뷰도 승인도 할 수 없다(사용자 답이 필요하다). 그래서 승인된 최신 기획서가 없으면 **시작하지 않는다** — `python -m scripts.autopilot`은 상태·잠금 파일을 만들지 않고 stderr에 `halt_reason: plan_not_approved`와 `다음:` 줄을 낸 뒤 종료 5, 매 wake-up의 `autopilot_step`·러너도 같은 검사로 `{"status": "halt", "reason": "plan_not_approved"}`를 낸다. 사용자에게 `/techdoc-plan "<제목>"`(기획) → 사용자가 `/techdoc-plan-approve`(승인)를 안내하고 멈춘다. autopilot 코드와 이 명령은 승인을 부르지 않는다(P0-14 — lint가 고정).
 
-## 자동 정지 트리거 (8)
+## 자동 정지 트리거 (8 + 러너 멈춤 1)
+
+아래 앞 여덟 행이 `scripts/autopilot/triggers.py`의 트리거이고, 마지막 `reflist_skipped`는 트리거가 아니라 별첨 뒤 러너가 참고문헌을 다시 만들 때 거는 멈춤이다.
 
 | 트리거 | 조건 |
 |---|---|
@@ -122,5 +126,5 @@ halt 시 chat 알림 + state 보존. `/techdoc-autopilot-resume`으로 재개. `
 ## 종료 코드
 
 - `0`: 시작 성공(상태·잠금 파일을 만들고 `/loop` 지시문 출력). `autopilot_step`은 run·continue·done·halt 모두 종료 0이고 JSON `status`로 알린다(halt 사유는 `reason`).
-- `1`: 시작 실패 (인자 오류·lock 충돌·NOTION_TOKEN 미설정 등).
+- `1`: 시작 실패 (인자 오류·lock 충돌·NOTION_TOKEN 미설정·`--resume-from-disk` 없이 기존 진행 흔적 위에 시작 등).
 - `5`: 기획 게이트 거부 — 승인된 최신 기획서 없음(`halt_reason: plan_not_approved`) 또는 낡음(`plan_stale`). 시작 전이면 아무 파일도 쓰지 않고, 실행 중이면 상태에 멈춤 사유를 기록한다(`autopilot_step`).

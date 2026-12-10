@@ -12,6 +12,10 @@ CLI entry:
 
 승인된 최신 기획서가 없으면 시작하지 않고 `halt_reason: plan_not_approved`(낡았으면 `plan_stale`)를 stderr에
 내고 종료 5(아무 파일도 쓰지 않음, v1.12-p6 결정 E24).
+
+출력 폴더에 이미 상태 파일이나 산출물(KeyRef·카드)이 있는데 `--resume-from-disk` 없이 시작하면 상태를 새로 쓰지
+않고 거부한다(종료 1) — 모든 단계를 pending으로 되돌려 산출물을 다시 만들게 하지 않으려는 것이다. 승인된
+기획서만 있는 폴더(새 시작)는 그대로 시작한다.
 """
 
 from __future__ import annotations
@@ -39,6 +43,21 @@ def _parse_duration_to_seconds(s: str) -> int:
     n = int(m.group(1))
     unit = m.group(2) or "s"
     return n * {"h": 3600, "m": 60, "s": 1}[unit]
+
+
+def existing_work(output_dir: Path) -> list[str]:
+    """시작을 막는 기존 흔적 — 상태 파일·KeyRef 자료·카드 파일. 기획서(`plan/`)·목차는 흔적으로 보지 않는다."""
+    out = Path(output_dir)
+    found: list[str] = []
+    if (out / state_module.STATE_FILENAME).is_file():
+        found.append(state_module.STATE_FILENAME)
+    keyref = out / "KeyRef"
+    if keyref.is_dir() and any(keyref.glob("*.md")):
+        found.append("KeyRef/")
+    cards = out / "cards"
+    if cards.is_dir() and any(cards.rglob("*_card.json")):
+        found.append("cards/")
+    return found
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -118,6 +137,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"halt_reason: plan_not_approved — 설정을 읽지 못함: {' '.join(str(e).split())}",
               file=sys.stderr)
         return PLAN_REFUSED_EXIT
+
+    # 시작 보호 — 기존 상태·산출물 위에 새 상태(모두 pending)를 백업 없이 쓰지 않는다
+    if not args.resume_from_disk:
+        found = existing_work(output_dir)
+        if found:
+            print(f"오류: 출력 폴더에 이미 진행 흔적이 있습니다 ({', '.join(found)}) — {output_dir}",
+                  file=sys.stderr)
+            print("이어 하려면 같은 명령에 --resume-from-disk를 붙여 다시 시작하세요(산출물로 완료 단계를 판정). "
+                  "멈춘 자율 모드는 /techdoc-autopilot-resume, 새로 하려면 다른 출력 폴더를 쓰세요.",
+                  file=sys.stderr)
+            return 1
 
     output_dir.mkdir(parents=True, exist_ok=True)
 

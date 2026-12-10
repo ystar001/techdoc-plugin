@@ -54,7 +54,7 @@ def _f(fid, quote, kind="variant", target="1.1", fix="f"):
 
 def _review(out, variants=(), findings=(), terms=(), n=1):
     _w(out / "edit" / f"edit_review_r{n}.json",
-       {"round": n, "inputs": [], "figures": [], "summaries": [], "terms": list(terms),
+       {"round": n, "inputs": [{"card_id": "1.1", "sha256": ""}], "figures": [], "summaries": [], "terms": list(terms),
         "variants": list(variants), "figure_sentences": [], "findings": list(findings)})
 
 

@@ -268,17 +268,17 @@ def test_quality_uses_parent_project_config(tmp_path):
     assert done.stage_done(out, "quality", {})[0]
 
 
-def test_quality_parent_config_moves_report(tmp_path):
-    """설정이 카드 폴더를 다른 곳에 두면 판정도 그 부모의 보고를 읽는다."""
+def test_quality_parent_config_other_output_not_done(tmp_path):
+    """부모 설정이 카드 폴더를 다른 출력 폴더에 두면 qc는 그 폴더를 본다 — 그 보고로 완료를 정하지 않는다
+    (최종 리뷰 S7). 예전에는 다른 폴더의 막음 0 보고로 완료가 되었다."""
     out = _project(tmp_path, "schema: techdoc-project/1\npaths:\n  cards: elsewhere/cards\n")
     _card(out)
     _qc_report(out, {})
-    ok, why = done.stage_done(out, "quality", {})
-    assert not ok and "qc_report.json 없음" in why
     alt = out.parent / "elsewhere"
     _card(alt)
     _qc_report(alt, {})
-    assert done.stage_done(out, "quality", {})[0]
+    ok, why = done.stage_done(out, "quality", {})
+    assert not ok and "qc가 다른 출력 폴더를 봄" in why and "elsewhere" in why
 
 
 def test_quality_real_qc_follows_parent_config(tmp_path, approved_plan):
@@ -336,7 +336,8 @@ def test_quality_retry_guides_rewrite_and_fixers(tmp_path):
     assert not ok
     assert "C1.2" in why and "A.1.L1" in why
     assert '/techdoc-rewrite C1.2 --instruction "V6: 표 1-2를 본문이 부르지 않음"' in why
-    assert "python -m scripts.qc_fix" in why and "FX-figure_call" in why and "FX-x" not in why
+    assert 'cd "${CLAUDE_PLUGIN_ROOT}" && python -m scripts.qc_fix' in why   # 최종 리뷰 S8
+    assert "FX-figure_call" in why and "FX-x" not in why
     assert "적용은 사용자 몫" in why
     cmd = commands.stage_command("quality", tmp_path, {}, attempt=2, why=why)
     retry = cmd.splitlines()[1]

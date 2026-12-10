@@ -6,6 +6,7 @@
     python -m scripts.edit_check --doc <out> --round N --backup   # 고치기 전 회차 백업
     python -m scripts.edit_check --doc <out> --round N --after    # 고침·보존 확인(회차 백업과 대조)
     python -m scripts.edit_check --doc <out> --report             # 모든 회차의 남은 지적
+    python -m scripts.edit_check --doc <out> --restart            # 처음부터 다시 — 앞 회차 파일을 edit/_prev_<시각>/로
 
 `--candidates`는 훑음 대상 카드에서 판정할 후보를 결정론으로 뽑아 `<out>/edit/candidates_r<N>.json`에 쓴다.
 
@@ -14,7 +15,11 @@
 훑음 대상은 1회차 = 모든 카드, 2회차부터 = 직전 handoff의 지적 대상 카드(없으면 모든 카드).
 통과하면 넘길 지적만 `<out>/edit/handoff_r<N>.json`(`{"findings": [...], "dropped": [{id, target, kind, quote, fix, why}], "untouched": [...]}`)에 쓴다.
 
-종료 코드: 0 통과 · 1 훑음 빠짐(빠진 `카드 id·도표`·후보를 한 줄씩) · 2 인자 오류 · 4 파일 꼴·읽기 오류.
+카드 폴더는 설정(`techdoc.project.yaml`, 설정 루트는 기획 게이트와 같음)의 `paths.cards`가 이 출력 폴더 안이면 그것,
+아니면 `<out>/cards`.
+
+종료 코드: 0 통과 · 1 훑음 빠짐(빠진 `카드 id·도표`·후보·inputs에 없는 훑음 대상 카드를 한 줄씩) · 2 인자 오류 ·
+4 파일 꼴·읽기 오류.
 LLM 호출 0회.
 """
 from __future__ import annotations
@@ -30,6 +35,32 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from scripts._cli_utf8 import ensure_utf8_streams
+
+
+def cards_dir_of(doc: Path) -> Path:
+    """편집이 읽고 쓰는 카드 폴더 — qc와 같은 설정 읽기(`load_config(config_root(doc)).paths.cards`)를 따르되,
+    설정 파일이 `paths.cards`를 정했고 그 폴더가 이 출력 폴더 안일 때만. 그 밖(설정 없음·읽기 실패·다른 출력
+    폴더)은 `<doc>/cards`."""
+    import yaml
+
+    from techdoc_core.plan.gate import config_root
+    from techdoc_core.qc.config import CONFIG_NAME, ConfigError, load_config
+
+    doc = Path(doc)
+    default = doc / "cards"
+    root = config_root(doc)
+    try:
+        raw = yaml.safe_load((root / CONFIG_NAME).read_text(encoding="utf-8")) or {}
+        if not (isinstance(raw, dict) and isinstance(raw.get("paths"), dict) and raw["paths"].get("cards")):
+            return default
+        cdir = load_config(root).paths.cards
+    except (OSError, ValueError, yaml.YAMLError, ConfigError):
+        return default
+    try:
+        Path(cdir).resolve().relative_to(doc.resolve())
+    except ValueError:
+        return default
+    return Path(cdir)
 
 
 def run_review(doc: Path, round_no: int) -> int:
@@ -56,7 +87,7 @@ def run_review(doc: Path, round_no: int) -> int:
         print(f"[ERR] 판정 파일 꼴 오류({path.name}): {e}", file=sys.stderr)
         return 4
     errors: list[str] = []
-    cards = _load_cards(Path(doc) / "cards", errors)
+    cards = _load_cards(cards_dir_of(doc), errors)
     for e in errors:
         print(f"[경고] {e}", file=sys.stderr)
     for inp in review.inputs:
@@ -79,7 +110,11 @@ def run_review(doc: Path, round_no: int) -> int:
     no_why = prior_knowledge_without_why(review)
     if no_why:   # 막지 않는다 — 근거(기획서 2절)를 대라는 알림
         print(f"[참고] why(기획서 2절 근거)가 빈 「사전 지식 안」 판정 {no_why}건")
-    missing = missing_coverage(review, cards, coverage_targets(doc, round_no, cards), cands)
+    targets = coverage_targets(doc, round_no, cards)
+    listed = {inp.card_id for inp in review.inputs}
+    # 훑음 대상 카드가 inputs에 없으면 판정 파일이 그 카드를 보지 않은 것이다 — 판정 줄이 없어도 막는다
+    missing = [f"{cid}·inputs — 훑음 대상 카드가 판정 inputs에 없음" for cid in targets if cid not in listed]
+    missing += missing_coverage(review, cards, targets, cands)
     if missing:
         print(f"[훑음 빠짐] {len(missing)}건 — 판정에 없는 카드·도표·후보, 지적 없는 결함 판정:")
         for line in missing:
@@ -138,7 +173,7 @@ def _untouched(doc: Path, round_no: int, keep: list[dict]) -> list[str]:
     out: list[str] = []
     for f in keep:
         tg, q = str(f["target"]), squash(str(f["quote"]))
-        before = _read_json(edit_backup_path(doc, tg, prev), None)
+        before = _read_json(edit_backup_path(doc, tg, prev, cards_dir_of(doc)), None)
         in_old = q in squash(card_text(before)) if isinstance(before, dict) else tg not in prev_targets
         carried = any(t == tg and cq and (cq in q or q in cq) for t, cq in spots)
         if in_old and not carried:
@@ -200,7 +235,10 @@ def run_after(doc: Path, round_no: int) -> int:
     prev_restored = {str(x) for x in prev_r}   # 새 꼴 {cid: {scope…}}·옛 꼴 {cid: [까닭]} 모두 카드 id가 키
 
     errors: list[str] = []
-    cards = _load_cards(Path(doc) / "cards", errors)
+    cdir = cards_dir_of(doc)
+    cards = _load_cards(cdir, errors)
+    for e in errors:   # 깨진 카드 — 아래에서 회차 백업으로 되돌리거나 보존 확인 못 함으로 둔다
+        print(f"[경고] {e}", file=sys.stderr)
     status: dict[str, str] = {}   # 지적 id -> fixed | kept | remaining | retry
     why: dict[str, str] = {}
     by_card: dict[str, list[dict]] = {}
@@ -252,12 +290,24 @@ def run_after(doc: Path, round_no: int) -> int:
     befores: dict[str, dict] = {}
     for cid, fs in by_card.items():
         card = cards.get(cid)
-        if card is None:
-            for f in fs:
-                status[str(f["id"])] = "fixed"
-            continue
-        backup = edit_backup_path(doc, cid, round_no)  # 회차 백업만 — 작성자가 더 만든 백업은 기준이 아니다
+        backup = edit_backup_path(doc, cid, round_no, cdir)  # 회차 백업만 — 작성자가 더 만든 백업은 기준이 아니다
         before = _read_json(backup, None) if backup.is_file() else None
+        if card is None:
+            # 카드가 없거나 JSON이 깨졌다 — 고침으로 치지 않는다. 회차 백업이 있으면 카드 통째로 되돌린다
+            if isinstance(before, dict):
+                shutil.copyfile(backup, cdir / f"{cid}_card.json")
+                cards[cid] = before
+                restored[cid] = {"scope": "card", "paths": [], "why": [CARD_READ_FAILED]}
+                final = cid in prev_restored or round_no >= MAX_EDIT_ROUNDS
+                for f in fs:
+                    status[str(f["id"])] = "remaining" if final else "retry"
+                    why[str(f["id"])] = "되돌림: " + CARD_READ_FAILED
+            else:
+                unverified[cid] = f"{CARD_READ_FAILED} · 백업 없음 — 보존을 확인하지 못함"
+                for f in fs:
+                    status[str(f["id"])] = "remaining"
+                    why[str(f["id"])] = f"보존 확인 못 함 — {CARD_READ_FAILED}, 회차 백업 없음"
+            continue
         if not isinstance(before, dict):
             # 보존을 확인하지 못한 카드는 고침으로 치지 않는다
             unverified[cid] = "백업 없음 — 보존을 확인하지 못함"
@@ -286,7 +336,7 @@ def run_after(doc: Path, round_no: int) -> int:
         rv = revert_fields(before, card, culprits)
         if rv is not None and not check_preserve(before, rv[0], **kw):
             scope, (new_card, paths) = "fields", rv
-        dst = Path(doc) / "cards" / f"{cid}_card.json"
+        dst = cdir / f"{cid}_card.json"
         if scope == "card":
             shutil.copyfile(backup, dst)
             hit = fs
@@ -314,6 +364,8 @@ def run_after(doc: Path, round_no: int) -> int:
                     for cid, before in befores.items() for r, sent in refs_newly_attached(before, cards.get(cid) or {})]
     ref_attached_caption = [{"card_id": cid, "ref": r, "sentence": sent} for cid, before in befores.items()
                             for r, sent in refs_newly_attached(before, cards.get(cid) or {}, captions=True)]
+    out = doc / EDIT_DIR / f"edit_result_r{round_no}.json"
+    _inherit_same_round(out, findings, status, why, restored)
     ids = [str(f["id"]) for f in findings]
     fixed = [i for i in ids if status.get(i) == "fixed"]
     kept = {i: why[i] for i in ids if status.get(i) == "kept"}
@@ -327,13 +379,14 @@ def run_after(doc: Path, round_no: int) -> int:
     # 고침·되돌림을 마친 직후 대상 카드 해시 — qc PLG-edit이 그 뒤 또 바뀐 카드를 잡는 기준(병합 단계와 같은 방식)
     after_hashes = {}
     for cid in by_card:
-        cf = Path(doc) / "cards" / f"{cid}_card.json"
+        cf = cdir / f"{cid}_card.json"
         if cf.is_file():
             after_hashes[cid] = hashlib.sha256(cf.read_bytes()).hexdigest()
     result = {"fixed": fixed, "kept": kept, "retry": retry, "remaining": remaining, "restored": restored,
               "unverified": unverified, "after_hashes": after_hashes, "carry": carry, "ref_attached": ref_attached,
               "ref_attached_caption": ref_attached_caption}
-    out = doc / EDIT_DIR / f"edit_result_r{round_no}.json"
+    if out.is_file():   # 같은 회차 재실행 — 앞 결과를 덮기 전에 남긴다
+        shutil.copyfile(out, out.with_name(f"edit_result_r{round_no}.prev.json"))
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[고침 확인] 고침 {len(fixed)} · kept {len(kept)} · 재시도 {len(retry)} · 남음 {len(remaining)}"
           f" · 되돌림 {len(restored)} → {out}")
@@ -347,6 +400,39 @@ def run_after(doc: Path, round_no: int) -> int:
     for x in ref_attached_caption:   # 캡션 옮김 — 카드에 그 REF가 안 남아 붙인 허용 자리일 수 있다(사람 확인)
         print(f"[알림] 근거 새로 붙음(캡션): {x['card_id']} {x['ref']} — {x['sentence'][:30]}")
     return 3 if (retry or remaining) else 0
+
+
+CARD_READ_FAILED = "카드 읽기 실패"
+_CARRIED_WHY = ("되돌림",)
+
+
+def _inherit_same_round(out: Path, findings: list[dict], status: dict[str, str], why: dict[str, str],
+                        restored: dict[str, dict]) -> None:
+    """같은 회차 `--after`를 다시 돌려도 앞 실행의 되돌림 기록이 사라지지 않게 한다(멱등).
+
+    앞 결과(`edit_result_r<N>.json`)의 `restored`를 카드마다 이어받고(이번에 새로 되돌린 카드는 이번 것), carry의
+    retry·remaining 가운데 까닭이 되돌림인 지적은 같은 id·같은 카드·같은 인용이고 이번에
+    고침·kept가 아니면 앞 상태와 까닭을 그대로 둔다 — 되돌린 카드는 백업과 같아 두 번째 실행에서는
+    「문장 그대로」로만 보이기 때문이다."""
+    from techdoc_core.edit.preserve import squash
+
+    prev = _read_json(out, None) if out.is_file() else None
+    if not isinstance(prev, dict):
+        return
+    for cid, r in (prev.get("restored") or {}).items():
+        if isinstance(r, dict):
+            restored.setdefault(str(cid), r)
+    by_id = {str(f["id"]): f for f in findings}
+    for c in prev.get("carry") or []:
+        if not isinstance(c, dict) or c.get("status") not in ("retry", "remaining"):
+            continue
+        i, w = str(c.get("id", "")), str(c.get("why", ""))
+        f = by_id.get(i)
+        if (f is None or not w.startswith(_CARRIED_WHY) or status.get(i) in ("fixed", "kept")
+                or str(f.get("target")) != str(c.get("target"))
+                or squash(str(f.get("quote", ""))) != squash(str(c.get("quote", "")))):
+            continue
+        status[i], why[i] = str(c["status"]), w
 
 
 def _ledger_drops(book, befores: dict[str, dict], cards: dict[str, dict]) -> list[str]:
@@ -371,11 +457,12 @@ def run_candidates(doc: Path, round_no: int) -> int:
     from techdoc_core.qc.adapters import _load_cards
 
     errors: list[str] = []
-    cards = _load_cards(Path(doc) / "cards", errors)
+    cdir = cards_dir_of(doc)
+    cards = _load_cards(cdir, errors)
     for e in errors:
         print(f"[경고] {e}", file=sys.stderr)
     if not cards:
-        print(f"[ERR] 카드가 없음: {Path(doc) / 'cards'}", file=sys.stderr)
+        print(f"[ERR] 카드가 없음: {cdir}", file=sys.stderr)
         return 4
     path, data = write_candidates(doc, round_no, cards)
     print(f"[후보] {round_no}회차 — 대상 카드 {len(data['targets'])} · 용어 {len(data['terms'])}"
@@ -400,7 +487,7 @@ def run_backup(doc: Path, round_no: int) -> int:
         return 4
     targets = sorted({str(f["target"]) for f in handoff["findings"] if isinstance(f, dict) and "target" in f})
     try:
-        made, had = make_edit_backups(doc, round_no, targets)
+        made, had = make_edit_backups(doc, round_no, targets, cards_dir_of(doc))
     except OSError as e:
         print(f"[ERR] 백업 실패: {e}", file=sys.stderr)
         return 4
@@ -425,7 +512,9 @@ def run_report(doc: Path) -> int:
     「넘기지 않음」에서 빼고 [뒤 회차 해소]로 따로 센다(Task 8e).
     """
     d = Path(doc) / "edit"
-    results = sorted(d.glob("edit_result_r*.json"), key=_round_of) if d.is_dir() else []
+    from techdoc_core.edit.preserve import result_files
+
+    results = result_files(d)
     if not results:
         print("[ERR] 편집 결과(edit_result_r*.json)가 없음", file=sys.stderr)
         return 4
@@ -564,6 +653,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--status", action="store_true", help="편집 순환 상태 한 줄(none|in_progress|done)")
     ap.add_argument("--backup", action="store_true", help="고치기 전 회차 백업(넘길 지적의 대상 카드)")
     ap.add_argument("--report", action="store_true", help="모든 회차를 합친 남은 지적 목록")
+    ap.add_argument("--restart", action="store_true",
+                    help="처음부터 다시 — 앞 회차 파일·회차 백업을 edit/_prev_<시각>/로 옮김(지우지 않음)")
     args = ap.parse_args(argv)
     if args.status:
         from techdoc_core.edit.preserve import edit_status
@@ -571,8 +662,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.report:
         return run_report(Path(args.doc))
+    if args.restart:
+        from techdoc_core.edit.preserve import restart_edit
+
+        try:
+            moved = restart_edit(Path(args.doc), cards_dir_of(Path(args.doc)))
+        except OSError as e:
+            print(f"[ERR] 옮기지 못함: {e}", file=sys.stderr)
+            return 4
+        print(f"[다시 시작] 앞 회차 파일 → {moved} · 다음: 1회차 ⓪(--candidates --round 1)부터")
+        return 0
     if not (args.review or args.after or args.backup or args.candidates):
-        print("[ERR] 동작을 고르세요: --candidates · --review · --backup · --after · --report · --status",
+        print("[ERR] 동작을 고르세요: --candidates · --review · --backup · --after · --report · --status · --restart",
               file=sys.stderr)
         return 2
     if args.round_no is None:

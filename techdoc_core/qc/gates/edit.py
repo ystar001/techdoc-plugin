@@ -22,6 +22,8 @@ from techdoc_core.qc.model import DocModel
 from techdoc_core.qc.registry import Finding, GateOutput, Sample, gate, sample_model
 
 GATE_ID = "PLG-edit"
+# 다시 돌리는 절차 — 앞 회차 파일을 옮긴 뒤 1회차부터(재진입 규약은 /techdoc-review 편집 검토 갈래)
+RESTART_HINT = "edit_check --restart 뒤 /techdoc-review --domain prose 1회차"
 
 
 @dataclass(frozen=True)
@@ -45,11 +47,13 @@ def _read(p: Path):
         return None
 
 
-def load_edit_inputs(out_dir: Path, card_ids) -> EditGateInputs:
+def load_edit_inputs(out_dir: Path, card_ids, cards_dir: Path | None = None) -> EditGateInputs:
+    """`cards_dir`는 qc 설정의 카드 폴더(`cfg.paths.cards`) — 없으면 `<출력>/cards`."""
     out = Path(out_dir)
+    cdir = Path(cards_dir) if cards_dir is not None else out / "cards"
     current = {}
     for cid in card_ids:
-        f = out / "cards" / f"{cid}_card.json"
+        f = cdir / f"{cid}_card.json"
         if f.is_file():
             current[str(cid)] = hashlib.sha256(f.read_bytes()).hexdigest()
     d = out / "edit"
@@ -67,6 +71,8 @@ def load_edit_inputs(out_dir: Path, card_ids) -> EditGateInputs:
     fixed: set[str] = set()
     after: dict[str, frozenset[str]] = {}
     for res in d.glob("edit_result_r*.json"):
+        if not re.fullmatch(r"edit_result_r\d+\.json", res.name):   # 재실행 사본(.prev.json)은 보지 않는다
+            continue
         r = _round_of(res)
         data = _read(res) or {}
         ah = data.get("after_hashes")
@@ -108,11 +114,13 @@ def plg_edit(model: DocModel) -> GateOutput:
     findings: list[Finding] = []
     for cid in sorted(set(e.current) - set(e.inputs), key=_natural):
         findings.append(Finding(cid, f"편집 검토 뒤 추가됨 — 카드가 {e.review_round}회차 판정 inputs에 없다"
-                                     "(검토 뒤 늘어난 카드) — 편집 검토를 다시 돌린다"))
+                                     "(검토 뒤 늘어난 카드) — 편집 검토를 처음부터 다시 돌린다"
+                                     f"({RESTART_HINT})"))
     for cid in sorted(e.inputs, key=_natural):
         now = e.current.get(cid)
         if now is None or now == e.inputs[cid] or cid in e.fixed_cards or now in e.after.get(cid, ()):
             continue
         findings.append(Finding(cid, f"편집 검토 뒤 바뀜 — 카드가 {e.review_round}회차 판정 뒤에 고쳐졌다"
-                                     "(편집 고침 기록에 없음) — 편집 검토를 다시 돌린다"))
+                                     "(편집 고침 기록에 없음) — 편집 검토를 처음부터 다시 돌린다"
+                                     f"({RESTART_HINT})"))
     return GateOutput(len(e.current), findings)

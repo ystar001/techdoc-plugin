@@ -382,7 +382,8 @@ def test_dropped_in_carry_after(tmp_path):
 
 def test_dropped_in_carry_when_nothing_handed_off(tmp_path):
     out = _out(tmp_path, {"1.1": _c("센서는 12대다.")})
-    rv = {"round": 1, "findings": [{"id": "A-01", "kind": "term", "target": "1.1", "quote": "없는 문장이다.",
+    rv = {"round": 1, "inputs": [{"card_id": "1.1", "sha256": ""}],
+          "findings": [{"id": "A-01", "kind": "term", "target": "1.1", "quote": "없는 문장이다.",
                                     "why": "w", "fix": "f"}]}
     _w(out / "edit" / "edit_review_r1.json", rv)
     assert _cli(out, "--round", "1", "--review").returncode == 0
@@ -488,7 +489,8 @@ def test_r1_dropped_keeps_status_in_progress_and_round2_target(tmp_path):
     from techdoc_core.edit.review_file import coverage_targets
 
     out = _out(tmp_path, {"1.1": _c("센서는 12대다."), "1.2": _c("물은 아침에 준다.")})
-    rv = {"round": 1, "findings": [{"id": "A-01", "kind": "term", "target": "1.2", "quote": "없는 문장이다.",
+    rv = {"round": 1, "inputs": [{"card_id": "1.1", "sha256": ""}, {"card_id": "1.2", "sha256": ""}],
+          "findings": [{"id": "A-01", "kind": "term", "target": "1.2", "quote": "없는 문장이다.",
                                     "why": "w", "fix": "f"}]}
     _w(out / "edit" / "edit_review_r1.json", rv)
     assert _cli(out, "--round", "1", "--review").returncode == 0

@@ -19,6 +19,7 @@ STATE_SCHEMA_VERSION = "0.2.0"
 LEGACY_SCHEMA_VERSION = "0.1.0"
 STATE_FILENAME = "autopilot_state.json"
 LEGACY_BACKUP_FILENAME = "autopilot_state.v0.1.bak.json"
+CORRUPT_PREFIX = "autopilot_state.corrupt."   # 깨진 상태 파일 사본 `autopilot_state.corrupt.<시각>.json`
 
 # 단계 여덟(v1.14, 설계 10.3) — 목록·완료 조건은 done.py 한 곳
 ALL_STAGE_IDS = STAGE_ORDER
@@ -94,14 +95,45 @@ def is_legacy(data: dict) -> bool:
     return any(k in LEGACY_STAGES for k in (data.get("stages") or {}))
 
 
+def _stamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+
+
+def _keep_copy(src: Path, dst: Path) -> Path:
+    """`src`를 `dst`에 복사 — `dst`가 이미 있으면 덮지 않고 시각 붙인 이름(`<이름>.<시각>.json`)으로 남긴다."""
+    if dst.exists():
+        dst = dst.with_name(f"{dst.name.removesuffix('.json')}.{_stamp()}.json")
+    shutil.copyfile(src, dst)
+    return dst
+
+
+def _keep_corrupt(path: Path) -> None:
+    """깨진 상태 파일을 덮기 전에 사본으로 — 같은 바이트의 사본이 이미 있으면 더 만들지 않는다."""
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return
+    for old in path.parent.glob(f"{CORRUPT_PREFIX}*.json"):
+        try:
+            if old.read_bytes() == raw:
+                return
+        except OSError:
+            continue
+    dst = path.with_name(f"{CORRUPT_PREFIX}{_stamp()}.json")
+    shutil.copyfile(path, dst)
+    notify.append_log(path.parent, f"상태 파일을 읽지 못함 — 덮기 전에 {dst.name}로 남김(config 복구용)")
+
+
 def rejudge_legacy(output_dir: Path, data: dict) -> dict:
-    """옛 상태를 `autopilot_state.v0.1.bak.json`으로 백업하고 단계를 디스크 산출물로 다시 만든다.
+    """옛 상태를 `autopilot_state.v0.1.bak.json`으로 백업하고 단계를 디스크 산출물로 다시 만든다(그 이름이 이미
+    있으면 덮지 않고 시각 붙인 이름으로).
 
     config·started_at·title·wake_ups·halt_reason은 보존, 완료 시각은 지운다(다시 판정하므로). 저장·로그 한 줄."""
     out = Path(output_dir)
     src = out / STATE_FILENAME
+    bak = out / LEGACY_BACKUP_FILENAME
     if src.is_file():
-        shutil.copyfile(src, out / LEGACY_BACKUP_FILENAME)
+        bak = _keep_copy(src, bak)
     config = dict(data.get("config") or {})
     state = _empty_state()
     for k in ("started_at", "title", "wake_ups", "halt_reason"):
@@ -111,21 +143,25 @@ def rejudge_legacy(output_dir: Path, data: dict) -> dict:
     state["stages"] = _initial_stages(out, config, True)
     save_state(out, state)
     done_now = [s for s, v in state["stages"].items() if v == "completed"]
-    notify.append_log(out, f"옛 상태(schema {data.get('schema_version')}) → {LEGACY_BACKUP_FILENAME}로 백업, "
+    notify.append_log(out, f"옛 상태(schema {data.get('schema_version')}) → {bak.name}로 백업, "
                            f"단계를 산출물로 다시 판정(완료: {', '.join(done_now) or '없음'})")
     return state
 
 
 def load_state(output_dir: Path) -> dict:
-    """state.json 로드. 파일 없으면 빈 state 반환. 옛 꼴이면 백업 뒤 디스크로 다시 판정(`rejudge_legacy`)."""
+    """state.json 로드. 파일 없으면 빈 state 반환. 옛 꼴이면 백업 뒤 디스크로 다시 판정(`rejudge_legacy`).
+    깨졌으면(읽기·JSON·꼴) 빈 state를 돌려주기 전에 `autopilot_state.corrupt.<시각>.json` 사본을 남긴다 — 뒤의
+    `save_state`(멈춤 기록 등)가 덮어도 config를 되살릴 수 있게."""
     path = Path(output_dir) / STATE_FILENAME
     if not path.exists():
         return _empty_state()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        _keep_corrupt(path)
         return _empty_state()
     if not isinstance(data, dict):
+        _keep_corrupt(path)
         return _empty_state()
     if is_legacy(data):
         return rejudge_legacy(output_dir, data)

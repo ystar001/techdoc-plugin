@@ -219,7 +219,7 @@ def _quality_guidance(root: Path, out: Path, data: dict, rows: list[dict]) -> st
     fixers = sorted({f for sug in data.get("fix_suggestions") or [] if isinstance(sug, dict)
                      and str(sug.get("gate")) in gates for f in sug.get("fixers") or []})
     if fixers:
-        parts.append(f'교정기 제안: python -m scripts.qc_fix "{root}" --fixers {",".join(fixers)} (기본 dry-run — '
+        parts.append(f'교정기 제안: cd "${{CLAUDE_PLUGIN_ROOT}}" && python -m scripts.qc_fix "{root}" --fixers {",".join(fixers)} (기본 dry-run — '
                      "적용은 사용자 몫)")
     return " · ".join(parts)
 
@@ -236,6 +236,11 @@ def _quality_done(out: Path, state: dict) -> tuple[bool, str]:
         cards_dir = load_config(root).paths.cards
     except ConfigError as e:
         return False, f"qc 설정을 읽지 못함: {' '.join(str(e).split())}"
+    # 설정이 부모(프로젝트 루트)에 있으면 qc가 고른 출력 폴더가 자율 모드 출력과 다를 수 있다 — 다른 폴더의 보고로
+    # 완료를 정하지 않는다
+    if root != out and cards_dir.parent.resolve() != out.resolve():
+        return False, (f"qc가 다른 출력 폴더를 봄: {cards_dir.parent} (자율 모드 출력 {out}) — "
+                       f"{root}의 techdoc.project.yaml paths.cards를 이 출력 폴더의 카드 폴더로 맞춘다")
     path = cards_dir.parent / QC_REPORT
     data = _read_json(path) if path.is_file() else None
     if not isinstance(data, dict) or not isinstance(data.get("summary"), dict):

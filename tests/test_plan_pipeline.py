@@ -119,7 +119,8 @@ def test_r_plan_autopilot_trigger_count_8(tmp_path, approved_plan):
     assert triggers.evaluate_all(state, out, None) == "plan_stale"
     # 문서도 여덟 — 명령 문서 표·설명
     doc = (PLUGIN / "commands" / "techdoc-autopilot.md").read_text(encoding="utf-8")
-    assert "## 자동 정지 트리거 (8)" in doc and "| `plan_stale` |" in doc
+    # 표에는 트리거 여덟 + 러너 멈춤 하나(reflist_skipped) — 제목이 그 수를 그대로 말한다
+    assert "## 자동 정지 트리거 (8 + 러너 멈춤 1)" in doc and "| `plan_stale` |" in doc
     assert "| `stage_failures_exceeded` |" in doc
     assert "8 safety 트리거" in doc.split("---", 2)[1]
     assert "plan_not_approved" in doc
