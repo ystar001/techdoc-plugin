@@ -39,32 +39,12 @@ python -m scripts.autopilot "<title>" --doc "$OUT" --resume-from-disk [--domain 
 
 ```bash
 OUT="${OUTPUT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}/output}"   # 절대 경로(변수가 비면 지금 폴더 — 플러그인 폴더면 경로를 채워 넣는다)
-python -c "
-import json
-from pathlib import Path
-
-state_path = Path('$OUT') / 'autopilot_state.json'
-if not state_path.exists():
-    print('오류: autopilot_state.json 없음', flush=True)
-    raise SystemExit(1)
-s = json.loads(state_path.read_text(encoding='utf-8'))
-if not s.get('halt_reason'):
-    print('이미 halted 상태가 아닙니다 (halt_reason=null).')
-    raise SystemExit(1)
-prev = s['halt_reason']
-s['halt_reason'] = None
-state_path.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding='utf-8')
-stop_flag = Path('$OUT') / 'autopilot.stop'
-if stop_flag.exists():
-    stop_flag.unlink()
-lock_path = Path('$OUT') / 'autopilot.lock'
-if lock_path.exists():
-    lock_path.unlink()
-print(f'resume: halt_reason \"{prev}\" 클리어. /loop 재진입 진행.')
-"
+cd "${CLAUDE_PLUGIN_ROOT}"
+# halt_reason·정지 깃발·잠금 지움. 같은 단계 3번 실패(stage_failures_exceeded)로 멈췄으면 그 단계 실패 수를 0으로 돌리고
+# 산출물로 다시 판정한다(종료 1 = 상태 파일 없음 또는 멈춘 상태 아님 — 그때는 여기서 멈춘다)
+python -m scripts.autopilot.control resume --doc "$OUT" || exit 1
 
 # /loop prompt 출력 — 반복 지시문은 한 곳(scripts/autopilot/commands.py)에서만 만든다
-cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.autopilot --loop-prompt --doc "$OUT"
 echo "위 출력(prompt)을 /loop dynamic mode로 전달하세요."
 ```

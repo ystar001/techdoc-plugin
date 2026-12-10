@@ -25,7 +25,7 @@ from scripts.autopilot import chunks, commands, done, notify, triggers
 from scripts.autopilot import state as state_module
 from techdoc_core.plan.gate import PlanGateError, require_plan
 
-__all__ = ["MAX_STAGE_ATTEMPTS", "run_iteration"]
+__all__ = ["MAX_STAGE_ATTEMPTS", "record_halt", "run_iteration"]
 
 # 같은 단계를 내보냈는데 산출물이 이만큼 안 나오면 멈춘다(사용자 결정 D1)
 MAX_STAGE_ATTEMPTS = 3
@@ -52,10 +52,12 @@ def _plan_gate_reason(output_dir: Path) -> str | None:
     return None
 
 
-def _halt(output_dir: Path, state: dict, reason: str, phase: str, *,
-          stage: str | None = None, detail: str | None = None) -> dict:
+def record_halt(output_dir: Path, state: dict, reason: str, phase: str, *,
+                stage: str | None = None, detail: str | None = None) -> dict:
+    """멈춤 기록 — halt_reason·까닭·멈춘 단계 저장, 로그 한 줄, 잠금 해제. `autopilot_step`의 게이트 막음도 쓴다."""
     state_module.mark_halted(state, reason)
     state["halt_detail"] = detail
+    state["halt_stage"] = stage
     state_module.save_state(output_dir, state)
     notify.append_log(output_dir, f"HALT {phase}: {reason}" + (f" — {detail}" if detail else ""))
     _cleanup_lock(output_dir)
@@ -154,19 +156,29 @@ def run_iteration(output_dir: Path, *, plan_checked: bool = False) -> dict:
     같은 판정을 다시 셈하지 않는다(리뷰 1차 M7). 단계 작업은 wake-up 사이에 세션이 하므로, 한 단계는 내보낸
     wake-up의 진입 게이트와 판정하는 다음 wake-up의 진입 게이트 사이에 놓인다(앞뒤 한 번씩)."""
     output_dir = Path(output_dir)
+    # 상태 파일이 없으면 시작 CLI를 거치지 않은 것 — 완료로 보지 않고 멈춘다(아무것도 쓰지 않음)
+    if not (output_dir / state_module.STATE_FILENAME).is_file():
+        return {"status": "halt", "reason": "state_corruption",
+                "detail": f"{state_module.STATE_FILENAME} 없음 — /techdoc-autopilot으로 시작한다"}
     state = state_module.load_state(output_dir)  # 옛 꼴이면 백업 뒤 디스크로 다시 판정
+    # 이미 멈춘 상태 — 재개 명령이 halt_reason을 지우기 전에는 아무것도 내보내지 않는다
+    if state.get("halt_reason"):
+        res = {"status": "halt", "reason": state["halt_reason"]}
+        if state.get("halt_detail"):
+            res["detail"] = state["halt_detail"]
+        return res
 
     # Phase 0: 기획 게이트(v1.12-p6, 결정 E24) — 승인된 최신 기획서가 없으면 시작·계속하지 않는다.
     # 낡음 = plan_stale, 그 밖의 막음 = plan_not_approved. 재개(resume)도 매 wake-up 이 검사를 다시 거친다.
     if not plan_checked:
         plan_reason = _plan_gate_reason(output_dir)
         if plan_reason:
-            return _halt(output_dir, state, plan_reason, "pre-flight")
+            return record_halt(output_dir, state, plan_reason, "pre-flight")
 
     # Phase 1: 멈춤 조건(manual_stop·state_corruption·wall_clock·card_failures) — 기획은 Phase 0이 봄
     pre_trigger = triggers.evaluate_all(state, output_dir, quality_report=None, plan=False)
     if pre_trigger:
-        return _halt(output_dir, state, pre_trigger, "pre-flight")
+        return record_halt(output_dir, state, pre_trigger, "pre-flight")
 
     attempts = state.setdefault("attempts", {})
 
@@ -182,24 +194,26 @@ def run_iteration(output_dir: Path, *, plan_checked: bool = False) -> dict:
             notify.append_log(output_dir, f"complete stage={current}" + (f" ({why})" if why else ""))
         else:
             command = _command(output_dir, state, current)
-            if command is None:
-                _skip(output_dir, state, current, f"실행할 명령 없음 — {why}")
+            last = (state.get("last_command") or {}).get(current)
+            if command is not None and last is not None and command != last:
+                attempts[current] = 0  # 대상이 바뀜(별첨 하나 끝남) — 실패가 아니라 진척
+                notify.append_log(output_dir, f"progress stage={current} — 남은 것: {why}")
             else:
-                last = (state.get("last_command") or {}).get(current)
-                if last is not None and command != last:
-                    attempts[current] = 0  # 대상이 바뀜(별첨 하나 끝남) — 실패가 아니라 진척
-                    notify.append_log(output_dir, f"progress stage={current} — 남은 것: {why}")
-                else:
-                    attempts[current] = int(attempts.get(current, 0)) + 1
-                    _wake(state, current, "not_done", reason=why)
-                    notify.append_log(output_dir, f"not done stage={current} "
-                                                  f"({attempts[current]}/{MAX_STAGE_ATTEMPTS}): {why}")
-                    if attempts[current] >= MAX_STAGE_ATTEMPTS:
-                        return _halt(output_dir, state, triggers.STAGE_FAILURES_EXCEEDED, "stage",
-                                     stage=current,
-                                     detail=f"{current} 단계를 {MAX_STAGE_ATTEMPTS}번 내보냈지만 산출물이 "
-                                            f"완료 조건에 못 미침 — {why}")
-                return _emit(output_dir, state, current, command)
+                attempts[current] = int(attempts.get(current, 0)) + 1
+                _wake(state, current, "not_done", reason=why)
+                notify.append_log(output_dir, f"not done stage={current} "
+                                              f"({attempts[current]}/{MAX_STAGE_ATTEMPTS}): {why}"
+                                  + ("" if command else " — 내보낼 명령도 없음"))
+                if attempts[current] >= MAX_STAGE_ATTEMPTS:
+                    return record_halt(output_dir, state, triggers.STAGE_FAILURES_EXCEEDED, "stage",
+                                       stage=current,
+                                       detail=f"{current} 단계를 {MAX_STAGE_ATTEMPTS}번 판정했지만 산출물이 "
+                                              f"완료 조건에 못 미침 — {why}")
+            if command is None:
+                # 진행 중인데 내보낼 명령이 없다(완료 조건과 명령의 판단이 어긋남) — 건너뜀으로 덮지 않고 실패로 셈
+                state_module.save_state(output_dir, state)
+                return {"status": "continue", "next_wake_up_seconds": 60}
+            return _emit(output_dir, state, current, command)
 
     # Phase 3: 다음 단계 — outline·quality는 스크립트가 직접, 나머지는 명령으로 내보냄
     while True:
@@ -213,13 +227,13 @@ def run_iteration(output_dir: Path, *, plan_checked: bool = False) -> dict:
         if nxt == "outline":
             reason = _derive_outline(output_dir, state)
             if reason:
-                return _halt(output_dir, state, reason, "outline")
+                return record_halt(output_dir, state, reason, "outline")
             state_module.save_state(output_dir, state)
             continue
         if nxt == "quality":
             reason, detail = _run_quality(output_dir, state)
             if reason:
-                return _halt(output_dir, state, reason, "quality", stage="quality", detail=detail)
+                return record_halt(output_dir, state, reason, "quality", stage="quality", detail=detail)
             continue
         command = _command(output_dir, state, nxt)
         if command is None:

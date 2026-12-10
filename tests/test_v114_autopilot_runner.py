@@ -277,3 +277,106 @@ def test_halt_message_carries_reason_line(tmp_path, approved_plan):
     assert res["reason"] == "stage_failures_exceeded"
     msg = build_halt_message(load_state(out), log_path="autopilot.log")
     assert "stage_failures_exceeded" in msg and "까닭:" in msg and "reference_list.json" in msg
+
+
+# ── 리뷰 1회차 ──
+
+def _step(out: Path, capsys) -> tuple[int, dict]:
+    from scripts import autopilot_step
+
+    rc = autopilot_step.main(["--doc", str(out)])
+    return rc, json.loads(capsys.readouterr().out)
+
+
+def test_step_records_plan_stale_and_resume_works(tmp_path, approved_plan, capsys):
+    """실행 중 step의 게이트가 막으면(종료 5) 러너와 같은 멈춤 기록·로그·잠금 해제 — 재개 명령이 알아본다."""
+    from scripts.autopilot import control
+
+    out = _start(approved_plan, tmp_path)
+    (out / "autopilot.lock").write_text("", encoding="utf-8")
+    rc, res = _step(out, capsys)
+    assert rc == 0 and res["status"] == "run" and res["stage"] == "research"
+    md = out / "plan" / "기획서.md"
+    original = md.read_bytes()
+    md.write_bytes(original + "\n덧붙인 한 줄.\n".encode())
+    rc, res = _step(out, capsys)
+    assert rc == 5 and res["status"] == "halt" and res["reason"] == "plan_stale"
+    st = load_state(out)
+    assert st["halt_reason"] == "plan_stale" and "기획 게이트" in st["halt_detail"]
+    assert "plan_stale" in (out / "autopilot.log").read_text(encoding="utf-8")
+    assert not (out / "autopilot.lock").exists()
+    # 기획서가 승인판으로 돌아온 뒤(개정·재승인은 사용자 몫 — 여기서는 되돌림으로 흉내) 재개 → 다음 step이 다시 진행
+    md.write_bytes(original)
+    assert control.main(["resume", "--doc", str(out)]) == 0
+    capsys.readouterr()
+    assert load_state(out)["halt_reason"] is None
+    rc, res = _step(out, capsys)
+    assert rc == 0 and res["status"] == "run" and res["stage"] == "research"
+
+
+def test_step_gate_before_start_writes_nothing(tmp_path, capsys):
+    """시작 전(상태 파일 없음)에 게이트가 막으면 아무것도 쓰지 않는다."""
+    out = tmp_path / "out"
+    out.mkdir()
+    rc, res = _step(out, capsys)
+    assert rc == 5 and res["reason"] == "plan_not_approved"
+    assert list(out.iterdir()) == []
+
+
+def test_resume_after_stage_failures_resets_attempts(tmp_path, approved_plan, capsys):
+    """같은 단계 3번 실패로 멈춤 → 재개 → 다음 step이 그 단계를 attempt 1로 내보낸다."""
+    from scripts.autopilot import control
+
+    out = _start(approved_plan, tmp_path)
+    for _ in range(MAX_STAGE_ATTEMPTS + 1):
+        res = run_iteration(out)
+    assert res["reason"] == "stage_failures_exceeded"
+    assert load_state(out)["halt_stage"] == "research"
+    assert control.main(["resume", "--doc", str(out)]) == 0
+    st = load_state(out)
+    assert st["attempts"]["research"] == 0 and st["stages"]["research"] == "pending"
+    capsys.readouterr()
+    rc, res = _step(out, capsys)
+    assert rc == 0 and res["status"] == "run" and res["stage"] == "research" and res["attempt"] == 1
+
+
+def test_resume_refuses_when_not_halted(tmp_path, approved_plan, capsys):
+    from scripts.autopilot import control
+
+    out = _start(approved_plan, tmp_path)
+    assert control.main(["resume", "--doc", str(out)]) == 1
+    assert control.main(["resume", "--doc", str(tmp_path / "없음")]) == 1
+
+
+def test_halted_state_is_respected(tmp_path, approved_plan):
+    """halt_reason이 남아 있으면 아무것도 내보내지 않고 halt — 재개가 지운 뒤에만 진행."""
+    out = _start(approved_plan, tmp_path)
+    st = load_state(out)
+    st["halt_reason"] = "manual_stop"
+    save_state(out, st)
+    before = (out / "autopilot_state.json").read_bytes()
+    assert run_iteration(out) == {"status": "halt", "reason": "manual_stop"}
+    assert (out / "autopilot_state.json").read_bytes() == before
+
+
+def test_in_progress_without_command_counts_failure(tmp_path, approved_plan, monkeypatch):
+    """진행 중 단계인데 내보낼 명령이 없으면 건너뜀으로 덮지 않고 실패로 센다."""
+    out = approved_plan(tmp_path / "out", outline=True)
+    st = init_state(out, title="가짜 보고서", config={})
+    st["stages"].update(outline="completed", research="in_progress")
+    save_state(out, st)
+    monkeypatch.setattr("scripts.autopilot.commands.stage_command", lambda *a, **k: None)
+    res = run_iteration(out)
+    assert res["status"] == "continue"
+    st = load_state(out)
+    assert st["stages"]["research"] == "in_progress" and st["attempts"]["research"] == 1
+    run_iteration(out)
+    res = run_iteration(out)
+    assert res["status"] == "halt" and res["reason"] == "stage_failures_exceeded"
+
+
+def test_missing_state_file_halts_not_done(tmp_path, approved_plan):
+    out = approved_plan(tmp_path / "out")
+    res = run_iteration(out)
+    assert res["status"] == "halt" and res["reason"] == "state_corruption"
+    assert not (out / "autopilot_state.json").exists()

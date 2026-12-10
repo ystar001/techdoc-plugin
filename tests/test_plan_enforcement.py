@@ -199,7 +199,15 @@ def test_r_plan_entrypoints_refuse_without_approval(tmp_path, monkeypatch, capsy
         err = capsys.readouterr().err
         assert "기획" in err and "다음:" in err
     assert rc == PLAN_REFUSED_EXIT
-    assert _snapshot(tmp_path) == before  # 산출 파일이 생기지도, 상태가 바뀌지도 않는다
+    after = _snapshot(tmp_path)
+    if entry == "autopilot_step":
+        # v1.14 Task 11 리뷰: 실행 중(상태 파일 있음)에 막히면 멈춤만 기록한다(재개 명령이 알아보게) — 산출물은 없음
+        rel = out.relative_to(tmp_path).as_posix()
+        st = json.loads(after.pop(f"{rel}/autopilot_state.json"))
+        before.pop(f"{rel}/autopilot_state.json")
+        assert st["halt_reason"] == "plan_not_approved"
+        assert after.pop(f"{rel}/autopilot.log", None) is not None
+    assert after == before  # 산출 파일이 생기지 않는다(autopilot 밖은 상태도 바뀌지 않는다)
 
 
 def test_r_plan_entrypoints_pass_with_approved_plan(tmp_path, monkeypatch, capsys, approved_plan):
