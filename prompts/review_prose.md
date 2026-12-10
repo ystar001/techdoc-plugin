@@ -21,7 +21,7 @@
 - 검토 대상 카드: `<출력>/cards/<card_id>_card.json` 목록(장 묶음 하나, 또는 2회차면 1회차에 지적을 넘긴 카드). 카드 본문(`sections.<절>.body`), 핵심요약(`quick_summary`), 캡션(`figures[].caption`·`diagrams[].caption`·본문의 캡션 줄), 표, 별첨 카드(`A.`로 시작)를 모두 읽는다.
 - 독자 설명: 승인된 기획서 `<출력>/plan/기획서.md` 2절(독자·사전 지식·수준).
 - 용어: 기획서 8절 용어표(용어·뜻·버릴 동의어)와 독자 용어 목록 `<출력>/edit/reader_terms.json`(`{term, meaning, variants, source}`). 기획서 용어표가 목록보다 앞선다.
-- 근거 발췌: `<출력>/KeyRef/REF-*.md` — 용어의 뜻을 확인할 때만 연다.
+- 근거 발췌: `<출력>/KeyRef/*.md`(REF 번호는 파일 머리 frontmatter의 `id`) — 용어의 뜻을 확인할 때만 연다.
 - 모드: 「묶음 검토」 또는 「전체 낱말 검토」(아래), 회차 `N`, 지적 id 머리(묶음 글자 — 예: `A`).
 - 후보 파일: `<출력>/edit/candidates_r<N>.json` — 메인 세션이 `edit_check --candidates`로 결정론적으로 뽑은 판정 후보다. `terms`(카드마다 처음 나온 약어·라틴 낱말·덜 흔한 단위·통계 기호·표 머리 낱말·본문에 다시 나오는 표 첫 열 낱말·괄호 풀이 낱말 `{card_id, term, source, first_where, glossed_at_first}`), `variants`(문서 전체의 띄어쓰기·붙임표만 다른 꼴, 같은 괄호 풀이를 단 다른 낱말 묶음 `{group, why}`), `figure_overlaps`(도표 칸의 값·행 머리 낱말이 본문 문장에 다시 나오는 문장 `{card_id, figure, sentence}`). **후보마다 판정을 하나씩 단다** — 빠진 후보가 있으면 확인 스크립트가 파일을 거부한다(종료 1). 용어는 첫 자리에서 풀리지 않은(`glossed_at_first: false`) 후보만 판정이 강제된다. 후보는 판정 대상일 뿐 결함이라는 뜻이 아니고, 후보 밖의 결함도 찾는다.
 - 2회차면 직전 회차 결과 `edit/edit_result_r1.json`의 `carry`(kept·remaining·retry·dropped 지적마다 `{id, target, kind, quote, fix, status, why}` — kept의 `why`는 작성자 까닭, dropped의 `why`는 확인 스크립트가 넘기지 않은 까닭), 1회차 판정 파일 `edit/edit_review_r1.json`, 1회차 넘김 파일 `edit/handoff_r1.json`, 회차 백업 `cards/_backup/<카드 id>_card_pre_edit_r1.json`(고치기 전 카드 — 읽기만) 경로.

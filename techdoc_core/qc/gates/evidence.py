@@ -47,7 +47,7 @@ class KeyRefView:
     """게이트가 보는 KeyRef 한 건 — 독자에게 보이는 발췌와 조사자 메모(key_numbers)를 가른다."""
 
     rid: str
-    loc: str  # 지적 위치 — 「KeyRef/REF-001.md」 또는 「reference_list.json:REF-001」
+    loc: str  # 지적 위치 — 「KeyRef/001_출처.md」(실제 파일 이름) 또는 「reference_list.json:REF-001」
     excerpt: str = ""
     key_numbers: tuple[str, ...] = ()
     meta: str = ""  # 독자에게 보이는 서지 칸 글(제목·연도·기준 시점) — 숫자 대조에 함께 받는다

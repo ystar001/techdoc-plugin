@@ -32,7 +32,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 ### 실행 규약 — 내보내고, 다음 wake-up이 산출물로 판정
 
 1. `run`을 받은 세션은 `command`(여러 줄이면 줄마다 차례로)를 실제로 실행한다. 단계는 `in_progress`로 기록되고 시작 시각이 남는다. 기획 승인 명령은 내보내지도 실행하지도 않는다(승인은 사용자 전용).
-2. 다음 wake-up은 진행 중 단계를 `done.stage_done`으로 판정한다. 완료면 `completed`·시도 수 0, 아니면 시도 수 +1로 같은 명령을 다시 내보낸다. 다시 내보낼 때는 명령 뒤에 `다시 내기: 이전 시도의 산출물이 있다: 지우지 말고, 빠진 것만 채운다(판정 까닭: …)` 한 줄이 붙는다(`commands.RETRY_LINE`) — 명령이 아니라 그 명령을 실행할 때 지킬 지시다. step 출력의 `attempt`는 그 단계를 이번에 몇 번째 내보내는가(= 실패 수 + 1), `/techdoc-autopilot-status`의 `failures`는 판정해서 미완이었던 수다. 별첨 대상 하나가 끝나 남은 대상이 바뀌면 실패가 아니라 진척으로 보고 시도 수를 0으로 둔다.
+2. 다음 wake-up은 진행 중 단계를 `done.stage_done`으로 판정한다. 완료면 `completed`·시도 수 0, 아니면 시도 수 +1로 같은 명령을 다시 내보낸다. 다시 내보낼 때는 명령 뒤에 `다시 내기: 이전 시도의 산출물이 있다: 지우지 말고, 빠진 것만 채운다(판정 까닭: …)` 한 줄이 붙는다(`commands.RETRY_LINE`) — 명령이 아니라 위 명령 모두를 실행할 때 지킬 지시다. step 출력의 `attempt`는 그 단계를 이번에 몇 번째 내보내는가(= 실패 수 + 1), `/techdoc-autopilot-status`의 `failures`는 판정해서 미완이었던 수다. 별첨 대상 하나가 끝나 남은 대상이 바뀌면 실패가 아니라 진척으로 보고 시도 수를 0으로 둔다.
 3. **같은 단계를 3번 판정했는데 산출물이 완료 조건에 못 미치면 멈춘다** — `halt_reason: stage_failures_exceeded`(`MAX_STAGE_ATTEMPTS = 3`), 멈춘 단계와 까닭은 `halt_stage`·`halt_detail`에 남는다.
 4. `halt_reason`이 남아 있으면 `autopilot_step`은 아무것도 내보내지 않고 그 사유만 되돌린다 — `/techdoc-autopilot-resume`이 지워야 다시 돈다. 상태 파일이 없으면 시작 전으로 보고 `state_corruption`으로 멈춘다(완료로 보지 않음).
 5. 상태 파일은 schema `0.2.0`이다. 옛 상태(`0.1.0`)는 `autopilot_state.v0.1.bak.json`으로 백업한 뒤 디스크 산출물로 단계를 다시 판정한다.

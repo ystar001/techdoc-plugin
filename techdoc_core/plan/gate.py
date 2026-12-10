@@ -788,6 +788,14 @@ def plan_report_line(r: GateResult) -> str:
     return f"plan: approved rev{r.revision} ({r.doc})"
 
 
+def _autopilot_outline_done(out: Path) -> bool:
+    """자율 모드 상태(`autopilot_state.json`)에 outline이 completed인가 — 그 뒤 목차가 없어지면 완화하지 않는다
+    (실행 중 지워진 목차는 다시 파생하라고 막는다). 상태 파일이 없거나 못 읽으면 False(시작 전)."""
+    data = _read_json(out / "autopilot_state.json")
+    stages = data.get("stages") if isinstance(data, dict) else None
+    return isinstance(stages, dict) and stages.get("outline") == "completed"
+
+
 def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project=None,
            derived: bool = True) -> GateResult:
     if stage not in STAGES:
@@ -866,7 +874,8 @@ def _check(out_dir, stage: str, *, formats=(), level: str | None = None, project
                    f"python -m scripts.plan_gate parse --doc {qdoc}", **kw)
     # 자율 모드 시작은 승인된 최신 기획서만 본다 — 파생 파일이 아예 없는 것은 첫 단계 outline이 할 일이다
     # (러너가 `plan_gate outline`으로 직접 파생). 파생 파일이 있는데 낡은 것은 그대로 막는다(v1.14 Task 11b).
-    if stage == "autopilot" and not any((out / t).is_file() for t in DERIVED_TARGETS):
+    if (stage == "autopilot" and not any((out / t).is_file() for t in DERIVED_TARGETS)
+            and not _autopilot_outline_done(out)):
         derived = False
     stale_derived = _derived_problems(p, out, sha) if derived else []
     if stale_derived:

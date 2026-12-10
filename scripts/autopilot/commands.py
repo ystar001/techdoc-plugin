@@ -19,7 +19,7 @@ LOOP_PROMPT = """techdoc autopilot loop iteration for output directory: {output_
 1. cd "${{CLAUDE_PLUGIN_ROOT}}" 한 뒤 python -m scripts.autopilot_step --doc "{output_dir}" 를 실행한다.
 2. stdout JSON의 status를 읽는다.
    - "run": command 값의 슬래시 명령을 그대로 실제 실행한다(여러 줄이면 줄마다 차례로 실행). 그 명령이 사용자 확인을 물으면 기본값으로 진행한다.
-     「다시 내기:」로 시작하는 줄은 명령이 아니라 바로 위 명령을 실행할 때 지킬 지시다 — 같은 단계를 다시 내보낸 것이니
+     「다시 내기:」로 시작하는 줄은 명령이 아니라 위 명령 모두를 실행할 때 지킬 지시다 — 같은 단계를 다시 내보낸 것이니
      이전 시도의 산출물을 지우지 말고, 판정 까닭에 적힌 빠진 것만 채운다.
      기획 승인 명령은 어떤 경우에도 실행하지 않는다(승인은 사용자 전용). 명령이 끝나면(성공·실패 무관) ScheduleWakeup
      delaySeconds=60, reason="techdoc autopilot continuation".

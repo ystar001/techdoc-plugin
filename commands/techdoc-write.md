@@ -75,7 +75,7 @@ python -m scripts.select_design --title "$(python -c "import json; print(json.lo
 
 writer를 부르기 전에 **메인 세션이** 독자 용어 목록 `$OUTPUT_DIR/edit/reader_terms.json`을 만든다. 병렬 writer가 같은 풀이와 같은 표준 낱말로 쓰게 하려는 것이다 — 편집 검토(`/techdoc-review --domain prose`)도 이 목록을 본다.
 
-- **재료**: 승인된 기획서 `$OUTPUT_DIR/plan/기획서.md`의 2절 독자 설명(독자·사전 지식·수준)과 8절 용어표(용어·뜻·버릴 동의어), KeyRef 발췌(`$OUTPUT_DIR/KeyRef/REF-*.md`). 웹을 검색하지 않는다.
+- **재료**: 승인된 기획서 `$OUTPUT_DIR/plan/기획서.md`의 2절 독자 설명(독자·사전 지식·수준)과 8절 용어표(용어·뜻·버릴 동의어), KeyRef 발췌(`$OUTPUT_DIR/KeyRef/*.md` — REF 번호는 파일 머리 frontmatter의 `id`). 웹을 검색하지 않는다.
 - **고르는 말**: 그 독자의 사전 지식으로는 뜻을 알 수 없는데 원고에 나올 용어·약어. 일상어와 독자가 이미 아는 말은 넣지 않는다.
 - **항목 꼴**: `{"terms": [{"term": "…", "meaning": "…", "variants": ["…"], "source": "plan|keyref|general"}]}`
   - `meaning`은 낱말의 일반적인 뜻 한 구절 — 수치·성능·효과 주장을 넣지 않는다. 기획서 용어표에 뜻이 있으면 그것(`source: plan`), 없으면 KeyRef 발췌의 정의(`keyref`), 둘 다 없고 뜻이 확실한 일반 용어만 `general`. 뜻이 확실하지 않으면 항목을 만들지 않는다.

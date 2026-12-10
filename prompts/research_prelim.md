@@ -23,7 +23,7 @@
 ## 쓰는 곳 — `plan/prelim/`만
 
 - 결과는 `<out>/plan/prelim/` 아래에만 쓴다.
-- **KeyRef를 쓰지 않는다** — `KeyRef/REF-*.md`·`reference_list.json`·`research_round_*.json`을 만들거나 고치지 않는다. 후보는 아직 검증한 자료가 아니다.
+- **KeyRef를 쓰지 않는다** — `KeyRef/*.md`(REF 번호는 파일 머리 frontmatter의 `id`)·`reference_list.json`·`research_round_*.json`을 만들거나 고치지 않는다. 후보는 아직 검증한 자료가 아니다.
 - 파일: `plan/prelim/<질문 id>.json` (질문마다 하나, 이름은 7절 id 그대로)
 
 ```

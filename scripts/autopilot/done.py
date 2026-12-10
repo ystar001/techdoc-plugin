@@ -67,10 +67,18 @@ def _research_done(out: Path, state: dict) -> tuple[bool, str]:
     # KeyRef는 frontmatter `id`로 찾는다 — 정본 이름 `<번호>_<출처 줄임>.md`, 옛 `REF-001.md`도 받음(Task 11b)
     from techdoc_core.keyref_normalize import iter_keyrefs
 
-    have = {rid for rid, *_ in iter_keyrefs(out / "KeyRef", legacy_names=True)}
-    missing = [i for i in ids if i not in have]
+    found = {rid: p.name for rid, p, *_ in iter_keyrefs(out / "KeyRef", legacy_names=True)}
+    missing = [i for i in ids if i not in found]
     if missing:
         return False, f"KeyRef 파일 없음 {len(missing)}건: " + ", ".join(missing[:5])
+    # 참고문헌에서 빠진 KeyRef(깨진 머리·검증 실패, 또는 KeyRef를 더한 뒤 build_reflist를 다시 안 돌림) —
+    # build_reflist 종료 2와 같은 뜻. `--allow-skip`으로 일부러 뺀 것은 `_meta.allow_skip` 기록으로 받는다
+    meta = data.get("_meta") if isinstance(data.get("_meta"), dict) else {}
+    dropped = {str(f) for f in meta.get("skipped_files") or []}
+    dropped |= {name for rid, name in found.items() if rid not in set(ids)}
+    if dropped and not meta.get("allow_skip"):
+        return False, (f"참고문헌에서 빠진 KeyRef {len(dropped)}건: " + ", ".join(sorted(dropped)[:5])
+                       + " — KeyRef를 고친 뒤 build_reflist를 다시 돌리거나, 일부러 뺀다면 --allow-skip")
     return _OK
 
 

@@ -327,3 +327,74 @@ def test_research_brief_names_match_merge_research():
 @pytest.mark.parametrize("stage", done.STAGE_ORDER)
 def test_every_stage_has_canonical_test(stage):
     assert f"test_canonical_{stage}_done" in globals()
+
+
+# ── 리뷰 고침 ──
+
+def test_no_legacy_keyref_glob_in_docs():
+    """안내문이 KeyRef를 `KeyRef/REF-*` 꼴로 가리키지 않는다 — 정본 이름은 `<번호>_<출처 줄임>.md`, REF 번호는 frontmatter `id`."""
+    bad = []
+    for sub in ("commands", "prompts", "agents"):
+        for p in sorted((PLUGIN / sub).rglob("*.md")):
+            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+                if re.search(r"KeyRef/REF-[*0-9x{<]", line):
+                    bad.append(f"{p.relative_to(PLUGIN)}:{n}")
+    assert bad == []
+
+
+def test_start_refused_when_outline_deleted_mid_run(tmp_path, capsys, approved_plan):
+    """outline이 끝난 뒤 목차가 지워지면 완화하지 않는다 — 다시 파생하라고 막는다."""
+    from scripts.autopilot.runner import run_iteration
+    from scripts.autopilot.state import init_state, save_state
+
+    out = approved_plan(tmp_path / "out", outline=True)
+    (out / "draft_outline.json").unlink()
+    save_state(out, init_state(out, title="T", config={}))
+    assert run_iteration(out)["stage"] == "research"  # outline 파생됨(completed)
+    (out / "draft_outline.json").unlink()
+    res = run_iteration(out)
+    assert res == {"status": "halt", "reason": "plan_stale"}
+    from techdoc_core.plan.gate import check_gate
+
+    r = check_gate(out, "autopilot")
+    assert not r.ok and "plan_gate outline" in r.next_command
+
+
+def test_research_not_done_when_keyref_dropped_from_reflist(tmp_path):
+    _keyref(tmp_path, "001_예시.md", "REF-001")
+    _keyref(tmp_path, "002_예시.md", "REF-002")
+    _j(tmp_path / "reference_list.json", {"refs": [{"id": "REF-001"}],
+                                          "_meta": {"skipped": 1, "skipped_files": ["002_예시.md"]}})
+    ok, why = done.stage_done(tmp_path, "research", {})
+    assert not ok and "1건" in why and "--allow-skip" in why
+    # build_reflist --allow-skip으로 일부러 뺀 것은 기록(_meta.allow_skip)과 견주어 받는다
+    _j(tmp_path / "reference_list.json", {"refs": [{"id": "REF-001"}],
+                                          "_meta": {"skipped": 1, "skipped_files": ["002_예시.md"],
+                                                    "allow_skip": True}})
+    assert done.stage_done(tmp_path, "research", {})[0]
+
+
+def test_research_not_done_when_reflist_is_behind_keyref(tmp_path):
+    """다시 실행에서 KeyRef를 더했는데 build_reflist를 다시 돌리지 않음 → 미완."""
+    _keyref(tmp_path, "001_예시.md", "REF-001")
+    _keyref(tmp_path, "002_예시.md", "REF-002")
+    _j(tmp_path / "reference_list.json", {"refs": [{"id": "REF-001"}]})
+    ok, why = done.stage_done(tmp_path, "research", {})
+    assert not ok and "1건" in why
+
+
+def test_build_reflist_records_allow_skip(tmp_path, monkeypatch):
+    from scripts import build_reflist
+
+    _keyref(tmp_path, "001_예시.md", "REF-001")
+    (tmp_path / "KeyRef" / "002_깨짐.md").write_text("머리 없음", encoding="utf-8")
+    for flag, want in (([], None), (["--allow-skip"], True)):
+        monkeypatch.setattr("sys.argv", ["build_reflist", "--keyref", str(tmp_path / "KeyRef"),
+                                         "-o", str(tmp_path), *flag])
+        build_reflist.main()
+        meta = json.loads((tmp_path / "reference_list.json").read_text(encoding="utf-8"))["_meta"]
+        assert meta.get("allow_skip") is want and meta["skipped_files"] == ["002_깨짐.md"]
+
+
+def test_loop_prompt_retry_applies_to_all_lines():
+    assert "위 명령 모두" in commands.LOOP_PROMPT

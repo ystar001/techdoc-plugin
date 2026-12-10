@@ -216,6 +216,8 @@ def main() -> int:
         print(e, file=sys.stderr)
         return 1
 
+    if args.allow_skip:  # 일부러 뺀 것을 기록 — 자율 모드 조사 완료 판정이 이것과 견준다(v1.14)
+        result["_meta"]["allow_skip"] = True
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "reference_list.json"
