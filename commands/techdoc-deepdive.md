@@ -220,7 +220,7 @@ python -m scripts.generate_chart \
   -o "$OUTPUT_DIR/figures/"
 ```
 
-그린 그림은 별첨 카드의 `figures`(`{path, caption}`, 캡션은 「정본 캡션 꼴」 `"그림 A.1-1. 제목"`)로 싣는다.
+그린 그림은 별첨 카드의 `figures`(`{path, caption}`, 캡션은 「정본 캡션 꼴」 `"그림 A.1-1. 제목"`)로 싣는다. `path`는 **출력 폴더 기준**이다(`figures/<파일>` — 위 `-o "$OUTPUT_DIR/figures/"`로 그린 파일).
 
 ## 재작성 (별첨 ID 지정)
 

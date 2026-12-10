@@ -279,6 +279,8 @@ def _stamped(out: Path, ext: str) -> list[Path]:
     return sorted(f for f in out.glob(f"*.{ext}") if pat.search(f.name))
 
 
+RENDER_REPORT = "render_report.json"  # `scripts/render.py` 결과 요약(`<출력>/render/`)
+
 # 렌더 형식 → 결과 파일들 (`scripts/render.py`가 쓰는 이름). 파일 이름에 시각이 붙는 형식은 출력 폴더 바로 아래를 훑는다.
 RENDER_OUTPUTS: dict[str, Callable[[Path], list[Path]]] = {
     "webbook": lambda out: [out / "render" / "webbook" / "index.html"],
@@ -307,6 +309,13 @@ def _render_done(out: Path, state: dict) -> tuple[bool, str]:
             return False, f"형식 {fmt}의 결과 파일 없음"
         if not any(f.stat().st_mtime >= float(started) for f in files):
             return False, f"형식 {fmt}의 결과가 render 단계 시작 전 것뿐"
+    # 결과 파일이 있어도 그림이 빠졌으면 미완 — 렌더가 남긴 요약(이번 단계 것만)의 missing_figures(측정 3)
+    report = out / "render" / RENDER_REPORT
+    data = _read_json(report) if report.is_file() and report.stat().st_mtime >= float(started) else None
+    missing = [str(m) for m in (data or {}).get("missing_figures") or []] if isinstance(data, dict) else []
+    if missing:
+        return False, (f"그림 파일 없음 {len(missing)}건: " + ", ".join(missing[:5])
+                       + " — 카드 figures path는 출력 폴더 기준, 그림을 그리거나 경로를 고친 뒤 다시 렌더")
     return _OK
 
 

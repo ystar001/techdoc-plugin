@@ -271,6 +271,12 @@ _HTML_IMG_RE = re.compile(r'(<img\b[^>]*?\bsrc=")([^"]+)(")', re.I)
 _NOT_LOCAL = re.compile(r"(?i)^(?:[a-z][a-z0-9+.-]+:|#|figs/)")  # 주소·앵커·이미 IR 그림
 
 
+def missing_images(book: IRBook) -> list[str]:
+    """IR로 옮기지 못한(파일을 찾지 못한) 로컬 그림 — 「<장 id>: <원래 경로>」. 주소·앵커는 뺀다(v1.14 측정 3)."""
+    return sorted({f"{f.chapter}: {f.source}" for f in book.figures
+                   if f.kind == "image" and not _NOT_LOCAL.match(f.source.strip())})
+
+
 def _asset_name(path: Path) -> str:
     """그림 파일 → IR 이름 `<내용 해시 12자>_<파일 이름>` (같은 그림은 한 번, 결정적)."""
     digest = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
@@ -444,7 +450,8 @@ def assemble_ir_from_cards(cards_dir: Path, *, routing_config=None, refs: Path |
     entries += _common_inputs(routing_config, refs) + proj_entries
     return _assemble(parts_in, config, title=title, front_matter=front,
                      source_hash=_source_hash(entries), forced_roman=roman,
-                     default_bases=[cards_dir])
+                     # 카드 `figures` path는 출력 폴더(카드 폴더의 부모) 기준 — 카드 폴더 기준 옛 경로도 받는다
+                     default_bases=[cards_dir, cards_dir.parent])
 
 
 def build_ir_from_cards(cards_dir: Path, out_dir: Path, *, routing_config=None,

@@ -645,7 +645,8 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     else:
         src = Path(args.cards_dir or args.from_md).resolve()
         src_dir = src
-        assets = [src]
+        # 카드 `figures` path는 출력 폴더(카드 폴더의 부모) 기준(v1.14 측정 3) — 카드 폴더도 그대로 찾는다
+        assets = [src, src.parent] if args.cards_dir else [src]
         cards, draft = (None, src) if args.from_md else (src, None)
     cite, refs_path = _webbook_citation(ap, args, src_dir, strict=False)
     if {"webbook", "html", "pdf", "docx"} & set(formats):  # md 출력은 이 앞 게이트 대상 밖(웹북·HTML·PDF·DOCX)
@@ -733,6 +734,7 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         from techdoc_core.renderers.md_export import MarkdownExporter
         path = MarkdownExporter().from_ir(ir_dir, out_dir / f"{base}.md", cite=cite)
         print(f"OK: {path}")
+    _write_render_report(out_dir, book, formats)
     if cite is None:
         print("경고: 참고문헌 목록(reference_list.json)을 찾지 못함 — 인용이 원고 번호 꼴로 보이고 "
               "참고문헌 절이 없다 (--refs로 지정, F89)", file=sys.stderr)
@@ -744,6 +746,22 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             print(f"경고: 참고문헌 목록에 없는 인용 {len(missing)}건 — 「[출처 미확인]」로 표시함: "
                   f"{', '.join(missing)}", file=sys.stderr)
     return code
+
+
+def _write_render_report(out_dir: Path, book, formats: list[str]) -> None:
+    """결과 요약 `<출력>/render/render_report.json` — 찾지 못한 그림(`missing_figures`)을 기계로 남긴다.
+    종료 코드는 바꾸지 않는다(자율 모드 render 완료 판정이 읽는다, v1.14 측정 3)."""
+    import json
+
+    from techdoc_core.render.ir import missing_images
+
+    missing = missing_images(book)
+    for m in missing:
+        print(f"경고: 그림 파일 없음 — {m} (카드 figures path는 출력 폴더 기준)", file=sys.stderr)
+    path = out_dir / "render" / "render_report.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"formats": list(formats), "missing_figures": missing},
+                               ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def _single_pdf(ap: argparse.ArgumentParser, args: argparse.Namespace, book, cite, attr_list: bool,

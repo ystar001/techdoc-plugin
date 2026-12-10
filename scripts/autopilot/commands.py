@@ -103,7 +103,19 @@ def user_steps(out_dir: Path) -> list[str]:
         lines.append(f"덱은 사용자 단계로 남음: /techdoc-deck --doc {_q(out)} (콘티 승인은 사용자 전용)")
     if gate.plan_render_formats(out, candidates=("webbook",)):
         lines.append("웹북은 기본 표지로 렌더함 — 표지 설계(cover.json)는 사용자 단계: /techdoc-render 「책 표지 설계」")
+    left = _edit_remaining(out)
+    if left:  # 렌더는 막지 않는다(편집 명령 ⑦) — 알리기만
+        lines.append(f"편집 남은 지적 {left}건: python -m scripts.edit_check --doc {_q(out)} --report 로 보기")
     return lines
+
+
+def _edit_remaining(out: Path) -> int:
+    """편집 마지막 회차 결과(`edit/edit_result_r<N>.json`)의 남은 지적 수 — 파일 찾기는 `preserve.result_files`."""
+    from techdoc_core.edit.preserve import result_files
+
+    files = result_files(out / "edit")
+    data = _read_json(files[-1]) if files else None
+    return len((data or {}).get("remaining") or []) if isinstance(data, dict) else 0
 
 
 def _render_title(out: Path, title: str) -> str:

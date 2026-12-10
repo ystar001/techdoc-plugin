@@ -33,6 +33,7 @@
 - 「근거·인용」 블록은 절로 두지 않는다 — 핵심 출처 REF id는 `references_used`와 `ref_ids`에(카드 끝 「인용 참고문헌」 줄은 렌더가 본문·캡션·요약·결론이 실제로 인용한 `[REF-xxx]` 전부에서 만든다 — `references_used`에만 있고 본문에 인용하지 않은 id는 줄에 나오지 않는다), 각 REF가 무엇을 뒷받침하는지는 그 REF를 인용한 본문 문장에 쓴다. 참고문헌 목록은 렌더가 KeyRef에서 만든다.
 - 메타 헤더는 카드 최상위 `meta`(dict) — 프로젝트 `institution`·`pi`·`period`·`budget`·`sponsor`, 제품 `model`·`maker`·`country`. 렌더가 카드 맨 앞 「개요 정보」 절(「- **수행 기관**: …」 목록)로 모든 형식에 싣는다. 이 밖의 키는 독자 글에 실리지 않는다(렌더 보고가 「실리지 않은 meta 키」로 알림). 분할 카드는 첫 조각에만 `meta`를 둔다 — 여러 조각에 있으면 「개요 정보」는 meta가 있는 첫 조각 것만 실리고, 다르면 렌더 보고가 알린다.
 - 핵심요약 `quick_summary`, 시각 필드 `figures`·`diagrams`, 정형 블록 `formal_blocks`, 결론 `conclusion`도 카드 최상위 칸이다.
+- `figures`의 `path`는 **출력 폴더 기준** 상대 경로다(예: `figures/A.1_fig_bench.png` = `<출력>/figures/A.1_fig_bench.png`). 렌더(`--cards-dir`)가 출력 폴더에서 찾아 IR로 옮긴다. 찾지 못한 그림은 `render/render_report.json`의 `missing_figures`에 남는다.
 
 ### 별첨 카드 (검증 V-62)
 
