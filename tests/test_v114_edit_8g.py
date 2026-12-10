@@ -62,3 +62,41 @@ def test_v114_8g_after_reverts_call_field(tmp_path):
     assert "도표 부름 사라짐: 표 1.1-1" in res["restored"]["1.1"]["why"]
     card = json.loads((out / "cards" / "1.1_card.json").read_text(encoding="utf-8"))
     assert CALL in card["sections"]["sec1"]["body"]
+
+
+def _after_one(tmp_path, before: dict, after: dict, quote: str) -> dict:
+    out = tmp_path / "out"
+    _w(out / "cards" / "1.1_card.json", before)
+    f = {"id": "A-01", "kind": "figure", "target": "1.1", "quote": quote, "why": "w", "fix": "지운다",
+         "severity": "high"}
+    _w(out / "edit" / "handoff_r1.json", {"findings": [f], "dropped": []})
+    subprocess.run([sys.executable, "-m", "scripts.edit_check", "--doc", str(out), "--round", "1", "--backup"],
+                   cwd=PLUGIN, capture_output=True, check=True)
+    _w(out / "cards" / "1.1_card.json", after)
+    subprocess.run([sys.executable, "-m", "scripts.edit_check", "--doc", str(out), "--round", "1", "--after"],
+                   cwd=PLUGIN, capture_output=True)
+    return json.loads((out / "edit" / "edit_result_r1.json").read_text(encoding="utf-8"))["restored"]["1.1"]
+
+
+def test_v114_8g_review_single_char_numbers_revert_field_only(tmp_path):
+    """리뷰 1: 한 글자 번호 「표 3」·「그림 A」 부름도 V6 꼴로 잡아 그 칸만 되돌린다."""
+    tab3 = "**표 3.** 밭별 물 양\n\n| 밭 | 물 |\n|---|---|\n| 북쪽 | 30 mm |"
+    figa = "**그림 A.** 밭 배치\n\n![배치](a.png)"
+    for cap, call, name in ((tab3, "표 3은 두 밭의 물 양을 보인다.", "표 3"),
+                            (figa, "그림 A는 밭 배치를 보인다.", "그림 A")):
+        before = {"card_id": "1.1", "title": "t", "sections": {
+            "sec1": {"title": "", "body": f"{call} {JUDGE}"}, "sec2": {"title": "", "body": cap},
+            "sec3": {"title": "", "body": "남쪽 밭은 그늘이 졌다."}}}
+        after = json.loads(json.dumps(before, ensure_ascii=False))
+        after["sections"]["sec1"]["body"] = JUDGE
+        after["sections"]["sec3"]["body"] = "남쪽 밭은 그늘이 많이 졌다."
+        r = _after_one(tmp_path / name.replace(" ", ""), before, after, call)
+        assert r["scope"] == "fields" and r["paths"] == ["/sections/sec1/body"], r
+        assert f"도표 부름 사라짐: {name}" in r["why"]
+
+
+def test_v114_8g_review_new_caption_not_counted():
+    """리뷰 3: 편집 뒤 새로 생긴 캡션은 「부름 사라짐」으로 보지 않는다(편집 전 캡션만)."""
+    before = _c(JUDGE, "")
+    after = _c(JUDGE, TABLE)
+    assert "도표 부름 사라짐: 표 1.1-1" not in _pres(before, after)

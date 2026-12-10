@@ -271,36 +271,51 @@ def check_preserve_detail(before: dict, after: dict, *, chart_numbers: set[str],
 
 # ---------------------------------------------------------------- 도표 부름 (Task 8g)
 
-_CALL_MENTION = re.compile(r"(표|그림|차트|사진|다이어그램)\s*([\dA-Za-z][0-9A-Za-z.\-]*[0-9A-Za-z])")
+_CALL_HEAD = "도표부름:"
 
 
 def _call_token(name: str) -> str:
-    """도표 부름 원인 토큰 — 표는 「표 N」, 그 밖(그림·차트·사진·다이어그램)은 V6처럼 한 무리 「그림 N」."""
-    kind, _sp, num = name.partition(" ")
-    return f"도표부름:{'표' if kind == '표' else '그림'} {num}"
+    """도표 부름 원인 토큰 「도표부름:<종류> <번호>」 — 칸 되돌림이 이 도표를 부르던 칸을 찾는 열쇠."""
+    return _CALL_HEAD + name
 
 
-def _call_tokens(text: str) -> set[str]:
-    """글 잎이 본문(캡션 줄 밖)에서 번호로 부르는 도표의 원인 토큰 — 칸 되돌림이 부름을 품었던 칸을 찾는 데 쓴다."""
-    from techdoc_core.qc.gates.captions import _CAP_LINE_STRIP
+def _calls_in(text: str, culprits: set[str]) -> set[str]:
+    """원인 토큰 가운데 이 글 잎이 본문(캡션 줄 밖)에서 부르는 도표의 것 — 부름 꼴은 V6와 같다(`call_pattern`)."""
+    from techdoc_core.qc.gates.captions import call_pattern, strip_caption_lines
 
-    body = _CAP_LINE_STRIP.sub("", text or "")
-    return {_call_token(f"{m.group(1)} {m.group(2)}") for m in _CALL_MENTION.finditer(body)}
+    body = strip_caption_lines(text or "")
+    out = set()
+    for tok in culprits:
+        if tok.startswith(_CALL_HEAD):
+            kind, _sp, num = tok[len(_CALL_HEAD):].partition(" ")
+            if re.search(call_pattern(kind, num), body):
+                out.add(tok)
+    return out
+
+
+def _whole(card: dict) -> str:
+    from techdoc_core.qc.card_text import card_texts
+
+    return "\n".join(b for _k, _t, b in card_texts(card))
 
 
 def _uncalled(card: dict) -> set[str]:
     """본문이 번호로 부르지 않는 도표 이름 — qc V6과 같은 판정(`captions.uncalled_captions`, 카드 글 `card_texts`)."""
-    from techdoc_core.qc.card_text import card_texts
     from techdoc_core.qc.gates.captions import uncalled_captions
 
-    whole = "\n".join(b for _k, _t, b in card_texts(card))
-    return {f"{k} {n}" for k, n in uncalled_captions(whole)}
+    return {f"{k} {n}" for k, n in uncalled_captions(_whole(card))}
+
+
+def _captions(card: dict) -> set[str]:
+    from techdoc_core.qc.gates.structure import cap_defs
+
+    return {f"{k} {n.rstrip('.')}" for k, n in cap_defs(_whole(card))}
 
 
 def figure_calls_lost(before: dict, after: dict) -> list[str]:
-    """편집 전에는 본문이 부르던 도표 가운데 편집 뒤 캡션은 남았는데 한 번도 불리지 않는 것(Task 8g — 값 되풀이
-    문장을 지우다 그 도표의 유일한 부름 문장까지 지운 꼴, qc V6 막음). 원래 부르지 않던 도표는 보지 않는다."""
-    return sorted(_uncalled(after) - _uncalled(before))
+    """편집 전 캡션이 있고 본문이 부르던 도표 가운데 편집 뒤 한 번도 불리지 않는 것(Task 8g — 값 되풀이 문장을
+    지우다 그 도표의 유일한 부름 문장까지 지운 꼴, qc V6 막음). 원래 부르지 않던 도표·편집 뒤 새 캡션은 보지 않는다."""
+    return sorted((_uncalled(after) & _captions(before)) - _uncalled(before))
 
 
 # 단위 차이로 보지 않는 꼴 — 연도 단위 「년」과 단위 없음(범위 기호 `~`·줄표는 numbers_in이 단위로 붙이지 않는다)
@@ -400,7 +415,7 @@ def _set_leaf(card, path: str, value: str) -> None:
 
 
 def _tokens_of(text: str) -> set[str]:
-    return refs_in(text) | idents_in(text) | numbers_in(text) | _call_tokens(text)
+    return refs_in(text) | idents_in(text) | numbers_in(text)
 
 
 def revert_fields(before: dict, after: dict, culprits: set[str]) -> tuple[dict, list[str]] | None:
@@ -409,7 +424,9 @@ def revert_fields(before: dict, after: dict, culprits: set[str]) -> tuple[dict, 
     lb, la = leaves(before), leaves(after)
     if set(lb) != set(la):
         return None
-    paths = [p for p in lb if lb[p] != la[p] and (_tokens_of(lb[p]) | _tokens_of(la[p])) & culprits]
+    paths = [p for p in lb if lb[p] != la[p]
+             and (_tokens_of(lb[p]) | _tokens_of(la[p]) | _calls_in(lb[p], culprits)
+                  | _calls_in(la[p], culprits)) & culprits]
     if not paths:
         return None
     patched = json.loads(json.dumps(after, ensure_ascii=False))

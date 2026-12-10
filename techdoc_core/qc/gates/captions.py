@@ -105,11 +105,19 @@ def uncalled_captions(whole: str, caps: list | None = None) -> list[tuple[str, s
     """카드 글에서 본문(캡션 줄 밖)이 번호로 부르지 않는 도표 [(종류, 번호)] — V6와 교정기
     `FX-figure_call`이 같은 판정을 쓴다. 표는 「표 N」, 나머지는 그림·차트·사진·다이어그램 「N」."""
     caps = cap_defs(whole) if caps is None else caps
-    body_only = _CAP_LINE_STRIP.sub("", whole)
-    return [(k, n.rstrip(".")) for k, n in caps
-            if not re.search(
-                rf"{'(?:그림|차트|사진|다이어그램)' if k != '표' else '표'}\s*"
-                rf"{re.escape(n.rstrip('.'))}(?![\d\-.])", body_only)]
+    body_only = strip_caption_lines(whole)
+    return [(k, n.rstrip(".")) for k, n in caps if not re.search(call_pattern(k, n), body_only)]
+
+
+def strip_caption_lines(text: str) -> str:
+    """캡션 줄을 뺀 본문 — V6가 부름을 찾는 글(편집 확인의 도표 부름 보존도 같은 글을 본다)."""
+    return _CAP_LINE_STRIP.sub("", text)
+
+
+def call_pattern(kind: str, num: str) -> str:
+    """도표 (종류, 번호)를 본문이 부르는 꼴의 정규식 — 표는 「표 N」, 나머지는 그림·차트·사진·다이어그램 「N」."""
+    head = "표" if kind == "표" else "(?:그림|차트|사진|다이어그램)"
+    return rf"{head}\s*{re.escape(num.rstrip('.'))}(?![\d\-.])"
 
 
 def _is_front(cid: str, model: DocModel) -> bool:
