@@ -214,10 +214,30 @@ def run_after(doc: Path, round_no: int) -> int:
     except (OSError, ValueError, ValidationError):
         review = None
 
+    from techdoc_core.edit.candidates import candidates_path
+
+    cand_surf: dict[tuple[str, str], list[str]] = {}   # (카드, 용어 공백 접음) → 원고 글자(Task 8e 리뷰)
+    for c in (_read_json(candidates_path(doc, round_no), {}) or {}).get("terms") or []:
+        if isinstance(c, dict) and c.get("surface"):
+            cand_surf[(str(c.get("card_id", "")), re.sub(r"\s+", "", str(c.get("term", ""))))] = list(c["surface"])
+
     def newly_glossed(before: dict, cur: dict, f: dict) -> bool:
-        """term 지적 — 그 용어의 첫 자리 앞(같은 문장 포함)에 풀이 꼴이 새로 생겼으면 고침(Task 8d)."""
-        return f.get("kind") == "term" and any(
-            term_glossed_at_first(cur, w) and not term_glossed_at_first(before, w) for w in term_words_of(f, review))
+        """term 지적 — 그 용어의 첫 자리 앞(같은 문장 포함)에 풀이 꼴이 새로 생겼으면 고침(Task 8d). 후보의 원고 글자
+        (`surface`)도 용어 자리로 본다(「p 값」 후보의 `p=`)."""
+        if f.get("kind") != "term":
+            return False
+        tg = str(f.get("target", ""))
+        q = re.sub(r"\s+", "", str(f.get("quote", "")))
+        words = term_words_of(f, review)
+        if review is not None:   # 원고 글자가 quote에 든 결함 판정 용어(「p 값」 판정 · quote `p=0.03`)
+            words += [j.term for j in review.terms if j.card_id == tg and j.verdict in ("늦은 풀이", "풀이 없음")
+                      and any(re.sub(r"\s+", "", x) in q
+                              for x in cand_surf.get((tg, re.sub(r"\s+", "", j.term)), []) if x)]
+        for w in dict.fromkeys(words):
+            sf = cand_surf.get((tg, re.sub(r"\s+", "", w)), [])
+            if term_glossed_at_first(cur, w, sf) and not term_glossed_at_first(before, w, sf):
+                return True
+        return False
 
     def unchanged(before: dict, cur: dict, quote: str) -> bool:
         sents = quote_sentences(before, quote)
@@ -435,24 +455,30 @@ def run_report(doc: Path) -> int:
         words = {re.sub(r"\s+", "", w) for w in term_words_of(f, reviews.get(n))}
         return any(c == tg and t in words for m, spots in glossed_later.items() if m > n for c, t in spots)
 
+    used: set[tuple[int, str]] = set()   # 해소 짝으로 이미 쓴 뒤 회차 지적 — 짝은 일대일(Task 8e 리뷰)
+
+    def _pairable(a: str, b: str) -> bool:
+        """품음 짝 — 짧은 쪽이 8자 이상이거나 문장 꼴(마침표·「다」로 끝남)일 때만(낱말 하나 quote로 짝 짓지 않게)."""
+        short = min(a, b, key=len)
+        return bool(a and b and (a in b or b in a) and (len(short) >= 8 or re.search(r"(?:[.!?]|다)$", short)))
+
     def dropped_resolved_by(n: int, x: dict) -> str:
         """dropped 지적을 뒤 회차가 다시 내 고쳤으면 그 「r<m> id」(Task 8e). 짝: 뒤 회차 fixed 지적 가운데
-        `reraise_of`가 그 id이거나, 같은 카드·같은 kind이고 quote가 한쪽이 다른 쪽을 품는 것."""
+        `reraise_of`가 그 id인 것을 먼저, 없으면 같은 카드·같은 kind이고 quote가 한쪽이 다른 쪽을 품는 것(`_pairable`,
+        다른 dropped를 `reraise_of`로 가리키는 지적은 아님). 한 지적은 한 dropped와만 짝짓는다."""
         tg, kind, q = str(x.get("target", "")), str(x.get("kind", "")), _squash(str(x.get("quote", "")))
         xid = str(x.get("id", ""))
-        for m in rounds:
-            if m <= n:
-                continue
-            for i in res[m].get("fixed", []):
-                f = found[m].get(i)
-                if not f:
-                    continue
-                fq = _squash(str(f.get("quote", "")))
-                if str(f.get("reraise_of", "")) == xid or (
-                        str(f.get("target", "")) == tg and str(f.get("kind", "")) == kind and q and fq
-                        and (q in fq or fq in q)):
-                    return f"r{m} {i}"
-        return ""
+        later = [(m, i, found[m][i]) for m in rounds if m > n for i in res[m].get("fixed", [])
+                 if i in found[m] and (m, i) not in used]
+        hit = next(((m, i) for m, i, f in later if str(f.get("reraise_of", "")) == xid), None)
+        if hit is None:
+            hit = next(((m, i) for m, i, f in later if not f.get("reraise_of")
+                        and str(f.get("target", "")) == tg and str(f.get("kind", "")) == kind
+                        and _pairable(q, _squash(str(f.get("quote", ""))))), None)
+        if hit is None:
+            return ""
+        used.add(hit)
+        return f"r{hit[0]} {hit[1]}"
 
     last = rounds[-1]
     lines: list[str] = []

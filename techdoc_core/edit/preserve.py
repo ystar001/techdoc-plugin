@@ -24,7 +24,7 @@ _RULE_ID = re.compile(r"(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]{0,4}-\d+[A-Za-z0-9.\-]*
 _LINE_ORDINAL = re.compile(r"(?m)^[ \t]*\d{1,2}[.)](?=\s)")
 _CIRCLED = re.compile("[①-⑳]")  # ①~⑳
 # 숫자(천 단위 쉼표·소수) + 붙은 단위 묶음(% · 영문 단위 · 한글 단위 글자 이어진 만큼)
-_NUMBER = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(%|[A-Za-z]+|[가-힣]+)?")
+_NUMBER = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(%|°C|℃|[A-Za-z]+|[가-힣]+)?")
 # 연도 — 「2024년」·인용 괄호의 「, 2020」은 수치로 세지 않는다
 _YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}\s*년|,\s*(?:19|20)\d{2}(?!\d)")
 # 숫자에 붙은 한글 한 글자 중 단위로 세는 것(그 밖의 글자는 조사·어미로 보고 뗀다)
@@ -79,7 +79,7 @@ def _unit_names() -> list[tuple[str, str]]:
 
 _UNIT_NAMES = _unit_names()
 # 숫자 바로 뒤 괄호 풀이(숫자 없는 글) 다음의 단위 — `30(흙이 물을 당기는 세기) kPa`
-_GLOSS_THEN_UNIT = re.compile(r"\s*\([^()\n\d]{1,60}\)\s*(%|[A-Za-z]+)(?![A-Za-z])")
+_GLOSS_THEN_UNIT = re.compile(r"\s*\([^()\n\d]{1,60}\)\s*(%|°C|℃|[A-Za-z]+)(?![A-Za-z])")
 
 
 def _unit_after(m: re.Match, s: str) -> str:
@@ -89,31 +89,52 @@ def _unit_after(m: re.Match, s: str) -> str:
     if unit and "가" <= unit[0] <= "힣":
         named = next((sym for name, sym in _UNIT_NAMES if unit.startswith(name)), None)
         return named if named is not None else _ko_unit(unit)
-    if unit:
-        return unit
-    g = _GLOSS_THEN_UNIT.match(s, m.end())
-    return g.group(1) if g else ""
+    if not unit:
+        g = _GLOSS_THEN_UNIT.match(s, m.end())
+        unit = g.group(1) if g else ""
+    return "°C" if unit == "℃" else unit   # 섭씨 기호 두 꼴은 같은 단위(Task 8e 리뷰)
 
 
-_ORD_WORDS = r"(?:번호|차례|목록|단계|항목|행|열|절|장)"
-_ORDINAL_PATTERNS = (
-    # 「번호 목록(1~3)」·「3단계」 앞 말 뒤의 작은 정수(범위 포함)
-    re.compile(rf"{_ORD_WORDS}\s*(?:목록\s*)?\(?\s*(\d{{1,2}})(?:\s*[~∼\-–]\s*(\d{{1,2}}))?(?!\d)"),  # noqa: RUF001
-    # 「2번 항목」·「3단계」·「4행」 말 앞의 작은 정수
-    re.compile(rf"(?<![\d.])(\d{{1,2}})\s*(?:번째|번|{_ORD_WORDS})"),
-    # 단위 없는 작은 정수 범위 「1~3」
-    re.compile(r"(?<![\d.])(\d{1,2})\s*[~∼]\s*(\d{1,2})(?![\d.%A-Za-z]|\s*[A-Za-z%]|["  # noqa: RUF001
-               + "".join(sorted(_KO_UNITS)) + "])"),
-)
+# 목록·차례를 가리키는 말 — 두 글자 말은 그대로, 한 글자 말(행·열·절·장)은 앞이 한글이 아닐 때만(「성장」·「주행」·
+# 「계절」·「시행」 속 글자는 아님, Task 8e 리뷰)
+_ORD_LONG = r"(?:번호|차례|목록|단계|항목)"
+_ORD_WORD_BEFORE = re.compile(
+    rf"(?:{_ORD_LONG}|(?<![가-힣])(?:행|열|절|장))\s*(?:목록\s*)?\(?\s*(\d{{1,2}})"
+    r"(?:\s*[~∼\-–]\s*(\d{1,2}))?(?![\d.])")  # noqa: RUF001
+# 말 앞의 작은 정수 — 「2번 항목」·「3단계」·「4행」. 「N장」은 뺀다(「사진 30장」 — `_CHAPTER_REF`처럼 「제N장」만 장 번호)
+_ORD_WORD_AFTER = re.compile(
+    rf"(?<![\d.])(\d{{1,2}})\s*(?:번째|번|{_ORD_LONG}|(?:행|열|절)(?=[^가-힣]|[은는이가을를의에로와과도만]|$))")
+# 단위 없는 작은 정수 범위 「1~3」 — 같은 절에 목록 말이 있거나 앞값이 1일 때만
+_ORD_RANGE = re.compile(r"(?<![\d.])(\d{1,2})\s*[~∼]\s*(\d{1,2})(?![\d.])")  # noqa: RUF001
+_CLAUSE = re.compile(r"[^.!?\n,;]+")
+
+
+def _unit_free(text: str, start: int) -> bool:
+    """`text[start:]`에서 시작하는 수치에 단위가 붙지 않았는가 — 보존 대조의 단위 인식(`_unit_after`)을 그대로 쓴다."""
+    m = _NUMBER.match(text, start)
+    return m is None or _unit_after(m, text) == ""
 
 
 def list_ordinals(text: str) -> set[str]:
-    """fix 문구 속 목록·차례 번호 값(Task 8e) — 「번호·차례·목록·단계·항목·행·열·절·장」 앞뒤의 작은 정수, 단위 없는
-    작은 정수 범위(「1~3」). fix 수치 확인이 이 값을 원고에 없는 수치로 세지 않게 한다(①~⑳은 `numbers_in`이 뺀다)."""
+    """fix 문구 속 목록·차례 번호 값(Task 8e·리뷰) — fix 수치 확인이 이 값을 원고에 없는 수치로 세지 않게 한다.
+
+    「번호·차례·목록·단계·항목」(과 앞이 한글 아닌 「행·열·절·장」) 뒤의 작은 정수(범위 포함, 단위가 붙으면 아님),
+    「번·번째·단계·항목·행·열·절」 앞의 작은 정수(「N장」은 아님), 단위 없는 작은 정수 범위(같은 절에 목록 말이 있거나
+    앞값이 1일 때만 — 「기준을 20~25로」는 아님). ①~⑳은 `numbers_in`이 뺀다."""
+    t = text or ""
     out: set[str] = set()
-    for rx in _ORDINAL_PATTERNS:
-        for m in rx.finditer(text or ""):
-            out.update(g for g in m.groups() if g)
+    for m in _ORD_WORD_BEFORE.finditer(t):
+        for g in (1, 2):
+            if m.group(g) and _unit_free(t, m.start(g)):
+                out.add(m.group(g))
+    for m in _ORD_WORD_AFTER.finditer(t):
+        out.add(m.group(1))
+    for cl in _CLAUSE.finditer(t):
+        for m in _ORD_RANGE.finditer(cl.group(0)):
+            if not _unit_free(cl.group(0), m.start(2)):
+                continue
+            if m.group(1) == "1" or re.search(_ORD_LONG, cl.group(0)):
+                out.update((m.group(1), m.group(2)))
     return out
 
 

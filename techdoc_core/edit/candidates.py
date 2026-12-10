@@ -310,14 +310,17 @@ def _masked_units(card: dict) -> tuple[list[tuple[str, str, str]], list[str], li
     return units, masked, plain
 
 
-def term_glossed_at_first(card: dict, term: str) -> bool | None:
+def term_glossed_at_first(card: dict, term: str, surfaces=()) -> bool | None:
     """카드에서 `term`이 읽는 차례로 처음 나온 자리에 풀이 꼴(괄호·정의 문장·줄표)이 붙었는가 — 후보 추출의
-    `glossed_at_first`와 같은 판정(Task 8d, `--after`가 term 지적 고침을 가를 때 같이 쓴다). 낱말이 없으면 None."""
-    units, masked, _plain = _masked_units(card)
-    rx = _word_rx(term)
-    for (_w, _k, text), m_text in zip(units, masked, strict=True):
-        m = rx.search(m_text)
-        if m:
+    `glossed_at_first`와 같은 판정(Task 8d, `--after`가 term 지적 고침을 가를 때 같이 쓴다). 낱말이 없으면 None.
+    `surfaces`(후보의 원고 글자, `p=`)도 그 용어의 자리로 본다 — 용어 이름과 원고 글자 가운데 먼저 나온 자리(Task 8e 리뷰).
+    풀이 괄호 속(「유의확률(p 값)」)도 그 용어의 자리다 — 고침이 「풀이(약어)」 꼴로 푼 자리를 찾게 가리지 않은 글을 본다."""
+    units, _masked, plain = _masked_units(card)
+    rxs = [_word_rx(w) for w in dict.fromkeys([term, *surfaces]) if w]
+    for (_w, _k, text), m_text in zip(units, plain, strict=True):
+        hits = [m for m in (rx.search(m_text) for rx in rxs) if m]
+        if hits:
+            m = min(hits, key=lambda x: (x.start(), -x.end()))
             return _glossed(text, m.start(), m.end())
     return None
 

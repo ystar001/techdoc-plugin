@@ -165,3 +165,93 @@ def test_v114_8e_report_dropped_resolved_by_reraise_of(tmp_path):
 def test_v114_8e_report_dropped_other_spot_stays(tmp_path):
     p = _report_case(tmp_path, _f("A-06", "판단을 말한다.", kind="figure"))
     assert "넘기지 않음 A-50" in p.stdout
+
+
+# ---------------------------------------------------------------- 리뷰 1회차 — 목록 번호 예외 좁힘
+
+def test_v114_8e_r1_ordinal_exception_narrow():
+    card = _c("물을 준다.")
+    fixes = ["성장 25%로 바꾼다", "주행 40 km로 바꾼다", "가열 15분으로 한다", "계절 12도로 맞춘다",
+             "시행 12회로 늘린다", "사진 30장을 넣는다", "기준을 20~25로 바꾼다"]
+    ok = ["번호 목록(1~3)을 지운다", "3번 항목을 지운다", "②를 지운다", "항목 3을 지운다", "1~4를 한 문장으로 합친다"]
+    rv = EditReview(round=1, findings=[_f(f"D-{i}", "물을 준다.", kind="figure", fix=x) for i, x in enumerate(fixes)]
+                    + [_f(f"K-{i}", "물을 준다.", kind="figure", fix=x) for i, x in enumerate(ok)])
+    keep, dropped = split_findings(rv, {"1.1": card})
+    assert sorted(d["id"] for d in dropped) == sorted(f"D-{i}" for i in range(len(fixes)))
+    assert sorted(k["id"] for k in keep) == sorted(f"K-{i}" for i in range(len(ok)))
+
+
+# ---------------------------------------------------------------- 리뷰 1회차 — 섭씨 단위
+
+def test_v114_8e_r1_celsius_unit():
+    assert _pres("온도는 30°C이다.", "온도는 30섭씨도(°C)이다.") == []
+    assert _pres("온도는 30℃이다.", "온도는 30°C(섭씨)이다.") == []
+    assert _pres("온도는 30°C이다.", "온도는 31°C이다.")
+
+
+# ---------------------------------------------------------------- 리뷰 1회차 — 해소 짝
+
+def test_v114_8e_r1_short_quote_not_paired(tmp_path):
+    out = tmp_path / "out"
+    _w(out / "cards" / "1.1_card.json", _c("표를 다시 읽는다. 판단을 말한다."))
+    d = {**_f("A-50", "표", kind="figure"), "why": "인용이 대상 카드의 글에 글자 그대로 없음"}
+    _w(out / "edit" / "handoff_r1.json", {"findings": [], "dropped": [d]})
+    _w(out / "edit" / "edit_result_r1.json", {"fixed": [], "kept": {}, "retry": [], "remaining": [],
+                                              "restored": {}, "unverified": {}, "carry": []})
+    f2 = _f("A-06", "표를 다시 읽는다.", kind="figure")
+    _w(out / "edit" / "handoff_r2.json", {"findings": [f2], "dropped": []})
+    _w(out / "edit" / "edit_result_r2.json", {"fixed": ["A-06"], "kept": {}, "retry": [], "remaining": [],
+                                              "restored": {}, "unverified": {}, "carry": []})
+    assert "넘기지 않음 A-50" in _cli(out, "--report").stdout
+
+
+def test_v114_8e_r1_resolution_one_to_one(tmp_path):
+    out = tmp_path / "out"
+    _w(out / "cards" / "1.1_card.json", _c("표를 다시 읽는다. 판단을 말한다."))
+    ds = [{**_f(i, "표를 다시 읽는다.", kind="figure"), "why": "w"} for i in ("A-50", "A-51")]
+    _w(out / "edit" / "handoff_r1.json", {"findings": [], "dropped": ds})
+    _w(out / "edit" / "edit_result_r1.json", {"fixed": [], "kept": {}, "retry": [], "remaining": [],
+                                              "restored": {}, "unverified": {}, "carry": []})
+    f2 = _f("A-06", "표를 다시 읽는다.", kind="figure")
+    _w(out / "edit" / "handoff_r2.json", {"findings": [f2], "dropped": []})
+    _w(out / "edit" / "edit_result_r2.json", {"fixed": ["A-06"], "kept": {}, "retry": [], "remaining": [],
+                                              "restored": {}, "unverified": {}, "carry": []})
+    p = _cli(out, "--report").stdout
+    assert "[뒤 회차 해소] 1건" in p and "넘기지 않음 A-51" in p
+
+
+# ---------------------------------------------------------------- 리뷰 1회차 — 한 파일 안 엇갈린 판정
+
+def test_v114_8e_r1_merge_conflict_in_one_file(tmp_path):
+    out = tmp_path / "out"
+    _w(out / "cards" / "1.1_card.json", _c(STAT))
+    _w(out / "edit" / "parts" / "r1_A.json",
+       {"inputs": [{"card_id": "1.1", "sha256": ""}], "figures": [], "summaries": [], "variants": [],
+        "figure_sentences": [], "findings": [],
+        "terms": [{"card_id": "1.1", "term": "p 값", "verdict": "풀림"},
+                  {"card_id": "1.1", "term": "p값", "verdict": "풀이 없음"}]})
+    script = tmp_path / "merge.py"
+    script.write_text(_merge_script(), encoding="utf-8")
+    p = subprocess.run([sys.executable, str(script), str(out), "1"], capture_output=True, text=True,
+                       encoding="utf-8")
+    assert p.returncode == 1 and "[ERR]" in p.stderr
+
+
+# ---------------------------------------------------------------- 리뷰 1회차 — --after가 surface로 첫 자리 앞 풀이
+
+def test_v114_8e_r1_after_term_gloss_by_surface(tmp_path):
+    out = tmp_path / "out"
+    card = _c(STAT)
+    _w(out / "cards" / "1.1_card.json", card)
+    assert _cli(out, "--round", "1", "--candidates").returncode == 0
+    f = _f("A-01", "p=0.03", fix="p 값을 푼다")
+    _w(out / "edit" / "edit_review_r1.json",
+       {"round": 1, "terms": [{"card_id": "1.1", "term": "p 값", "verdict": "풀이 없음", "why": "w"}],
+        "findings": [f]})
+    _w(out / "edit" / "handoff_r1.json", {"findings": [f], "dropped": []})
+    assert _cli(out, "--round", "1", "--backup").returncode == 0
+    card["sections"]["sec1"]["body"] = "우연히 나올 확률을 유의확률(p 값)이라 한다. " + STAT
+    _w(out / "cards" / "1.1_card.json", card)
+    _cli(out, "--round", "1", "--after")
+    res = json.loads((out / "edit" / "edit_result_r1.json").read_text(encoding="utf-8"))
+    assert res["fixed"] == ["A-01"], res
