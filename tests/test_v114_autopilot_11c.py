@@ -355,6 +355,10 @@ def test_quality_halt_detail_has_guidance(tmp_path, approved_plan):
         data = json.loads(p.read_text(encoding="utf-8"))
         data["results"][0]["items"] = [{"loc": "C1.1 도표: 부르지 않음", "msg": "표를 부르지 않음"}]
         _j(p, data)
+        # 보고 mtime을 quality 시작 기록보다 분명히 뒤로 — 방금 쓴 파일의 mtime이 파일 시스템 시계 해상도 때문에
+        # 직전 time.time()보다 조금 앞설 수 있어 4번 중 1번 흔들렸다(재리뷰)
+        later = float(load_state(out)["stage_started"]["quality"]) + 5
+        os.utime(p, (later, later))
         res = run_iteration(out)
     assert res["status"] == "halt" and "/techdoc-rewrite C1.1" in res["detail"]
 

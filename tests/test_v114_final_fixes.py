@@ -251,3 +251,60 @@ def test_s4_corrupt_state_copied_before_overwrite(tmp_path):
     record_halt(tmp_path, state, "state_corruption", "pre-flight")
     copies = list(tmp_path.glob("autopilot_state.corrupt.*.json"))
     assert len(copies) == 1 and copies[0].read_text(encoding="utf-8") == raw
+
+
+# ---------------------------------------------------------------- 재리뷰 — 깨진 카드 사본·낡은 백업
+
+def _review_inputs(out, n, cid, sha):
+    _w(out / "edit" / f"edit_review_r{n}.json", {"round": n, "inputs": [{"card_id": cid, "sha256": sha}]})
+
+
+def test_rereview_broken_card_copy_kept_bytes(tmp_path):
+    import hashlib
+
+    out = tmp_path / "output"
+    _w(out / "cards" / "1.1_card.json", _c(Q))
+    _handoff(out, 1, [_f()])
+    assert _cli(out, "--round", "1", "--backup").returncode == 0
+    sha = hashlib.sha256(edit_backup_path(out, "1.1", 1).read_bytes()).hexdigest()
+    _review_inputs(out, 1, "1.1", sha)   # 백업 = 검토 때 카드
+    (out / "cards" / "1.1_card.json").write_bytes("{깨진 글".encode())
+    assert _cli(out, "--round", "1", "--after").returncode == 3
+    copies = list((out / "cards" / "_backup").glob("1.1_card.broken.*.json"))
+    assert len(copies) == 1 and copies[0].read_bytes() == "{깨진 글".encode()
+    assert "1.1" in _r(out / "edit" / "edit_result_r1.json")["restored"]
+
+
+def test_rereview_stale_backup_not_restored(tmp_path):
+    out = tmp_path / "output"
+    _w(out / "cards" / "1.1_card.json", _c(Q))
+    _handoff(out, 1, [_f()])
+    assert _cli(out, "--round", "1", "--backup").returncode == 0
+    _review_inputs(out, 1, "1.1", "0" * 64)   # 검토 때 카드와 다른 백업
+    (out / "cards" / "1.1_card.json").write_text("{깨진 글", encoding="utf-8")
+    assert _cli(out, "--round", "1", "--after").returncode == 3
+    r = _r(out / "edit" / "edit_result_r1.json")
+    assert r["restored"] == {} and r["remaining"] == ["E1"]
+    assert "백업이 검토 때 카드와 다름 — 되돌리지 않음" in r["unverified"]["1.1"]
+    assert (out / "cards" / "1.1_card.json").read_text(encoding="utf-8") == "{깨진 글"   # 덮지 않음
+
+
+# ---------------------------------------------------------------- 재리뷰 — 카드 폴더 짝(편집 ↔ qc)
+
+def test_rereview_deeper_cards_dir_edit_and_qc_pair(tmp_path):
+    """설정이 `<doc>/work/cards`를 가리키면 편집은 `<doc>/cards`+`<doc>/edit`, qc는 `<doc>/work/cards`+
+    `<doc>/work/edit`를 본다 — 어느 쪽도 한 폴더의 카드와 다른 폴더의 edit/를 섞지 않는다."""
+    from scripts.edit_check import cards_dir_of
+    from techdoc_core.qc.config import load_config
+
+    out = tmp_path / "output"
+    out.mkdir(parents=True)
+    (out / "techdoc.project.yaml").write_text("schema: techdoc-project/1\npaths:\n  cards: work/cards\n",
+                                              encoding="utf-8")
+    assert cards_dir_of(out) == out / "cards"
+    assert cards_dir_of(out).parent == out   # 편집의 edit/ = <doc>/edit
+    qc_cards = load_config(out).paths.cards
+    assert qc_cards.resolve() == (out / "work" / "cards").resolve()   # qc의 edit/ = <doc>/work/edit
+    (out / "techdoc.project.yaml").write_text("schema: techdoc-project/1\npaths:\n  cards: kards\n",
+                                              encoding="utf-8")
+    assert cards_dir_of(out).resolve() == load_config(out).paths.cards.resolve()   # 부모가 doc이면 같은 폴더

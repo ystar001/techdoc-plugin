@@ -39,8 +39,9 @@ from scripts._cli_utf8 import ensure_utf8_streams
 
 def cards_dir_of(doc: Path) -> Path:
     """편집이 읽고 쓰는 카드 폴더 — qc와 같은 설정 읽기(`load_config(config_root(doc)).paths.cards`)를 따르되,
-    설정 파일이 `paths.cards`를 정했고 그 폴더가 이 출력 폴더 안일 때만. 그 밖(설정 없음·읽기 실패·다른 출력
-    폴더)은 `<doc>/cards`."""
+    설정 파일이 `paths.cards`를 정했고 그 폴더의 부모가 이 출력 폴더(`doc`)일 때만. 그 밖(설정 없음·읽기 실패·
+    `doc` 아래 더 깊은 곳·다른 출력 폴더)은 `<doc>/cards`. qc `PLG-edit`은 `<카드 폴더 부모>/edit`를 보므로, 이
+    규칙이면 편집과 qc가 늘 「카드 폴더와 그 부모의 edit/」를 한 짝으로 본다(카드와 edit/가 다른 폴더에서 섞이지 않음)."""
     import yaml
 
     from techdoc_core.plan.gate import config_root
@@ -56,9 +57,7 @@ def cards_dir_of(doc: Path) -> Path:
         cdir = load_config(root).paths.cards
     except (OSError, ValueError, yaml.YAMLError, ConfigError):
         return default
-    try:
-        Path(cdir).resolve().relative_to(doc.resolve())
-    except ValueError:
+    if Path(cdir).resolve().parent != doc.resolve():
         return default
     return Path(cdir)
 
@@ -290,14 +289,34 @@ def run_after(doc: Path, round_no: int) -> int:
     unverified: dict[str, str] = {}
     befores: dict[str, dict] = {}
     excused_nums: dict[str, dict[str, str]] = {}   # 카드 → {지적 문장과 함께 지운 수치: 지적 id}
+    # 그 회차 판정 inputs의 카드 해시(검토 때 카드) — 빈 값은 없는 것으로 본다
+    review_hash = {i.card_id: i.sha256 for i in review.inputs if i.sha256} if review is not None else {}
     for cid, fs in by_card.items():
         card = cards.get(cid)
         backup = edit_backup_path(doc, cid, round_no, cdir)  # 회차 백업만 — 작성자가 더 만든 백업은 기준이 아니다
         before = _read_json(backup, None) if backup.is_file() else None
         if card is None:
             # 카드가 없거나 JSON이 깨졌다 — 고침으로 치지 않는다. 회차 백업이 있으면 카드 통째로 되돌린다
-            if isinstance(before, dict):
-                shutil.copyfile(backup, cdir / f"{cid}_card.json")
+            reviewed = review_hash.get(cid)
+            stale = (isinstance(before, dict) and bool(reviewed)
+                     and hashlib.sha256(backup.read_bytes()).hexdigest() != reviewed)
+            if stale:
+                # 회차 백업이 검토 때 카드와 다르다 — 그것으로 덮으면 검토 뒤 고침이 사라질 수 있다
+                unverified[cid] = f"{CARD_READ_FAILED} · {STALE_BACKUP}"
+                for f in fs:
+                    status[str(f["id"])] = "remaining"
+                    why[str(f["id"])] = f"보존 확인 못 함 — {CARD_READ_FAILED}, {STALE_BACKUP}"
+            elif isinstance(before, dict):
+                dst = cdir / f"{cid}_card.json"
+                if dst.is_file():   # 깨진 카드를 덮기 전에 바이트 그대로 남긴다
+                    from datetime import datetime, timezone
+
+                    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                    keep = cdir / "_backup" / f"{cid}_card.broken.{stamp}.json"
+                    keep.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(dst, keep)
+                    print(f"[경고] 깨진 카드 사본: {keep}", file=sys.stderr)
+                shutil.copyfile(backup, dst)
                 cards[cid] = before
                 restored[cid] = {"scope": "card", "paths": [], "why": [CARD_READ_FAILED]}
                 final = cid in prev_restored or round_no >= MAX_EDIT_ROUNDS
@@ -410,6 +429,7 @@ def run_after(doc: Path, round_no: int) -> int:
 
 
 CARD_READ_FAILED = "카드 읽기 실패"
+STALE_BACKUP = "백업이 검토 때 카드와 다름 — 되돌리지 않음"
 _CARRIED_WHY = ("되돌림",)
 
 
