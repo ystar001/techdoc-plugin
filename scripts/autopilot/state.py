@@ -6,19 +6,13 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from scripts.autopilot.done import STAGE_ORDER, stage_done
+
 STATE_SCHEMA_VERSION = "0.1.0"
 STATE_FILENAME = "autopilot_state.json"
 
-# Stage 정의 (chunk granularity B 결정)
-ALL_STAGE_IDS = (
-    "outline",
-    "research_A", "research_B", "research_C",
-    "merge_research",
-    "write_A", "write_B", "write_C",
-    "review",
-    "deepdive",
-    "render",
-)
+# 단계 여덟(v1.14, 설계 10.3) — 목록·완료 조건은 done.py 한 곳
+ALL_STAGE_IDS = STAGE_ORDER
 
 
 def _empty_state() -> dict:
@@ -35,35 +29,17 @@ def _empty_state() -> dict:
     }
 
 
-# 디스크 산출물 → 완료 stage 매핑 (F9-ii). (파일/디렉토리, stage)
-_ARTIFACT_STAGES = [
-    ("draft_outline.json", "outline"),
-    ("reference_list.json", "merge_research"),
-    ("document_final.json", "render"),  # 옛 standard 원고 — 최종 문서까지 있으면 render도
-    # 카드 꼴(작성 산출 정본, 검증 V-62)의 렌더 산출 — IR 책·다쪽 웹북
-    ("render/ir/book.json", "render"),
-    ("render/webbook/index.html", "render"),
-]
-
-
 def scan_completed_stages(output_dir: Path) -> set[str]:
-    """output_dir의 산출물을 스캔해 완료된 stage 집합 반환 (F9-ii)."""
+    """output_dir의 산출물로 완료된 단계 집합 (F9-ii) — 단계마다 `done.stage_done`(런타임 판정과 같은 함수).
+
+    건너뜀(검토 도메인 없음·별첨 요청 없음)은 완료로 세지 않는다. 판정할 state가 없으므로 도메인·별첨 요청이
+    필요한 단계는 init_state가 config로 가려 준다. render는 시작 기록이 없어 디스크만으로는 완료로 보지 않는다."""
     out = Path(output_dir)
     done: set[str] = set()
-    for fname, stage in _ARTIFACT_STAGES:
-        if (out / fname).exists():
+    for stage in STAGE_ORDER:
+        ok, why = stage_done(out, stage, {})
+        if ok and not why.startswith("건너뜀"):
             done.add(stage)
-    # cards/*_card.json 있으면 write 완료로 간주
-    cards = out / "cards"
-    if cards.is_dir() and any(cards.glob("*_card.json")):
-        done.update({"write_A", "write_B", "write_C"})
-    # reviews/ 비어있지 않으면 review 완료
-    reviews = out / "reviews"
-    if reviews.is_dir() and any(reviews.glob("*.md")):
-        done.add("review")
-    # research_*.json 있으면 해당 research 완료
-    for rp in out.glob("research_*.json"):
-        done.add(rp.stem)  # e.g. research_A
     return done
 
 
@@ -71,10 +47,10 @@ def init_state(
     output_dir: Path,
     title: str,
     config: dict,
-    num_section_groups: int = 3,
+    num_section_groups: int = 3,  # 옛 호출 호환 — v1.14부터 단계는 하나씩이라 쓰지 않음
     resume_from_disk: bool = False,
 ) -> dict:
-    """신규 autopilot_state 생성. 섹션 그룹 수에 따라 research_*·write_*만 포함.
+    """신규 autopilot_state 생성 — 단계 여덟.
 
     resume_from_disk=True면 디스크 산출물을 스캔해 완료 stage를 completed로 마킹(F9-ii).
     """
@@ -82,22 +58,16 @@ def init_state(
     state["started_at"] = datetime.now(timezone.utc).isoformat()
     state["title"] = title
     state["config"] = dict(config)
-    groups = ["A", "B", "C"][:num_section_groups]
-    stages: dict[str, str] = {"outline": "pending"}
-    for g in groups:
-        stages[f"research_{g}"] = "pending"
-    stages["merge_research"] = "pending"
-    for g in groups:
-        stages[f"write_{g}"] = "pending"
-    stages["review"] = "pending"
-    # deepdive(별첨)는 config 요청 시 pending, 아니면 skipped (F9-i)
+    stages: dict[str, str] = {s: "pending" for s in STAGE_ORDER}
+    # review는 도메인이 있을 때만, deepdive(별첨)는 요청 시만 — 아니면 skipped (F9-i)
+    if not config.get("domain"):
+        stages["review"] = "skipped"
     wants_deepdive = bool(config.get("deep_dive_auto") or config.get("deep_dive"))
-    stages["deepdive"] = "pending" if wants_deepdive else "skipped"
-    stages["render"] = "pending"
+    if not wants_deepdive:
+        stages["deepdive"] = "skipped"
     if resume_from_disk:
-        done = scan_completed_stages(output_dir)
-        for s in done:
-            if s in stages:
+        for s in scan_completed_stages(output_dir):
+            if stages.get(s) == "pending":
                 stages[s] = "completed"
     state["stages"] = stages
     return state

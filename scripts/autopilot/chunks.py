@@ -1,20 +1,14 @@
-"""다음 chunk 결정 + stage dependency graph (v1.3.0).
+"""다음 chunk 결정 + 단계 선행 관계 (v1.3.0, v1.14에서 단계 여덟로).
 
 stages = {chunk_id: status}.
 status ∈ {pending, in_progress, completed, skipped, failed}.
 
-dependency graph (chunk → 의존하는 prerequisite chunks):
-  outline           ← (없음)
-  research_A·B·C    ← outline
-  merge_research    ← 모든 research_*
-  write_A·B·C       ← merge_research
-  review            ← 모든 write_*
-  deepdive          ← review  (deepdive 미요청 시 skipped)
-  render            ← deepdive
+단계 목록·완료 조건은 `done.py` 한 곳. 선행은 바로 앞 단계이고, 건너뜀(skipped)은 만족으로 본다:
+  outline → research → write → review → deepdive → edit → quality → render
 
 단계 규칙 묶음(v1.13 k11, 설계 G.2): 서브에이전트를 부르는 chunk(조사·작성·검토·별첨)는 `chunk_brief`로 그 단계의
-brief를 얻는다. compile은 같은 규칙 묶음이면 같은 파일·같은 brief_id를 돌려주므로 한 실행의 chunk들(write_A·B·C,
-wake-up을 건너도)이 같은 brief를 다시 쓴다. 규칙 파일이 실행 중에 바뀌면 새 해시의 brief가 생긴다(qc PLG-brief가
+brief를 얻는다. compile은 같은 규칙 묶음이면 같은 파일·같은 brief_id를 돌려주므로 한 실행의 chunk들(여러 wake-up의 chunk가
+같은 brief를 다시 쓴다. (여기서 wake-up을 건너도)같은 brief를 다시 쓴다. 규칙 파일이 실행 중에 바뀌면 새 해시의 brief가 생긴다(qc PLG-brief가
 「낡은 규칙으로 씀」으로 가른다).
 """
 
@@ -22,16 +16,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-# stage 정의 순서 (의존 만족 시 우선순위)
-STAGE_ORDER = (
-    "outline",
-    "research_A", "research_B", "research_C",
-    "merge_research",
-    "write_A", "write_B", "write_C",
-    "review",
-    "deepdive",
-    "render",
-)
+from scripts.autopilot import done
+
+STAGE_ORDER = done.STAGE_ORDER
 
 
 def _is_satisfied(status: str) -> bool:
@@ -39,22 +26,13 @@ def _is_satisfied(status: str) -> bool:
 
 
 def _prerequisites(chunk_id: str, all_stages: list[str]) -> list[str]:
-    """chunk_id의 prerequisite 목록 (현재 보고서의 stages 중에서)."""
-    if chunk_id == "outline":
+    """chunk_id의 선행 — 현재 보고서의 stages 중 바로 앞 단계(없는 단계는 건너뛰고 그 앞)."""
+    if chunk_id not in STAGE_ORDER:
         return []
-    if chunk_id.startswith("research_"):
-        return ["outline"]
-    if chunk_id == "merge_research":
-        return [s for s in all_stages if s.startswith("research_")]
-    if chunk_id.startswith("write_"):
-        return ["merge_research"]
-    if chunk_id == "review":
-        return [s for s in all_stages if s.startswith("write_")]
-    if chunk_id == "deepdive":
-        return ["review"]
-    if chunk_id == "render":
-        # deepdive가 skipped면 _is_satisfied가 True라 흐름 유지 (F9-i)
-        return ["deepdive"]
+    i = STAGE_ORDER.index(chunk_id)
+    for prev in reversed(STAGE_ORDER[:i]):
+        if prev in all_stages:
+            return [prev]
     return []
 
 
@@ -78,13 +56,11 @@ def pick_next_chunk(state: dict) -> str | None:
 
 
 def brief_stage(chunk_id: str) -> str | None:
-    """chunk → 규칙 묶음 단계. 서브에이전트를 부르지 않는 chunk(outline·merge_research·render)는 None."""
-    if chunk_id.startswith("research_"):
-        return "research"
-    if chunk_id.startswith("write_") or chunk_id == "deepdive":  # 별첨도 작성 단계 묶음
+    """chunk → 규칙 묶음 단계. 서브에이전트를 부르지 않는 chunk(outline·quality·render)는 None."""
+    if chunk_id in ("research", "review"):
+        return chunk_id
+    if chunk_id in ("write", "deepdive"):  # 별첨도 작성 단계 묶음
         return "write"
-    if chunk_id == "review":
-        return "review"
     return None
 
 

@@ -198,16 +198,13 @@ def run_iteration(
 
 CHUNK_TO_COMMAND_HINT: dict[str, str] = {
     "outline": "python -m scripts.plan_gate outline --doc <out> (러너가 직접 — 승인된 기획서 6절에서 파생)",
-    "research_A": "/techdoc-research --group A ...",
-    "research_B": "/techdoc-research --group B ...",
-    "research_C": "/techdoc-research --group C ...",
-    "merge_research": "python -m scripts.merge_research + scripts.build_reflist",
-    "write_A": "/techdoc-write --group A ...",
-    "write_B": "/techdoc-write --group B ...",
-    "write_C": "/techdoc-write --group C ...",
-    "review": "/techdoc-review ...",
+    "research": "/techdoc-research (명령 안에서 셋을 병렬로 돌림)",
+    "write": "/techdoc-write (명령 안에서 셋을 병렬로 돌림)",
+    "review": "/techdoc-review --domain <값>",
     "deepdive": "/techdoc-deepdive (importance=high 카드 자동 선정, --deep-dive-auto N)",
-    "render": "/techdoc-render ...",
+    "edit": "/techdoc-review --domain prose",
+    "quality": "python -m scripts.check_quality <out> (러너가 직접)",
+    "render": "/techdoc-render",
 }
 
 

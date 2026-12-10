@@ -488,10 +488,10 @@ def test_k11_autopilot_chunks_reuse_brief(tmp_path):
     from scripts.autopilot import chunks
 
     out = _out(tmp_path)
-    a = chunks.chunk_brief(out, "write_A")
-    b = chunks.chunk_brief(out, "write_B")
+    a = chunks.chunk_brief(out, "write")
+    b = chunks.chunk_brief(out, "deepdive")
     assert a is not None and a.path == b.path and a.brief_id == b.brief_id
-    assert chunks.chunk_brief(out, "research_A").path.name.startswith("research.")
+    assert chunks.chunk_brief(out, "research").path.name.startswith("research.")
     assert chunks.chunk_brief(out, "render") is None
     assert len([r for r in read_compile_log(out) if r["stage"] == "write"]) == 1
 

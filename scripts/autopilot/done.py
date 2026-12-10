@@ -1,0 +1,230 @@
+"""자율 모드 단계 여덟과 산출물로 본 완료 조건 (v1.14, 설계 10.3) — 한 곳.
+
+완료는 세션의 「했다」가 아니라 디스크 산출물로만 판정한다. `stage_done`이 단계마다 (완료?, 까닭 한 줄)을 돌려주고,
+디스크 재개(`state.scan_completed_stages`)도 같은 함수를 쓴다. LLM 호출 0회.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import re
+from collections.abc import Callable
+from pathlib import Path
+
+STAGE_ORDER = ("outline", "research", "write", "review", "deepdive", "edit", "quality", "render")
+
+# 옛 단계 이름 → 새 단계 (옛 autopilot_state.json 읽기용)
+LEGACY_STAGES = {
+    "research_A": "research", "research_B": "research", "research_C": "research",
+    "merge_research": "research",
+    "write_A": "write", "write_B": "write", "write_C": "write",
+}
+
+# 단계 → 부르는 명령 (러너·반복 지시문이 쓴다). outline·quality는 러너가 직접 한다.
+_OK = (True, "")
+
+
+def _read_json(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _stage_value(state: dict, stage: str) -> str:
+    return str((state.get("stages") or {}).get(stage, "pending"))
+
+
+def _config(state: dict) -> dict:
+    return state.get("config") or {}
+
+
+def _done_by_state(state: dict, stage: str) -> tuple[bool, str]:
+    v = _stage_value(state, stage)
+    if v in ("completed", "skipped"):
+        return _OK
+    return False, f"{stage} 단계가 아직 끝났다고 기록되지 않음(상태 {v})"
+
+
+# ── 단계별 판정 ──
+
+def _outline_done(out: Path, state: dict) -> tuple[bool, str]:
+    if _done_by_state(state, "outline")[0]:
+        return _OK
+    # 디스크 재개: 기획서에서 파생한 목차 파일이 있으면 러너가 이미 한 것
+    if (out / "draft_outline.json").is_file():
+        return _OK
+    return False, "draft_outline.json 없음"
+
+
+def _research_done(out: Path, state: dict) -> tuple[bool, str]:
+    data = _read_json(out / "reference_list.json")
+    refs = data.get("refs") if isinstance(data, dict) else None
+    ids = [str(r.get("id")) for r in refs or [] if isinstance(r, dict) and r.get("id")]
+    if not ids:
+        return False, "reference_list.json이 없거나 REF가 0건"
+    missing = [i for i in ids if not (out / "KeyRef" / f"{i}.md").is_file()]
+    if missing:
+        return False, f"KeyRef 파일 없음 {len(missing)}건: " + ", ".join(missing[:5])
+    return _OK
+
+
+def _outline_chapter_ids(out: Path) -> list[str] | None:
+    data = _read_json(out / "draft_outline.json")
+    if not isinstance(data, dict):
+        return None
+    return [str(s.get("id")) for s in data.get("sections") or [] if isinstance(s, dict) and s.get("id")]
+
+
+def _busy_cards(out: Path) -> list[str]:
+    data = _read_json(out / "writer_state.json")
+    if not isinstance(data, dict):
+        return []
+    busy: list[str] = []
+    for sec in (data.get("section_states") or {}).values():
+        items = list((sec or {}).get("cards") or [])
+        for k in ("overview", "analysis_block"):
+            if isinstance((sec or {}).get(k), dict):
+                items.append(sec[k])
+        busy += [str(c.get("id")) for c in items
+                 if isinstance(c, dict) and c.get("status") in ("writing", "in_progress")]
+    busy += [str(a.get("id")) for a in data.get("appendices") or []
+             if isinstance(a, dict) and a.get("status") in ("writing", "in_progress")]
+    return busy
+
+
+def _write_done(out: Path, state: dict) -> tuple[bool, str]:
+    chapters = _outline_chapter_ids(out)
+    if chapters is None:
+        return False, "draft_outline.json을 읽지 못함"
+    if not chapters:
+        return False, "draft_outline.json에 장이 없음"
+    cards_dir = out / "cards"
+    missing: list[str] = []
+    for ch in chapters:
+        files = sorted(cards_dir.glob(f"{ch}.*_card.json")) if cards_dir.is_dir() else []
+        if not files:
+            missing.append(ch)
+            continue
+        for f in files:
+            if _read_json(f) is None:
+                return False, f"카드 {f.name[: -len('_card.json')]}을 JSON으로 읽지 못함"
+    if missing:
+        return False, "카드가 없는 장: " + ", ".join(missing)
+    busy = _busy_cards(out)
+    if busy:
+        return False, "작성 중으로 남은 카드: " + ", ".join(busy[:5])
+    return _OK
+
+
+def _review_done(out: Path, state: dict) -> tuple[bool, str]:
+    domain = _config(state).get("domain")
+    if not domain:
+        return True, "건너뜀 — 도메인 없음"
+    from techdoc_core.review_paths import find_domain_review
+
+    path = find_domain_review(out, str(domain))
+    if path is None:
+        return False, f"검토 JSON 없음(domain_review_{domain}.json)"
+    from scripts import review_rules
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        code = review_rules.check_review_json(path, out, stage="review")
+    if code != 0:
+        first = next((ln for ln in buf.getvalue().splitlines() if ln.strip()), "")
+        return False, f"검토 JSON 꼴 검사 통과 못함(코드 {code}) {first}".strip()
+    return _OK
+
+
+def _deepdive_wanted(state: dict) -> bool:
+    cfg = _config(state)
+    return bool(cfg.get("deep_dive_auto") or cfg.get("deep_dive") or state.get("deepdive_targets"))
+
+
+def _deepdive_targets(out: Path, state: dict) -> list[str]:
+    raw = [str(t) for t in state.get("deepdive_targets") or []]
+    if not raw:
+        data = _read_json(out / "writer_state.json")
+        raw = [str(a.get("id")) for a in (data or {}).get("appendices") or []
+               if isinstance(a, dict) and a.get("id")] if isinstance(data, dict) else []
+        return raw
+    appendices = (_read_json(out / "writer_state.json") or {}).get("appendices") or []
+    by_src = {str(a.get("source_card_id")): str(a.get("id")) for a in appendices
+              if isinstance(a, dict) and a.get("id")}
+    return [t if re.match(r"^A\.\d+$", t) else by_src.get(t, t) for t in raw]
+
+
+def _deepdive_done(out: Path, state: dict) -> tuple[bool, str]:
+    if not _deepdive_wanted(state):
+        return True, "건너뜀 — 별첨 요청 없음"
+    targets = _deepdive_targets(out, state)
+    if not targets:
+        return False, "별첨 대상 카드를 알 수 없음(deepdive_targets·writer_state.appendices 없음)"
+    missing = [t for t in targets if not (out / "cards" / f"{t}.L1_card.json").is_file()]
+    if missing:
+        return False, "별첨 카드 없음: " + ", ".join(missing)
+    return _OK
+
+
+def _edit_done(out: Path, state: dict) -> tuple[bool, str]:
+    from techdoc_core.edit import preserve
+
+    st = preserve.edit_status(out)
+    if st == "done":
+        return _OK
+    return False, f"편집 검토가 끝나지 않음(상태 {st})"
+
+
+# 렌더 형식 → 결과 파일들 (`scripts/render.py`가 쓰는 이름). 파일 이름에 시각이 붙는 형식은 출력 폴더 바로 아래를 훑는다.
+RENDER_OUTPUTS: dict[str, Callable[[Path], list[Path]]] = {
+    "webbook": lambda out: [out / "render" / "webbook" / "index.html"],
+    "html": lambda out: sorted(out.glob("*.html")),
+    "pdf": lambda out: sorted(out.glob("*.pdf")),
+    "docx": lambda out: sorted(out.glob("*.docx")),
+    "md": lambda out: sorted(out.glob("*.md")),
+}
+
+
+def _render_done(out: Path, state: dict) -> tuple[bool, str]:
+    started = (state.get("stage_started") or {}).get("render")
+    if started is None:
+        return False, "render 단계 시작 기록(stage_started.render)이 없어 결과의 새로움을 알 수 없음"
+    from techdoc_core.plan import gate
+
+    formats = gate.plan_render_formats(out)
+    if formats is None:
+        formats = gate.DEFAULT_RENDER_FORMATS
+    for fmt in formats:
+        lister = RENDER_OUTPUTS.get(fmt)
+        if lister is None:
+            return False, f"형식 {fmt}의 결과 파일 이름을 모름"
+        files = [f for f in lister(out) if f.is_file()]
+        if not files:
+            return False, f"형식 {fmt}의 결과 파일 없음"
+        if not any(f.stat().st_mtime >= float(started) for f in files):
+            return False, f"형식 {fmt}의 결과가 render 단계 시작 전 것뿐"
+    return _OK
+
+
+_CHECKS: dict[str, Callable[[Path, dict], tuple[bool, str]]] = {
+    "outline": _outline_done,
+    "research": _research_done,
+    "write": _write_done,
+    "review": _review_done,
+    "deepdive": _deepdive_done,
+    "edit": _edit_done,
+    "quality": lambda out, state: _done_by_state(state, "quality"),
+    "render": _render_done,
+}
+
+
+def stage_done(out_dir: Path, stage: str, state: dict) -> tuple[bool, str]:
+    """(완료?, 아니면 까닭 한 줄). 건너뛰는 단계(검토 도메인 없음·별첨 요청 없음)는 (True, 「건너뜀 …」)."""
+    stage = LEGACY_STAGES.get(stage, stage)
+    check = _CHECKS.get(stage)
+    if check is None:
+        return False, f"모르는 단계: {stage}"
+    return check(Path(out_dir), state or {})

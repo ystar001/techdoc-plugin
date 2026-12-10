@@ -24,31 +24,27 @@ def test_init_state_creates_default_stages(tmp_path):
     state = init_state(tmp_path, title="T", config=config, num_section_groups=3)
 
     expected_stages = {
-        "outline", "research_A", "research_B", "research_C",
-        "merge_research", "write_A", "write_B", "write_C",
-        "review", "deepdive", "render",
+        "outline", "research", "write", "review", "deepdive", "edit", "quality", "render",
     }
     assert set(state["stages"].keys()) == expected_stages
-    # deepdive는 config에 요청 없으면 skipped, 나머지는 pending (F9-i)
+    # deepdive는 별첨 요청이, review는 도메인이 없으면 skipped, 나머지는 pending (F9-i, v1.14)
     assert state["stages"]["deepdive"] == "skipped"
+    assert state["stages"]["review"] == "skipped"
     assert all(
         v == "pending"
         for k, v in state["stages"].items()
-        if k != "deepdive"
+        if k not in ("deepdive", "review")
     )
     assert state["title"] == "T"
     assert state["config"]["max_wall_clock_seconds"] == 14400
 
 
-def test_init_state_handles_fewer_section_groups(tmp_path):
+def test_init_state_ignores_section_groups(tmp_path):
+    """섹션 그룹 수는 옛 호출 호환용 — 단계는 하나씩이다(v1.14)."""
     from scripts.autopilot.state import init_state
 
     state = init_state(tmp_path, title="T", config={}, num_section_groups=2)
-    # 2 그룹이면 research_C·write_C 생략
-    assert "research_A" in state["stages"]
-    assert "research_B" in state["stages"]
-    assert "research_C" not in state["stages"]
-    assert "write_C" not in state["stages"]
+    assert "research" in state["stages"] and "research_A" not in state["stages"]
 
 
 def test_save_and_load_round_trip(tmp_path):
@@ -157,17 +153,20 @@ def test_scan_detects_outline_and_refs(tmp_path):
     from scripts.autopilot.state import scan_completed_stages
 
     _touch(tmp_path / "draft_outline.json")
-    _touch(tmp_path / "reference_list.json")
+    (tmp_path / "reference_list.json").write_text('{"refs": [{"id": "REF-001"}]}', encoding="utf-8")
+    (tmp_path / "KeyRef").mkdir()
+    (tmp_path / "KeyRef" / "REF-001.md").write_text("x", encoding="utf-8")
     done = scan_completed_stages(tmp_path)
-    assert "outline" in done and "merge_research" in done
+    assert "outline" in done and "research" in done
 
 
-def test_scan_detects_review_dir(tmp_path):
+def test_scan_ignores_reviews_dir(tmp_path):
+    """옛 판정(reviews/*.md 있으면 검토 완료)은 없앴다 — 검토 완료는 검토 JSON 꼴 검사로 본다(v1.14)."""
     from scripts.autopilot.state import scan_completed_stages
 
     (tmp_path / "reviews").mkdir()
     (tmp_path / "reviews" / "tech.md").write_text("x", encoding="utf-8")
-    assert "review" in scan_completed_stages(tmp_path)
+    assert "review" not in scan_completed_stages(tmp_path)
 
 
 def test_init_state_resume_marks_completed(tmp_path):
@@ -177,4 +176,4 @@ def test_init_state_resume_marks_completed(tmp_path):
     state = init_state(tmp_path, "T", {"deep_dive_auto": 0}, resume_from_disk=True)
     assert state["stages"]["outline"] == "completed"
     # 산출물 없는 stage는 pending 유지
-    assert state["stages"]["review"] == "pending"
+    assert state["stages"]["research"] == "pending"

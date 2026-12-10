@@ -334,7 +334,7 @@ def test_r_plan_autopilot_outline_chunk_derives_from_plan(tmp_path, approved_pla
         return {"result": "success", "duration_s": 1, "quality_fail": 0, "quality_warn": 0}
 
     assert run_iteration(out, dispatcher=rec)["status"] == "continue"
-    assert calls == ["research_A"]  # outline은 dispatcher(옛 /techdoc-outline)로 가지 않는다
+    assert calls == ["research"]  # outline은 dispatcher(옛 /techdoc-outline)로 가지 않는다
     st = json.loads((out / "autopilot_state.json").read_text(encoding="utf-8"))
     assert st["stages"]["outline"] == "completed"
     assert check_gate(out, "research", outline=out / "draft_outline.json").ok

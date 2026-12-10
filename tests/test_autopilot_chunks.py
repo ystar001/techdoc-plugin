@@ -1,203 +1,69 @@
-"""Chunk 결정 + dependency graph 회귀."""
+"""Chunk 결정 + 단계 선행 관계 회귀 (v1.14: 단계 여덟, 선행은 바로 앞 단계)."""
 
 from __future__ import annotations
 
+from scripts.autopilot.chunks import STAGE_ORDER, _prerequisites, pick_next_chunk
+
+
+def _state(**over: str) -> dict:
+    stages = {s: "pending" for s in STAGE_ORDER}
+    stages.update(over)
+    return {"stages": stages}
+
 
 def test_pick_next_chunk_outline_first():
-    """초기 상태 — outline이 첫 chunk."""
-    from scripts.autopilot.chunks import pick_next_chunk
-
-    state = {
-        "stages": {
-            "outline": "pending",
-            "research_A": "pending",
-            "research_B": "pending",
-            "merge_research": "pending",
-            "write_A": "pending",
-            "write_B": "pending",
-            "review": "pending",
-            "render": "pending",
-        }
-    }
-    assert pick_next_chunk(state) == "outline"
+    assert pick_next_chunk(_state()) == "outline"
 
 
 def test_pick_next_chunk_research_after_outline():
-    """outline 완료 후 research_A."""
-    from scripts.autopilot.chunks import pick_next_chunk
-
-    state = {
-        "stages": {
-            "outline": "completed",
-            "research_A": "pending",
-            "research_B": "pending",
-            "merge_research": "pending",
-            "write_A": "pending",
-            "review": "pending",
-            "render": "pending",
-        }
-    }
-    assert pick_next_chunk(state) == "research_A"
+    assert pick_next_chunk(_state(outline="completed")) == "research"
 
 
-def test_pick_next_chunk_merge_after_all_research():
-    """모든 research_* 완료 후 merge_research."""
-    from scripts.autopilot.chunks import pick_next_chunk
-
-    state = {
-        "stages": {
-            "outline": "completed",
-            "research_A": "completed",
-            "research_B": "completed",
-            "research_C": "completed",
-            "merge_research": "pending",
-            "write_A": "pending",
-            "review": "pending",
-            "render": "pending",
-        }
-    }
-    assert pick_next_chunk(state) == "merge_research"
+def test_pick_next_chunk_write_after_research():
+    assert pick_next_chunk(_state(outline="completed", research="completed")) == "write"
 
 
-def test_pick_next_chunk_write_after_merge():
-    from scripts.autopilot.chunks import pick_next_chunk
-
-    state = {
-        "stages": {
-            "outline": "completed",
-            "research_A": "completed",
-            "merge_research": "completed",
-            "write_A": "pending",
-            "write_B": "pending",
-            "review": "pending",
-            "render": "pending",
-        }
-    }
-    assert pick_next_chunk(state) == "write_A"
-
-
-def test_pick_next_chunk_review_after_all_writes():
-    from scripts.autopilot.chunks import pick_next_chunk
-
-    state = {
-        "stages": {
-            "outline": "completed",
-            "research_A": "completed",
-            "merge_research": "completed",
-            "write_A": "completed",
-            "write_B": "completed",
-            "review": "pending",
-            "render": "pending",
-        }
-    }
-    assert pick_next_chunk(state) == "review"
+def test_pick_next_chunk_review_after_write():
+    st = _state(outline="completed", research="completed", write="completed")
+    assert pick_next_chunk(st) == "review"
 
 
 def test_pick_next_chunk_deepdive_after_review():
-    from scripts.autopilot.chunks import pick_next_chunk
-
-    state = {
-        "stages": {
-            "outline": "completed",
-            "research_A": "completed",
-            "merge_research": "completed",
-            "write_A": "completed",
-            "review": "completed",
-            "deepdive": "pending",
-            "render": "pending",
-        }
-    }
-    assert pick_next_chunk(state) == "deepdive"
+    st = _state(outline="completed", research="completed", write="completed", review="completed")
+    assert pick_next_chunk(st) == "deepdive"
 
 
-def test_pick_next_chunk_render_after_deepdive():
-    from scripts.autopilot.chunks import pick_next_chunk
-
-    state = {
-        "stages": {
-            "outline": "completed",
-            "research_A": "completed",
-            "merge_research": "completed",
-            "write_A": "completed",
-            "review": "completed",
-            "deepdive": "completed",
-            "render": "pending",
-        }
-    }
-    assert pick_next_chunk(state) == "render"
+def test_skipped_counts_as_satisfied():
+    """review·deepdive가 skipped면 edit로 넘어간다."""
+    st = _state(outline="completed", research="completed", write="completed",
+                review="skipped", deepdive="skipped")
+    assert pick_next_chunk(st) == "edit"
 
 
-def test_pick_next_chunk_render_when_deepdive_skipped():
-    """deepdive 미요청(skipped) 시에도 render는 진행 (F9-i non-breaking)."""
-    from scripts.autopilot.chunks import pick_next_chunk
-
-    state = {
-        "stages": {
-            "outline": "completed",
-            "research_A": "completed",
-            "merge_research": "completed",
-            "write_A": "completed",
-            "review": "completed",
-            "deepdive": "skipped",
-            "render": "pending",
-        }
-    }
-    assert pick_next_chunk(state) == "render"
+def test_render_last():
+    st = _state(**{s: "completed" for s in STAGE_ORDER if s != "render"})
+    assert pick_next_chunk(st) == "render"
 
 
 def test_pick_next_chunk_none_when_all_done():
-    from scripts.autopilot.chunks import pick_next_chunk
-
-    state = {
-        "stages": {
-            "outline": "completed",
-            "research_A": "completed",
-            "merge_research": "completed",
-            "write_A": "completed",
-            "review": "completed",
-            "render": "completed",
-        }
-    }
-    assert pick_next_chunk(state) is None
+    assert pick_next_chunk(_state(**{s: "completed" for s in STAGE_ORDER})) is None
 
 
-def test_pick_next_chunk_skips_completed_and_skipped():
-    """completed + skipped는 dependency 충족으로 처리."""
-    from scripts.autopilot.chunks import pick_next_chunk
-
-    state = {
-        "stages": {
-            "outline": "completed",
-            "research_A": "completed",
-            "research_B": "skipped",  # 섹션 없어서 skip된 케이스
-            "merge_research": "pending",
-            "write_A": "pending",
-            "review": "pending",
-            "render": "pending",
-        }
-    }
-    assert pick_next_chunk(state) == "merge_research"
+def test_failed_stage_is_retried_before_later_ones():
+    st = _state(outline="completed", research="failed")
+    assert pick_next_chunk(st) == "research"
 
 
-# ---------------------------------------------------------------------------
-# F9-i: deepdive chunk between review and render
-# ---------------------------------------------------------------------------
+def test_prerequisite_is_previous_stage():
+    all_ids = list(STAGE_ORDER)
+    assert _prerequisites("outline", all_ids) == []
+    assert _prerequisites("deepdive", all_ids) == ["review"]
+    assert _prerequisites("render", all_ids) == ["quality"]
 
 
-def test_deepdive_chunk_between_review_and_render():
-    from scripts.autopilot.chunks import STAGE_ORDER
+def test_prerequisite_skips_missing_stage():
+    assert _prerequisites("edit", ["outline", "research", "write", "edit"]) == ["write"]
 
-    assert "deepdive" in STAGE_ORDER
+
+def test_stage_order_has_deepdive_between_review_and_render():
     assert STAGE_ORDER.index("review") < STAGE_ORDER.index("deepdive") < STAGE_ORDER.index("render")
-
-
-def test_deepdive_prerequisite_is_review():
-    from scripts.autopilot.chunks import STAGE_ORDER, _prerequisites
-
-    assert _prerequisites("deepdive", list(STAGE_ORDER)) == ["review"]
-
-
-def test_render_prerequisite_includes_deepdive():
-    from scripts.autopilot.chunks import STAGE_ORDER, _prerequisites
-
-    assert "deepdive" in _prerequisites("render", list(STAGE_ORDER))
