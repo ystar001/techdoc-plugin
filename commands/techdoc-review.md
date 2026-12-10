@@ -69,7 +69,7 @@ python -m scripts.compile_brief --receipt --run "$OUTPUT_DIR" --target "$CARD_ID
 
 이 갈래는 아래 「실행 흐름」을 쓰지 않는다 — 품질 지표(0), 관점별 사람 검토 규칙(0-1), 기획 발췌(0-2), 세 물음 판정과 그 꼴 검사를 하지 않는다. 문장 관점의 사람 검토 규칙은 편집 검토에 맡기지 않고 지금처럼 「검토 관점 없음」으로 보고한다(설계 4.2). 판정은 전용 산출(`edit/edit_review_r<N>.json`)과 전용 확인(`scripts.edit_check`)으로 한다. 편집 검토는 웹을 검색하지 않고, 사실·수치·REF를 바꾸지 않으며, 글을 줄이거나 늘리지 않는다.
 
-회차 `N`은 1부터 최대 2(`MAX_EDIT_ROUNDS`)다. 상태는 언제든 아래로 본다(`none` 시작 전 · `in_progress` 진행 중 · `done` 끝).
+회차 `N`은 1부터 최대 2(`MAX_EDIT_ROUNDS`)다. 상태는 언제든 아래로 본다(`none` 시작 전 · `in_progress` 진행 중 — 마지막 회차 전 결과에 `fixed`·`kept`·`retry`·`remaining` 가운데 하나라도 있으면 아래 ⑥대로 다음 회차를 돈다 · `done` 끝 — 마지막 결과가 빈 결과이거나 2회차 결과가 있음).
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
@@ -204,14 +204,14 @@ python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --after
 
 - 결과 `edit/edit_result_r<N>.json` `{fixed, kept, retry, remaining, restored, unverified, after_hashes, carry}`.
 - **고침 판정**: 회차 백업 카드에서 지적 quote를 품은 문장을 찾아, 그 문장이 지금 카드에 같은 문장으로 그대로 남았으면 안 고침, 아니면 `fixed`다 — 용어 풀이·요약 조건을 덧붙인 고침도 `fixed`. 스크립트는 문장이 바뀌었는지만 본다: 잘못 고친 것(지우기만 한 것 포함)을 가려내는 일은 다음 회차 검토자 몫이다.
-- **되돌림**: 회차 백업과 견줘 REF가 사라지거나 생겼거나, 사라진 수치가 카드·차트 명세에 남지 않았으면 위반이다. 스크립트는 먼저 백업과 달라졌고 위반 수치·REF를 품은 글 칸(JSON 경로)만 백업 값으로 되돌리고, 그래도 위반이거나 칸 짜임이 바뀌었으면 카드 통째로 되돌린다 — `restored[카드 id] = {"scope": "fields"|"card", "paths": [...], "why": [...]}`. 되돌린 칸에 걸린 지적만 `retry`(되돌린 적 없는 카드·마지막 회차 아님)나 `remaining`(직전 회차에 되돌린 카드·마지막 회차)로 가고, 같은 카드의 다른 칸 고침은 그대로 남는다.
+- **되돌림**: 회차 백업과 견줘 REF나 규격·규칙 식별자(`X-30` 꼴)가 사라지거나 생겼거나, 사라진 수치가 카드·차트 명세에 남지 않았으면 위반이다. 스크립트는 먼저 백업과 달라졌고 위반 수치·REF를 품은 글 칸(JSON 경로)만 백업 값으로 되돌리고, 그래도 위반이거나 칸 짜임이 바뀌었으면 카드 통째로 되돌린다 — `restored[카드 id] = {"scope": "fields"|"card", "paths": [...], "why": [...]}`. 되돌린 칸에 걸린 지적만 `retry`(되돌린 적 없는 카드·마지막 회차 아님)나 `remaining`(직전 회차에 되돌린 카드·마지막 회차)로 가고, 같은 카드의 다른 칸 고침은 그대로 남는다.
 - **`remaining`의 뜻**(회차와 무관): 지적 자리의 문장이 그대로이고 kept도 아님 — 되돌림·보존 확인 못 함(`unverified`, 회차 백업 없음) 포함.
 - **`carry`**: kept·remaining·retry 지적마다 `{id, target, kind, quote, fix, status, why}`(kept는 작성자 까닭, remaining은 「문장 그대로」·「되돌림: …」·「보존 확인 못 함」). 다음 회차 reviewer에게 넘기는 입력이다(빈 결과에도 `"carry": []`).
 - 종료 0 = 남은 것 없음 · 종료 3 = `retry`나 `remaining`이 있음 · 종료 4 = `handoff` 파일을 읽지 못함.
 
 ### ⑥ 2회차 — 고친 카드만 다시
 
-1회차에 넘긴 지적이 있으면(결과에 `fixed`·`kept`·`retry`·`remaining` 가운데 하나라도) `N=2`로 ①~⑤를 한 번 더 돈다. 2회차 검토 대상은 1회차에 지적을 넘긴 카드다(`edit_check --review`가 훑음 대상으로 삼는 카드와 같다 — 고친 카드와 되돌린 `retry` 카드가 여기 든다). reviewer 하나(묶음 글자 `A`, 「전체 낱말 검토자 있음: 아니오」)로 부르고, ① 호출 꼴대로 `edit_result_r1.json`의 `carry`와 1회차 판정 파일 `edit_review_r1.json` 경로를 함께 넘긴다. 마지막 회차가 아니므로 1회차의 `remaining`·`kept` 지적은 이렇게 2회차 검토자에게 넘겨 다시 판정받는다(kept는 까닭이 맞지 않을 때만 다시 지적, remaining은 다시 판정). 1회차 결과가 빈 결과(넘길 지적 0건)면 2회차를 돌지 않는다. 3회차는 없다 — 마지막 회차의 `remaining`·`kept`는 ⑦에서 사용자에게 보고한다.
+1회차에 넘긴 지적이 있으면(결과에 `fixed`·`kept`·`retry`·`remaining` 가운데 하나라도) `N=2`로 ①~⑤를 한 번 더 돈다. 2회차 검토 대상은 1회차에 지적을 넘긴 카드다(`edit_check --review`가 훑음 대상으로 삼는 카드와 같다 — 고친 카드와 되돌린 `retry` 카드가 여기 든다). reviewer 하나(묶음 글자 `A`, 「전체 낱말 검토자 있음: 아니오」)로 부르고, ① 호출 꼴대로 `edit_result_r1.json`의 `carry`와 1회차 판정 파일 `edit_review_r1.json` 경로를 함께 넘긴다. 마지막 회차가 아니므로 1회차의 `remaining`·`kept` 지적은 이렇게 2회차 검토자에게 넘겨 다시 판정받는다(kept는 까닭이 맞지 않을 때만 다시 지적, remaining은 다시 판정). 1회차 결과가 빈 결과(넘길 지적 0건)면 2회차를 돌지 않는다 — `--status`도 이 규약대로 1회차에 지적이 있었으면 `in_progress`, 빈 결과면 `done`이다. 3회차는 없다 — 마지막 회차의 `remaining`·`kept`는 ⑦에서 사용자에게 보고한다.
 
 ### ⑦ 남은 지적 보고 — 렌더는 막지 않는다
 

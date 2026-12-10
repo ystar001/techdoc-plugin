@@ -302,3 +302,46 @@ def test_coverage_accepts_caption_number_for_card_figure_field():
     rv2 = EditReview.model_validate({**_review([]), "figures": [
         {"card_id": "1.1", "figure": "그림 C1.2-9", "verdict": "설명 없음", "quote": ""}]})
     assert missing_coverage(rv2, {"1.1": card}, ["1.1"]) == ["1.1·diagrams[0]"]
+
+
+# ---------------------------------------------------------------- 리뷰 1회차 — 식별자 집합·편집 상태·독자 칸
+
+def test_identifier_change_violates():
+    assert _chk(_c({"sec1": "규격은 X-30이다."}), _c({"sec1": "규격은 X-50이다."})) != []
+    assert _chk(_c({"sec1": "시나리오는 RCP-4.5다."}), _c({"sec1": "시나리오는 RCP-8.5다."})) != []
+    assert _chk(_c({"sec1": "방수 등급은 IP-67이다."}), _c({"sec1": "방수 등급은 없다."})) != []
+
+
+def test_identifier_moved_between_leaves_ok():
+    b = _c({"sec1": "규격은 X-30이다.", "sec2": "설치가 쉽다."})
+    a = _c({"sec1": "규격이 있다.", "sec2": "X-30 규격은 설치가 쉽다."})
+    assert _chk(b, a) == []
+
+
+def test_identifier_change_field_restore(tmp_path):
+    before = _c({"sec1": "규격은 X-30이다.", "sec2": "SOC가 낮으면 충전한다."})
+    out = _setup(tmp_path, before, [_f("A-01", "규격은 X-30이다."), _f("A-02", "SOC")])
+    _w(out / "cards" / "1.1_card.json",
+       _c({"sec1": "규격은 X-50이다.", "sec2": "SOC(남은 전기의 비율)가 낮으면 충전한다."}))
+    _p, r = _after(out)
+    assert r["restored"]["1.1"]["scope"] == "fields" and r["retry"] == ["A-01"] and r["fixed"] == ["A-02"]
+    assert any("X-30" in w for w in r["restored"]["1.1"]["why"])
+
+
+def test_status_round1_with_findings_in_progress(tmp_path):
+    from techdoc_core.edit.preserve import edit_status
+    out = tmp_path / "o"
+    for data, want in (({"fixed": ["E1"]}, "in_progress"), ({"kept": {"E1": "까닭"}}, "in_progress"),
+                       ({"fixed": [], "kept": {}, "retry": [], "remaining": []}, "done")):
+        _w(out / "edit" / "edit_result_r1.json", data)
+        assert edit_status(out) == want, data
+
+
+def test_non_reader_field_ignored_in_fix_judgement(tmp_path):
+    before = _c({"sec1": "SOC가 낮으면 충전한다."}, writing_note="SOC가 낮으면 충전한다.")
+    out = _setup(tmp_path, before, [_f("A-01", "SOC")])
+    _w(out / "cards" / "1.1_card.json",
+       _c({"sec1": "SOC(남은 전기의 비율)가 낮으면 충전한다."}, writing_note="SOC가 낮으면 충전한다."))
+    p, r = _after(out)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert r["fixed"] == ["A-01"]

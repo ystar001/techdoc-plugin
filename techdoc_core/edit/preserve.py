@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal
 
 from techdoc_core.constants import CAPTION_KINDS
-from techdoc_core.qc.card_text import card_level_fields, sections_of
+from techdoc_core.qc.card_text import BLOCKS_META_KEYS, card_level_fields, sections_of
 
 # 수치로 세지 않는 것 — 캡션 라벨 번호·REF 번호·「N장」·「N.N절」
 _CAPTION_LABEL = re.compile(rf"{CAPTION_KINDS}\s*[\dA-Za-z]+[.\-][0-9A-Za-z.\-]*")
@@ -115,6 +115,20 @@ def refs_in(text: str) -> set[str]:
     return set(re.findall(r"REF-\d+", text or ""))
 
 
+# 보존 대조의 식별자 — 붙임표 꼴(`X-30`·`RCP-4.5`·`Q5-002`)만. 붙은 꼴(`V87`·`C2`)은 장 번호 「C2장」을 제목으로
+# 바꾸는 고침을 막지 않도록 넣지 않는다(이 꼴은 예전에도 수치로 세지 않았다)
+_IDENT = re.compile(r"(?<![A-Za-z0-9])[A-Z][A-Z0-9]{0,4}-\d+[A-Za-z0-9.\-]*")
+
+
+def idents_in(text: str) -> set[str]:
+    """REF 밖의 규칙·규격 식별자 집합 — 수치 집합에서는 빼고(이중 보고 막음) 보존 대조에서 REF처럼 따로 견준다."""
+    s = _REF_ID.sub(" ", text or "")
+    for rx in (_CAPTION_LABEL, _SECTION_REF):
+        s = rx.sub(" ", s)
+    out = {m.group(0).rstrip(".-") for m in _IDENT.finditer(s)}
+    return {t for t in out if not t.startswith("REF-")}
+
+
 def check_preserve(before: dict, after: dict, *, chart_numbers: set[str], chapter_text: str,
                    summary_restored: bool) -> list[str]:
     """고치기 전·후 카드를 견줘 위반 까닭 목록(빈 목록 = 통과) — 설계 4.4.
@@ -143,6 +157,11 @@ def check_preserve_detail(before: dict, after: dict, *, chart_numbers: set[str],
         # 예외는 핵심요약 칸에 되살린 REF가 같은 장 본문에 있을 때뿐 — 다른 칸의 새 REF는 안 된다
         if not (summary_restored and r in chapter_refs and r in sum_refs and r not in rest_refs):
             out.append((f"REF 새로 생김: {r}", {r}))
+    ib, ia = idents_in(tb), idents_in(ta)   # 식별자(`X-30`)가 바뀌면 사실이 바뀐 것 — 집합으로 견줌(리뷰 1회차)
+    for x in sorted(ib - ia):
+        out.append((f"식별자 사라짐: {x}", {x}))
+    for x in sorted(ia - ib):
+        out.append((f"식별자 새로 생김: {x}", {x}))
     nb, na = numbers_in(tb), numbers_in(ta)
     rest_nums = numbers_in(rest_after)
     sum_nums = numbers_in(sum_after)
@@ -170,8 +189,15 @@ def _esc(key) -> str:
     return str(key).replace("~", "~0").replace("/", "~1")
 
 
+# 독자가 보는 칸(card_text가 읽는 곳) — 그 밖의 메타 칸(card_id·type·figures[].path·작성 메모 등)은 잎으로 보지 않는다
+_READER_KEYS = frozenset({"title", "quick_summary", "section_overview", "scope_note", "sections", "blocks",
+                          "conclusion", "formal_blocks", "tables", "meta", "split_summary"})
+
+
 def leaves(card) -> dict[str, str]:
-    """카드 JSON의 글 잎 `{JSON 포인터: 글}` — 글(str)만, 차례는 카드 그대로."""
+    """카드 JSON의 독자 칸 글 잎 `{JSON 포인터: 글}` — 글(str)만, 차례는 카드 그대로.
+
+    `figures`·`diagrams`는 `caption`만, `blocks`(dict)는 메타 키(`BLOCKS_META_KEYS`)를 뺀다."""
     out: dict[str, str] = {}
 
     def walk(v, path: str) -> None:
@@ -183,7 +209,19 @@ def leaves(card) -> dict[str, str]:
         elif isinstance(v, list):
             for i, x in enumerate(v):
                 walk(x, f"{path}/{i}")
-    walk(card, "")
+    if not isinstance(card, dict):
+        return out
+    for key, v in card.items():
+        if key in ("figures", "diagrams") and isinstance(v, list):
+            for i, it in enumerate(v):
+                if isinstance(it, dict) and isinstance(it.get("caption"), str):
+                    out[f"/{_esc(key)}/{i}/caption"] = it["caption"]
+        elif key == "blocks" and isinstance(v, dict):
+            for k, x in v.items():
+                if k not in BLOCKS_META_KEYS:
+                    walk(x, f"/blocks/{_esc(k)}")
+        elif key in _READER_KEYS:
+            walk(v, f"/{_esc(key)}")
     return out
 
 
@@ -200,7 +238,7 @@ def _set_leaf(card, path: str, value: str) -> None:
 
 
 def _tokens_of(text: str) -> set[str]:
-    return refs_in(text) | numbers_in(text)
+    return refs_in(text) | idents_in(text) | numbers_in(text)
 
 
 def revert_fields(before: dict, after: dict, culprits: set[str]) -> tuple[dict, list[str]] | None:
@@ -340,7 +378,9 @@ def make_edit_backups(out_dir: Path, round_no: int, targets: list[str]) -> tuple
 def edit_status(out_dir: Path) -> Literal["none", "in_progress", "done"]:
     """편집 순환의 상태 — 결과 파일이 없으면 판정·넘김 파일이 있어도 `in_progress`, 아무것도 없으면 `none`.
 
-    `done` = 마지막 결과에 `retry`·`remaining`이 없음, 또는 `MAX_EDIT_ROUNDS`회차 결과가 있음(남은 지적은 기록).
+    `done` = 마지막 결과가 빈 결과(넘긴 지적 0건 — fixed·kept·retry·remaining 모두 없음), 또는 `MAX_EDIT_ROUNDS`회차
+    결과가 있음(남은 지적은 기록). 마지막 회차 전에 지적이 하나라도 있었으면 `in_progress` — 명령 ⑥대로 다음 회차
+    검토자가 고친 자리·carry를 다시 판정한다.
     """
     d = Path(out_dir) / "edit"
     results = sorted(d.glob("edit_result_r*.json"),
@@ -355,4 +395,5 @@ def edit_status(out_dir: Path) -> Literal["none", "in_progress", "done"]:
         data = json.loads(last.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return "in_progress"
-    return "in_progress" if data.get("retry") or data.get("remaining") else "done"
+    busy = any(data.get(k) for k in ("fixed", "kept", "retry", "remaining")) if isinstance(data, dict) else True
+    return "in_progress" if busy else "done"

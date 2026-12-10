@@ -166,8 +166,12 @@ def test_status_done_when_clean_round1(tmp_path):
     out = tmp_path / "o"
     (out / "edit").mkdir(parents=True)
     (out / "edit" / "edit_result_r1.json").write_text(
+        json.dumps({"fixed": [], "kept": {}, "retry": [], "remaining": [], "restored": {}}), encoding="utf-8")
+    assert edit_status(out) == "done"  # 빈 1회차 — 2회차 없음
+    # 고친 것만 있어도 마지막 회차 전이면 2회차가 고친 자리를 다시 본다(명령 ⑥, Task 8b 리뷰)
+    (out / "edit" / "edit_result_r1.json").write_text(
         json.dumps({"fixed": ["E1"], "kept": {}, "retry": [], "remaining": [], "restored": {}}), encoding="utf-8")
-    assert edit_status(out) == "done"
+    assert edit_status(out) == "in_progress"
 
 
 def test_unit_groups_not_confused():
