@@ -345,3 +345,22 @@ def test_non_reader_field_ignored_in_fix_judgement(tmp_path):
     p, r = _after(out)
     assert p.returncode == 0, p.stdout + p.stderr
     assert r["fixed"] == ["A-01"]
+
+
+# ---------------------------------------------------------------- 리뷰 2회차 — 요약 되살림 예외·붙은 규격 꼴
+
+def test_identifier_restored_in_summary_allowed():
+    b = _c({"sec1": "기온이 오른다."}, quick_summary={"one_line": "기온이 오른다."})
+    a = _c({"sec1": "기온이 오른다."}, quick_summary={"one_line": "RCP-8.5 조건에서 기온이 오른다."})
+    kw = {"chart_numbers": set(), "chapter_text": "다른 카드: RCP-8.5 조건에서 기온이 오른다."}
+    assert check_preserve(b, a, summary_restored=True, **kw) == []
+    assert check_preserve(b, a, summary_restored=False, **kw) != []
+    a2 = _c({"sec1": "RCP-8.5 조건에서 기온이 오른다."}, quick_summary={"one_line": "RCP-8.5 조건에서 기온이 오른다."})
+    assert check_preserve(b, a2, summary_restored=True, **kw) != []   # 본문 칸에도 새로 생김
+
+
+def test_joined_spec_ids_compared():
+    assert _chk(_c({"sec1": "등급은 IP67이다."}), _c({"sec1": "등급은 IP54이다."})) != []
+    b = _c({"sec1": "C2장에서 본 것처럼 충전이 기본이다."})
+    a = _c({"sec1": "앞의 「충전 방식 비교」 장에서 본 것처럼 충전이 기본이다."})
+    assert _chk(b, a) == []

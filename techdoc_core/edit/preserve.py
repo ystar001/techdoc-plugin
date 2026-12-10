@@ -117,7 +117,8 @@ def refs_in(text: str) -> set[str]:
 
 # 보존 대조의 식별자 — 붙임표 꼴(`X-30`·`RCP-4.5`·`Q5-002`)만. 붙은 꼴(`V87`·`C2`)은 장 번호 「C2장」을 제목으로
 # 바꾸는 고침을 막지 않도록 넣지 않는다(이 꼴은 예전에도 수치로 세지 않았다)
-_IDENT = re.compile(r"(?<![A-Za-z0-9])[A-Z][A-Z0-9]{0,4}-\d+[A-Za-z0-9.\-]*")
+# 붙은 꼴도 대문자 접두 2~5글자(`IP67`·`RCP85`)는 규격 식별자로 넣는다 — 접두 1글자(`C2`·`V87`)만 뺀다(리뷰 2회차)
+_IDENT = re.compile(r"(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]{0,4}-\d+[A-Za-z0-9.\-]*|[A-Z]{2,5}\d+[A-Za-z0-9]*)")
 
 
 def idents_in(text: str) -> set[str]:
@@ -160,8 +161,12 @@ def check_preserve_detail(before: dict, after: dict, *, chart_numbers: set[str],
     ib, ia = idents_in(tb), idents_in(ta)   # 식별자(`X-30`)가 바뀌면 사실이 바뀐 것 — 집합으로 견줌(리뷰 1회차)
     for x in sorted(ib - ia):
         out.append((f"식별자 사라짐: {x}", {x}))
+    chapter_ids = idents_in(chapter_text)
+    sum_ids, rest_ids = idents_in(sum_after), idents_in(rest_after)
     for x in sorted(ia - ib):
-        out.append((f"식별자 새로 생김: {x}", {x}))
+        # REF·수치와 같은 예외 — 핵심요약 칸에만 되살렸고 같은 장 본문에 있는 식별자는 넘긴다
+        if not (summary_restored and x in chapter_ids and x in sum_ids and x not in rest_ids):
+            out.append((f"식별자 새로 생김: {x}", {x}))
     nb, na = numbers_in(tb), numbers_in(ta)
     rest_nums = numbers_in(rest_after)
     sum_nums = numbers_in(sum_after)
