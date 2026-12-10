@@ -66,15 +66,45 @@ def run_review(doc: Path, round_no: int) -> int:
         return 1
 
     keep, dropped = split_findings(review, cards)
+    untouched = _untouched(doc, round_no, keep) if round_no >= 2 else []
     out = handoff_path(doc, round_no)
-    out.write_text(json.dumps({"findings": keep, "dropped": dropped}, ensure_ascii=False, indent=2),
-                   encoding="utf-8")
+    out.write_text(json.dumps({"findings": keep, "dropped": dropped, "untouched": untouched},
+                              ensure_ascii=False, indent=2), encoding="utf-8")
     if not keep:  # 고칠 것이 없으면 --after를 거치지 않으니 빈 결과를 함께 써 --status가 done이 되게 한다
         (Path(doc) / "edit" / f"edit_result_r{round_no}.json").write_text(
             json.dumps({"fixed": [], "kept": {}, "retry": [], "remaining": [], "restored": {},
-                        "unverified": {}, "after_hashes": {}}, ensure_ascii=False, indent=2), encoding="utf-8")
+                        "unverified": {}, "after_hashes": {}, "carry": []}, ensure_ascii=False, indent=2),
+            encoding="utf-8")
     print(f"[통과] 지적 {len(keep)}건 넘김 · {len(dropped)}건 뺌 → {out}")
+    if untouched:
+        print(f"[참고] 직전 회차에 손대지 않은 글의 새 지적 {len(untouched)}건(빼지 않음): " + ", ".join(untouched))
     return 0
+
+
+def _untouched(doc: Path, round_no: int, keep: list[dict]) -> list[str]:
+    """N≥2회차 지적 가운데 quote가 직전 회차 백업 카드에 그대로 있고(손대지 않은 글) 직전 carry 자리도 아닌 것의 id.
+
+    기록만 한다 — 진짜 결함일 수 있어 빼지 않는다. 직전 회차 백업이 없는 카드는 직전 handoff 대상이 아니었으면
+    (편집이 손대지 않은 카드) 손대지 않은 글로 본다.
+    """
+    from techdoc_core.edit.preserve import card_text, edit_backup_path, squash
+    from techdoc_core.edit.review_file import handoff_path
+
+    prev = round_no - 1
+    res = _read_json(Path(doc) / "edit" / f"edit_result_r{prev}.json", {}) or {}
+    spots = [(str(c.get("target", "")), squash(str(c.get("quote", ""))))
+             for c in (res.get("carry") or []) if isinstance(c, dict)]
+    hand = _read_json(handoff_path(doc, prev), {}) or {}
+    prev_targets = {str(f.get("target")) for f in hand.get("findings", []) if isinstance(f, dict)}
+    out: list[str] = []
+    for f in keep:
+        tg, q = str(f["target"]), squash(str(f["quote"]))
+        before = _read_json(edit_backup_path(doc, tg, prev), None)
+        in_old = q in squash(card_text(before)) if isinstance(before, dict) else tg not in prev_targets
+        carried = any(t == tg and cq and (cq in q or q in cq) for t, cq in spots)
+        if in_old and not carried:
+            out.append(str(f["id"]))
+    return out
 
 
 def _squash(s: str) -> str:
@@ -89,7 +119,13 @@ def _read_json(path: Path, default):
 
 
 def run_after(doc: Path, round_no: int) -> int:
-    """넘긴 지적마다 고침·kept·남음을 가르고, 카드마다 보존 대조 — 위반이면 백업으로 되돌린다."""
+    """넘긴 지적마다 고침·kept·남음을 가르고, 카드마다 보존 대조 — 위반이면 칸(글 잎)부터 백업 값으로 되돌린다.
+
+    고침 판정(Task 8b): 회차 백업 카드에서 지적 quote를 품은 문장을 찾아, 그 문장이 지금 카드 글에 글자 그대로
+    (공백 접음) 남아 있으면 안 고침, 아니면 고침 — 덧붙여 고친 것(용어 풀이·요약 조건)도 고침이다. 잘못 고친 것을
+    가리는 일은 다음 회차 검토자 몫이다. `remaining` = 지적 자리의 문장이 그대로이고 kept도 아님(되돌림·보존 확인
+    못 함 포함) — 회차와 무관. `carry` = kept·remaining·retry 지적 전문과 까닭(다음 회차 검토자 입력).
+    """
     from techdoc_core.edit import EDIT_DIR
     from techdoc_core.edit.preserve import (
         MAX_EDIT_ROUNDS,
@@ -97,7 +133,13 @@ def run_after(doc: Path, round_no: int) -> int:
         chapter_text_of,
         chart_numbers_of,
         check_preserve,
+        check_preserve_detail,
         edit_backup_path,
+        quote_sentences,
+        revert_fields,
+        sentence_stream,
+        sentences_kept,
+        squash,
     )
     from techdoc_core.edit.review_file import handoff_path
     from techdoc_core.qc.adapters import _load_cards
@@ -108,34 +150,34 @@ def run_after(doc: Path, round_no: int) -> int:
         return 4
     findings = handoff["findings"]
     kept_in = _read_json(doc / EDIT_DIR / f"kept_r{round_no}.json", {})
+    if not isinstance(kept_in, dict):
+        kept_in = {}
     prev = _read_json(doc / EDIT_DIR / f"edit_result_r{round_no - 1}.json", {}) if round_no > 1 else {}
-    prev_restored = set((prev.get("restored") or {}) if isinstance(prev, dict) else {})
+    prev_r = (prev.get("restored") or {}) if isinstance(prev, dict) else {}
+    prev_restored = {str(x) for x in prev_r}   # 새 꼴 {cid: {scope…}}·옛 꼴 {cid: [까닭]} 모두 카드 id가 키
 
     errors: list[str] = []
     cards = _load_cards(Path(doc) / "cards", errors)
-    fixed: list[str] = []
-    kept: dict[str, str] = {}
-    unfixed: dict[str, list[str]] = {}  # 카드 id -> 아직 안 고친 지적 id (kept 아님)
+    status: dict[str, str] = {}   # 지적 id -> fixed | kept | remaining | retry
+    why: dict[str, str] = {}
     by_card: dict[str, list[dict]] = {}
     for f in findings:
-        fid, target = str(f["id"]), str(f["target"])
-        by_card.setdefault(target, []).append(f)
-        card = cards.get(target)
-        text = card_text(card) if card else ""
-        if card is None or _squash(str(f["quote"])) not in _squash(text):
-            fixed.append(fid)
-        elif fid in kept_in:
-            kept[fid] = str(kept_in[fid])
-        else:
-            unfixed.setdefault(target, []).append(fid)
+        by_card.setdefault(str(f["target"]), []).append(f)
 
-    retry: list[str] = []
-    remaining: list[str] = [i for ids in unfixed.values() for i in ids]
-    restored: dict[str, list[str]] = {}
+    def unchanged(before: dict, cur: dict, quote: str) -> bool:
+        sents = quote_sentences(before, quote)
+        if sents is None:   # 잎에 걸친 인용 — 옛 판정(인용이 남았는가)
+            return squash(quote) in squash(card_text(cur))
+        stream = sentence_stream(cur)
+        return any(sentences_kept(stream, pcs) for _p, pcs in sents)
+
+    restored: dict[str, dict] = {}
     unverified: dict[str, str] = {}
     for cid, fs in by_card.items():
         card = cards.get(cid)
         if card is None:
+            for f in fs:
+                status[str(f["id"])] = "fixed"
             continue
         backup = edit_backup_path(doc, cid, round_no)  # 회차 백업만 — 작성자가 더 만든 백업은 기준이 아니다
         before = _read_json(backup, None) if backup.is_file() else None
@@ -143,30 +185,57 @@ def run_after(doc: Path, round_no: int) -> int:
             # 보존을 확인하지 못한 카드는 고침으로 치지 않는다
             unverified[cid] = "백업 없음 — 보존을 확인하지 못함"
             for f in fs:
-                i = str(f["id"])
-                if i in fixed:
-                    fixed.remove(i)
-                kept.pop(i, None)
-                if i not in remaining:
-                    remaining.append(i)
+                status[str(f["id"])] = "remaining"
+                why[str(f["id"])] = "보존 확인 못 함 — 회차 백업 없음"
             continue
-        restored_flag = any(f["kind"] == "summary_condition" and str(f["id"]) in fixed for f in fs)
-        bad = check_preserve(before, card, chart_numbers=chart_numbers_of(doc, cid),
-                             chapter_text=chapter_text_of(cards, cid), summary_restored=restored_flag)
-        if not bad:
+        for f in fs:
+            i = str(f["id"])
+            if not unchanged(before, card, str(f["quote"])):
+                status[i] = "fixed"
+            elif i in kept_in:
+                status[i], why[i] = "kept", str(kept_in[i])
+            else:
+                status[i], why[i] = "remaining", "문장 그대로 — 지적 자리의 문장이 고치기 전과 같다"
+        restored_flag = any(f["kind"] == "summary_condition" and status[str(f["id"])] == "fixed" for f in fs)
+        kw = {"chart_numbers": chart_numbers_of(doc, cid), "chapter_text": chapter_text_of(cards, cid),
+              "summary_restored": restored_flag}
+        detail = check_preserve_detail(before, card, **kw)
+        if not detail:
             continue
-        shutil.copyfile(backup, Path(doc) / "cards" / f"{cid}_card.json")
-        restored[cid] = bad
-        ids = [str(f["id"]) for f in fs]
-        for i in ids:
-            if i in fixed:
-                fixed.remove(i)
-            kept.pop(i, None)
-        if cid in prev_restored or round_no >= MAX_EDIT_ROUNDS:
-            remaining += [i for i in ids if i not in remaining]
+        bad = [m for m, _t in detail]
+        culprits = set().union(*(t for _m, t in detail))
+        scope, paths, new_card = "card", [], before
+        rv = revert_fields(before, card, culprits)
+        if rv is not None and not check_preserve(before, rv[0], **kw):
+            scope, (new_card, paths) = "fields", rv
+        dst = Path(doc) / "cards" / f"{cid}_card.json"
+        if scope == "card":
+            shutil.copyfile(backup, dst)
+            hit = fs
         else:
-            retry += ids
-            remaining = [i for i in remaining if i not in ids]
+            dst.write_text(json.dumps(new_card, ensure_ascii=False, indent=2), encoding="utf-8")
+            hit = []
+            for f in fs:   # 지적이 걸린 잎 = 백업 카드에서 그 quote를 품은 잎(못 찾으면 걸린 것으로 본다)
+                sents = quote_sentences(before, str(f["quote"]))
+                if sents is None or any(p in paths for p, _s in sents):
+                    hit.append(f)
+        cards[cid] = new_card
+        restored[cid] = {"scope": scope, "paths": paths, "why": bad}
+        final = cid in prev_restored or round_no >= MAX_EDIT_ROUNDS
+        for f in hit:
+            i = str(f["id"])
+            status[i] = "remaining" if final else "retry"
+            why[i] = "되돌림: " + "; ".join(bad)
+
+    ids = [str(f["id"]) for f in findings]
+    fixed = [i for i in ids if status.get(i) == "fixed"]
+    kept = {i: why[i] for i in ids if status.get(i) == "kept"}
+    retry = [i for i in ids if status.get(i) == "retry"]
+    remaining = [i for i in ids if status.get(i) == "remaining"]
+    carry = [{"id": str(f["id"]), "target": str(f["target"]), "kind": f.get("kind", ""),
+              "quote": f.get("quote", ""), "fix": f.get("fix", ""), "status": status[str(f["id"])],
+              "why": why.get(str(f["id"]), "")}
+             for f in findings if status.get(str(f["id"])) in ("kept", "remaining", "retry")]
     # 고침·되돌림을 마친 직후 대상 카드 해시 — qc PLG-edit이 그 뒤 또 바뀐 카드를 잡는 기준(병합 단계와 같은 방식)
     after_hashes = {}
     for cid in by_card:
@@ -174,13 +243,14 @@ def run_after(doc: Path, round_no: int) -> int:
         if cf.is_file():
             after_hashes[cid] = hashlib.sha256(cf.read_bytes()).hexdigest()
     result = {"fixed": fixed, "kept": kept, "retry": retry, "remaining": remaining, "restored": restored,
-              "unverified": unverified, "after_hashes": after_hashes}
+              "unverified": unverified, "after_hashes": after_hashes, "carry": carry}
     out = doc / EDIT_DIR / f"edit_result_r{round_no}.json"
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[고침 확인] 고침 {len(fixed)} · kept {len(kept)} · 재시도 {len(retry)} · 남음 {len(remaining)}"
           f" · 되돌림 {len(restored)} → {out}")
-    for cid, bad in restored.items():
-        print(f"  되돌림 {cid}: " + "; ".join(bad))
+    for cid, r in restored.items():
+        where = "카드 통째" if r["scope"] == "card" else "칸 " + ", ".join(r["paths"])
+        print(f"  되돌림 {cid} ({where}): " + "; ".join(r["why"]))
     return 3 if (retry or remaining) else 0
 
 
@@ -213,6 +283,8 @@ def run_report(doc: Path) -> int:
 
     마지막 회차의 remaining + 앞 회차의 kept·unverified·remaining 가운데 뒤 회차에서 같은 자리(대상 카드·인용)가
     fixed되지 않은 것 + 회차마다 넘기지 않은 지적(dropped). 지적 id는 회차마다 새로 매기므로 자리로 견준다.
+    남음 줄 끝에 carry의 까닭(문장 그대로·되돌림·보존 확인 못 함)을 붙이고, 2회차 이후 handoff의 `untouched`
+    (직전 회차에 손대지 않은 글의 새 지적) 수를 [참고] 한 줄로 알린다.
     """
     d = Path(doc) / "edit"
     results = sorted(d.glob("edit_result_r*.json"), key=_round_of) if d.is_dir() else []
@@ -235,15 +307,22 @@ def run_report(doc: Path) -> int:
 
     last = rounds[-1]
     lines: list[str] = []
+    notes: list[str] = []   # handoff의 untouched — 결과 파일이 아직 없는 회차도 본다
+    for hp in sorted(d.glob("handoff_r*.json"), key=_round_of):
+        unt = [str(x) for x in ((_read_json(hp, {}) or {}).get("untouched") or [])]
+        if unt:
+            notes.append(f"r{_round_of(hp)} 직전 회차에 손대지 않은 글의 새 지적 {len(unt)}건: " + ", ".join(unt))
     for n in rounds:
         r, fs = res[n], found[n]
+        carry_why = {str(c.get("id")): str(c.get("why", "")) for c in (r.get("carry") or []) if isinstance(c, dict)}
         for x in hand[n].get("dropped", []):
             lines.append(f"r{n} 넘기지 않음 {x.get('id', '')}: {x.get('why', '')}")
         for i in r.get("remaining", []):
             f = fs.get(i, {})
             if n != last and resolved_later(n, f):
                 continue
-            lines.append(f"r{n} 남음 {i} [{f.get('kind', '')}] {f.get('target', '')}: {f.get('quote', '')}")
+            tail = f" ({carry_why[i]})" if carry_why.get(i) else ""
+            lines.append(f"r{n} 남음 {i} [{f.get('kind', '')}] {f.get('target', '')}: {f.get('quote', '')}{tail}")
         for i, why in (r.get("kept") or {}).items():
             f = fs.get(i, {})
             if n != last and resolved_later(n, f):
@@ -256,10 +335,12 @@ def run_report(doc: Path) -> int:
                 lines.append(f"r{n} 보존 확인 못 함 {cid}: {why}")
     if not lines:
         print(f"[편집 보고] 남은 지적 없음 (회차 {last})")
-        return 0
-    print(f"[편집 보고] 회차 {last}까지 남은 것 {len(lines)}줄")
-    for ln in lines:
-        print(ln)
+    else:
+        print(f"[편집 보고] 회차 {last}까지 남은 것 {len(lines)}줄")
+        for ln in lines:
+            print(ln)
+    for ln in notes:   # 기록만 — 남은 지적이 아니라 회차 사이 판정이 흔들렸는지 볼 참고
+        print(f"[참고] {ln}")
     return 0
 
 

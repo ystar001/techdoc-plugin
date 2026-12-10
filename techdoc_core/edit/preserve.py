@@ -18,6 +18,11 @@ _CAPTION_LABEL = re.compile(rf"{CAPTION_KINDS}\s*[\dA-Za-z]+[.\-][0-9A-Za-z.\-]*
 _REF_ID = re.compile(r"\[REF-[^\]]*\]")
 _SECTION_REF = re.compile(r"\d+(?:\.\d+)+\s*절")
 _CHAPTER_REF = re.compile(r"제\s*\d+\s*장")  # 「30장」(사진 30장)은 수치 — 「제N장」만 장 번호
+# 규칙·참고 id(`REF-020`·`QF-008`·`Q5-002`·`V87`) — 괄호 없이 적혀도 수치가 아니다(REF는 refs_in으로 따로 견준다)
+_RULE_ID = re.compile(r"(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]{0,4}-\d+[A-Za-z0-9.\-]*|[A-Z]{1,5}\d+[A-Za-z0-9]*)")
+# 줄(또는 글) 맨 앞의 차례 번호 `1. `·`2) ` — 줄 가운데 「1. 2.」는 그대로 센다
+_LINE_ORDINAL = re.compile(r"(?m)^[ \t]*\d{1,2}[.)](?=\s)")
+_CIRCLED = re.compile("[①-⑳]")  # ①~⑳
 # 숫자(천 단위 쉼표·소수) + 붙은 단위 묶음(% · 영문 단위 · 한글 단위 글자 이어진 만큼)
 _NUMBER = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(%|[A-Za-z]+|[가-힣]+)?")
 # 연도 — 「2024년」·인용 괄호의 「, 2020」은 수치로 세지 않는다
@@ -45,11 +50,13 @@ def numbers_in(text: str, *, exclude_years: bool = False) -> set[str]:
     같은 수치다. 한글은 단위 글자가 이어진 만큼을 한 단위로 본다(`30만원`≠`30억원`, `30시간`≠`30주`);
     단위 글자가 아닌 것(조사·어미, `1200이다`)은 뗀다. 애매한 「도」는 단위로 본다(거짓 위반이 거짓 통과보다 낫다).
     `1,200원`과 맨 `1200`은 다르다(단위를 잃음 — 보존 대조 위반, 인용 확인 fix는 `bare_values`로 값만 견줌).
-    장 번호(`제3장`)·절 번호(`1.2절`)·캡션 라벨 번호·REF 번호는 뺀다. 연도(`2024년`·`, 2020`)는 기본으로
+    장 번호(`제3장`)·절 번호(`1.2절`)·캡션 라벨 번호·REF 번호·규칙 id(`QF-008`·괄호 없는 `REF-020`)·
+    줄머리 차례 번호(`1. `·`2) `·`①`)는 뺀다. 연도(`2024년`·`, 2020`)는 기본으로
     센다(`2020년`→`2021년`은 위반) — fix 인용 확인처럼 필요한 곳만 `exclude_years=True`.
     """
     s = _REF_ID.sub(" ", text or "")
-    rxs = (_CAPTION_LABEL, _SECTION_REF, _CHAPTER_REF) + ((_YEAR,) if exclude_years else ())
+    rxs = (_CAPTION_LABEL, _SECTION_REF, _CHAPTER_REF, _RULE_ID, _LINE_ORDINAL, _CIRCLED) + (
+        (_YEAR,) if exclude_years else ())
     for rx in rxs:
         s = rx.sub(" ", s)
     out: set[str] = set()
@@ -116,18 +123,26 @@ def check_preserve(before: dict, after: dict, *, chart_numbers: set[str], chapte
     ② 사라진 수치는 고친 글 또는 도표 수치(`chart_numbers`, 값만 견줌)에 있다 — 같은 수치 문장을 하나
        지우는 것은 집합이 같아 통과. ③ 새 수치는 핵심요약을 되살렸고 같은 장 본문에 있을 때만.
     """
+    return [msg for msg, _tok in check_preserve_detail(before, after, chart_numbers=chart_numbers,
+                                                       chapter_text=chapter_text,
+                                                       summary_restored=summary_restored)]
+
+
+def check_preserve_detail(before: dict, after: dict, *, chart_numbers: set[str], chapter_text: str,
+                          summary_restored: bool) -> list[tuple[str, set[str]]]:
+    """`check_preserve`와 같되 위반마다 (까닭, 까닭이 된 REF·수치 정규형 집합) — 칸 단위 되돌림이 쓴다."""
     tb, ta = card_text(before), card_text(after)
-    out: list[str] = []
+    out: list[tuple[str, set[str]]] = []
     rb, ra = refs_in(tb), refs_in(ta)
     chapter_refs = refs_in(chapter_text)
     sum_after, rest_after = _summary_split(after)
     sum_refs, rest_refs = refs_in(sum_after), refs_in(rest_after)
     for r in sorted(rb - ra):
-        out.append(f"REF 사라짐: {r}")
+        out.append((f"REF 사라짐: {r}", {r}))
     for r in sorted(ra - rb):
         # 예외는 핵심요약 칸에 되살린 REF가 같은 장 본문에 있을 때뿐 — 다른 칸의 새 REF는 안 된다
         if not (summary_restored and r in chapter_refs and r in sum_refs and r not in rest_refs):
-            out.append(f"REF 새로 생김: {r}")
+            out.append((f"REF 새로 생김: {r}", {r}))
     nb, na = numbers_in(tb), numbers_in(ta)
     rest_nums = numbers_in(rest_after)
     sum_nums = numbers_in(sum_after)
@@ -139,14 +154,128 @@ def check_preserve(before: dict, after: dict, *, chart_numbers: set[str], chapte
         swapped = sorted(x for x in na - nb if bare_value(x) == bare_value(n))
         if swapped:
             accounted.update(swapped)
-            out.append(f"수치 단위 바뀜: {n} -> {swapped[0]}")
+            out.append((f"수치 단위 바뀜: {n} -> {swapped[0]}", {n, *swapped}))
         else:
-            out.append(f"수치 사라짐: {n}")
+            out.append((f"수치 사라짐: {n}", {n}))
     chapter_nums = numbers_in(chapter_text)
     for n in sorted(na - nb - accounted):
         if not (summary_restored and n in chapter_nums and n in sum_nums and n not in rest_nums):
-            out.append(f"수치 새로 생김: {n}")
+            out.append((f"수치 새로 생김: {n}", {n}))
     return out
+
+
+# ---------------------------------------------------------------- 글 잎(leaf) — 칸 단위 되돌림·고침 판정 (Task 8b)
+
+def _esc(key) -> str:
+    return str(key).replace("~", "~0").replace("/", "~1")
+
+
+def leaves(card) -> dict[str, str]:
+    """카드 JSON의 글 잎 `{JSON 포인터: 글}` — 글(str)만, 차례는 카드 그대로."""
+    out: dict[str, str] = {}
+
+    def walk(v, path: str) -> None:
+        if isinstance(v, str):
+            out[path] = v
+        elif isinstance(v, dict):
+            for k, x in v.items():
+                walk(x, f"{path}/{_esc(k)}")
+        elif isinstance(v, list):
+            for i, x in enumerate(v):
+                walk(x, f"{path}/{i}")
+    walk(card, "")
+    return out
+
+
+def _set_leaf(card, path: str, value: str) -> None:
+    keys = [k.replace("~1", "/").replace("~0", "~") for k in path.split("/")[1:]]
+    node = card
+    for k in keys[:-1]:
+        node = node[int(k)] if isinstance(node, list) else node[k]
+    last = keys[-1]
+    if isinstance(node, list):
+        node[int(last)] = value
+    else:
+        node[last] = value
+
+
+def _tokens_of(text: str) -> set[str]:
+    return refs_in(text) | numbers_in(text)
+
+
+def revert_fields(before: dict, after: dict, culprits: set[str]) -> tuple[dict, list[str]] | None:
+    """위반 까닭의 REF·수치를 (전에) 품었거나 (뒤에) 새로 품은, 백업과 달라진 글 잎만 백업 값으로 되돌린 카드와
+    되돌린 잎의 경로. 잎의 짜임(경로 집합)이 백업과 다르면 칸으로 가를 수 없어 None(카드 통째로 되돌린다)."""
+    lb, la = leaves(before), leaves(after)
+    if set(lb) != set(la):
+        return None
+    paths = [p for p in lb if lb[p] != la[p] and (_tokens_of(lb[p]) | _tokens_of(la[p])) & culprits]
+    if not paths:
+        return None
+    patched = json.loads(json.dumps(after, ensure_ascii=False))
+    for p in paths:
+        _set_leaf(patched, p, lb[p])
+    return patched, paths
+
+
+_SENT_END = re.compile(r"(?<=[.?!])\s+|\n+")
+
+
+def _sentences(text: str) -> list[tuple[int, int]]:
+    """문장 자리 (시작, 끝) — 경계는 `.`·`?`·`!` 뒤 빈칸, 줄바꿈, 잎 경계."""
+    spans: list[tuple[int, int]] = []
+    pos = 0
+    for m in _SENT_END.finditer(text):
+        spans.append((pos, m.start()))
+        pos = m.end()
+    spans.append((pos, len(text)))
+    return [(a, b) for a, b in spans if b > a]
+
+
+def quote_sentences(card: dict, quote: str) -> list[tuple[str, tuple[str, ...]]] | None:
+    """카드 글 잎에서 `quote`를 품은 문장(들) `[(잎 경로, (문장, …))]` — quote가 문장 경계를 넘으면 걸친 문장을 모두.
+    공백은 견주기 전에 하나로 접는다. 어느 잎에도 글자 그대로 없으면 None(잎에 걸치는 인용)."""
+    q = squash(quote)
+    if not q:
+        return None
+    found: list[tuple[str, tuple[str, ...]]] = []
+    for path, raw in leaves(card).items():
+        # 문장마다 접은 글을 빈칸 하나로 이어 붙인 위에서 quote 자리를 찾고, 그 자리에 걸친 문장들을 고른다
+        pieces = [squash(raw[a:b]) for a, b in _sentences(raw)]
+        pieces = [pc for pc in pieces if pc]
+        joined, starts = "", []
+        for pc in pieces:
+            starts.append(len(joined) + (1 if joined else 0))
+            joined = f"{joined} {pc}" if joined else pc
+        i = joined.find(q)
+        while i >= 0:
+            j = i + len(q)
+            hit = tuple(pieces[k] for k, st in enumerate(starts) if st < j and st + len(pieces[k]) > i)
+            if hit:
+                found.append((path, hit))
+            i = joined.find(q, i + 1)
+    return found or None
+
+
+_SEP = "\x00"
+
+
+def sentence_stream(card: dict) -> str:
+    """카드 모든 글 잎의 문장을 경계 표지로 이은 글 — 문장이 「그대로 남았는가」를 문장 단위로 견주는 데 쓴다
+    (덧붙여 고친 문장 「조건 + 옛 문장」이 옛 문장을 품어도 같은 문장으로 치지 않게)."""
+    parts: list[str] = []
+    for raw in leaves(card).values():
+        parts += [pc for pc in (squash(raw[a:b]) for a, b in _sentences(raw)) if pc]
+    return _SEP + _SEP.join(parts) + _SEP
+
+
+def sentences_kept(stream: str, pieces: tuple[str, ...]) -> bool:
+    """`pieces`(이어진 문장들)가 `sentence_stream` 글에 같은 문장으로 그대로 있는가."""
+    return (_SEP + _SEP.join(pieces) + _SEP) in stream
+
+
+def squash(s: str) -> str:
+    return re.sub(r"\s+", " ", s or "").strip()
 
 
 def chart_numbers_of(out_dir: Path, card_id: str) -> set[str]:
@@ -183,21 +312,6 @@ def chapter_text_of(cards: dict[str, dict], card_id: str) -> str:
     """같은 장(카드 id 첫 마디가 같은) 다른 카드들의 글."""
     ch = chapter_of(card_id)
     return "\n".join(card_text(c) for cid, c in cards.items() if cid != card_id and chapter_of(cid) == ch)
-
-
-def latest_backup(out_dir: Path, card_id: str) -> Path | None:
-    """`cards/_backup/<id>_card_<시각>_*.json` 중 이름(시각)이 가장 늦은 것."""
-    d = Path(out_dir) / "cards" / "_backup"
-    found = sorted(d.glob(f"{card_id}_card_*.json")) if d.is_dir() else []
-    return found[-1] if found else None
-
-
-def restore_backup(out_dir: Path, card_id: str) -> bool:
-    b = latest_backup(out_dir, card_id)
-    if b is None:
-        return False
-    shutil.copyfile(b, Path(out_dir) / "cards" / f"{card_id}_card.json")
-    return True
 
 
 def edit_backup_path(out_dir: Path, card_id: str, round_no: int) -> Path:

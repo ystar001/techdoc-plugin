@@ -12,6 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from techdoc_core.constants import CAPTION_KINDS
 from techdoc_core.edit import EDIT_DIR
 from techdoc_core.edit.inventory import card_figures, card_summaries
 from techdoc_core.edit.preserve import bare_value, bare_values, card_text, numbers_in
@@ -92,6 +93,22 @@ def coverage_targets(out_dir: Path, round_no: int, cards: dict[str, dict]) -> li
     return list(cards)
 
 
+_CAPTION_NO = re.compile(rf"{CAPTION_KINDS}\s*[\dA-Za-z][0-9A-Za-z.\-]*")
+
+
+def _caption_judged(card: dict, name: str, labels: set[str]) -> bool:
+    """카드 `figures[i]`·`diagrams[i]` 칸 도표를 독자에게 보이는 캡션 번호(「그림 C1.2-1」)로 판정했는가 —
+    판정 라벨이 캡션 번호 꼴이고 그 칸의 캡션에 글자 그대로 있으면 덮은 것으로 본다(Task 8b)."""
+    m = re.fullmatch(r"(figures|diagrams)\[(\d+)\]", name)
+    if not m:
+        return False
+    items = card.get(m.group(1)) or []
+    i = int(m.group(2))
+    cap = _squash(str(items[i].get("caption") or "")) if i < len(items) and isinstance(items[i], dict) else ""
+    return any(_CAPTION_NO.fullmatch(_squash(lb)) and re.search(
+        rf"(?<![0-9A-Za-z.\-]){re.escape(_squash(lb))}(?![0-9A-Za-z\-]|\.\d)", cap) for lb in labels if cap)
+
+
 def missing_coverage(review: EditReview, cards: dict[str, dict], targets: list[str]) -> list[str]:
     """훑음에서 빠진 `카드 id·도표` 줄 목록 — 대상 `targets`는 디스크 카드에서 정한다(coverage_targets)."""
     ids = targets
@@ -103,7 +120,7 @@ def missing_coverage(review: EditReview, cards: dict[str, dict], targets: list[s
         if card is None:
             continue
         for name in card_figures(card):
-            if (cid, name) not in figs:
+            if (cid, name) not in figs and not _caption_judged(card, name, {lb for c, lb in figs if c == cid}):
                 out.append(f"{cid}·{name}")
         for _s in card_summaries({**card, "card_id": cid}):
             if cid not in sums:
