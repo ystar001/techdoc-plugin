@@ -14,7 +14,7 @@ reviewer subagent가 판단하고 writer subagent가 외과적으로 수정합�
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 
-승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `-o` 출력 폴더(없으면 `--input` 파일이 있는 폴더).
+승인된 최신 기획서(`plan/기획서.md` + 사용자 승인 도장)가 있어야 이 명령을 진행한다. `$OUTPUT_DIR` = `--input`이 가리키는 출력 폴더(옛 standard 원고 파일을 주었으면 그 파일이 있는 폴더)이고, 이 명령의 모든 산출(검토 JSON·`edit/`·고친 카드)도 그 폴더에 쓴다 — `-o`는 생략하면 `$OUTPUT_DIR`과 같고, `--input`과 다른 폴더를 주면 멈추고 사용자에게 어느 쪽인지 묻는다.
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
@@ -29,7 +29,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage review
 - `--input PATH` (필수) — 출력 폴더(카드 꼴 `cards/*_card.json`, 작성 산출 정본 — 검증 V-62). 옛 standard 원고 폴더면 그 안의 `document_draft.json`·`document_final.json` 파일도 받는다(읽기·고치기만, 아래 「옛 standard 원고」 분기)
 - `--refs FILE` (필수, reference_list.json)
 - `--domain tech|market|policy|consistency|design|prose` (기본: tech — design은 디자인 검토 캡처·qc 실측을 입력으로, `prompts/design_review.md` · prose는 편집 검토, 아래 「편집 검토 갈래」)
-- `-o DIR` (기본: `$CLAUDE_PROJECT_DIR/output`)
+- `-o DIR` (기본: `--input` 출력 폴더 = `$OUTPUT_DIR` — 위 0단계)
 
 ## 서브에이전트 브리프 조립 (원칙 주입, F103·요구 R1-1)
 
@@ -64,6 +64,8 @@ python -m scripts.compile_brief --receipt --run "$OUTPUT_DIR" --target "$CARD_ID
 ## 편집 검토 갈래 (`--domain prose`, v1.14)
 
 편집자 눈으로 다섯 결함 — 도표 설명이 도표를 글로 옮김(`figure`) · 풀지 않은 용어(`term`) · 제작 과정 낱말(`production_word`) · 한 개념 여러 낱말(`variant`) · 핵심요약에서 빠진 조건(`summary_condition`) — 만 찾아 고친다. 지시문은 `prompts/review_prose.md`, 에이전트는 기존 reviewer·writer다. 내용을 바꾸는 단계(작성·분야 검토·별첨)가 다 끝난 뒤에 돌린다.
+
+위 0단계 기획 게이트는 이 갈래에도 똑같이 걸린다(편집 검토도 내용 단계다 — 게이트가 막으면 ①로 가지 않는다).
 
 이 갈래는 아래 「실행 흐름」을 쓰지 않는다 — 품질 지표(0), 관점별 사람 검토 규칙(0-1), 기획 발췌(0-2), 세 물음 판정과 그 꼴 검사를 하지 않는다. 문장 관점의 사람 검토 규칙은 편집 검토에 맡기지 않고 지금처럼 「검토 관점 없음」으로 보고한다(설계 4.2). 판정은 전용 산출(`edit/edit_review_r<N>.json`)과 전용 확인(`scripts.edit_check`)으로 한다. 편집 검토는 웹을 검색하지 않고, 사실·수치·REF를 바꾸지 않으며, 글을 줄이거나 늘리지 않는다.
 
@@ -100,10 +102,13 @@ python -m scripts.compile_brief --run "$OUTPUT_DIR" --stage review --perspective
 독자 용어 목록: $OUTPUT_DIR/edit/reader_terms.json (없으면 「없음」)
 KeyRef: $OUTPUT_DIR/KeyRef/
 단계 규칙 묶음: {brief_path} (위 compile 출력 첫 줄)
+직전 회차 넘김(N≥2만): $OUTPUT_DIR/edit/edit_result_r<N-1>.json 의 carry 목록 전문 (1회차면 「없음」)
+1회차 판정(N≥2만): $OUTPUT_DIR/edit/edit_review_r1.json (1회차면 「없음」)
 출력: $OUTPUT_DIR/edit/parts/r1_A.json
 
 참조 프롬프트: prompts/review_prose.md, _shared/data_boundary.md
 작업: review_prose.md의 다섯 결함 판정 — 모든 도표·모든 핵심요약 판정, 웹 검색 없음.
+      (N≥2: review_prose.md 「두 모드」의 2회차 범위 — 고친 자리 확인·carry 다시 판정·도표·핵심요약 판정)
 끝 보고: brief_id · 출력 경로 · 판정·지적 수
 ```
 
@@ -114,11 +119,11 @@ cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.compile_brief --receipt --run "$OUTPUT_DIR" --target "review-prose" --stage review --perspective prose --brief-id "$BRIEF_ID"
 ```
 
-- 묶음 파일을 합쳐 판정 파일 하나를 만든다 — `inputs`의 해시는 디스크의 카드 파일에서 다시 잰다(`$N` = 회차):
+- 묶음 파일을 합쳐 판정 파일 하나를 만든다 — `inputs`의 해시는 디스크의 카드 파일에서 다시 잰다(`$N` = 회차). 한글 출력이 Windows 콘솔(cp949)에서 깨지지 않게 `PYTHONUTF8=1`을 붙여 돌린다:
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
-python - "$OUTPUT_DIR" "$N" <<'PY'
+PYTHONUTF8=1 python - "$OUTPUT_DIR" "$N" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
 out, n = Path(sys.argv[1]), int(sys.argv[2])
@@ -155,7 +160,7 @@ cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --review
 ```
 
-- **종료 0**: 넘길 지적이 `edit/handoff_r<N>.json`(`findings`)에 있다. 인용이 카드 글에 글자 그대로 없거나 `fix`가 원고에 없는 수치를 더하는 지적은 `dropped`로 빠진다(끝 보고에 싣는다). 넘길 지적이 0건이면 스크립트가 빈 결과 `edit/edit_result_r<N>.json`을 쓰고 이 회차는 끝 — ⑦로 간다.
+- **종료 0**: 넘길 지적이 `edit/handoff_r<N>.json`(`findings`)에 있다. 인용이 카드 글에 글자 그대로 없거나 `fix`가 원고에 없는 수치를 더하는 지적은 `dropped`로 빠진다(끝 보고에 싣는다). 넘길 지적이 0건이면 스크립트가 빈 결과 `edit/edit_result_r<N>.json`을 쓰고 이 회차는 끝 — ⑦로 간다. 2회차부터는 인용이 직전 회차 백업 카드에 그대로 있고(1회차에 손대지 않은 글) 직전 `carry` 자리도 아닌 지적의 id를 handoff의 `untouched`에 기록만 한다 — 진짜 결함일 수 있어 빼지 않고, ⑦ 보고가 그 수를 한 줄로 알린다.
 - **종료 1**: 판정에 빠진 `카드 id·도표`(또는 `카드 id·핵심요약`)가 한 줄씩 나온다. **빠진 것만** 그 카드 묶음의 reviewer에게 다시 판정하게 해 보충 파일 `edit/parts/r<N>_<묶음 글자>2.json`(지적 머리도 `A2` 꼴)에 쓰게 하고, 위 합치기를 다시 돌린 뒤 ②를 다시 돌린다.
 - **종료 4**: 판정 파일 꼴이 틀렸다 — 오류 줄을 그 reviewer에게 보여 다시 쓰게 한다.
 
@@ -168,14 +173,16 @@ cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --backup
 ```
 
-- writer 브리프는 위 「서브에이전트 브리프 조립」 그대로(틀 `prompts/briefs/write.md`, compile `--stage write`, 고친 카드마다 영수증). `handoff_r<N>.json`의 지적을 카드별로 묶어, 카드가 많으면 writer 1~3개에 나눠 한 메시지에서 부른다. 그 카드를 처음 쓴 호출이 아닌 **새 writer 호출**이다.
+- writer 브리프는 위 「서브에이전트 브리프 조립」 그대로(틀 `prompts/briefs/write.md`, compile `--stage write`, 고친 카드마다 영수증)다. 다만 틀 `briefs/write.md`의 끝 기준(qc 막음 0·세 물음 「예」·도표 설명 규칙 전반)은 이 갈래에 쓰지 않는다 — 끝 기준은 넘겨받은 지적의 문장만 고침·보존 규칙 지킴·고치지 않은 지적(kept)은 까닭이다(검토 쪽 ①과 같은 꼴, 고침 규칙은 `prompts/section_revise.md` 「편집 지적 고침」).
+- 독자 용어 목록(`edit/reader_terms.json`)이 없으면 writer 호출 꼴에 「없음」이라 적어 넘긴다. prose 갈래는 독자 용어 목록을 만들지 않는다 — 만드는 곳은 `/techdoc-write`다.
+- `handoff_r<N>.json`의 지적을 카드별로 묶어, 카드가 많으면 writer 1~3개에 나눠 한 메시지에서 부른다. 그 카드를 처음 쓴 호출이 아닌 **새 writer 호출**이다.
 
 ```
 [writer-edit]
 모드: revise (편집 지적 고침)
 대상 카드와 지적: C2.1 — A-01, A-02 / C2.2 — A-03, A-04, A-05 (handoff_r<N>.json의 지적 전문을 그대로 넘김)
 대상 카드 파일: $OUTPUT_DIR/cards/<카드 ID>_card.json
-독자 용어 목록: $OUTPUT_DIR/edit/reader_terms.json
+독자 용어 목록: $OUTPUT_DIR/edit/reader_terms.json (없으면 「없음」)
 기획서: $OUTPUT_DIR/plan/기획서.md (8절 용어표)
 KeyRef: $OUTPUT_DIR/KeyRef/
 
@@ -195,12 +202,16 @@ cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --after
 ```
 
-- 결과 `edit/edit_result_r<N>.json` `{fixed, kept, retry, remaining, restored, unverified}`. 회차 백업과 견줘 고친 카드의 REF가 사라지거나 생겼거나, 사라진 수치가 카드·차트 명세에 남지 않았으면 스크립트가 그 카드를 회차 백업으로 되돌리고 `retry`(1회차)나 `remaining`(이미 한 번 되돌린 카드·마지막 회차)에 싣는다.
+- 결과 `edit/edit_result_r<N>.json` `{fixed, kept, retry, remaining, restored, unverified, after_hashes, carry}`.
+- **고침 판정**: 회차 백업 카드에서 지적 quote를 품은 문장을 찾아, 그 문장이 지금 카드에 같은 문장으로 그대로 남았으면 안 고침, 아니면 `fixed`다 — 용어 풀이·요약 조건을 덧붙인 고침도 `fixed`. 스크립트는 문장이 바뀌었는지만 본다: 잘못 고친 것(지우기만 한 것 포함)을 가려내는 일은 다음 회차 검토자 몫이다.
+- **되돌림**: 회차 백업과 견줘 REF가 사라지거나 생겼거나, 사라진 수치가 카드·차트 명세에 남지 않았으면 위반이다. 스크립트는 먼저 백업과 달라졌고 위반 수치·REF를 품은 글 칸(JSON 경로)만 백업 값으로 되돌리고, 그래도 위반이거나 칸 짜임이 바뀌었으면 카드 통째로 되돌린다 — `restored[카드 id] = {"scope": "fields"|"card", "paths": [...], "why": [...]}`. 되돌린 칸에 걸린 지적만 `retry`(되돌린 적 없는 카드·마지막 회차 아님)나 `remaining`(직전 회차에 되돌린 카드·마지막 회차)로 가고, 같은 카드의 다른 칸 고침은 그대로 남는다.
+- **`remaining`의 뜻**(회차와 무관): 지적 자리의 문장이 그대로이고 kept도 아님 — 되돌림·보존 확인 못 함(`unverified`, 회차 백업 없음) 포함.
+- **`carry`**: kept·remaining·retry 지적마다 `{id, target, kind, quote, fix, status, why}`(kept는 작성자 까닭, remaining은 「문장 그대로」·「되돌림: …」·「보존 확인 못 함」). 다음 회차 reviewer에게 넘기는 입력이다(빈 결과에도 `"carry": []`).
 - 종료 0 = 남은 것 없음 · 종료 3 = `retry`나 `remaining`이 있음 · 종료 4 = `handoff` 파일을 읽지 못함.
 
 ### ⑥ 2회차 — 고친 카드만 다시
 
-1회차 결과에 `fixed`나 `retry`가 있으면 `N=2`로 ①~⑤를 한 번 더 돈다. 2회차 검토 대상은 1회차에 지적을 넘긴 카드다(`edit_check --review`가 훑음 대상으로 삼는 카드와 같다 — 고친 카드와 되돌린 `retry` 카드가 여기 든다). reviewer 하나(묶음 글자 `A`, 「전체 낱말 검토자 있음: 아니오」)로 부르고, 1회차의 `kept_r1.json`을 함께 넘긴다. 1회차 결과에 `fixed`·`retry`가 없으면 2회차를 돌지 않는다. 3회차는 없다.
+1회차에 넘긴 지적이 있으면(결과에 `fixed`·`kept`·`retry`·`remaining` 가운데 하나라도) `N=2`로 ①~⑤를 한 번 더 돈다. 2회차 검토 대상은 1회차에 지적을 넘긴 카드다(`edit_check --review`가 훑음 대상으로 삼는 카드와 같다 — 고친 카드와 되돌린 `retry` 카드가 여기 든다). reviewer 하나(묶음 글자 `A`, 「전체 낱말 검토자 있음: 아니오」)로 부르고, ① 호출 꼴대로 `edit_result_r1.json`의 `carry`와 1회차 판정 파일 `edit_review_r1.json` 경로를 함께 넘긴다. 마지막 회차가 아니므로 1회차의 `remaining`·`kept` 지적은 이렇게 2회차 검토자에게 넘겨 다시 판정받는다(kept는 까닭이 맞지 않을 때만 다시 지적, remaining은 다시 판정). 1회차 결과가 빈 결과(넘길 지적 0건)면 2회차를 돌지 않는다. 3회차는 없다 — 마지막 회차의 `remaining`·`kept`는 ⑦에서 사용자에게 보고한다.
 
 ### ⑦ 남은 지적 보고 — 렌더는 막지 않는다
 

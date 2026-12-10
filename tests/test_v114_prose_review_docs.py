@@ -161,3 +161,61 @@ def test_variant_fix_scope_whole_card():
 def test_write_cmd_reader_terms_check_requires_file():
     t = _read(WRITE_CMD)
     assert "is_file()" in t and "독자 용어 목록 없음" in t
+
+
+# ---------------------------------------------------------------- v1.14 Task 8b — 측정 결함 문구
+
+def _t(rel):
+    return (PLUGIN / rel).read_text(encoding="utf-8")
+
+
+def _branch_8b():
+    m = re.search(r"^## 편집 검토 갈래.*?(?=^## |\Z)", _t("commands/techdoc-review.md"), re.S | re.M)
+    assert m
+    return m.group(0)
+
+
+def test_cmd_writer_call_terms_and_end_criteria():
+    b = _branch_8b()
+    w = b.split("[writer-edit]", 1)[1].split("```", 1)[0]
+    assert "독자 용어 목록: $OUTPUT_DIR/edit/reader_terms.json (없으면 「없음」)" in w
+    assert "prose 갈래는 독자 용어 목록을 만들지 않는다" in b and "/techdoc-write" in b      # 8
+    assert "briefs/write.md" in b and "끝 기준" in b                                        # 9
+    assert "넘겨받은 지적의 문장만 고침" in b
+
+
+def test_cmd_rounds_remaining_carry():
+    b = _branch_8b()
+    assert "지적 자리의 문장이 그대로이고 kept도 아님" in b                                 # 5
+    assert "회차와 무관" in b
+    assert "carry" in b and "edit_result_r<N-1>.json" in b                                 # 6
+    assert "edit_review_r1.json" in b and "untouched" in b                                 # 7
+    assert "지우기만" in b                                                                  # 4 한계
+    assert '"scope"' in b or "scope" in b                                                  # 3
+
+
+def test_cmd_gate_and_output_dir():
+    t = _t("commands/techdoc-review.md")
+    b = _branch_8b()
+    assert "0단계 기획 게이트" in b                                                         # 13
+    assert "`$OUTPUT_DIR` = `--input`" in t
+    assert "PYTHONUTF8=1 python -" in b                                                    # 14
+
+
+def test_reviewer_agent_input_has_edit_output():
+    t = _t("agents/techdoc-reviewer.md")
+    args = t.split("## 입력 인자", 1)[1].split("###", 1)[0]
+    assert "edit/edit_review_r<N>.json" in args                                            # 11
+
+
+def test_review_prose_ambiguities():
+    t = _t("prompts/review_prose.md")
+    assert "다섯 결함 밖의 지적은 내지 않는다" in t                                          # 12
+    assert "그림 Cx-y" in t
+    assert "도표를 가리키지 않아도" in t
+    assert "가리킬 것이 없으면" in t
+    assert "읽는 차례" in t and "핵심요약이 본문보다 앞" in t
+    assert "카드 제목·절 제목" in t
+    assert "이번 자료" in t and "이번에 연" in t and "이번 기에" in t
+    assert "1회차와 달리 보는 까닭" in t                                                    # 7
+    assert "carry" in t and "다시 판정" in t                                                # 6
