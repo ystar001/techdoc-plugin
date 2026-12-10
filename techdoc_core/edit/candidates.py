@@ -172,8 +172,6 @@ _AFTER_PAREN = re.compile(r"^(?:\*\*|__)?\s?\((?!\s*(?:REF|그림|표|\d))[^()\n
 _BEFORE_PAREN = re.compile(r"[가-힣A-Za-z][^()\n]{1,60}\(\s*$")
 _DEF = re.compile(r"^(?:\*\*|__)?(?:이란|란|(?:이)?라(?:\s?함은|고\s?(?:한다|부른다|하는|부르는))"
                   r"|(?:은|는)\s[^.!?\n]{2,120}?\s?(?:말한다|뜻한다|가리킨다|일컫는다|이른다)"
-                  # 「X는 … N이다」 정의 문장(Task 8d) — 숫자 없는 한 문장, 「것이다·때문이다」 꼴은 아님
-                  r"|(?:은|는)\s[^.!?\n\d]{2,80}?(?<!것)(?<!때문)(?<!뿐)이다(?=[.!?]|\s*$)"
                   r"|\s*[—–:]\s)")  # noqa: RUF001 — 줄표(em·en)·쌍점
 _LATIN_ABBR = re.compile(r"[A-Za-z][A-Za-z0-9\-]*")
 _LATIN_PHRASE = re.compile(r"[A-Za-z][A-Za-z0-9\-]*(?:\s+[A-Za-z][A-Za-z0-9\-]*)+")
@@ -225,10 +223,44 @@ def _gloss_y(x: str, y: str) -> str:
     return y if " " in y and not _COND_END.search(y) else ""
 
 
+def _definition_heads() -> tuple[frozenset[str], frozenset[str]]:
+    """(정의 분류어, 평가 꾸밈말) — `bundles/core/dicts/definition_heads.json`. 읽지 못하면 빈 집합(「N이다」 꼴을
+    풀이로 보지 않을 뿐)."""
+    try:
+        from techdoc_core.bundles.loader import core_bundle_dir
+
+        data = json.loads((core_bundle_dir() / "dicts" / "definition_heads.json").read_text(encoding="utf-8"))
+        return (frozenset(str(h) for h in data.get("heads") or []),
+                frozenset(str(e) for e in data.get("evaluative") or []))
+    except (OSError, ValueError, AttributeError):
+        return frozenset(), frozenset()
+
+
+_DEF_HEADS, _EVALUATIVE = _definition_heads()
+# 「X는 … N이다」 정의 문장(Task 8d·리뷰) — N은 정의 분류어(값·지표·방법·상태…)만, 숫자 없는 한 문장, 끝 REF 허용
+_DEF_IDA = re.compile(
+    r"^(?:\*\*|__)?(?:은|는)\s([^.!?\n\d]{2,80}?)("
+    + "|".join(sorted((re.escape(h) for h in _DEF_HEADS), key=len, reverse=True) or ["(?!)"])
+    + r")이다(?:\s*\[[^\]\n]*REF-[^\]\n]*\])*\s*(?:[.!?]|$)")
+
+
+def _ida_definition(after: str) -> bool:
+    """「X는 … N이다」가 정의 문장인가 — N 바로 앞 낱말이 평가 꾸밈(「중요한」·「좋은」…)이면 평가 서술이라 아니다.
+    N이 앞 낱말에 붙은 합성어(「생육지표」)는 그 앞 낱말을 꾸밈으로 보지 않는다."""
+    m = _DEF_IDA.match(after)
+    if not m:
+        return False
+    lead = m.group(1)
+    if not lead.endswith((" ", "\t")):
+        return True
+    words = lead.split()
+    return not words or words[-1] not in _EVALUATIVE
+
+
 def _glossed(text: str, a: int, b: int) -> bool:
     """`text[a:b]`의 낱말이 그 자리에서 풀렸는가 — 뒤 괄호 풀이, 「풀이(낱말)」, 「~(이)란」·정의 문장·줄표."""
     before, after = text[:a], text[b:]
-    if _AFTER_PAREN.match(after) or _DEF.match(after):
+    if _AFTER_PAREN.match(after) or _DEF.match(after) or _ida_definition(after):
         return True
     return bool(_BEFORE_PAREN.search(before.rstrip("*_")) and re.match(r"\s*(?:\*\*|__)?\s*[),]", after))
 

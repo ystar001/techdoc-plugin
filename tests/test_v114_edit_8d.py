@@ -198,3 +198,62 @@ def test_v114_8d_review_notes_prior_knowledge_without_why(tmp_path):
     p = _cli(out, "--round", "1", "--review")
     assert p.returncode == 0, p.stdout + p.stderr
     assert "[참고]" in p.stdout and "사전 지식 안" in p.stdout and "1건" in p.stdout
+
+
+# ---------------------------------------------------------------- 리뷰 1회차 — 정의 꼴 분류어 한정
+
+def test_v114_8d_r1_evaluative_ida_not_gloss():
+    for s, term in (("NDVI는 중요한 지표이다.", "NDVI"), ("ET는 여름에 큰 편이다.", "ET"),
+                    ("위조점은 중요한 기준이다.", "위조점"), ("관비는 효과가 좋은 방법이다.", "관비")):
+        assert term_glossed_at_first(_c({"sec1": s}), term) is False, s
+
+
+def test_v114_8d_r1_content_definition_is_gloss():
+    for s, term in (("NDVI는 잎이 되비친 빛의 비율로 셈한 지표이다.", "NDVI"),
+                    ("위조점은 식물이 시들기 시작하는 물기 상태이다.", "위조점"),
+                    ("관비는 물에 비료를 섞어 주는 방법이다 [REF-001].", "관비")):
+        assert term_glossed_at_first(_c({"sec1": s}), term) is True, s
+
+
+def test_v114_8d_r1_everyday_definition_not_late_gloss():
+    t = _t(_c({"sec1": "작물을 심는다. 작물은 사람이 기르는 식물이다."}))
+    assert "작물" not in t
+
+
+# ---------------------------------------------------------------- 리뷰 1회차 — 검토자 해소는 같은 용어로
+
+def test_v114_8d_r1_reviewer_resolved_same_term_only(tmp_path):
+    out = _out(tmp_path, {"1.1": _c({"sec1": "NDVI와 LAI를 함께 본다."})}, plan=False)
+    f = _f("A-01", "NDVI와 LAI를 함께 본다.", kind="term")
+    _review(out, terms=[{"card_id": "1.1", "term": "LAI", "verdict": "풀이 없음"}], findings=[f])
+    _w(out / "edit" / "handoff_r1.json", {"findings": [f], "dropped": []})
+    _w(out / "edit" / "edit_result_r1.json", {"fixed": [], "kept": {}, "retry": [], "remaining": ["A-01"],
+                                              "restored": {}, "unverified": {}, "carry": []})
+    _review(out, n=2, terms=[{"card_id": "1.1", "term": "NDVI", "verdict": "풀림"}])
+    _w(out / "edit" / "handoff_r2.json", {"findings": [], "dropped": []})
+    _w(out / "edit" / "edit_result_r2.json", {"fixed": [], "kept": {}, "retry": [], "remaining": [],
+                                              "restored": {}, "unverified": {}, "carry": []})
+    p = _cli(out, "--report")
+    assert "r1 남음 A-01" in p.stdout and "검토자 해소" not in p.stdout, p.stdout
+
+
+# ---------------------------------------------------------------- 리뷰 1회차 — 대장 견주기·낱말 판정
+
+def test_v114_8d_r1_ledger_violation_spacing_folded(tmp_path):
+    from techdoc_core.edit.review_file import EditReview, ledger_violations
+    from techdoc_core.terms import Rejected, Term, TermBook
+
+    book = TermBook(terms={"의미 검색": Term(term="의미 검색", meaning="뜻으로 찾는 검색",
+                                             rejected=[Rejected(word="시맨틱 서치")])})
+    rv = EditReview(round=1, variants=[
+        {"group": ["의미검색", "뜻 검색"], "verdict": "같은 개념", "standard": "의미검색"},
+        {"group": ["시맨틱서치", "뜻 찾기"], "verdict": "같은 개념", "standard": "시맨틱서치"}])
+    assert len(ledger_violations(rv, book)) == 1   # 붙여 쓴 대장 용어는 통과, 붙여 쓴 버린 말은 거부
+    assert ledger_violations(rv, book, skip={"시맨틱 서치"}) == []
+
+
+def test_v114_8d_r1_term_words_single_word_ending_da():
+    from techdoc_core.edit.review_file import term_words_of
+
+    assert term_words_of({"quote": "바다", "target": "1.1"}, None) == ["바다"]
+    assert term_words_of({"quote": "물을 준다", "target": "1.1"}, None) == []

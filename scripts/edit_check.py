@@ -86,8 +86,9 @@ def run_review(doc: Path, round_no: int) -> int:
             print(line)
         return 1
     from techdoc_core.edit.candidates import ledger_book
+    from techdoc_core.edit.review_file import ledger_skip_words
 
-    bad = ledger_violations(review, ledger_book(doc))
+    bad = ledger_violations(review, ledger_book(doc), ledger_skip_words(standard_mode=not cards))
     if bad:
         print(f"[대장 어김] {len(bad)}건 — 여러 낱말 표준은 용어 대장(기획서 8절 용어표) 용어로:")
         for line in bad:
@@ -414,11 +415,23 @@ def run_report(doc: Path) -> int:
             (str(j.get("card_id", "")), re.sub(r"\s+", "", str(j.get("term", ""))))
             for j in data.get("terms") or [] if isinstance(j, dict) and j.get("verdict") == "풀림" and j.get("term")}
 
+    from techdoc_core.edit.review_file import EditReview, term_words_of
+
+    def _review_of(n: int):
+        try:
+            return EditReview.model_validate(_read_json(d / f"edit_review_r{n}.json", None))
+        except ValidationError:
+            return None
+
+    reviews = {n: _review_of(n) for n in rounds}
+
     def reviewer_resolved(n: int, f: dict) -> bool:
+        """지적 용어(그 회차 판정으로 정함)와 같은 카드·같은 용어(띄어쓰기 접음)의 뒤 회차 「풀림」만 인정한다."""
         if f.get("kind") != "term":
             return False
-        tg, q = str(f.get("target", "")), re.sub(r"\s+", "", str(f.get("quote", "")))
-        return any(c == tg and t in q for m, spots in glossed_later.items() if m > n for c, t in spots)
+        tg = str(f.get("target", ""))
+        words = {re.sub(r"\s+", "", w) for w in term_words_of(f, reviews.get(n))}
+        return any(c == tg and t in words for m, spots in glossed_later.items() if m > n for c, t in spots)
 
     last = rounds[-1]
     lines: list[str] = []

@@ -212,27 +212,39 @@ def glossed_disagreements(review: EditReview, cands: dict | None) -> int:
     return sum(1 for j in review.terms if j.verdict == "풀림" and (j.card_id, _tkey(j.term)) in unglossed)
 
 
-def ledger_violations(review: EditReview, book) -> list[str]:
+def ledger_violations(review: EditReview, book, skip: set[str] | frozenset[str] = frozenset()) -> list[str]:
     """여러 낱말 「같은 개념」 판정의 표준 낱말이 용어 대장을 어긴 줄(Task 8d) — 묶음에 대장 표준 용어가 있는데
     `standard`가 그 용어가 아님, 또는 `standard`가 대장이 버린 꼴(뜻 한정 없는 버릴 동의어). 대장이 없으면 빈 목록.
-    낱말은 띄어쓰기를 접어 견준다(「의미검색」도 대장 용어 「의미 검색」의 자리)."""
+    낱말은 띄어쓰기를 접어 견준다(「의미검색」도 대장 용어 「의미 검색」의 자리). `skip`은 V93과 같게 버린 말에서
+    빼는 낱말(standard 모드 외래어 변형 — `ledger_skip_words`)."""
     if book is None:
         return []
     terms = {_tkey(t): t for t in book.terms}
-    rejected = {_tkey(r.word): t.term for t in book.terms.values() for r in t.rejected if not r.only_in_sense}
+    rejected = {_tkey(r.word): t.term for t in book.terms.values() for r in t.rejected
+                if not r.only_in_sense and r.word not in skip}
     out: list[str] = []
     for j in review.variants:
         if j.verdict != "같은 개념":
             continue
         words = "/".join(w for w in dict.fromkeys(j.group) if w)
         led = list(dict.fromkeys(terms[_tkey(w)] for w in j.group if _tkey(w) in terms))
-        if led and j.standard not in led:
+        std = _tkey(j.standard)
+        if led and std not in {_tkey(t) for t in led}:
             out.append(f"여러 낱말·{words} — 묶음에 용어 대장 표준 용어 「{'」·「'.join(led)}」가 있는데 "
                        f"standard가 「{j.standard}」(대장 용어를 표준으로)")
-        elif _tkey(j.standard) in rejected and j.standard not in led:
+        elif not led and std in rejected:
             out.append(f"여러 낱말·{words} — standard 「{j.standard}」는 용어 대장이 버린 꼴"
-                       f"(표준 「{rejected[_tkey(j.standard)]}」)")
+                       f"(표준 「{rejected[std]}」)")
     return out
+
+
+def ledger_skip_words(standard_mode: bool) -> set[str]:
+    """V93이 버린 말 대조에서 빼는 낱말 — V93의 `_ledger_skip_words`를 그대로 부른다(standard 모드만 외래어 변형)."""
+    from types import SimpleNamespace
+
+    from techdoc_core.qc.gates.terms import _ledger_skip_words
+
+    return _ledger_skip_words(SimpleNamespace(standard=object() if standard_mode else None))
 
 
 def prior_knowledge_without_why(review: EditReview) -> int:
@@ -250,7 +262,8 @@ def term_words_of(finding: dict, review: EditReview | None) -> list[str]:
                  and j.verdict in TERM_FAULTS and _tkey(j.term) and _tkey(j.term) in q]
     if not words:
         raw = _squash(str(finding.get("quote", "")))
-        if raw and len(raw) <= 20 and not re.search(r"[.!?]$|다$", raw):
+        sentence = bool(re.search(r"[.!?]$", raw)) or (len(raw.split()) >= 2 and raw.endswith("다"))
+        if raw and len(raw) <= 20 and not sentence:
             words = [raw]
     return list(dict.fromkeys(words))
 
