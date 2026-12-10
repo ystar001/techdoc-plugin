@@ -29,15 +29,15 @@ def _empty_state() -> dict:
     }
 
 
-def scan_completed_stages(output_dir: Path) -> set[str]:
+def scan_completed_stages(output_dir: Path, state: dict | None = None) -> set[str]:
     """output_dir의 산출물로 완료된 단계 집합 (F9-ii) — 단계마다 `done.stage_done`(런타임 판정과 같은 함수).
 
-    건너뜀(검토 도메인 없음·별첨 요청 없음)은 완료로 세지 않는다. 판정할 state가 없으므로 도메인·별첨 요청이
-    필요한 단계는 init_state가 config로 가려 준다. render는 시작 기록이 없어 디스크만으로는 완료로 보지 않는다."""
+    건너뜀(검토 도메인 없음·별첨 요청 없음)은 완료로 세지 않는다. 검토·별첨 판정은 `state["config"]`의
+    도메인·별첨 요청이 필요하다(없으면 건너뜀으로 봄). render는 시작 기록이 없어 디스크만으로는 완료로 보지 않는다."""
     out = Path(output_dir)
     done: set[str] = set()
     for stage in STAGE_ORDER:
-        ok, why = stage_done(out, stage, {})
+        ok, why = stage_done(out, stage, state or {})
         if ok and not why.startswith("건너뜀"):
             done.add(stage)
     return done
@@ -66,7 +66,7 @@ def init_state(
     if not wants_deepdive:
         stages["deepdive"] = "skipped"
     if resume_from_disk:
-        for s in scan_completed_stages(output_dir):
+        for s in scan_completed_stages(output_dir, {"config": config}):
             if stages.get(s) == "pending":
                 stages[s] = "completed"
     state["stages"] = stages

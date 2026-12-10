@@ -22,7 +22,6 @@ LEGACY_STAGES = {
     "write_A": "write", "write_B": "write", "write_C": "write",
 }
 
-# 단계 → 부르는 명령 (러너·반복 지시문이 쓴다). outline·quality는 러너가 직접 한다.
 _OK = (True, "")
 
 
@@ -108,6 +107,9 @@ def _write_done(out: Path, state: dict) -> tuple[bool, str]:
         if not files:
             missing.append(ch)
             continue
+        overview = cards_dir / f"{ch}_card.json"  # 장 개요 카드(writer 규약) — 있으면 읽혀야 함
+        if overview.is_file():
+            files.append(overview)
         for f in files:
             if _read_json(f) is None:
                 return False, f"카드 {f.name[: -len('_card.json')]}을 JSON으로 읽지 못함"
@@ -178,13 +180,19 @@ def _edit_done(out: Path, state: dict) -> tuple[bool, str]:
     return False, f"편집 검토가 끝나지 않음(상태 {st})"
 
 
+def _stamped(out: Path, ext: str) -> list[Path]:
+    """`scripts/render.py` 이름 꼴 `<제목>_<12자리 시각>.<ext>`만 — README 같은 다른 파일을 결과로 세지 않는다."""
+    pat = re.compile(rf"_\d{{12}}\.{ext}$")
+    return sorted(f for f in out.glob(f"*.{ext}") if pat.search(f.name))
+
+
 # 렌더 형식 → 결과 파일들 (`scripts/render.py`가 쓰는 이름). 파일 이름에 시각이 붙는 형식은 출력 폴더 바로 아래를 훑는다.
 RENDER_OUTPUTS: dict[str, Callable[[Path], list[Path]]] = {
     "webbook": lambda out: [out / "render" / "webbook" / "index.html"],
-    "html": lambda out: sorted(out.glob("*.html")),
-    "pdf": lambda out: sorted(out.glob("*.pdf")),
-    "docx": lambda out: sorted(out.glob("*.docx")),
-    "md": lambda out: sorted(out.glob("*.md")),
+    "html": lambda out: _stamped(out, "html"),
+    "pdf": lambda out: _stamped(out, "pdf"),
+    "docx": lambda out: _stamped(out, "docx"),
+    "md": lambda out: _stamped(out, "md"),
 }
 
 

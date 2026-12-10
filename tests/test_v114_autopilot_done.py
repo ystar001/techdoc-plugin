@@ -187,7 +187,8 @@ def test_scan_uses_stage_done(tmp_path, monkeypatch):
     # 옛 판정 삭제 — reviews/*.md만으로는 검토 완료가 아니다
     (tmp_path / "reviews").mkdir()
     (tmp_path / "reviews" / "tech.md").write_text("x", encoding="utf-8")
-    assert "review" not in scan_completed_stages(tmp_path) or done.stage_done(tmp_path, "review", {})[0]
+    assert "review" not in scan_completed_stages(tmp_path)
+    assert "review" not in scan_completed_stages(tmp_path, {"config": {"domain": "tech"}})  # 검토 JSON 없음
 
 
 def test_init_state_eight_stages_and_resume(tmp_path):
@@ -206,3 +207,43 @@ def test_pick_next_chunk_linear():
     assert pick_next_chunk(st) == "research"
     st["stages"].update(research="completed", write="completed", review="skipped", deepdive="skipped")
     assert pick_next_chunk(st) == "edit"
+
+
+def test_scan_review_with_domain_and_valid_json(tmp_path, monkeypatch):
+    _j(tmp_path / "domain_review_tech.json", {"sections": []})
+    monkeypatch.setattr("scripts.review_rules.check_review_json", lambda *a, **k: 0)
+    assert "review" in scan_completed_stages(tmp_path, {"config": {"domain": "tech"}})
+    assert "review" not in scan_completed_stages(tmp_path)  # state 없으면 건너뜀 — 완료로 세지 않음
+
+
+def test_init_state_resume_marks_review_and_deepdive(tmp_path, monkeypatch):
+    _j(tmp_path / "domain_review_tech.json", {})
+    _j(tmp_path / "cards" / "A.1.L1_card.json", {})
+    _j(tmp_path / "writer_state.json", {"appendices": [{"id": "A.1", "source_card_id": "1.1.1"}]})
+    monkeypatch.setattr("scripts.review_rules.check_review_json", lambda *a, **k: 0)
+    st = init_state(tmp_path, "T", {"domain": "tech", "deep_dive_auto": 1}, resume_from_disk=True)
+    assert st["stages"]["review"] == "completed"
+    assert st["stages"]["deepdive"] == "completed"
+
+
+def test_unreadable_chapter_overview_card_not_done(tmp_path):
+    _outline(tmp_path, ("1",))
+    _j(tmp_path / "cards" / "1.1.1_card.json", {})
+    (tmp_path / "cards" / "1_card.json").write_text("{깨짐", encoding="utf-8")
+    ok, why = done.stage_done(tmp_path, "write", {})
+    assert not ok and "1" in why
+
+
+def test_render_name_pattern_ignores_other_files(tmp_path, monkeypatch):
+    _fake_formats(monkeypatch, ("md",))
+    (tmp_path / "README.md").write_text("x", encoding="utf-8")
+    state = {"stage_started": {"render": 0.0}}
+    assert not done.stage_done(tmp_path, "render", state)[0]
+    (tmp_path / "보고서_202601010000.md").write_text("x", encoding="utf-8")
+    assert done.stage_done(tmp_path, "render", state)[0]
+
+
+def test_legacy_stage_name_routes_to_new_stage(tmp_path):
+    _j(tmp_path / "reference_list.json", {"refs": []})
+    ok, why = done.stage_done(tmp_path, "research_A", {})
+    assert not ok and "REF" in why

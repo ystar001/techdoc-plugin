@@ -7,8 +7,8 @@ status ∈ {pending, in_progress, completed, skipped, failed}.
   outline → research → write → review → deepdive → edit → quality → render
 
 단계 규칙 묶음(v1.13 k11, 설계 G.2): 서브에이전트를 부르는 chunk(조사·작성·검토·별첨)는 `chunk_brief`로 그 단계의
-brief를 얻는다. compile은 같은 규칙 묶음이면 같은 파일·같은 brief_id를 돌려주므로 한 실행의 chunk들(여러 wake-up의 chunk가
-같은 brief를 다시 쓴다. (여기서 wake-up을 건너도)같은 brief를 다시 쓴다. 규칙 파일이 실행 중에 바뀌면 새 해시의 brief가 생긴다(qc PLG-brief가
+brief를 얻는다. compile은 같은 규칙 묶음이면 같은 파일·같은 brief_id를 돌려주므로 wake-up을 건너도 같은 brief를 다시 쓴다.
+규칙 파일이 실행 중에 바뀌면 새 해시의 brief가 생긴다(qc PLG-brief가
 「낡은 규칙으로 씀」으로 가른다).
 """
 
