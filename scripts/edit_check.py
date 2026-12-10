@@ -164,7 +164,8 @@ def run_after(doc: Path, round_no: int) -> int:
     (공백 접음) 남아 있으면 안 고침, 아니면 고침 — 덧붙여 고친 것(용어 풀이·요약 조건)도 고침이다. 잘못 고친 것을
     가리는 일은 다음 회차 검토자 몫이다. term 지적은 문장이 그대로여도 그 용어의 첫 자리 앞(같은 문장 포함)에 풀이 꼴이
     새로 생겼으면 고침이다(Task 8d — 후보 추출의 `glossed_at_first`와 같은 판정). 고치기 전보다 카드의 용어 대장 표준
-    용어 건수가 줄면 [알림] 한 줄(막지 않음). `remaining` = 지적 자리의 문장이 그대로이고 kept도 아님(되돌림·보존 확인
+    용어 건수가 줄면 [알림] 한 줄(막지 않음). 편집 전에 그 REF가 없던 문장에 REF가 붙으면 `[알림] 근거 새로 붙음`
+    (결과 `ref_attached`, Task 8f — 막지 않음). `remaining` = 지적 자리의 문장이 그대로이고 kept도 아님(되돌림·보존 확인
     못 함 포함) — 회차와 무관. `carry` = kept·remaining·retry 지적 전문과 까닭,
     그리고 그 회차 handoff의 dropped(`status: dropped`, 뺀 까닭) — 다음 회차 검토자 입력.
     """
@@ -305,6 +306,11 @@ def run_after(doc: Path, round_no: int) -> int:
             why[i] = "되돌림: " + "; ".join(bad)
 
     ledger_notes = _ledger_drops(ledger_book(doc) if befores else None, befores, cards)
+    from techdoc_core.edit.preserve import refs_newly_attached
+
+    # 근거 새로 붙음(Task 8f) — 편집 전에 그 REF가 없던 문장에 붙은 REF. 막지 않는다(발췌로 지지되는 옮김도 있다)
+    ref_attached = [{"card_id": cid, "ref": r, "sentence": sent}
+                    for cid, before in befores.items() for r, sent in refs_newly_attached(before, cards.get(cid) or {})]
     ids = [str(f["id"]) for f in findings]
     fixed = [i for i in ids if status.get(i) == "fixed"]
     kept = {i: why[i] for i in ids if status.get(i) == "kept"}
@@ -322,7 +328,7 @@ def run_after(doc: Path, round_no: int) -> int:
         if cf.is_file():
             after_hashes[cid] = hashlib.sha256(cf.read_bytes()).hexdigest()
     result = {"fixed": fixed, "kept": kept, "retry": retry, "remaining": remaining, "restored": restored,
-              "unverified": unverified, "after_hashes": after_hashes, "carry": carry}
+              "unverified": unverified, "after_hashes": after_hashes, "carry": carry, "ref_attached": ref_attached}
     out = doc / EDIT_DIR / f"edit_result_r{round_no}.json"
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[고침 확인] 고침 {len(fixed)} · kept {len(kept)} · 재시도 {len(retry)} · 남음 {len(remaining)}"
@@ -332,6 +338,8 @@ def run_after(doc: Path, round_no: int) -> int:
         print(f"  되돌림 {cid} ({where}): " + "; ".join(r["why"]))
     for ln in ledger_notes:   # 막지 않는다 — 정당한 삭제일 수 있다
         print(f"[알림] {ln}")
+    for x in ref_attached:   # 막지 않는다 — 그 문장 내용이 그 REF 발췌에 있는지 다음 회차 검토자·사용자가 본다
+        print(f"[알림] 근거 새로 붙음: {x['card_id']} {x['ref']} — {x['sentence'][:30]}")
     return 3 if (retry or remaining) else 0
 
 
@@ -527,6 +535,10 @@ def run_report(doc: Path) -> int:
         print(f"[뒤 회차 해소] {len(settled)}건: " + ", ".join(settled))
     if resolved:   # 남은 지적이 아니다 — 뒤 회차 검토자가 「풀림」으로 판정했다
         print(f"[검토자 해소] {len(resolved)}건: " + ", ".join(resolved))
+    attached = {n: len(res[n].get("ref_attached") or []) for n in rounds}
+    if any(attached.values()):   # 기록만 — 지운 문장의 근거를 다른 문장에 옮겨 붙인 자리(Task 8f)
+        print(f"[참고] 근거 새로 붙음 {sum(attached.values())}건 ("
+              + " · ".join(f"r{n} {c}" for n, c in attached.items() if c) + ") — 그 문장 내용이 REF 발췌에 있는지 확인")
     for ln in notes:   # 기록만 — 남은 지적이 아니라 회차 사이 판정이 흔들렸는지 볼 참고
         print(f"[참고] {ln}")
     return 0
