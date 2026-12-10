@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 # 시작 인자 중 config에 저장하는 키(명령 문서 인자표와 같은 뜻)
@@ -15,9 +16,9 @@ START_ARG_KEYS = ("toc", "domain", "style", "depth", "ref", "no_deep_dive")
 
 LOOP_PROMPT = """techdoc autopilot loop iteration for output directory: {output_dir}
 
-1. python -m scripts.autopilot_step --doc "{output_dir}" 를 실행한다(플러그인 폴더에서).
+1. cd "${{CLAUDE_PLUGIN_ROOT}}" 한 뒤 python -m scripts.autopilot_step --doc "{output_dir}" 를 실행한다.
 2. stdout JSON의 status를 읽는다.
-   - "run": command 값의 슬래시 명령을 그대로 실제 실행한다. 그 명령이 사용자 확인을 물으면 기본값으로 진행한다.
+   - "run": command 값의 슬래시 명령을 그대로 실제 실행한다(여러 줄이면 줄마다 차례로 실행). 그 명령이 사용자 확인을 물으면 기본값으로 진행한다.
      기획 승인 명령은 어떤 경우에도 실행하지 않는다(승인은 사용자 전용). 명령이 끝나면(성공·실패 무관) ScheduleWakeup
      delaySeconds=60, reason="techdoc autopilot continuation".
    - "continue": ScheduleWakeup delaySeconds=next_wake_up_seconds, reason="techdoc autopilot continuation".
@@ -48,8 +49,15 @@ def deepdive_targets(out_dir: Path, config: dict) -> list[str]:
     found: list[str] = []
     for f in sorted(cards.glob("*_card.json")) if cards.is_dir() else []:
         data = _read_json(f)
-        if isinstance(data, dict) and data.get("importance") == "high":
-            found.append(str(data.get("id") or f.name[: -len("_card.json")]))
+        if not isinstance(data, dict) or data.get("importance") != "high":
+            continue
+        cid = str(data.get("card_id") or f.name[: -len("_card.json")])
+        # 별첨 대상은 tech·project 본문 카드뿐 — 제품·장 개요·별첨(A.n) 카드는 /techdoc-deepdive가 거부한다
+        if data.get("type") not in ("tech", "project") or re.match(r"^A\.\d+", cid):
+            continue
+        parent = str(data.get("parent_id") or "") or cid  # 분할 카드(X.L1·X.L2)는 부모 id로 한 번만
+        if parent not in found:
+            found.append(parent)
     return found[:n]
 
 
@@ -69,7 +77,7 @@ def _refs_args(refs) -> list[str]:
     if not refs:
         return []
     items = [refs] if isinstance(refs, str) else list(refs)
-    return [f"--ref {_q(r)}" if " " in str(r) else f"--ref {r}" for r in items]
+    return [f"--ref {_q(r)}" for r in items]
 
 
 def stage_command(stage: str, out_dir: Path, config: dict) -> str | None:

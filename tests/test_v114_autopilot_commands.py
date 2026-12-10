@@ -48,7 +48,7 @@ def test_cli_flags_match_command_doc():
     assert (parser_flags - CLI_ONLY) == (_flags(_hint("techdoc-autopilot")) - DOC_ONLY)
 
 
-CFG = {"domain": "market", "style": "개조식", "depth": "deep", "ref": ["url:https://example.org/a"],
+CFG = {"domain": "market", "style": "개조식", "depth": "deep", "ref": ["url:https://example.org/a?x=1&y=2"],
        "deep_dive": "T1.1", "push_notion_parent_page": "pg123", "export_wiki_vault": "/v/ault"}
 
 
@@ -60,8 +60,7 @@ def test_stage_command_flags_exist(stage, tmp_path):
         name = line.split()[0].lstrip("/")
         assert (CMD_DIR / f"{name}.md").is_file(), name
         hint = _hint(name)
-        for f in _flags(line):
-            assert f in hint, (name, f)
+        assert _flags(line) <= _flags(hint), (name, _flags(line) - _flags(hint))
         assert "--group" not in line
         assert "-o " in line or "--doc" in line
 
@@ -75,7 +74,7 @@ def test_stage_command_shapes(tmp_path):
     out = tmp_path / "o"
     assert commands.stage_command("research", out, CFG).startswith("/techdoc-research --outline ")
     assert "--depth deep" in commands.stage_command("research", out, CFG)
-    assert "--ref url:https://example.org/a" in commands.stage_command("research", out, CFG)
+    assert '--ref "url:https://example.org/a?x=1&y=2"' in commands.stage_command("research", out, CFG)
     assert "--style 개조식" in commands.stage_command("write", out, CFG)
     assert "--domain market" in commands.stage_command("review", out, CFG)
     assert "--domain prose" in commands.stage_command("edit", out, CFG)
@@ -97,12 +96,24 @@ def test_deepdive_next_target_and_no_deep_dive(tmp_path):
     assert commands.stage_command("deepdive", tmp_path, {"deep_dive": "T1.1"}) is None  # 다 끝남
 
 
-def test_deepdive_auto_picks_high_importance(tmp_path):
+def _card(cards, cid, **kw):
+    (cards / f"{cid}_card.json").write_text(
+        json.dumps({"card_id": cid, "importance": "high", **kw}), encoding="utf-8")
+
+
+def test_deepdive_auto_card_shape(tmp_path):
     cards = tmp_path / "cards"
     cards.mkdir()
-    for cid, imp in (("T1.1", "low"), ("T1.2", "high"), ("T1.3", "high")):
-        (cards / f"{cid}_card.json").write_text(json.dumps({"id": cid, "importance": imp}), encoding="utf-8")
-    assert commands.deepdive_targets(tmp_path, {"deep_dive_auto": 1}) == ["T1.2"]
+    _card(cards, "T1.1", type="tech", importance="low")        # 중요도 낮음
+    _card(cards, "T1.2", type="tech")                          # 대상
+    _card(cards, "T1.3", type="product")                       # 제품 — 거부됨
+    _card(cards, "C1", type="")                                # 장 개요
+    _card(cards, "A.1.L1", type="tech")                        # 별첨
+    _card(cards, "T1.4.L1", type="project", parent_id="T1.4")  # 분할 카드
+    _card(cards, "T1.4.L2", type="project", parent_id="T1.4")
+    _card(cards, "T1.5", type="tech")
+    assert commands.deepdive_targets(tmp_path, {"deep_dive_auto": 5}) == ["T1.2", "T1.4", "T1.5"]
+    assert commands.deepdive_targets(tmp_path, {"deep_dive_auto": 2}) == ["T1.2", "T1.4"]
 
 
 def test_config_saves_start_args(tmp_path, approved_plan, capsys):
@@ -133,6 +144,7 @@ def test_loop_prompt_single_source(tmp_path, capsys):
     assert ap_cli.main(["--loop-prompt", "--doc", str(tmp_path)]) == 0
     printed = capsys.readouterr().out
     assert printed.strip() == commands.LOOP_PROMPT.format(output_dir=tmp_path.resolve()).strip()
+    assert "여러 줄이면 줄마다" in printed and "CLAUDE_PLUGIN_ROOT" in printed
     assert "autopilot_step" in printed and '"run"' in printed and "ScheduleWakeup" in printed
     assert "approve" not in commands.LOOP_PROMPT  # 승인 명령을 부르는 글자 없음(승인은 사용자 전용)
     assert not (tmp_path / "autopilot_state.json").exists()

@@ -32,10 +32,10 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 
 ```bash
 cd "${CLAUDE_PLUGIN_ROOT}"
-python -m scripts.autopilot "<title>" --doc "$OUT" --resume-from-disk --print-loop-prompt
+python -m scripts.autopilot "<title>" --doc "$OUT" --resume-from-disk [--domain tech|market|policy --style … --depth … --ref …] --print-loop-prompt
 ```
 
-`scan_completed_stages`가 `draft_outline.json`(outline)·`reference_list.json`(merge_research)·`research_*.json`(research_A/B/C)·`cards/*_card.json`(write_*)·`reviews/*.md`(review)·`document_final.json`(render)를 검사해 해당 stage를 `completed`로 표시한다. 산출물이 없는 stage는 `pending`을 유지하므로, autopilot은 중단 지점부터 이어서 처리한다. (결정론적·LLM 호출 0회)
+`scan_completed_stages`가 단계별 산출물(목차 `draft_outline.json`·조사 `reference_list.json`과 KeyRef·작성 `cards/` 카드·검토 `domain_review_<도메인>.json`·별첨 카드·편집 검토 상태·렌더 결과)을 `scripts/autopilot/done.py`의 완료 조건으로 판정해 완료된 단계를 `completed`로 표시한다. 산출물이 없는 단계는 `pending`을 유지하므로 중단 지점부터 이어서 처리한다. **시작 인자(`--domain`·`--style`·`--depth`·`--ref`·`--deep-dive*`·`--push-notion`·`--export-wiki` 등)는 새 state에 저장되므로 원래 실행 때와 같게 다시 준다** — 안 주면 검토(도메인 없음)·별첨이 건너뛰어진다. (결정론적·LLM 호출 0회)
 
 ```bash
 OUT="${OUTPUT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}/output}"   # 절대 경로(변수가 비면 지금 폴더 — 플러그인 폴더면 경로를 채워 넣는다)
