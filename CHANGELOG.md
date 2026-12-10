@@ -6,6 +6,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+이 판(v1.14, 작성 중) 한 줄 요약 — 편집 검토, 자율 모드가 실제로 일하게.
+
+### Fixed (v1.14 — 자율 모드)
+
+- **v1.13.0까지 자율 모드(`/techdoc-autopilot`)는 단계 이름만 돌고 보고서를 만들지 않았다 — 이제 단계마다 실제 명령을 내보내고 산출물로 완료를 판정한다(사용자 결정 D3)** — 이전에는 wake-up이 단계를 「완료」로 표시할 뿐 조사·작성·검토·렌더 명령을 내보내지 않아, 끝까지 돌아도 카드·보고서 파일이 생기지 않았다. 고친 것: ① 단계 여덟 `outline → research → write → review → deepdive → edit → quality → render`(새 `scripts/autopilot/done.py` `STAGE_ORDER`)와 단계별 산출물 완료 조건(`stage_done`) — 완료는 세션의 「했다」가 아니라 디스크 산출물로만 정한다. ② 새 `scripts/autopilot/commands.py` — 시작 인자(`--toc`·`--domain`·`--style`·`--depth`·`--ref`·`--no-deep-dive` 등)를 상태 config에 저장하고 단계마다 실행할 슬래시 명령(`stage_command`)을 만들며, 반복 지시문(`LOOP_PROMPT`)은 한 곳. ③ 러너가 「내보내고, 다음 wake-up에 산출물로 판정」 — JSON `status: run`(`command`·`attempt`), 같은 단계를 3번 판정했는데 산출물이 안 나오면 **8번째 트리거 `stage_failures_exceeded`**로 멈춤(`MAX_STAGE_ATTEMPTS = 3`). ④ `halt_reason`이 남아 있으면 아무것도 내보내지 않음, 상태 파일이 없으면 `state_corruption`(완료로 보지 않음), 실행 중 기획서 낡음은 상태에 기록하고 종료 5. ⑤ `autopilot_state.json` schema 0.1.0 → 0.2.0 — 옛 상태는 `autopilot_state.v0.1.bak.json`으로 백업한 뒤 디스크 산출물로 다시 판정. ⑥ 새 `scripts/autopilot/control.py resume` — halt_reason·정지 깃발·잠금을 지우고 멈춘 단계의 실패 수를 0으로 돌려 산출물로 다시 판정, `status`가 단계별 실패 수·멈춤 까닭을 보임. 기획 승인은 사용자 전용이라 자율 모드는 승인 명령을 내보내지 않는다. 문서: `/techdoc-autopilot`·`-status`·`-resume` 명령 문서, CLAUDE.md 8절, README 두 곳. 시험 `tests/test_plan_pipeline.py::test_r_plan_autopilot_trigger_count_8`(옛 `..._count_7`의 이름·문서 단언을 여덟으로) 외 `tests/test_v114_autopilot*.py`
+
+### Added (v1.14 — 편집 검토)
+
+- (자리 — 편집 검토 항목은 Task 13에서 자세히 적는다)
+
 ## [1.13.0] - 2026-12-08
 
 이 판 한 줄 요약 — 글 품질: 분량은 기록만·품질 세 물음(결정 E35), 단계 규칙 주입·전달 영수증(k11), 근거 대조 V107·V108·확인 수준(k9), 검토 세 물음·검출 V109·V110·V95·V94(q4), 게이트 107 → 112종. 다시 재기 측정 결과는 `docs/superpowers/verification/REPORT-v1.13.md`.

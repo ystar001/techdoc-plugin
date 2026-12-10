@@ -234,6 +234,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── export_wiki.py                                   # ⭐ v1.1.0
 │   ├── autopilot/                                       # v1.3.0 (autopilot_step·preflight가 사용)
 │   │   ├── state.py  triggers.py  chunks.py  notify.py  runner.py
+│   │   ├── done.py  commands.py                       # v1.14 단계 여덟·산출물 완료 조건 / 단계 명령·반복 지시문
 │   │   └── control.py                                   # v1.12.1 stop·status — `python -m scripts.autopilot.control`
 │   └── wiki/                                            # ⭐ v1.1.0 신규
 │       ├── markers.py      frontmatter.py
@@ -792,7 +793,7 @@ name: 점적관개
 ```
 
 - 기획서 `output/plan/기획서.md`를 손으로 고치면 승인이 낡아(`stale`) 하위 단계가 다시 막힌다 → `/techdoc-plan --revise --why "…"` → 다시 승인.
-- **autopilot**: 승인된 기획서가 없으면 시작하지 않는다(`halt_reason: plan_not_approved`). 실행 중 기획서가 바뀌면 7번째 트리거 `plan_stale`로 멈춘다.
+- **autopilot**: 승인된 기획서가 없으면 시작하지 않는다(`halt_reason: plan_not_approved`). 실행 중 기획서가 바뀌면 7번째 트리거 `plan_stale`로 멈추고, 같은 단계가 3번 판정까지 산출물이 안 나오면 8번째 `stage_failures_exceeded`로 멈춘다.
 - **기존 출력 폴더(기획서 없음)**: 내용 단계가 막히고 이전 안내가 나온다 — `python -m scripts.plan_gate migrate --doc ./output` (먼저 「이전하면 승인 전까지 렌더·내보내기도 막힌다 — 되돌리려면 plan/ 삭제」를 알리고 멈춤 → 사용자 확인 뒤 `--yes`. 제목·장·장 메모·조사 현황·기존 형식만 옮긴 골격, 판단 칸은 비움 · 카드·KeyRef 무변경) → `/techdoc-plan --from-existing` → 사용자가 승인.
 - **검토·사후 대조**: `/techdoc-review`는 장마다 기획서 발췌(메시지·주장·시각 계획)를 reviewer에게 주고, 메시지가 실제로 말해졌는지는 reviewer가 판정한다(`nature: 답`). 렌더 뒤 qc **V104**(경고)가 기획 장이 결과물에 있는지·장별 계획 시각 수 대비 실제·덱 흐름 대응 장·판 수준을 구조로만 대조하고, 기획 밖 내용은 자르지 않고 「기획 개정 또는 별첨」으로 알린다.
 - **3분 점검**: `/techdoc-demo`는 승인된 기획서 fixture를 동봉해 전체 게이트(`plan: approved rev1`)로 렌더한다.
@@ -1089,7 +1090,7 @@ techdoc_auto: true
 | | `/techdoc-deepdive` | **별첨 개별** ⭐ | 10~15분 |
 | **Wiki** ⭐ | `/techdoc-export-wiki` | LLM Wiki 변환·누적 | 1~2분 |
 | **Notion** ⭐ | `/techdoc-export-notion` (v1.2.0) | TechDoc 보고서 → Notion publish (페이지 계층 + KeyRef DB) | 30초~3분 |
-| **Autopilot** ⭐ | `/techdoc-autopilot` (v1.3.0) | 자율 모드 보고서 생성 (walk-away). deepdive(별첨) chunk 자동 처리(`--deep-dive-auto N`)·`--resume-from-disk` 중반 재개(기존 산출물 스캔). v1.12부터 승인된 기획서 없으면 시작 거부(`plan_not_approved`)·7번째 트리거 `plan_stale` | 1.5~2.5h |
+| **Autopilot** ⭐ | `/techdoc-autopilot` (v1.3.0) | 자율 모드 보고서 생성 (walk-away). 단계 여덟(outline·research·write·review·deepdive·edit·quality·render)을 실제 명령으로 내보내고 산출물로 완료 판정(v1.13.0까지는 단계 이름만 돌고 보고서를 만들지 않았음)·같은 단계 3번 실패면 멈춤(`stage_failures_exceeded`)·`--deep-dive-auto N`·`--resume-from-disk` 중반 재개(기존 산출물 스캔). v1.12부터 승인된 기획서 없으면 시작 거부(`plan_not_approved`)·트리거 8종(7번째 `plan_stale`, 8번째 `stage_failures_exceeded`) | 1.5~2.5h |
 | | `/techdoc-autopilot-status` | 진행 상태 조회 | 즉시 |
 | | `/techdoc-autopilot-stop` | graceful halt 요청 | 즉시 |
 | | `/techdoc-autopilot-resume` | halt 후 재개 (`--resume-from-disk` 지원) | 즉시 |
@@ -1458,27 +1459,30 @@ parent_page
 
 superpowers `/loop` dynamic mode 위에 동작. 매 wake-up마다:
 
-1. `autopilot_state.json` + `writer_state.json` 로드 · 기획 게이트(승인된 최신 기획서 — 없으면 `plan_not_approved` halt, v1.12 결정 E24)
-2. 7 safety 트리거 점검 → 위반 시 즉시 halt
-3. 다음 chunk 결정 (stage dependency graph)
-4. chunk 실행 (researcher/writer/reviewer subagent 또는 Python 호출)
-5. `check_quality` 자동 호출 → 결과를 state·log에 기록
-6. `ScheduleWakeup` 60s (immediate) 또는 1200s (rate limit signal)
+> **v1.13.0까지 자율 모드는 단계 이름만 돌고 보고서를 만들지 않았다.** v1.14부터 단계마다 실제 슬래시 명령을 내보내고, 완료는 세션의 「했다」가 아니라 디스크 산출물로만 정한다.
 
-### Chunk granularity — 섹션 그룹 단위
+1. `halt_reason`이 남아 있으면 아무것도 내보내지 않고 그 사유만 알린다(재개 명령이 지워야 함). 상태 파일이 없으면 `state_corruption`
+2. 기획 게이트(승인된 최신 기획서 — 없으면 `plan_not_approved`, 낡으면 `plan_stale`, v1.12 결정 E24)와 나머지 안전 트리거 점검 → 위반 시 즉시 halt
+3. 진행 중이던 단계가 있으면 **산출물로 완료 판정**(`scripts/autopilot/done.py`) — 완료면 다음 단계, 아니면 실패 수 +1로 같은 명령을 다시 내보냄, 3번째면 `stage_failures_exceeded` halt
+4. 다음 단계의 슬래시 명령을 JSON `command`로 내보냄(`scripts/autopilot/commands.py`). outline·quality는 러너가 직접 하고, 기획 승인 명령은 내보내지 않음(승인은 사용자 전용)
+5. `ScheduleWakeup` 60s(명령을 내보낸 뒤) 또는 `next_wake_up_seconds`
 
-| Chunk | 평균 소요 |
-|---|---|
-| `outline` | 30초~2분 |
-| `research_A·B·C` | 5~8분 |
-| `merge_research` | 1분 |
-| `write_A·B·C` | 10~15분 |
-| `review` | 5~8분 |
-| `render` | 2~5분 |
+### 단계 여덟과 완료 조건
 
-일반 보고서 ~10 wake-ups, 총 1.5~2.5h.
+| 단계 | 내보내는 것 | 완료 조건(산출물) |
+|---|---|---|
+| `outline` | 러너가 `plan_gate outline` | `draft_outline.json` |
+| `research` | `/techdoc-research` | `reference_list.json`의 REF마다 `KeyRef/<id>.md` |
+| `write` | `/techdoc-write` | 목차의 장마다 카드 파일 |
+| `review` | `/techdoc-review --domain <도메인>` | 도메인 검토 JSON 꼴 검사 통과(도메인 없으면 건너뜀) |
+| `deepdive` | `/techdoc-deepdive <카드>` | 대상마다 별첨 카드(요청 없으면 건너뜀) |
+| `edit` | `/techdoc-review --domain prose` | 편집 검토 상태 `done` |
+| `quality` | 러너가 `check_quality` | 품질 트리거에 안 걸림 |
+| `render` | `/techdoc-render`(+ 지정 시 Notion·wiki) | 기획서 3절 형식마다 이번 단계 뒤 결과 파일 |
 
-### 7 safety 트리거
+상태 파일은 schema `0.2.0` — 옛 상태(`0.1.0`)는 `autopilot_state.v0.1.bak.json`으로 백업한 뒤 산출물로 다시 판정한다.
+
+### 8 safety 트리거
 
 | 트리거 | 조건 |
 |---|---|
@@ -1488,9 +1492,10 @@ superpowers `/loop` dynamic mode 위에 동작. 매 wake-up마다:
 | `wall_clock_exceeded` | 시작 후 `--max-wall-clock` (기본 4h) 초과 |
 | `state_corruption` | writer_state·autopilot_state 파싱 실패 |
 | `manual_stop` | `$OUTPUT_DIR/autopilot.stop` 파일 존재 |
-| `plan_stale` | 실행 중 기획서가 승인판과 달라짐 — wake-up 앞과 chunk 작업 뒤에 검사 (v1.12-p6, 결정 E24) |
+| `plan_stale` | 실행 중 기획서가 승인판과 달라짐 — 매 wake-up 앞에서 검사 (v1.12-p6, 결정 E24) |
+| `stage_failures_exceeded` | 같은 단계가 3번 판정까지 산출물이 완료 조건에 못 미침 (v1.14) |
 
-승인된 최신 기획서가 없으면 autopilot은 **시작하지 않는다**(`halt_reason: plan_not_approved`, 종료 5 — 상태·잠금 파일도 안 만듦). autopilot은 인터뷰·승인을 할 수 없으므로 `/techdoc-plan` → 사용자가 `/techdoc-plan-approve`를 먼저 거친다. `plan_stale`로 멈췄으면 기획서 개정 → 재승인 뒤 `/techdoc-autopilot-resume`.
+승인된 최신 기획서가 없으면 autopilot은 **시작하지 않는다**(`halt_reason: plan_not_approved`, 종료 5 — 상태·잠금 파일도 안 만듦). autopilot은 인터뷰·승인을 할 수 없으므로 `/techdoc-plan` → 사용자가 `/techdoc-plan-approve`를 먼저 거친다. `plan_stale`로 멈췄으면 기획서 개정 → 재승인 뒤 `/techdoc-autopilot-resume`. `stage_failures_exceeded`로 멈췄으면 `/techdoc-autopilot-status`의 `halt detail`로 까닭을 보고 고친 뒤 `/techdoc-autopilot-resume` — 멈춘 단계의 실패 수가 0이 되고 산출물로 다시 판정한다.
 
 ### 사용 예
 

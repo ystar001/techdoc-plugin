@@ -10,7 +10,7 @@ argument-hint: "[--resume-from-disk] [-o OUTPUT]"
 
 # /techdoc-autopilot-resume
 
-`autopilot_state.halt_reason` 클리어 + `autopilot.stop` 삭제 후 /loop 재진입. `quality_fail`·`card_failures_exceeded`의 경우 사용자가 문제 해결(`/techdoc-rewrite` 등) 후 호출하길 권장.
+`autopilot_state.halt_reason` 클리어 + `autopilot.stop` 삭제 후 /loop 재진입. `quality_fail`·`card_failures_exceeded`의 경우 사용자가 문제 해결(`/techdoc-rewrite` 등) 후 호출하길 권장. `stage_failures_exceeded`(같은 단계 3번 실패)이면 `/techdoc-autopilot-status`의 `halt detail`로 까닭을 보고 고친 뒤 호출 — 멈춘 단계의 실패 수가 0이 되고 산출물로 다시 판정한다(그대로 호출하면 같은 단계를 처음부터 3번 더 시도).
 
 ## 0단계 — 기획 게이트 (결정 E24, 가장 먼저)
 

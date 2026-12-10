@@ -103,8 +103,8 @@ def test_r_plan_autopilot_refuses_and_halts_on_stale(tmp_path, capsys, approved_
         assert not pat.search(p.read_text(encoding="utf-8")), p.name
 
 
-def test_r_plan_autopilot_trigger_count_7(tmp_path, approved_plan):
-    """7번째 트리거 plan_stale 그대로(v1.14에서 8번째 stage_failures_exceeded가 뒤에 붙음)."""
+def test_r_plan_autopilot_trigger_count_8(tmp_path, approved_plan):
+    """트리거 여덟 — 7번째 plan_stale 그대로, v1.14에서 8번째 stage_failures_exceeded가 뒤에 붙음."""
     from scripts.autopilot import triggers
     from scripts.autopilot.state import init_state
 
@@ -117,10 +117,11 @@ def test_r_plan_autopilot_trigger_count_7(tmp_path, approved_plan):
     md.write_bytes(md.read_bytes() + b"\n")
     assert triggers.check_plan_stale(out) == "plan_stale"
     assert triggers.evaluate_all(state, out, None) == "plan_stale"
-    # 문서도 일곱 — 명령 문서 표·설명
+    # 문서도 여덟 — 명령 문서 표·설명
     doc = (PLUGIN / "commands" / "techdoc-autopilot.md").read_text(encoding="utf-8")
-    assert "## 자동 정지 트리거 (7)" in doc and "| `plan_stale` |" in doc
-    assert "7 safety 트리거" in doc.split("---", 2)[1]
+    assert "## 자동 정지 트리거 (8)" in doc and "| `plan_stale` |" in doc
+    assert "| `stage_failures_exceeded` |" in doc
+    assert "8 safety 트리거" in doc.split("---", 2)[1]
     assert "plan_not_approved" in doc
     resume = (PLUGIN / "commands" / "techdoc-autopilot-resume.md").read_text(encoding="utf-8")
     assert "plan_stale" in resume

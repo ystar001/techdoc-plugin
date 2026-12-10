@@ -10,7 +10,7 @@ argument-hint: "[-o OUTPUT]"
 
 # /techdoc-autopilot-status
 
-`autopilot_state.json`을 기반으로 진행률·stage별 상태·최근 quality·다음 예정 wake-up을 출력.
+`autopilot_state.json`을 기반으로 진행률·단계 여덟의 상태·단계별 실패(시도) 수·멈춤 사유와 까닭·마지막 wake-up·로그 경로를 출력.
 
 `$OUTPUT_DIR` = `-o` 출력 폴더의 **절대 경로**(기본 `$CLAUDE_PROJECT_DIR/output`, 상대 경로는 프로젝트 폴더 기준으로 바꿔 넣는다 — `$CLAUDE_PROJECT_DIR`가 비면 세션을 연 프로젝트 폴더의 절대 경로를 글자로 채운다).
 
@@ -18,6 +18,8 @@ argument-hint: "[-o OUTPUT]"
 cd "${CLAUDE_PLUGIN_ROOT}"
 python -m scripts.autopilot.control status --doc "$OUTPUT_DIR"
 ```
+
+출력 예: `progress: 3/8` 아래 단계별 한 줄(`v` 완료·`-` 건너뜀·`*` 진행 중·`.` 대기), 실패 수가 0 넘는 단계가 있으면 `failures: write 2`(3이면 멈춤 — `stage_failures_exceeded`), 멈췄으면 `halt:` 줄과 `halt detail:`(멈춘 단계·까닭), 끝에 `last wake-up`·`log`.
 
 - 종료 1: `autopilot_state.json` 없음 — autopilot이 시작된 적 없거나 다른 폴더.
 - 종료 4: 경로가 플러그인 설치 폴더 안으로 풀림 — 프로젝트 폴더 절대 경로로 다시 부른다.

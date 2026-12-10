@@ -1,5 +1,5 @@
 ---
-description: TechDoc 보고서를 자율 모드(walk-away)로 실행. /loop 기반 self-paced 에이전트. 매 wake-up 1 chunk (섹션 그룹) 처리. 7 safety 트리거(기획서 낡음 plan_stale 포함) + 이상 시 chat 알림. 승인된 기획서 없으면 시작 거부.
+description: TechDoc 보고서를 자율 모드(walk-away)로 실행. /loop 기반 self-paced 에이전트. 매 wake-up이 한 단계(여덟 단계)를 내보내고 다음 wake-up에 산출물로 완료를 판정. 8 safety 트리거(기획서 낡음 plan_stale·같은 단계 3번 실패 stage_failures_exceeded 포함) + 이상 시 chat 알림. 승인된 기획서 없으면 시작 거부.
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: "\"<title>\" [--toc FILE(기획 단계 재료일 뿐 — 장 구성은 승인된 기획서 6절)] [--domain tech|market|policy] [--style 서술형|개조식] [--depth quick|standard|deep] [--ref file:...|url:...|site:...] [--deep-dive-auto N] [--deep-dive <ids>] [--no-deep-dive] [--max-wall-clock 4h] [--max-warnings 10] [--notify anomalies_only|each-wake-up] [--push-notion <id>] [--export-wiki <vault>] [--resume-from-disk] [-o OUTPUT]"
 ---
@@ -23,9 +23,30 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 - 게이트를 끄는 플래그·환경 변수는 없다. 승인 도장은 사용자가 `/techdoc-plan-approve`를 직접 입력할 때만 찍힌다 — 이 명령과 서브에이전트는 승인을 실행하지 않고, 승인 토큰을 셈하거나 옮겨 적지 않는다(P0-14).
 - 승인 뒤 목차(`draft_outline.json`)는 `python -m scripts.plan_gate outline --doc <출력 폴더>`가 기획서 6절에서 만든다. 손으로 고친 목차는 낡음(`stale`)으로 거부되니 목차를 바꾸려면 기획서를 개정한다.
 
-`/techdoc`이 60~130분 동기 실행이라 사용자가 watching해야 하는 부담을 해소. autopilot은 매 wake-up마다 1 chunk(섹션 그룹)를 처리하고 다음 wake-up을 스스로 스케줄. 사용자는 walk-away 가능.
+`/techdoc`이 60~130분 동기 실행이라 사용자가 watching해야 하는 부담을 해소. autopilot은 매 wake-up마다 한 단계를 맡아 실제 슬래시 명령으로 내보내고 다음 wake-up을 스스로 스케줄. 사용자는 walk-away 가능.
 
-단계는 `outline → research → write → review → deepdive → edit → quality → render` 여덟이고 매 wake-up이 한 단계를 맡는다 — 실제로 실행할 슬래시 명령은 `autopilot_step`이 JSON `command`로 건넨다(`scripts/autopilot/commands.py`가 시작 인자를 반영해 만든다). **outline** chunk는 러너가 직접 `python -m scripts.plan_gate outline`으로 승인된 기획서 6절에서 목차를 파생하고 같은 wake-up에 다음 chunk로 넘어간다(`/techdoc-outline`을 부르지 않음). **deepdive(별첨)** chunk는 review와 render 사이에서 `--deep-dive-auto N`(또는 `--deep-dive <ids>`) 지정 시 `/techdoc-deepdive`로 자동 실행되며, 별첨 요청이 없으면 `skipped`되어 흐름이 그대로 render로 이어진다.
+> **v1.13.0까지 자율 모드는 단계 이름만 돌고 보고서를 만들지 않았다.** v1.14부터 단계마다 실제 명령을 내보내고, 완료는 세션의 「했다」가 아니라 디스크 산출물로만 정한다.
+
+단계는 `outline → research → write → review → deepdive → edit → quality → render` 여덟이고 매 wake-up이 한 단계를 맡는다(`scripts/autopilot/done.py`의 `STAGE_ORDER`) — 실제로 실행할 슬래시 명령은 `autopilot_step`이 JSON `command`로 건넨다(`scripts/autopilot/commands.py`가 시작 인자를 반영해 만든다). **outline** chunk는 러너가 직접 `python -m scripts.plan_gate outline`으로 승인된 기획서 6절에서 목차를 파생하고 같은 wake-up에 다음 chunk로 넘어간다(`/techdoc-outline`을 부르지 않음). **deepdive(별첨)** chunk는 review와 render 사이에서 `--deep-dive-auto N`(또는 `--deep-dive <ids>`) 지정 시 `/techdoc-deepdive`로 자동 실행되며, 별첨 요청이 없으면 `skipped`되어 흐름이 그대로 render로 이어진다.
+
+### 실행 규약 — 내보내고, 다음 wake-up이 산출물로 판정
+
+1. `run`을 받은 세션은 `command`(여러 줄이면 줄마다 차례로)를 실제로 실행한다. 단계는 `in_progress`로 기록되고 시작 시각이 남는다. 기획 승인 명령은 내보내지도 실행하지도 않는다(승인은 사용자 전용).
+2. 다음 wake-up은 진행 중 단계를 `done.stage_done`으로 판정한다. 완료면 `completed`·시도 수 0, 아니면 시도 수 +1로 같은 명령을 다시 내보낸다. 별첨 대상 하나가 끝나 남은 대상이 바뀌면 실패가 아니라 진척으로 보고 시도 수를 0으로 둔다.
+3. **같은 단계를 3번 판정했는데 산출물이 완료 조건에 못 미치면 멈춘다** — `halt_reason: stage_failures_exceeded`(`MAX_STAGE_ATTEMPTS = 3`), 멈춘 단계와 까닭은 `halt_stage`·`halt_detail`에 남는다.
+4. `halt_reason`이 남아 있으면 `autopilot_step`은 아무것도 내보내지 않고 그 사유만 되돌린다 — `/techdoc-autopilot-resume`이 지워야 다시 돈다. 상태 파일이 없으면 시작 전으로 보고 `state_corruption`으로 멈춘다(완료로 보지 않음).
+5. 상태 파일은 schema `0.2.0`이다. 옛 상태(`0.1.0`)는 `autopilot_state.v0.1.bak.json`으로 백업한 뒤 디스크 산출물로 단계를 다시 판정한다.
+
+| 단계 | 내보내는 것 | 완료 조건(산출물) |
+|---|---|---|
+| `outline` | 러너가 직접 `plan_gate outline` | `draft_outline.json` (덱 단독 기획서면 건너뜀) |
+| `research` | `/techdoc-research` | `reference_list.json`의 REF마다 `KeyRef/<id>.md` |
+| `write` | `/techdoc-write` | 목차의 장마다 카드 파일, 작성 중으로 남은 카드 0 |
+| `review` | `/techdoc-review --domain <도메인>` | 도메인 검토 JSON 꼴 검사 통과 (`--domain` 없으면 건너뜀) |
+| `deepdive` | `/techdoc-deepdive <카드>` (대상마다) | 대상마다 별첨 카드 (요청 없으면 건너뜀) |
+| `edit` | `/techdoc-review --domain prose` (편집 검토) | 편집 검토 상태 `done` |
+| `quality` | 러너가 직접 `check_quality` | 트리거 `quality_fail`·`quality_warn_exceeded`에 안 걸림 |
+| `render` | `/techdoc-render` (+ `--push-notion`·`--export-wiki` 지정 시 내보내기 명령) | 기획서 3절 형식마다 이번 단계 시작 뒤에 만든 결과 파일 |
 
 ## 사용법
 
@@ -81,7 +102,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 
 autopilot은 인터뷰도 승인도 할 수 없다(사용자 답이 필요하다). 그래서 승인된 최신 기획서가 없으면 **시작하지 않는다** — `python -m scripts.autopilot`은 상태·잠금 파일을 만들지 않고 stderr에 `halt_reason: plan_not_approved`와 `다음:` 줄을 낸 뒤 종료 5, 매 wake-up의 `autopilot_step`·러너도 같은 검사로 `{"status": "halt", "reason": "plan_not_approved"}`를 낸다. 사용자에게 `/techdoc-plan "<제목>"`(기획) → 사용자가 `/techdoc-plan-approve`(승인)를 안내하고 멈춘다. autopilot 코드와 이 명령은 승인을 부르지 않는다(P0-14 — lint가 고정).
 
-## 자동 정지 트리거 (7)
+## 자동 정지 트리거 (8)
 
 | 트리거 | 조건 |
 |---|---|
@@ -91,13 +112,14 @@ autopilot은 인터뷰도 승인도 할 수 없다(사용자 답이 필요하다
 | `wall_clock_exceeded` | 시작 후 `--max-wall-clock` 초과 |
 | `state_corruption` | `writer_state.json` 또는 `autopilot_state.json` parse 실패 |
 | `manual_stop` | `$OUTPUT_DIR/autopilot.stop` 파일 생성 |
-| `plan_stale` | 실행 중 기획서가 승인판과 달라짐(해시·판·`plan.json`·파생 목차) — wake-up 앞과 chunk 작업 뒤에 본다 |
+| `plan_stale` | 실행 중 기획서가 승인판과 달라짐(해시·판·`plan.json`·파생 목차) — 매 wake-up 앞에서 본다. 실행 중 낡음이면 상태에 `halt_reason`을 남기고 종료 5 |
+| `stage_failures_exceeded` | 같은 단계를 내보냈는데 3번 판정까지 산출물이 완료 조건에 못 미침 (`MAX_STAGE_ATTEMPTS = 3`) |
 
-halt 시 chat 알림 + state 보존. `/techdoc-autopilot-resume`으로 재개. `plan_stale`이면 재개 전에 기획서 개정(`/techdoc-plan --revise`) → 사용자가 다시 승인해야 한다 — 재개도 게이트를 다시 본다.
+halt 시 chat 알림 + state 보존. `/techdoc-autopilot-resume`으로 재개. `plan_stale`이면 재개 전에 기획서 개정(`/techdoc-plan --revise`) → 사용자가 다시 승인해야 한다 — 재개도 게이트를 다시 본다. `stage_failures_exceeded`이면 `/techdoc-autopilot-status`의 `halt detail`로 까닭을 보고, 원인을 고친 뒤(또는 그대로) `/techdoc-autopilot-resume` — 멈춘 단계의 실패 수가 0이 되고 산출물로 다시 판정한다.
 
 ## 종료 코드
 
 - `0`: 정상 완료.
 - `1`: 시작 실패 (인자 오류·lock 충돌·NOTION_TOKEN 미설정 등).
-- `2`: halt (state.halt_reason 참조).
-- `5`: 기획 게이트 거부 — 승인된 최신 기획서 없음(`halt_reason: plan_not_approved`) 또는 낡음(`plan_stale`). 아무 파일도 쓰지 않음.
+- `2`: halt (state.halt_reason 참조). 단 `autopilot_step`은 halt도 종료 0이고 JSON `status: halt`로 알린다.
+- `5`: 기획 게이트 거부 — 승인된 최신 기획서 없음(`halt_reason: plan_not_approved`) 또는 낡음(`plan_stale`). 시작 전이면 아무 파일도 쓰지 않고, 실행 중이면 상태에 멈춤 사유를 기록한다(`autopilot_step`).
