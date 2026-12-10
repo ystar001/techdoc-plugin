@@ -111,6 +111,15 @@ def test_user_steps_edit_remaining(tmp_path, monkeypatch):
     _j(tmp_path / "edit" / "edit_result_r1.json", {"remaining": ["A-01"]})
     _j(tmp_path / "edit" / "edit_result_r2.json", {"remaining": ["A-01", "A-02", "B-03"]})
     lines = commands.user_steps(tmp_path)
-    assert any("편집 남은 지적 3건" in ln and "edit_check" in ln and "--report" in ln for ln in lines)
+    assert any("편집 남은 지적 3건" in ln and 'cd "${CLAUDE_PLUGIN_ROOT}" && python -m scripts.edit_check' in ln
+               and "--report" in ln for ln in lines)
     _j(tmp_path / "edit" / "edit_result_r2.json", {"remaining": []})
     assert not any("편집 남은 지적" in ln for ln in commands.user_steps(tmp_path))
+
+
+def test_single_html_missing_figure_warned_once(tmp_path, capsys):
+    out = tmp_path / "out"
+    _appendix_card(out, "figures/없는_그림.png")
+    assert _render(out, "html") == 0
+    err = capsys.readouterr().err
+    assert err.count("없는_그림.png") == 1

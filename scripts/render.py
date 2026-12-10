@@ -697,8 +697,13 @@ def _main_single(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             print(f"경고: 그리지 못한 차트 — {e}", file=sys.stderr)
         if stats.get("vendor_fallback"):  # 이때만 HTML이 파일 하나로 서지 않는다
             print(f"경고: 단일 HTML — {stats['vendor_fallback']}", file=sys.stderr)
+        from techdoc_core.render.ir import missing_images
+
+        # IR이 못 옮긴 그림은 결과 요약(`_write_render_report`)이 한 번 알린다 — 같은 그림은 두 번 찍지 않는다
+        told = {m.split(": ", 1)[-1] for m in missing_images(book)}
         for m in stats.get("missing_images", []):
-            print(f"경고: 단일 HTML 그림 파일 없음 — {m}", file=sys.stderr)
+            if m not in told:
+                print(f"경고: 단일 HTML 그림 파일 없음 — {m}", file=sys.stderr)
     if "webbook" in formats:  # 다쪽 웹북(검증 F3 V-18) — 화면용. pdf와 함께 만들면 PDF는 webbook_print/를 인쇄
         from techdoc_core.renderers.webbook import WebbookExporter
         from techdoc_core.routing_config import DEFAULT_ROUTING
