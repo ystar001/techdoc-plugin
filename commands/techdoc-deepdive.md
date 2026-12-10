@@ -147,6 +147,17 @@ else:
 
 소요 시간: **5~10분** (별첨 하나당).
 
+#### 2-1. 참고문헌 다시 만들기 (KeyRef가 늘었으면)
+
+6라운드가 KeyRef를 더했으면 writer를 부르기 전에 `reference_list.json`을 다시 만든다. 다시 만들지 않으면 별첨이 인용한 새 REF가 렌더에서 「[출처 미확인]」이 되고 서지 게이트(V8·V45)에 걸린다. 자율 모드의 deepdive 완료 판정도 `reference_list.json`이 KeyRef와 맞아야 완료로 본다.
+
+```bash
+cd "${CLAUDE_PLUGIN_ROOT}"
+python -m scripts.build_reflist --keyref "$OUTPUT_DIR/KeyRef" --type "$DOC_TYPE" -o "$OUTPUT_DIR"
+```
+
+`$DOC_TYPE`은 `/techdoc-research` 때와 같은 문서 유형(모르면 `--type`을 빼서 기본값)이다. 종료 코드 2(정규화로도 살릴 수 없는 KeyRef)이면 `/techdoc-research`와 같게 처리한다. 그 KeyRef를 고쳐 다시 돌리거나, 빠진 채로 진행하기로 했으면 `--allow-skip`을 붙인다.
+
 ### 3. Writer 별첨 모드
 
 ```

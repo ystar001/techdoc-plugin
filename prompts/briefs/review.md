@@ -18,7 +18,7 @@
 
 ## 산출
 
-- `{output}/{관점}_review.json` (reviewer 출력 스키마 그대로) — 지적마다 규칙 id(brief의 규칙 id·옛 P0 id·qc 규칙 id)를 단다
+- `{output}/domain_review_{도메인}.json` (reviewer 출력 스키마 그대로 — `/techdoc-review`와 자율 모드 완료 판정(`review_paths.find_domain_review`)이 찾는 이름. 편집 검토 `--domain prose`는 명령 문서가 정한 `edit/` 아래 묶음 파일) — 지적마다 규칙 id(brief의 규칙 id·옛 P0 id·qc 규칙 id)를 단다
 - 같은 JSON의 `sections[]` — 절마다 `{target, perspective, questions: [{id, answer, where, why}], issues}`. 세 물음 **Q-S1**·**Q-E1**·**Q-A1**을 `예|부분|아니오`로 판정하고, 「부분」·「아니오」에는 `where`(원고 위치)를 단다
 - 끝에 한 줄 보고: brief_id · 「반드시」 지적 수 · 「권장」 수 · 세 물음 「아니오」 절 수 · 원문과 부딪혀 되물은 것
 
@@ -28,7 +28,7 @@
 
 ## 끝 기준
 
-- 검토 범위의 절마다 세 물음 판정이 있음 — 메인 세션이 `python -m scripts.review_rules --check-review {output}/{관점}_review.json --doc {output}`로 실린 절마다 보고(종료 1이면 다시 채운다), 판정이 실리지 않은 원고 절 수는 「[정보]」 줄로 알린다 — 범위 안 절이 거기 있으면 채운다
+- 검토 범위의 절마다 세 물음 판정이 있음 — 메인 세션이 `python -m scripts.review_rules --check-review {output}/domain_review_{도메인}.json --doc {output}`로 실린 절마다 보고(종료 1이면 다시 채운다), 판정이 실리지 않은 원고 절 수는 「[정보]」 줄로 알린다 — 범위 안 절이 거기 있으면 채운다
 - 검토자는 새 사실을 더하지 않는다 — 더해야 하면 `adds_fact` + 원문 locator
 - brief의 `[반드시·고정]`·`[반드시]` 규칙 어긋남은 빠짐없이 「반드시」로 지적
 - 지적마다 위치·근거(원문 또는 규칙 id)·고칠 방향이 있음 — 근거 없는 취향 지적 0

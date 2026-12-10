@@ -8,7 +8,7 @@ run_iteration(output_dir) → dict, 꼴 넷:
 
 차례: 기획 게이트·멈춤 조건 → 진행 중(in_progress) 단계가 있으면 산출물로 판정(`done.stage_done`) — 완료면
 completed·실패 수 0, 아니면 실패 수 +1(MAX_STAGE_ATTEMPTS에 닿으면 halt `stage_failures_exceeded`), 아니면 같은
-명령을 다시 내보냄 → 다음 단계: outline은 기획서에서 직접 파생, quality는 `run_quality_check`로 직접, 나머지는
+명령을 다시 내보냄 → 다음 단계: outline은 기획서에서 직접 파생, quality는 `run_quality_check` 트리거로 거른 뒤 `/techdoc-qc`를 내보냄, 나머지는
 in_progress·시작 시각 기록 뒤 run. 완료는 세션의 「했다」가 아니라 디스크 산출물로만 정한다.
 기획 승인은 사용자 전용 — 러너는 승인 명령을 내보내거나 승인 파일을 만들지 않는다.
 """
@@ -105,7 +105,8 @@ def _command(output_dir: Path, state: dict, stage: str, *, attempt: int = 1, why
             state["deepdive_targets"] = ([] if config.get("no_deep_dive")
                                          else commands.deepdive_targets(output_dir, config))
         targets = list(state["deepdive_targets"])
-    return commands.stage_command(stage, output_dir, config, targets=targets, attempt=attempt, why=why)
+    return commands.stage_command(stage, output_dir, config, targets=targets, attempt=attempt, why=why,
+                                  title=str(state.get("title") or ""))
 
 
 def _emit(output_dir: Path, state: dict, stage: str, command: str, why: str = "") -> dict:
@@ -129,7 +130,8 @@ def _skip(output_dir: Path, state: dict, stage: str, why: str) -> None:
 
 
 def _run_quality(output_dir: Path, state: dict) -> tuple[str | None, str]:
-    """quality 단계 — 스크립트가 직접 `run_quality_check`. 반환: (halt 사유 또는 None(완료), 까닭 한 줄)."""
+    """quality 단계 앞 측정 — 스크립트가 직접 `run_quality_check`(트리거 `quality_fail`·`quality_warn_exceeded`).
+    반환: (halt 사유 또는 None, 까닭 한 줄). 통과해도 완료가 아니다 — 완료는 `/techdoc-qc` 결과(막음 0)로 판정한다."""
     from scripts.check_quality import run_quality_check
 
     try:
@@ -142,8 +144,6 @@ def _run_quality(output_dir: Path, state: dict) -> tuple[str | None, str]:
     _wake(state, "quality", "measured", quality_fail=q_fail, quality_warn=q_warn)
     notify.append_log(output_dir, f"quality measured fail={q_fail} warn={q_warn}")
     reason = triggers.check_quality_fail(report, (state.get("config") or {}).get("max_warnings", 10))
-    if reason is None:
-        state_module.update_stage(state, "quality", "completed")
     state_module.save_state(output_dir, state)
     return reason, f"check_quality FAIL {q_fail}·WARNING {q_warn}"
 
@@ -219,15 +219,22 @@ def run_iteration(output_dir: Path, *, plan_checked: bool = False) -> dict:
                 return {"status": "continue", "next_wake_up_seconds": 60}
             return _emit(output_dir, state, current, command, why)
 
-    # Phase 3: 다음 단계 — outline·quality는 스크립트가 직접, 나머지는 명령으로 내보냄
+    # Phase 3: 다음 단계 — outline은 스크립트가 직접, quality는 측정 트리거 뒤 명령, 나머지는 명령으로 내보냄
     while True:
         nxt = chunks.pick_next_chunk(state)
         if nxt is None:
             state_module.mark_completed(state)
+            # 사용자에게 남은 단계(덱 콘티 승인·표지 설계) — status·완료 알림·로그에 한 줄씩(Task 11c)
+            state["user_steps"] = commands.user_steps(output_dir)
             state_module.save_state(output_dir, state)
             notify.append_log(output_dir, "complete")
+            for line in state["user_steps"]:
+                notify.append_log(output_dir, f"user step: {line}")
             _cleanup_lock(output_dir)
-            return {"status": "done"}
+            res = {"status": "done"}
+            if state["user_steps"]:
+                res["user_steps"] = list(state["user_steps"])
+            return res
         if nxt == "outline":
             reason = _derive_outline(output_dir, state)
             if reason:
@@ -235,10 +242,10 @@ def run_iteration(output_dir: Path, *, plan_checked: bool = False) -> dict:
             state_module.save_state(output_dir, state)
             continue
         if nxt == "quality":
+            # check_quality 트리거로 먼저 거르고, 완료 판정은 /techdoc-qc 결과(막음 0)로 — 명령을 내보낸다
             reason, detail = _run_quality(output_dir, state)
             if reason:
                 return record_halt(output_dir, state, reason, "quality", stage="quality", detail=detail)
-            continue
         command = _command(output_dir, state, nxt)
         if command is None:
             _skip(output_dir, state, nxt, "실행할 명령 없음(검토 도메인·별첨 대상 없음)")

@@ -163,6 +163,8 @@ def test_canonical_deepdive_done(tmp_path):
     _j(tmp_path / "writer_state.json", {"appendices": [{"id": "A.1", "source_card_id": "C1.1"}]})
     _j(tmp_path / "cards" / "A.1.L1_card.json", {"card_id": "A.1.L1", "parent_id": "A.1"})
     _j(tmp_path / "cards" / "A.1.L2_card.json", {"card_id": "A.1.L2", "parent_id": "A.1"})
+    _keyref(tmp_path, "001_예시.md", "REF-001")  # 별첨 뒤 참고문헌이 KeyRef와 맞음(Task 11c)
+    _j(tmp_path / "reference_list.json", {"refs": [{"id": "REF-001"}]})
     state = {"config": {"deep_dive_auto": 1}, "deepdive_targets": ["C1.1"]}
     assert done.stage_done(tmp_path, "deepdive", state)[0]
 
@@ -175,8 +177,11 @@ def test_canonical_edit_done(tmp_path):
 
 
 def test_canonical_quality_done(tmp_path):
-    # quality는 러너가 `run_quality_check`로 직접 하고 상태에 completed를 적는다
-    assert done.stage_done(tmp_path, "quality", {"stages": {"quality": "completed"}})[0]
+    # commands/techdoc-qc.md — 결과 `<카드 폴더의 부모>/qc_report.json`, 막음 0(Task 11c)
+    _j(tmp_path / "cards" / "C1.1_card.json", {"card_id": "C1.1"})
+    os.utime(tmp_path / "cards" / "C1.1_card.json", (1000, 1000))
+    _j(tmp_path / "qc_report.json", {"summary": {"blocking_total": 0}, "results": []})
+    assert done.stage_done(tmp_path, "quality", {})[0]
 
 
 def test_canonical_render_done(tmp_path, monkeypatch):

@@ -180,6 +180,40 @@ def _deepdive_done(out: Path, state: dict) -> tuple[bool, str]:
     missing = [t for t in targets if not (out / "cards" / f"{t}.L1_card.json").is_file()]
     if missing:
         return False, "별첨 카드 없음: " + ", ".join(missing)
+    # 별첨 조사(6라운드)가 KeyRef를 더했으면 참고문헌도 다시 만들어야 한다 — research 판정과 같은 대조(Task 11c)
+    ok, why = _research_done(out, state)
+    if not ok:
+        return False, f"별첨 뒤 참고문헌이 KeyRef와 맞지 않음 — {why}"
+    return _OK
+
+
+QC_REPORT = "qc_report.json"  # `/techdoc-qc`(`scripts.qc`) 보고 이름 — 카드 폴더의 부모에 쓴다
+_BLOCKING_LEVELS = ("막음", "구조")
+
+
+def _quality_done(out: Path, state: dict) -> tuple[bool, str]:
+    """qc 엔진 결과가 있고 막음 0이며 마지막 카드 변경보다 새로움(v1.14 Task 11c — check_quality 트리거만 보던 것을
+    바꿈). 보고 위치는 `scripts.qc`와 같은 설정 읽기(`load_config(<출력>).paths.cards`의 부모)로 찾는다."""
+    from techdoc_core.qc.config import ConfigError, load_config
+
+    try:
+        cards_dir = load_config(out).paths.cards
+    except ConfigError as e:
+        return False, f"qc 설정을 읽지 못함: {' '.join(str(e).split())}"
+    path = cards_dir.parent / QC_REPORT
+    data = _read_json(path) if path.is_file() else None
+    if not isinstance(data, dict) or not isinstance(data.get("summary"), dict):
+        return False, f"{QC_REPORT} 없음 — /techdoc-qc를 돌린다"
+    cards = [f for f in cards_dir.glob("*.json")] if cards_dir.is_dir() else []
+    newest = max((f.stat().st_mtime for f in cards), default=0.0)
+    if path.stat().st_mtime < newest:
+        return False, f"{QC_REPORT}가 마지막 카드 변경보다 오래됨 — 카드를 고친 뒤 /techdoc-qc를 다시 돌린다"
+    blocking = int(data["summary"].get("blocking_total") or 0)
+    if blocking:
+        gates = [f"{r.get('gate')} {r.get('count')}건" for r in data.get("results") or []
+                 if isinstance(r, dict) and r.get("verdict") == "fail" and r.get("level") in _BLOCKING_LEVELS]
+        return False, (f"qc 막음 {blocking}건: " + ", ".join(gates)
+                       + " — 막음을 고친 뒤 /techdoc-qc를 다시 돌린다")
     return _OK
 
 
@@ -236,7 +270,7 @@ _CHECKS: dict[str, Callable[[Path, dict], tuple[bool, str]]] = {
     "review": _review_done,
     "deepdive": _deepdive_done,
     "edit": _edit_done,
-    "quality": lambda out, state: _done_by_state(state, "quality"),
+    "quality": _quality_done,
     "render": _render_done,
 }
 

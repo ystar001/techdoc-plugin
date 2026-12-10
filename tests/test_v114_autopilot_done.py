@@ -115,7 +115,15 @@ def test_deepdive_skipped_without_request(tmp_path):
     assert done.stage_done(tmp_path, "deepdive", {"config": {}})[0]
 
 
+def _refs_ok(out: Path) -> None:
+    """별첨 완료는 참고문헌이 KeyRef와 맞아야 한다(Task 11c) — 맞는 한 쌍."""
+    _j(out / "reference_list.json", {"refs": [{"id": "REF-001"}]})
+    (out / "KeyRef").mkdir(exist_ok=True)
+    (out / "KeyRef" / "REF-001.md").write_text("x", encoding="utf-8")
+
+
 def test_deepdive_needs_card_per_target(tmp_path):
+    _refs_ok(tmp_path)
     state = {"config": {"deep_dive_auto": 2}, "deepdive_targets": ["A.1", "A.2"]}
     _j(tmp_path / "cards" / "A.1.L1_card.json", {})
     ok, why = done.stage_done(tmp_path, "deepdive", state)
@@ -125,6 +133,7 @@ def test_deepdive_needs_card_per_target(tmp_path):
 
 
 def test_deepdive_targets_from_writer_state(tmp_path):
+    _refs_ok(tmp_path)
     _j(tmp_path / "writer_state.json", {"appendices": [{"id": "A.1", "source_card_id": "1.1.1"}]})
     state = {"config": {"deep_dive": True}}
     assert not done.stage_done(tmp_path, "deepdive", state)[0]
@@ -140,8 +149,12 @@ def test_edit_uses_edit_status(tmp_path, monkeypatch):
 
 
 def test_quality_and_outline_follow_state(tmp_path):
-    assert not done.stage_done(tmp_path, "quality", {"stages": {"quality": "pending"}})[0]
-    assert done.stage_done(tmp_path, "quality", {"stages": {"quality": "completed"}})[0]
+    # quality는 상태가 아니라 qc 결과로 판정한다(Task 11c) — 상태 completed만으로는 완료가 아님
+    assert not done.stage_done(tmp_path, "quality", {"stages": {"quality": "completed"}})[0]
+    _j(tmp_path / "cards" / "1.1_card.json", {})  # 카드가 있어야 qc가 이 폴더를 출력 폴더로 고른다
+    os.utime(tmp_path / "cards" / "1.1_card.json", (1000, 1000))
+    _j(tmp_path / "qc_report.json", {"summary": {"blocking_total": 0}, "results": []})
+    assert done.stage_done(tmp_path, "quality", {"stages": {"quality": "pending"}})[0]
     assert done.stage_done(tmp_path, "outline", {"stages": {"outline": "completed"}})[0]
 
 
@@ -217,6 +230,7 @@ def test_scan_review_with_domain_and_valid_json(tmp_path, monkeypatch):
 
 
 def test_init_state_resume_marks_review_and_deepdive(tmp_path, monkeypatch):
+    _refs_ok(tmp_path)
     _j(tmp_path / "domain_review_tech.json", {})
     _j(tmp_path / "cards" / "A.1.L1_card.json", {})
     _j(tmp_path / "writer_state.json", {"appendices": [{"id": "A.1", "source_card_id": "1.1.1"}]})

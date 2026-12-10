@@ -16,7 +16,7 @@ def append_log(output_dir: Path, message: str) -> None:
     """autopilot.log에 timestamp 접두사로 1줄 append."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ")  # Z = UTC(status의 +00:00과 같은 시각대)
     line = f"[{ts}] {message}\n"
     log_path = output_dir / LOG_FILENAME
     with open(log_path, "a", encoding="utf-8") as f:
@@ -46,11 +46,15 @@ def build_complete_message(state: dict) -> str:
         except (ValueError, TypeError):
             duration = "?"
 
-    return (
+    msg = (
         f"[techdoc-autopilot 완료] \"{title}\", "
         f"실제 {duration}, chunks {len(wake_ups)}, "
         f"quality(fail={total_fail},warn={total_warn}), 출력: output/"
     )
+    # 자율 모드가 하지 않고 사용자에게 남긴 단계(덱 콘티 승인·표지 설계 — 사용자 전용)
+    for line in state.get("user_steps") or []:
+        msg += f"\n{line}"
+    return msg
 
 
 def build_halt_message(state: dict, log_path: str) -> str:

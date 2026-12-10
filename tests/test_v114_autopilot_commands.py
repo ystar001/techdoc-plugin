@@ -67,7 +67,8 @@ def test_stage_command_flags_exist(stage, tmp_path):
 
 def test_script_stages_have_no_command(tmp_path):
     assert commands.stage_command("outline", tmp_path, CFG) is None
-    assert commands.stage_command("quality", tmp_path, CFG) is None
+    # v1.14 Task 11c — quality는 qc 엔진 전체(/techdoc-qc)를 내보낸다
+    assert commands.stage_command("quality", tmp_path, CFG) == f'/techdoc-qc "{tmp_path}"'
 
 
 def test_stage_command_shapes(tmp_path):

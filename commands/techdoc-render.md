@@ -96,6 +96,8 @@ python -m scripts.plan_gate check --doc "$SRC_DIR" --stage render ${FORMATS:+--f
 3. `--cover <문서 폴더>/cover.json`을 붙여 렌더한다.
 4. 렌더 뒤 표지를 확인한다. 제목이 그림에 묻히거나 문구가 본문과 어긋나면 `cover.json`을 고쳐 다시 렌더한다.
 
+자율 모드(`/techdoc-autopilot`)는 이 표지 설계를 하지 않는다. 기본 렌더(기획서 3절 형식, 웹북 포함)를 `--title`(승인된 기획서 제목)과 기본 표지로 만들고, 표지 설계는 완료 보고와 `/techdoc-autopilot-status`의 `user step` 줄로 사용자 단계로 남긴다.
+
 설계 없이 렌더하면 렌더러가 낱말로 모티프·팔레트를 고른다. 이 경우 머리말·문구는 비어 있다.
 
 **md 왕복 편집(F51)**: `render --tree`로 편집 가능한 md 트리를 산출 → 사용자가 md 편집 → `render --webbook --from-md <md트리>`로 최종 웹북 재렌더. md는 중간 편집물, 웹북은 최종 산출물.

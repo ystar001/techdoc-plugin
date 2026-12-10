@@ -94,6 +94,8 @@ def test_completes_when_outputs_appear(tmp_path, approved_plan, monkeypatch):
             _make_appendix(out, 1, "9.1.1")
         elif stage == "edit":
             _j(out / "edit" / "edit_result_r1.json", {})
+        elif stage == "quality":  # /techdoc-qc 결과 — 막음 0(카드보다 새로움)
+            _j(out / "qc_report.json", {"summary": {"blocking_total": 0}, "results": []})
         elif stage == "render":
             _make_render(out)
 
@@ -105,8 +107,10 @@ def test_completes_when_outputs_appear(tmp_path, approved_plan, monkeypatch):
         assert res["attempt"] == 1
         seen.append(res["stage"])
         produce(res["stage"])
-    assert res == {"status": "done"}, res
-    assert seen == ["research", "write", "review", "deepdive", "edit", "render"]
+    assert res["status"] == "done", res
+    # 고정물 기획서 3절에 덱이 있다 — 사용자 단계로 남음(Task 11c)
+    assert any("/techdoc-deck" in ln for ln in res.get("user_steps", []))
+    assert seen == ["research", "write", "review", "deepdive", "edit", "quality", "render"]
     assert seen == [s for s in done.STAGE_ORDER if s in seen]
     st = load_state(out)
     assert all(v == "completed" for v in st["stages"].values()), st["stages"]
@@ -155,6 +159,9 @@ def test_quality_pass_completes_and_moves_on(tmp_path, approved_plan):
     for s in ("outline", "research", "write", "edit"):
         st["stages"][s] = "completed"
     save_state(out, st)
+    res = run_iteration(out)  # 측정 트리거를 지나면 /techdoc-qc를 내보낸다(Task 11c)
+    assert res["status"] == "run" and res["stage"] == "quality" and res["command"].startswith("/techdoc-qc ")
+    _j(out / "qc_report.json", {"summary": {"blocking_total": 0}, "results": []})
     res = run_iteration(out)
     assert res["status"] == "run" and res["stage"] == "render"
     st = load_state(out)

@@ -675,6 +675,17 @@ def plan_render_formats(out_dir, project=None,
     return tuple(x for x in candidates if have.intersection(FORMAT_MEDIA.get(x, ())))
 
 
+def plan_title(out_dir, project=None) -> str | None:
+    """사슬에서 찾은 기획서의 제목 — 없거나 읽지 못하거나 비었으면 None. 승인 여부는 보지 않는다(게이트 몫).
+    자율 모드 렌더 명령의 `--title`이 쓴다(v1.14 Task 11c)."""
+    found = find_doc_dir(Path(out_dir), project)
+    if found is None:
+        return None
+    plan, _err = _load(found)
+    title = (plan.title or "").strip() if plan is not None else ""
+    return title or None
+
+
 def _derived_problems(p: dict[str, Path], out_dir: Path, sha: str) -> list[str]:
     present = [t for t in DERIVED_TARGETS if (out_dir / t).is_file()]
     if not p["derived"].is_file():

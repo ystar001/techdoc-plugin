@@ -36,6 +36,7 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 3. **같은 단계를 3번 판정했는데 산출물이 완료 조건에 못 미치면 멈춘다** — `halt_reason: stage_failures_exceeded`(`MAX_STAGE_ATTEMPTS = 3`), 멈춘 단계와 까닭은 `halt_stage`·`halt_detail`에 남는다.
 4. `halt_reason`이 남아 있으면 `autopilot_step`은 아무것도 내보내지 않고 그 사유만 되돌린다 — `/techdoc-autopilot-resume`이 지워야 다시 돈다. 상태 파일이 없으면 시작 전으로 보고 `state_corruption`으로 멈춘다(완료로 보지 않음).
 5. 상태 파일은 schema `0.2.0`이다. 옛 상태(`0.1.0`)는 `autopilot_state.v0.1.bak.json`으로 백업한 뒤 디스크 산출물로 단계를 다시 판정한다.
+6. 끝나면(`done`) 기획서 3절에 덱(`web_deck`·`pptx`)이 있을 때 「덱은 사용자 단계로 남음: /techdoc-deck」, 웹북이 있을 때 「표지 설계(cover.json)는 사용자 단계」 줄을 완료 결과(`user_steps`)·완료 알림·`autopilot.log`·`/techdoc-autopilot-status`(`user step:`)에 싣는다. 단계는 더하지 않는다 — 덱 콘티 승인은 사용자 전용이다. 로그 시각은 UTC(`Z`)다.
 
 | 단계 | 내보내는 것 | 완료 조건(산출물) |
 |---|---|---|
@@ -43,10 +44,10 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 | `research` | `/techdoc-research` | `reference_list.json`의 REF마다 KeyRef(frontmatter `id`로 찾음 — 정본 이름 `KeyRef/<번호>_<출처 줄임>.md`, 옛 `REF-001.md`도 받음) |
 | `write` | `/techdoc-write` | 목차의 장마다 카드 파일, 작성 중으로 남은 카드 0 |
 | `review` | `/techdoc-review --domain <도메인>` | 도메인 검토 JSON 꼴 검사 통과 (`--domain` 없으면 건너뜀) |
-| `deepdive` | `/techdoc-deepdive <카드>` (대상마다) | 대상마다 별첨 카드 (요청 없으면 건너뜀) |
+| `deepdive` | `/techdoc-deepdive <카드>` (대상마다) | 대상마다 별첨 카드 + `reference_list.json`이 KeyRef와 맞음(research와 같은 대조) (요청 없으면 건너뜀) |
 | `edit` | `/techdoc-review --domain prose` (편집 검토) | 편집 검토 상태 `done` |
-| `quality` | 러너가 직접 `check_quality` | 트리거 `quality_fail`·`quality_warn_exceeded`에 안 걸림 |
-| `render` | `/techdoc-render` (+ `--push-notion`·`--export-wiki` 지정 시 내보내기 명령) | 기획서 3절 형식마다 이번 단계 시작 뒤에 만든 결과 파일 |
+| `quality` | 러너가 `check_quality` 트리거(`quality_fail`·`quality_warn_exceeded`)로 거른 뒤 `/techdoc-qc <출력>` | `qc_report.json`(`/techdoc-qc` 규약 위치)이 있고 막음 0, 마지막 카드 변경보다 새로움 — 막음이 남으면 까닭(게이트·건수)을 다시 내기 줄에 싣고, 3번이면 멈춤 |
+| `render` | `/techdoc-render --title <기획서 제목>` (기획서 제목이 없으면 상태 제목, + `--push-notion`·`--export-wiki` 지정 시 내보내기 명령) | 기획서 3절 형식마다 이번 단계 시작 뒤에 만든 결과 파일 |
 
 ## 사용법
 

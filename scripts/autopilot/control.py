@@ -65,6 +65,7 @@ def status_lines(state: dict, out: Path) -> list[str]:
                      f"내보내는가 = failures + 1 · failures가 {MAX_STAGE_ATTEMPTS}에 닿으면 멈춤)")
     if state.get("halt_detail"):
         lines.append(f"halt detail: {state['halt_detail']}")
+    lines += [f"user step: {s}" for s in state.get("user_steps") or []]
     lines.append("")
     wakes = state.get("wake_ups", []) or []
     if wakes:

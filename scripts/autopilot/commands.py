@@ -1,7 +1,7 @@
 """자율 모드 단계별 실제 슬래시 명령과 반복 지시문 (v1.14, 설계 10.1·10.2) — 한 곳.
 
 `stage_command`가 단계마다 wake-up이 실행할 슬래시 명령 한 줄(또는 둘)을 만든다. 스크립트가 직접 하는
-단계(outline·quality)는 None. 인자는 각 `commands/techdoc-*.md` argument-hint에 있는 것만 쓴다.
+단계(outline)는 None — quality는 `/techdoc-qc`. 인자는 각 `commands/techdoc-*.md` argument-hint에 있는 것만 쓴다.
 `LOOP_PROMPT`는 반복 지시문의 유일한 정본 — 시작 스크립트·재개 명령이 이것을 출력한다. LLM 호출 0회.
 """
 
@@ -24,7 +24,8 @@ LOOP_PROMPT = """techdoc autopilot loop iteration for output directory: {output_
      기획 승인 명령은 어떤 경우에도 실행하지 않는다(승인은 사용자 전용). 명령이 끝나면(성공·실패 무관) ScheduleWakeup
      delaySeconds=60, reason="techdoc autopilot continuation".
    - "continue": ScheduleWakeup delaySeconds=next_wake_up_seconds, reason="techdoc autopilot continuation".
-   - "done" 또는 "halt": 루프를 멈추고 reason·autopilot.log 끝부분을 사용자에게 보고한다.
+   - "done" 또는 "halt": 루프를 멈추고 reason·autopilot.log 끝부분을 사용자에게 보고한다. done의 user_steps(사용자
+     단계로 남은 것 — 덱·표지 설계)는 한 줄씩 그대로 전한다. 그 단계를 대신 실행하지 않는다.
 """
 
 
@@ -86,20 +87,46 @@ def _refs_args(refs) -> list[str]:
     return [f"--ref {_q(r)}" for r in items]
 
 
+def user_steps(out_dir: Path) -> list[str]:
+    """자율 모드가 하지 않고 사용자에게 남기는 단계 — 승인된 기획서 3절 형식으로 정한다(단계는 더하지 않는다).
+
+    덱(web_deck·pptx)은 콘티 승인이 사용자 전용이라 `/techdoc-deck`로 남기고, 웹북은 기본 표지로 렌더하므로
+    표지 설계(`cover.json`)를 사용자 단계로 알린다(v1.14 Task 11c)."""
+    from techdoc_core.plan import gate
+
+    out = Path(out_dir)
+    lines: list[str] = []
+    if gate.plan_render_formats(out, candidates=("web_deck", "pptx")):
+        lines.append(f"덱은 사용자 단계로 남음: /techdoc-deck --doc {_q(out)} (콘티 승인은 사용자 전용)")
+    if gate.plan_render_formats(out, candidates=("webbook",)):
+        lines.append("웹북은 기본 표지로 렌더함 — 표지 설계(cover.json)는 사용자 단계: /techdoc-render 「책 표지 설계」")
+    return lines
+
+
+def _render_title(out: Path, title: str) -> str:
+    """렌더 `--title` — 승인된 기획서 제목(`gate.plan_title`), 없으면 상태 제목."""
+    from techdoc_core.plan import gate
+
+    t = gate.plan_title(out) or (title or "").strip()
+    return t.replace('"', "'")
+
+
 def stage_command(stage: str, out_dir: Path, config: dict,
-                  targets: list[str] | None = None, *, attempt: int = 1, why: str = "") -> str | None:
-    """단계에서 실행할 슬래시 명령. outline·quality(스크립트가 직접)와 실행할 것이 없는 deepdive는 None.
+                  targets: list[str] | None = None, *, attempt: int = 1, why: str = "",
+                  title: str = "") -> str | None:
+    """단계에서 실행할 슬래시 명령. outline(러너가 직접)과 실행할 것이 없는 deepdive는 None.
 
     `targets`는 러너가 deepdive를 처음 내보낼 때 고정한 별첨 대상(state["deepdive_targets"]) — 주면 그 목록에서
     첫 미완 대상, 안 주면 지금 config로 고른다. `attempt` ≥ 2(같은 단계를 다시 내보냄)면 끝에 `RETRY_LINE` 한 줄
     — `why`는 `done.stage_done`이 돌려준 까닭 그대로(Task 11b)."""
-    command = _bare_command(stage, out_dir, config, targets)
+    command = _bare_command(stage, out_dir, config, targets, title)
     if command is None or attempt < 2:
         return command
     return command + "\n" + RETRY_LINE.format(why=why or "까닭 없음")
 
 
-def _bare_command(stage: str, out_dir: Path, config: dict, targets: list[str] | None) -> str | None:
+def _bare_command(stage: str, out_dir: Path, config: dict, targets: list[str] | None,
+                   title: str = "") -> str | None:
     out = Path(out_dir)
     config = config or {}
     outline = _q(out / "draft_outline.json")
@@ -131,8 +158,13 @@ def _bare_command(stage: str, out_dir: Path, config: dict, targets: list[str] | 
         return None
     if stage == "edit":
         return f"/techdoc-review --input {_q(out)} --refs {refs} --domain prose {o}"
+    if stage == "quality":
+        # qc 엔진 전체(`/techdoc-qc` — 결과 `qc_report.json`), 완료 = 막음 0(v1.14 Task 11c)
+        return f"/techdoc-qc {_q(out)}"
     if stage == "render":
-        lines = [f"/techdoc-render --cards-dir {_q(out / 'cards')} --refs {refs} {o}"]
+        t = _render_title(out, title)
+        head = f"/techdoc-render --cards-dir {_q(out / 'cards')} --refs {refs}"
+        lines = [f"{head} --title {_q(t)} {o}" if t else f"{head} {o}"]
         if config.get("push_notion_parent_page"):
             lines.append(
                 f"/techdoc-export-notion --parent-page {config['push_notion_parent_page']} --doc {_q(out)}")
