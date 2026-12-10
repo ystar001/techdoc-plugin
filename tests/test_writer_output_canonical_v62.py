@@ -54,15 +54,32 @@ def test_v62_writer_state_only_folder_still_fails(tmp_path):
 
 
 def test_v62_autopilot_disk_scan_sees_cards(tmp_path):
-    """autopilot 디스크 스캔(`--resume-from-disk`)은 카드가 있으면 작성 단계를 끝난 것으로 본다."""
+    """autopilot 디스크 스캔(`--resume-from-disk`)은 카드 꼴 폴더에서 작성 단계를 끝난 것으로 본다 (v1.14 단계 여덟).
+
+    작성 완료 = draft_outline.json의 장마다 카드가 있음, 렌더 완료 = render 시작 시각 이후의 새 결과 파일."""
+    import time
+
+    from scripts.autopilot import done
     from scripts.autopilot.state import scan_completed_stages
 
     out = _cards_folder(tmp_path)
-    assert {"write_A", "write_B", "write_C"} <= scan_completed_stages(out)
-    assert "render" not in scan_completed_stages(out)
-    # 카드 꼴 렌더는 document_final.json을 만들지 않는다 — IR 책이 있으면 렌더 끝(fix round 1 Minor 5)
+    _w(out / "draft_outline.json", {"sections": [{"id": "1"}]})
+    state: dict = {}
+    assert "write" in scan_completed_stages(out, state)
+    # 렌더: 시작 기록(stage_started.render)이 없으면 미완 — IR book.json만으로는 렌더 끝으로 치지 않는다(새 규칙)
     _w(out / "render" / "ir" / "book.json", {"title": "t"})
-    assert "render" in scan_completed_stages(out)
+    assert "render" not in scan_completed_stages(out, state)
+    started = time.time() - 5
+    state = {"stage_started": {"render": started}}
+    assert "render" not in scan_completed_stages(out, state)  # 결과 파일 아직 없음
+    # 기획서가 없으면 렌더 기본 형식(html·pdf·docx·md) 결과가 모두 새로 있어야 완료
+    for fmt in done.RENDER_OUTPUTS:
+        if fmt != "webbook":
+            (out / f"report_202612100000.{fmt}").write_text("x", encoding="utf-8")
+    assert "render" in scan_completed_stages(out, state)
+    # 결과가 시작 시각보다 옛것이면 미완
+    state = {"stage_started": {"render": time.time() + 3600}}
+    assert "render" not in scan_completed_stages(out, state)
 
 
 def test_v62_legacy_standard_folder_still_reads(tmp_path, fake_document_final):

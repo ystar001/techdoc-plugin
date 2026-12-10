@@ -27,7 +27,7 @@ from techdoc_core.plan.gate import PlanGateError, require_plan
 
 __all__ = ["MAX_STAGE_ATTEMPTS", "record_halt", "run_iteration"]
 
-# 같은 단계를 내보냈는데 산출물이 이만큼 안 나오면 멈춘다(사용자 결정 D1)
+# 같은 단계를 내보냈는데 산출물이 이만큼 안 나오면 멈춘다
 MAX_STAGE_ATTEMPTS = 3
 
 

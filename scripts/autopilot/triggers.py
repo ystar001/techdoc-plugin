@@ -1,4 +1,4 @@
-"""8 safety 트리거 평가 (v1.3.0, 7번째 `plan_stale`은 v1.12-p6 — 결정 E24, 8번째는 v1.14 — 결정 D1).
+"""8 safety 트리거 평가 (v1.3.0, 7번째 `plan_stale`은 v1.12-p6 — 결정 E24, 8번째는 v1.14).
 
 quality_fail · quality_warn_exceeded · card_failures_exceeded
 · wall_clock_exceeded · state_corruption · manual_stop · plan_stale · stage_failures_exceeded

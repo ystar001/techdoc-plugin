@@ -10,7 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (v1.14 — 자율 모드)
 
-- **v1.13.0까지 자율 모드(`/techdoc-autopilot`)는 단계 이름만 돌고 보고서를 만들지 않았다 — 이제 단계마다 실제 명령을 내보내고 산출물로 완료를 판정한다(사용자 결정 D3)** — 이전에는 wake-up이 단계를 「완료」로 표시할 뿐 조사·작성·검토·렌더 명령을 내보내지 않아, 끝까지 돌아도 카드·보고서 파일이 생기지 않았다. 고친 것:
+- **v1.13.0까지 자율 모드(`/techdoc-autopilot`)는 단계 이름만 돌고 보고서를 만들지 않았다 — 이제 단계마다 실제 명령을 내보내고 산출물로 완료를 판정한다** — 이전에는 wake-up이 단계를 「완료」로 표시할 뿐 조사·작성·검토·렌더 명령을 내보내지 않아, 끝까지 돌아도 카드·보고서 파일이 생기지 않았다. 고친 것:
   - ① 단계 여덟 `outline → research → write → review → deepdive → edit → quality → render`(새 `scripts/autopilot/done.py` `STAGE_ORDER`)와 단계별 산출물 완료 조건(`stage_done`) — 완료는 세션의 「했다」가 아니라 디스크 산출물로만 정한다
   - ② 새 `scripts/autopilot/commands.py` — 시작 인자(`--toc`·`--domain`·`--style`·`--depth`·`--ref`·`--no-deep-dive` 등)를 상태 config에 저장하고 단계마다 실행할 슬래시 명령(`stage_command`)을 만들며, 반복 지시문(`LOOP_PROMPT`)은 한 곳
   - ③ 러너가 「내보내고, 다음 wake-up에 산출물로 판정」 — JSON `status: run`(`command`·`attempt`), 같은 단계를 3번 판정했는데 산출물이 안 나오면 **8번째 트리거 `stage_failures_exceeded`**로 멈춤(`MAX_STAGE_ATTEMPTS = 3`)
