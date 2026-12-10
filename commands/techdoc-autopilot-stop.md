@@ -10,7 +10,7 @@ argument-hint: "[-o OUTPUT]"
 
 # /techdoc-autopilot-stop
 
-다음 wake-up이 시작될 때 manual_stop 트리거로 graceful halt. 이미 실행 중인 chunk는 완료까지 진행.
+다음 wake-up이 시작될 때 manual_stop 트리거로 graceful halt. 이미 실행 중인 단계는 완료까지 진행.
 
 `$OUTPUT_DIR` = `-o` 출력 폴더의 **절대 경로**(기본 `$CLAUDE_PROJECT_DIR/output`, 상대 경로는 프로젝트 폴더 기준으로 바꿔 넣는다 — `$CLAUDE_PROJECT_DIR`가 비면 세션을 연 프로젝트 폴더의 절대 경로를 글자로 채운다).
 

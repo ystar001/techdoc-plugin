@@ -235,7 +235,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── autopilot/                                       # v1.3.0 (autopilot_step·preflight가 사용)
 │   │   ├── state.py  triggers.py  chunks.py  notify.py  runner.py
 │   │   ├── done.py  commands.py                       # v1.14 단계 여덟·산출물 완료 조건 / 단계 명령·반복 지시문
-│   │   └── control.py                                   # v1.12.1 stop·status — `python -m scripts.autopilot.control`
+│   │   └── control.py                                   # v1.12.1 stop·status · v1.14 resume — `python -m scripts.autopilot.control`
 │   └── wiki/                                            # ⭐ v1.1.0 신규
 │       ├── markers.py      frontmatter.py
 │       ├── filename.py     conflict.py
@@ -1488,7 +1488,7 @@ superpowers `/loop` dynamic mode 위에 동작. 매 wake-up마다:
 |---|---|
 | `quality_fail` | check_quality FAIL > 0 |
 | `quality_warn_exceeded` | WARN > `--max-warnings` (기본 10) |
-| `card_failures_exceeded` | retry 3회 초과 카드 수 > `--max-consecutive-card-failures` (기본 5) |
+| `card_failures_exceeded` | `writer_state.json`의 실패 카드 수 > 5 (고정값 — 인자 없음) |
 | `wall_clock_exceeded` | 시작 후 `--max-wall-clock` (기본 4h) 초과 |
 | `state_corruption` | writer_state·autopilot_state 파싱 실패 |
 | `manual_stop` | `$OUTPUT_DIR/autopilot.stop` 파일 존재 |
@@ -1532,7 +1532,7 @@ superpowers `/loop` dynamic mode 위에 동작. 매 wake-up마다:
 | 모드 | 채팅 알림 |
 |---|---|
 | `anomalies_only` (기본) | 시작·완료·halt만 |
-| `each-wake-up` | 매 wake-up 1줄 (8~10건 메시지) |
+| `each-wake-up` | 매 wake-up 1줄 (단계 여덟에 재시도가 더해진 만큼 — 건수는 실행마다 다름) |
 
 silent 모드에서도 `output/autopilot.log`에 모든 wake-up 기록.
 

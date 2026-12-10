@@ -108,7 +108,7 @@ autopilot은 인터뷰도 승인도 할 수 없다(사용자 답이 필요하다
 |---|---|
 | `quality_fail` | check_quality FAIL > 0 |
 | `quality_warn_exceeded` | WARN > `--max-warnings` |
-| `card_failures_exceeded` | 누적 카드 retry 3회 초과 카드 수 > 5 |
+| `card_failures_exceeded` | `writer_state.json`의 실패 카드 수 > 5(고정값, 인자 없음) |
 | `wall_clock_exceeded` | 시작 후 `--max-wall-clock` 초과 |
 | `state_corruption` | `writer_state.json` 또는 `autopilot_state.json` parse 실패 |
 | `manual_stop` | `$OUTPUT_DIR/autopilot.stop` 파일 생성 |
@@ -119,7 +119,6 @@ halt 시 chat 알림 + state 보존. `/techdoc-autopilot-resume`으로 재개. `
 
 ## 종료 코드
 
-- `0`: 정상 완료.
+- `0`: 시작 성공(상태·잠금 파일을 만들고 `/loop` 지시문 출력). `autopilot_step`은 run·continue·done·halt 모두 종료 0이고 JSON `status`로 알린다(halt 사유는 `reason`).
 - `1`: 시작 실패 (인자 오류·lock 충돌·NOTION_TOKEN 미설정 등).
-- `2`: halt (state.halt_reason 참조). 단 `autopilot_step`은 halt도 종료 0이고 JSON `status: halt`로 알린다.
 - `5`: 기획 게이트 거부 — 승인된 최신 기획서 없음(`halt_reason: plan_not_approved`) 또는 낡음(`plan_stale`). 시작 전이면 아무 파일도 쓰지 않고, 실행 중이면 상태에 멈춤 사유를 기록한다(`autopilot_step`).
