@@ -212,6 +212,7 @@ def run_after(doc: Path, round_no: int) -> int:
         check_preserve,
         check_preserve_detail,
         edit_backup_path,
+        numbers_in,
         numbers_with_findings,
         quote_sentences,
         revert_fields,
@@ -379,6 +380,12 @@ def run_after(doc: Path, round_no: int) -> int:
             status[i] = "remaining" if final else "retry"
             why[i] = "되돌림: " + "; ".join(bad)
 
+    # 되돌린 칸·카드에서 되살아난 수치는 「함께 지운 수치」가 아니다 — 되돌림 뒤 카드로 다시 거른다(측정 3 리뷰)
+    for cid in list(excused_nums):
+        still = numbers_in(card_text(cards.get(cid) or {}))
+        excused_nums[cid] = {n: i for n, i in excused_nums[cid].items() if n not in still}
+        if not excused_nums[cid]:
+            del excused_nums[cid]
     ledger_notes = _ledger_drops(ledger_book(doc) if befores else None, befores, cards)
     from techdoc_core.edit.preserve import refs_newly_attached
 

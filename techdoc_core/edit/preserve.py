@@ -278,42 +278,96 @@ MIN_EXCUSE_QUOTE = 8   # 이보다 짧은 quote는 문장으로 보지 않는다
 _EXCUSE_KINDS = ("production_word", "figure")
 
 
-def _figure_numbers(card: dict) -> set[str]:
-    """카드의 표 칸·캡션에 남은 수치(값+단위 정규형) — 마크다운 표 줄(`|`로 시작)·캡션 정의줄·캡션 칸·`tables` 칸."""
+def _is_fig_line(line: str) -> bool:
     from techdoc_core.text.caption import is_caption_line
+
+    return line.lstrip().startswith("|") or is_caption_line(line)
+
+
+def _figure_numbers(card: dict, labels: set[tuple[str, str]] | None = None) -> set[str]:
+    """카드의 표 칸·캡션에 남은 수치(값+단위 정규형) — 마크다운 표 줄(`|`로 시작)·캡션 정의줄·캡션 칸·`tables` 칸.
+
+    `labels`(도표 (종류, 번호))를 주면 그 도표만 — 캡션 정의줄과 바로 뒤 표 줄(빈 줄 건너뜀), 캡션 칸은 그 번호를
+    부르는 것만. 비었거나 None이면 카드 전체."""
+    from techdoc_core.qc.gates.structure import cap_defs
+    from techdoc_core.text.caption import is_caption_line
+
+    def wanted(line: str) -> bool:   # 이 캡션 줄·캡션 칸이 정의하는 도표가 고른 도표인가
+        return bool({(k, n.rstrip(".")) for k, n in cap_defs(line)} & (labels or set()))
 
     lines: list[str] = []
     for path, raw in leaves(card).items():
         if path.endswith("/caption") or path.startswith("/tables"):
-            lines.append(raw)
+            if not labels or path.startswith("/tables") or wanted(raw):
+                lines.append(raw)
             continue
-        lines += [ln for ln in raw.splitlines() if ln.lstrip().startswith("|") or is_caption_line(ln)]
+        if not labels:
+            lines += [ln for ln in raw.splitlines() if _is_fig_line(ln)]
+            continue
+        take = False
+        for ln in raw.splitlines():
+            if is_caption_line(ln):
+                take = wanted(ln)
+                if take:
+                    lines.append(ln)
+            elif ln.lstrip().startswith("|"):
+                if take:
+                    lines.append(ln)
+            elif ln.strip():
+                take = False
     return numbers_in("\n".join(lines))
 
 
-def numbers_with_findings(before: dict, after: dict, findings: list[dict]) -> dict[str, str]:
-    """편집 뒤 카드에서 사라진 수치 가운데, 지우라고 한 지적 문장 안에 있던 것 → 지적 id (측정 3, 5.9).
+def _prose_outside(card: dict, quoted: set[str]) -> str:
+    """카드 글에서 지적 문장(접은 꼴 `quoted`)과 표 줄·캡션을 뺀 나머지 — 같은 수치가 지적 밖 사실 문장에도 있었는지 본다."""
+    parts: list[str] = []
+    for path, raw in leaves(card).items():
+        if path.endswith("/caption") or path.startswith("/tables"):
+            continue
+        body = "\n".join(ln for ln in raw.splitlines() if not _is_fig_line(ln))
+        parts += [s for a, b in _sentences(body) if (s := squash(body[a:b])) and s not in quoted]
+    return "\n".join(parts)
 
-    - `production_word`(작성 틀 문장 — 「20년 역사 개관은 …」): quote 안의 수치면 허용. 지우라고 한 문장 속 숫자라
-      사실이 아니다.
+
+def numbers_with_findings(before: dict, after: dict, findings: list[dict]) -> dict[str, str]:
+    """편집 뒤 카드에서 사라진 수치 가운데, 지우라고 한 지적 문장에만 있던 것 → 지적 id (측정 3, 5.9).
+
+    - 지적 quote가 회차 백업 카드(`before`)에 실제로 있어야 한다(`quote_sentences`가 None이면 허용 안 함).
+    - `production_word`(작성 틀 문장 — 「20년 역사 개관은 …」): quote 안의 수치.
     - `figure`(도표 값을 글로 옮긴 문장): quote 안의 수치이고, 같은 값이 편집 뒤 카드의 표 칸·캡션에 남았을 때만 —
-      값+단위 정규형이 같거나, 표 칸이 단위 없는 맨값이면 값이 같을 때(단위는 표 머리에 있다).
+      값+단위 정규형이 같거나, 표 칸이 단위 없는 맨값이면 값이 같을 때(단위는 표 머리에 있다). 지적 문장이 도표를
+      번호로 부르면 그 도표만 본다.
+    - 같은 수치가 백업 카드의 지적 문장 밖(표 줄·캡션 제외) 문장에도 있었으면 허용하지 않는다 — 사실 문장을
+      함께 지운 것일 수 있다(측정 3 리뷰).
     - quote가 없거나 `MIN_EXCUSE_QUOTE`자보다 짧으면 허용하지 않는다. 그 밖의 수치 소실은 그대로 위반이다."""
+    from techdoc_core.qc.gates.captions import call_pattern
+    from techdoc_core.qc.gates.structure import cap_defs
+
     gone = numbers_in(card_text(before)) - numbers_in(card_text(after))
     if not gone:
         return {}
-    figs = None
-    out: dict[str, str] = {}
+    picked: list[tuple[dict, str, tuple[str, ...]]] = []
     for f in findings:
         kind, quote = str(f.get("kind") or ""), str(f.get("quote") or "")
         if kind not in _EXCUSE_KINDS or len(squash(quote)) < MIN_EXCUSE_QUOTE:
             continue
-        for n in sorted(gone & numbers_in(quote)):
+        hit = quote_sentences(before, quote)
+        if hit is None:
+            continue
+        picked.append((f, quote, tuple(s for _p, ss in hit for s in ss)))
+    if not picked:
+        return {}
+    outside = numbers_in(_prose_outside(before, {s for _f, _q, ss in picked for s in ss}))
+    caps = {(k, n.rstrip(".")) for k, n in cap_defs(card_text(before))}
+    out: dict[str, str] = {}
+    for f, quote, sents in picked:
+        for n in sorted((gone & numbers_in(quote)) - outside):
             if n in out:
                 continue
-            if kind == "figure":
-                if figs is None:
-                    figs = _figure_numbers(after)
+            if f.get("kind") == "figure":
+                said = " ".join(sents)
+                labels = {(k, n2) for k, n2 in caps if re.search(call_pattern(k, n2), said)}
+                figs = _figure_numbers(after, labels)
                 v = bare_value(n)
                 if not (n in figs or any(x == bare_value(x) == v for x in figs)):
                     continue

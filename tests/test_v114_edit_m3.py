@@ -103,3 +103,58 @@ def test_m3_status_json_remaining_total(tmp_path):
     p = _run(out, "--status", "--json")
     assert json.loads(p.stdout) == {"status": "done", "round": 2, "remaining_total": 2}
     assert _run(out, "--status").stdout.strip() == "done"
+
+
+# ---------------------------------------------------------------- 측정 3 리뷰 — 허용 범위 좁힘
+
+
+def test_m3_review_same_number_in_fact_sentence_not_excused():
+    """리뷰 1: 제작 낱말 문장과 사실 문장에 같은 「20년」이 있고 둘 다 지우면 허용하지 않는다."""
+    fact = "관측 기간은 20년이었다."
+    before, after = _c(f"{FRAME} {fact} {KEEP}"), _c(KEEP)
+    ex = numbers_with_findings(before, after, [_f("production_word", FRAME)])
+    assert ex == {}
+    assert _pres(before, after, set(ex)) == ["수치 사라짐: 20년"]
+
+
+def test_m3_review_figure_same_number_elsewhere_not_excused():
+    """리뷰 1(figure): 값 옮김 문장과 다른 사실 문장에 같은 「4톤」 — 표에 남아도 허용하지 않는다."""
+    table = "**표 1.1-1.** 밭별 수확\n\n| 밭 | 수확(톤) |\n|---|---|\n| 북쪽 | 4 |"
+    moved = "북쪽 밭은 수확이 4톤이다."
+    fact = "창고는 한 번에 4톤을 받는다."
+    before, after = _c(f"{moved} {fact} {KEEP}", table), _c(KEEP, table)
+    assert numbers_with_findings(before, after, [_f("figure", moved)]) == {}
+
+
+def test_m3_review_quote_not_in_card_not_excused():
+    """리뷰 2: quote가 회차 백업 카드에 없으면 허용하지 않는다."""
+    before, after = _c(f"{FRAME} {KEEP}"), _c(KEEP)
+    assert numbers_with_findings(before, after, [_f("production_word", "이 절은 20년 역사를 개관한다.")]) == {}
+
+
+def test_m3_review_figure_narrowed_to_called_table():
+    """리뷰 3: 값 옮김 문장이 「표 1.1-2」를 부르면 그 표의 칸만 본다 — 다른 표의 0은 근거가 아니다."""
+    t1 = "**표 1.1-1.** 밭별 센서 수\n\n| 밭 | 센서(종) |\n|---|---|\n| 북쪽 | 0 |"
+    t2 = "**표 1.1-2.** 밭별 물 양\n\n| 밭 | 물(mm) |\n|---|---|\n| 북쪽 | 30 |"
+    moved = "표 1.1-2에서 북쪽 밭은 센서가 0종이다."
+    before = _c(f"{moved} {KEEP}", f"{t1}\n\n{t2}")
+    after = _c(KEEP, f"{t1}\n\n{t2}")
+    assert numbers_with_findings(before, after, [_f("figure", moved)]) == {}
+    moved1 = "표 1.1-1에서 북쪽 밭은 센서가 0종이다."
+    before1 = _c(f"{moved1} {KEEP}", f"{t1}\n\n{t2}")
+    assert numbers_with_findings(before1, after, [_f("figure", moved1)]) == {"0종": "A-01"}
+
+
+def test_m3_review_reverted_card_has_no_notice(tmp_path):
+    """리뷰 4: 다른 위반으로 칸을 되돌리면 그 칸의 수치는 「함께 지운 수치」 알림에서 빠진다."""
+    out = tmp_path / "out"
+    other = "남쪽 밭은 15일 늦게 심었다."
+    _w(out / "cards" / "1.1_card.json", _c(f"{FRAME} {other} {KEEP}"))
+    _w(out / "edit" / "handoff_r1.json", {"findings": [_f("production_word", FRAME)], "dropped": []})
+    assert _run(out, "--round", "1", "--backup").returncode == 0
+    _w(out / "cards" / "1.1_card.json", _c(KEEP))
+    p = _run(out, "--round", "1", "--after")
+    res = json.loads((out / "edit" / "edit_result_r1.json").read_text(encoding="utf-8"))
+    assert "1.1" in res["restored"], p.stdout
+    assert res["numbers_with_findings"] == {}
+    assert "지적 문장과 함께 지운 수치" not in p.stdout
