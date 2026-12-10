@@ -17,7 +17,7 @@ from pathlib import Path
 
 from scripts.autopilot import commands, done
 from scripts.autopilot.runner import MAX_STAGE_ATTEMPTS, run_iteration
-from scripts.autopilot.state import init_state, load_state, save_state
+from scripts.autopilot.state import STATE_FILENAME, init_state, load_state, save_state
 
 PLUGIN = Path(__file__).resolve().parents[1]
 
@@ -42,11 +42,18 @@ def _card(out: Path, cid: str = "C1.1", mtime: float = 1000) -> Path:
 
 
 def _qc_report(out: Path, blocking: dict[str, int], mtime: float | None = None) -> Path:
-    """mtime None = 지금(러너 시험 — quality 단계 시작 뒤 보고)."""
+    """mtime None = 러너가 적은 quality 시작 시각 + 2초(기록이 없으면 지금).
+
+    방금 쓴 파일의 mtime은 파일 시스템 시계 해상도 때문에 직전 time.time()보다 조금 앞설 수 있어,
+    부하가 걸린 전체 시험에서 「시작보다 옛 보고」로 흔들렸다 — 시각을 분명히 뒤로 고정한다."""
     results = [{"gate": g, "level": "막음", "verdict": "fail", "count": n} for g, n in blocking.items()]
     results.append({"gate": "V1", "level": "경고", "verdict": "fail", "count": 3})
     p = out / "qc_report.json"
     _j(p, {"summary": {"blocking_total": sum(blocking.values()), "warning_total": 3}, "results": results})
+    if mtime is None and (out / STATE_FILENAME).is_file():
+        started = load_state(out).get("stage_started", {}).get("quality")
+        if started is not None:
+            mtime = float(started) + 2
     if mtime is not None:
         os.utime(p, (mtime, mtime))
     return p
@@ -355,9 +362,7 @@ def test_quality_halt_detail_has_guidance(tmp_path, approved_plan):
         data = json.loads(p.read_text(encoding="utf-8"))
         data["results"][0]["items"] = [{"loc": "C1.1 도표: 부르지 않음", "msg": "표를 부르지 않음"}]
         _j(p, data)
-        # 보고 mtime을 quality 시작 기록보다 분명히 뒤로 — 방금 쓴 파일의 mtime이 파일 시스템 시계 해상도 때문에
-        # 직전 time.time()보다 조금 앞설 수 있어 4번 중 1번 흔들렸다(재리뷰)
-        later = float(load_state(out)["stage_started"]["quality"]) + 5
+        later = float(load_state(out)["stage_started"]["quality"]) + 2  # _qc_report와 같은 시각 고정
         os.utime(p, (later, later))
         res = run_iteration(out)
     assert res["status"] == "halt" and "/techdoc-rewrite C1.1" in res["detail"]
