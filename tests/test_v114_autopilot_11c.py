@@ -41,12 +41,14 @@ def _card(out: Path, cid: str = "C1.1", mtime: float = 1000) -> Path:
     return p
 
 
-def _qc_report(out: Path, blocking: dict[str, int], mtime: float = 2000) -> Path:
+def _qc_report(out: Path, blocking: dict[str, int], mtime: float | None = None) -> Path:
+    """mtime None = 지금(러너 시험 — quality 단계 시작 뒤 보고)."""
     results = [{"gate": g, "level": "막음", "verdict": "fail", "count": n} for g, n in blocking.items()]
     results.append({"gate": "V1", "level": "경고", "verdict": "fail", "count": 3})
     p = out / "qc_report.json"
     _j(p, {"summary": {"blocking_total": sum(blocking.values()), "warning_total": 3}, "results": results})
-    os.utime(p, (mtime, mtime))
+    if mtime is not None:
+        os.utime(p, (mtime, mtime))
     return p
 
 
@@ -242,3 +244,162 @@ def test_log_timestamp_has_utc_mark(tmp_path):
     append_log(tmp_path, "예시 한 줄")
     line = (tmp_path / "autopilot.log").read_text(encoding="utf-8")
     assert re.match(r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}Z\] 예시 한 줄$", line.strip())
+
+
+# ── 리뷰 고침 ──
+
+def _project(tmp_path: Path, yaml_text: str) -> Path:
+    """`/techdoc-new` 꼴 — 설정은 프로젝트 루트(출력 폴더의 부모)에."""
+    root = tmp_path / "proj"
+    out = root / "output"
+    out.mkdir(parents=True)
+    (root / "techdoc.project.yaml").write_text(yaml_text, encoding="utf-8")
+    return out
+
+
+def test_quality_uses_parent_project_config(tmp_path):
+    from techdoc_core.plan.gate import config_root
+
+    out = _project(tmp_path, "schema: techdoc-project/1\npaths:\n  cards: output/cards\n")
+    assert config_root(out) == out.parent
+    assert commands.stage_command("quality", out, {}) == f'/techdoc-qc "{out.parent}"'
+    _card(out)
+    _qc_report(out, {})  # 설정 paths.cards의 부모 = <루트>/output
+    assert done.stage_done(out, "quality", {})[0]
+
+
+def test_quality_parent_config_moves_report(tmp_path):
+    """설정이 카드 폴더를 다른 곳에 두면 판정도 그 부모의 보고를 읽는다."""
+    out = _project(tmp_path, "schema: techdoc-project/1\npaths:\n  cards: elsewhere/cards\n")
+    _card(out)
+    _qc_report(out, {})
+    ok, why = done.stage_done(out, "quality", {})
+    assert not ok and "qc_report.json 없음" in why
+    alt = out.parent / "elsewhere"
+    _card(alt)
+    _qc_report(alt, {})
+    assert done.stage_done(out, "quality", {})[0]
+
+
+def test_quality_real_qc_follows_parent_config(tmp_path, approved_plan):
+    """부모 설정이 끈 게이트·올린 수준을 판정이 따른다 — 실제 scripts.qc로 보고를 쓴다."""
+    from scripts import qc
+
+    root = tmp_path / "proj"
+    out = approved_plan(root / "output", outline=True)
+    _card(out, mtime=1000)
+    qc.main([str(out.parent)])
+    data = json.loads((out / "qc_report.json").read_text(encoding="utf-8"))
+    blocking = [r["gate"] for r in data["results"] if r["verdict"] == "fail" and r["level"] in ("막음", "구조")]
+    warned = [r["gate"] for r in data["results"] if r["verdict"] == "fail" and r["level"] == "경고"]
+    off = blocking[:]
+    up = warned[:1]
+    lines = ["schema: techdoc-project/1", "gates:", f"  off: [{', '.join(off)}]"]
+    if up:
+        lines.append(f"  level: {{{up[0]}: 막음}}")
+    (root / "techdoc.project.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    qc.main([str(out.parent)])
+    data = json.loads((out / "qc_report.json").read_text(encoding="utf-8"))
+    ok, why = done.stage_done(out, "quality", {})
+    assert ok == (data["summary"]["blocking_total"] == 0)
+    if up:
+        assert not ok and up[0] in why
+    for g in off:
+        assert f"{g} " not in why.split("—")[0]
+
+
+def test_quality_report_older_than_stage_start_not_done(tmp_path):
+    _card(tmp_path, mtime=1000)
+    _qc_report(tmp_path, {}, mtime=2000)
+    ok, why = done.stage_done(tmp_path, "quality", {"stage_started": {"quality": 2500.0}})
+    assert not ok and "시작" in why
+    assert done.stage_done(tmp_path, "quality", {"stage_started": {"quality": 1500.0}})[0]
+
+
+def test_quality_zero_count_gate_says_no_target(tmp_path):
+    _card(tmp_path)
+    _qc_report(tmp_path, {"V6": 2, "V57": 0})
+    ok, why = done.stage_done(tmp_path, "quality", {})
+    assert not ok and "V57 대상 없음" in why and "V57 0건" not in why
+
+
+def test_quality_retry_guides_rewrite_and_fixers(tmp_path):
+    _card(tmp_path)
+    p = _qc_report(tmp_path, {"V6": 2})
+    data = json.loads(p.read_text(encoding="utf-8"))
+    data["results"][0]["items"] = [{"loc": "C1.2 도표: 부르지 않음", "msg": "표 1-2를 본문이 부르지 않음"},
+                                   {"loc": "A.1.L1 도표: 부르지 않음", "msg": "표 A.1-3을 본문이 부르지 않음"}]
+    data["fix_suggestions"] = [{"gate": "V6", "fixers": ["FX-figure_call"]}, {"gate": "V1", "fixers": ["FX-x"]}]
+    _j(p, data)
+    os.utime(p, (2000, 2000))
+    ok, why = done.stage_done(tmp_path, "quality", {})
+    assert not ok
+    assert "C1.2" in why and "A.1.L1" in why
+    assert '/techdoc-rewrite C1.2 --instruction "V6: 표 1-2를 본문이 부르지 않음"' in why
+    assert "python -m scripts.qc_fix" in why and "FX-figure_call" in why and "FX-x" not in why
+    assert "적용은 사용자 몫" in why
+    cmd = commands.stage_command("quality", tmp_path, {}, attempt=2, why=why)
+    retry = cmd.splitlines()[1]
+    assert retry.startswith("다시 내기:") and "/techdoc-rewrite" in retry and "지우지 말고" not in retry
+
+
+def test_quality_halt_detail_has_guidance(tmp_path, approved_plan):
+    out = approved_plan(tmp_path / "out", outline=True)
+    for ch in [s["id"] for s in json.loads((out / "draft_outline.json").read_text(encoding="utf-8"))["sections"]]:
+        _card(out, f"{ch}.1", mtime=1000)
+    _to_quality(out)
+    run_iteration(out)
+    for _ in range(MAX_STAGE_ATTEMPTS):
+        p = _qc_report(out, {"V6": 1})
+        data = json.loads(p.read_text(encoding="utf-8"))
+        data["results"][0]["items"] = [{"loc": "C1.1 도표: 부르지 않음", "msg": "표를 부르지 않음"}]
+        _j(p, data)
+        res = run_iteration(out)
+    assert res["status"] == "halt" and "/techdoc-rewrite C1.1" in res["detail"]
+
+
+def test_deepdive_runner_rebuilds_reflist(tmp_path, approved_plan, monkeypatch):
+    """별첨 카드는 다 있는데 참고문헌이 KeyRef보다 뒤처짐 → 러너가 build_reflist를 직접 돌려 같은 wake-up에 완료."""
+    out = approved_plan(tmp_path / "out", outline=True)
+    st = init_state(out, title="예시 보고서", config={"deep_dive_auto": 1})
+    for s in ("outline", "research", "write", "review"):
+        st["stages"][s] = "completed"
+    st["stages"]["deepdive"] = "in_progress"
+    st["deepdive_targets"] = ["C1.1"]
+    st["last_command"] = {"deepdive": "x"}
+    save_state(out, st)
+    _j(out / "writer_state.json", {"schema_version": "0.2.0", "appendices": [{"id": "A.1", "source_card_id": "C1.1"}]})
+    _j(out / "cards" / "A.1.L1_card.json", {"card_id": "A.1.L1"})
+    _keyref(out, "001_예시.md", "REF-001")
+    _keyref(out, "002_예시.md", "REF-002")
+    _j(out / "reference_list.json", {"document_type": "기술보고서", "refs": [{"id": "REF-001"}]})
+    res = run_iteration(out)
+    assert load_state(out)["stages"]["deepdive"] == "completed", res
+    refs = json.loads((out / "reference_list.json").read_text(encoding="utf-8"))["refs"]
+    assert [r["id"] for r in refs] == ["REF-001", "REF-002"]
+    assert "build_reflist" in (out / "autopilot.log").read_text(encoding="utf-8")
+
+
+def test_deepdive_runner_halts_on_dropped_keyref(tmp_path, approved_plan):
+    out = approved_plan(tmp_path / "out", outline=True)
+    st = init_state(out, title="예시 보고서", config={"deep_dive_auto": 1})
+    for s in ("outline", "research", "write", "review"):
+        st["stages"][s] = "completed"
+    st["stages"]["deepdive"] = "in_progress"
+    st["deepdive_targets"] = ["C1.1"]
+    save_state(out, st)
+    _j(out / "writer_state.json", {"schema_version": "0.2.0", "appendices": [{"id": "A.1", "source_card_id": "C1.1"}]})
+    _j(out / "cards" / "A.1.L1_card.json", {"card_id": "A.1.L1"})
+    _keyref(out, "001_예시.md", "REF-001")
+    _keyref(out, "003_예시.md", "REF-003")  # 별첨 조사가 더함 — 참고문헌이 뒤처져 다시 만든다
+    (out / "KeyRef" / "002_깨짐.md").write_text("머리 없음", encoding="utf-8")
+    _j(out / "reference_list.json", {"refs": [{"id": "REF-001"}]})
+    res = run_iteration(out)
+    assert res["status"] == "halt" and res["reason"] == "reflist_skipped"
+    assert "002_깨짐.md" in res["detail"] and "--allow-skip" in res["detail"]
+
+
+def test_render_doc_hint_has_title():
+    text = (PLUGIN / "commands" / "techdoc-render.md").read_text(encoding="utf-8")
+    hint = next(ln for ln in text.splitlines() if ln.startswith("argument-hint:"))
+    assert "[--title TEXT]" in hint.split("--tree")[0]  # 기본 갈래(카드·md 입력)

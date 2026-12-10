@@ -31,6 +31,9 @@ LOOP_PROMPT = """techdoc autopilot loop iteration for output directory: {output_
 
 # 같은 단계를 다시 내보낼 때(attempt ≥ 2) 명령 뒤에 붙이는 한 줄 — 까닭은 `done.stage_done`이 돌려준 그대로
 RETRY_LINE = "다시 내기: 이전 시도의 산출물이 있다: 지우지 말고, 빠진 것만 채운다(판정 까닭: {why})"
+# quality 전용 — 까닭(`done._quality_done`)이 막음 카드 위치·`/techdoc-rewrite` 꼴·교정기 dry-run 줄을 싣는다
+QUALITY_RETRY_LINE = "다시 내기: qc 막음이 남았다 — 막음 카드를 고친 뒤 qc를 다시 돌린다: {why}"
+_RETRY_LINES = {"quality": QUALITY_RETRY_LINE}
 
 
 def _q(path: Path | str) -> str:
@@ -122,7 +125,7 @@ def stage_command(stage: str, out_dir: Path, config: dict,
     command = _bare_command(stage, out_dir, config, targets, title)
     if command is None or attempt < 2:
         return command
-    return command + "\n" + RETRY_LINE.format(why=why or "까닭 없음")
+    return command + "\n" + _RETRY_LINES.get(stage, RETRY_LINE).format(why=why or "까닭 없음")
 
 
 def _bare_command(stage: str, out_dir: Path, config: dict, targets: list[str] | None,
@@ -160,7 +163,10 @@ def _bare_command(stage: str, out_dir: Path, config: dict, targets: list[str] | 
         return f"/techdoc-review --input {_q(out)} --refs {refs} --domain prose {o}"
     if stage == "quality":
         # qc 엔진 전체(`/techdoc-qc` — 결과 `qc_report.json`), 완료 = 막음 0(v1.14 Task 11c)
-        return f"/techdoc-qc {_q(out)}"
+        from techdoc_core.plan.gate import config_root
+
+        # 설정 루트(출력 폴더, 없으면 부모 — `/techdoc-new` 꼴은 부모)로 — 프로젝트 설정을 따른다(Task 11c 리뷰)
+        return f"/techdoc-qc {_q(config_root(out))}"
     if stage == "render":
         t = _render_title(out, title)
         head = f"/techdoc-render --cards-dir {_q(out / 'cards')} --refs {refs}"

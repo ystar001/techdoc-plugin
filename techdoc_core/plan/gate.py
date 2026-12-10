@@ -351,8 +351,10 @@ def _now() -> datetime:
     return datetime.now(tz=timezone.utc)
 
 
-def _config_root(out_dir: Path) -> Path:
-    """설정 파일(techdoc.project.yaml)이 있는 곳 — 문서 폴더, 없으면 그 부모(프로젝트 루트)."""
+def config_root(out_dir) -> Path:
+    """설정 파일(techdoc.project.yaml)이 있는 곳 — 문서 폴더, 없으면 그 부모(프로젝트 루트). 둘 다 없으면 문서 폴더.
+    기획 게이트·자율 모드 qc(`/techdoc-qc <설정 루트>`·quality 완료 판정)가 함께 쓴다."""
+    out_dir = Path(out_dir)
     from techdoc_core.qc.config import CONFIG_NAME
 
     for cand in (out_dir, out_dir.parent):
@@ -364,7 +366,7 @@ def _config_root(out_dir: Path) -> Path:
 def _validate_config(out_dir: Path):
     from techdoc_core.qc.config import load_config
 
-    return load_config(_config_root(Path(out_dir)))
+    return load_config(config_root(Path(out_dir)))
 
 
 # ── 문서 폴더 찾기(위로, 프로젝트 경계까지) ──

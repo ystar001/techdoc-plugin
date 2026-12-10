@@ -183,37 +183,79 @@ def _deepdive_done(out: Path, state: dict) -> tuple[bool, str]:
     # 별첨 조사(6라운드)가 KeyRef를 더했으면 참고문헌도 다시 만들어야 한다 — research 판정과 같은 대조(Task 11c)
     ok, why = _research_done(out, state)
     if not ok:
-        return False, f"별첨 뒤 참고문헌이 KeyRef와 맞지 않음 — {why}"
+        return False, f"{REFLIST_MISMATCH} — {why}"
     return _OK
 
+
+# deepdive 미완 까닭 머리 — 러너가 이것을 보면 build_reflist를 직접 돌린다(Task 11c 리뷰)
+REFLIST_MISMATCH = "별첨 뒤 참고문헌이 KeyRef와 맞지 않음"
 
 QC_REPORT = "qc_report.json"  # `/techdoc-qc`(`scripts.qc`) 보고 이름 — 카드 폴더의 부모에 쓴다
 _BLOCKING_LEVELS = ("막음", "구조")
 
 
+def _card_id(loc: str) -> str:
+    """qc 지적 위치 「C1.2 도표: …」·「C1.2|sec2」 → 카드 id(첫 낱말)."""
+    return re.split(r"[\s|:]", str(loc).strip(), maxsplit=1)[0].removesuffix("_card.json")
+
+
+def _quality_guidance(root: Path, out: Path, data: dict, rows: list[dict]) -> str:
+    """막음을 고칠 안내 — 게이트별 카드 위치 앞 몇 개, `/techdoc-rewrite` 꼴 한 줄, 교정기 dry-run 줄(적용은 사용자)."""
+    parts: list[str] = []
+    for r in rows:
+        locs = list(dict.fromkeys(_card_id(it.get("loc", "")) for it in r.get("items") or []
+                                  if isinstance(it, dict) and it.get("loc")))
+        if locs:
+            more = f" 외 {len(locs) - 3}" if len(locs) > 3 else ""
+            parts.append(f"{r.get('gate')} 위치 {', '.join(locs[:3])}{more}")
+    first = next(((r, it) for r in rows for it in r.get("items") or [] if isinstance(it, dict) and it.get("loc")),
+                 None)
+    if first:
+        r, it = first
+        msg = " ".join(str(it.get("msg") or r.get("title") or "").split()).replace('"', "'")[:120]
+        parts.append(f'해당 카드를 /techdoc-rewrite {_card_id(it["loc"])} --instruction "{r.get("gate")}: {msg}" '
+                     f'-o "{out}" 처럼 고친 뒤 /techdoc-qc')
+    gates = {str(r.get("gate")) for r in rows}
+    fixers = sorted({f for sug in data.get("fix_suggestions") or [] if isinstance(sug, dict)
+                     and str(sug.get("gate")) in gates for f in sug.get("fixers") or []})
+    if fixers:
+        parts.append(f'교정기 제안: python -m scripts.qc_fix "{root}" --fixers {",".join(fixers)} (기본 dry-run — '
+                     "적용은 사용자 몫)")
+    return " · ".join(parts)
+
+
 def _quality_done(out: Path, state: dict) -> tuple[bool, str]:
-    """qc 엔진 결과가 있고 막음 0이며 마지막 카드 변경보다 새로움(v1.14 Task 11c — check_quality 트리거만 보던 것을
-    바꿈). 보고 위치는 `scripts.qc`와 같은 설정 읽기(`load_config(<출력>).paths.cards`의 부모)로 찾는다."""
+    """qc 엔진 결과가 있고 막음 0이며 마지막 카드 변경·quality 단계 시작보다 새로움(v1.14 Task 11c — check_quality
+    트리거만 보던 것을 바꿈). 설정 루트는 기획 게이트와 같은 `gate.config_root`(출력 폴더, 없으면 부모) — 보고 위치는
+    `scripts.qc`와 같은 설정 읽기(`load_config(<설정 루트>).paths.cards`의 부모)."""
+    from techdoc_core.plan.gate import config_root
     from techdoc_core.qc.config import ConfigError, load_config
 
+    root = config_root(out)
     try:
-        cards_dir = load_config(out).paths.cards
+        cards_dir = load_config(root).paths.cards
     except ConfigError as e:
         return False, f"qc 설정을 읽지 못함: {' '.join(str(e).split())}"
     path = cards_dir.parent / QC_REPORT
     data = _read_json(path) if path.is_file() else None
     if not isinstance(data, dict) or not isinstance(data.get("summary"), dict):
         return False, f"{QC_REPORT} 없음 — /techdoc-qc를 돌린다"
-    cards = [f for f in cards_dir.glob("*.json")] if cards_dir.is_dir() else []
+    mtime = path.stat().st_mtime
+    started = (state.get("stage_started") or {}).get("quality")
+    if started is not None and mtime < float(started):
+        return False, f"{QC_REPORT}가 quality 단계 시작 전 것 — /techdoc-qc를 다시 돌린다"
+    cards = list(cards_dir.glob("*.json")) if cards_dir.is_dir() else []
     newest = max((f.stat().st_mtime for f in cards), default=0.0)
-    if path.stat().st_mtime < newest:
+    if mtime < newest:
         return False, f"{QC_REPORT}가 마지막 카드 변경보다 오래됨 — 카드를 고친 뒤 /techdoc-qc를 다시 돌린다"
     blocking = int(data["summary"].get("blocking_total") or 0)
     if blocking:
-        gates = [f"{r.get('gate')} {r.get('count')}건" for r in data.get("results") or []
-                 if isinstance(r, dict) and r.get("verdict") == "fail" and r.get("level") in _BLOCKING_LEVELS]
-        return False, (f"qc 막음 {blocking}건: " + ", ".join(gates)
-                       + " — 막음을 고친 뒤 /techdoc-qc를 다시 돌린다")
+        rows = [r for r in data.get("results") or []
+                if isinstance(r, dict) and r.get("verdict") == "fail" and r.get("level") in _BLOCKING_LEVELS]
+        gates = [f"{r.get('gate')} {r.get('count')}건" if r.get("count") else f"{r.get('gate')} 대상 없음"
+                 for r in rows]
+        guide = _quality_guidance(root, out, data, rows)
+        return False, f"qc 막음 {blocking}건: " + ", ".join(gates) + (f" — {guide}" if guide else "")
     return _OK
 
 

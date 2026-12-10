@@ -148,7 +148,7 @@ def test_edit_uses_edit_status(tmp_path, monkeypatch):
     assert done.stage_done(tmp_path, "edit", {})[0]
 
 
-def test_quality_and_outline_follow_state(tmp_path):
+def test_quality_by_qc_report_and_outline_by_state(tmp_path):
     # quality는 상태가 아니라 qc 결과로 판정한다(Task 11c) — 상태 completed만으로는 완료가 아님
     assert not done.stage_done(tmp_path, "quality", {"stages": {"quality": "completed"}})[0]
     _j(tmp_path / "cards" / "1.1_card.json", {})  # 카드가 있어야 qc가 이 폴더를 출력 폴더로 고른다

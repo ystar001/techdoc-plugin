@@ -44,9 +44,9 @@ python -m scripts.plan_gate check --doc "$OUTPUT_DIR" --stage autopilot
 | `research` | `/techdoc-research` | `reference_list.json`의 REF마다 KeyRef(frontmatter `id`로 찾음 — 정본 이름 `KeyRef/<번호>_<출처 줄임>.md`, 옛 `REF-001.md`도 받음) |
 | `write` | `/techdoc-write` | 목차의 장마다 카드 파일, 작성 중으로 남은 카드 0 |
 | `review` | `/techdoc-review --domain <도메인>` | 도메인 검토 JSON 꼴 검사 통과 (`--domain` 없으면 건너뜀) |
-| `deepdive` | `/techdoc-deepdive <카드>` (대상마다) | 대상마다 별첨 카드 + `reference_list.json`이 KeyRef와 맞음(research와 같은 대조) (요청 없으면 건너뜀) |
+| `deepdive` | `/techdoc-deepdive <카드>` (대상마다) | 대상마다 별첨 카드 + `reference_list.json`이 KeyRef와 맞음(research와 같은 대조 — 별첨 카드는 다 있는데 참고문헌만 뒤처지면 러너가 `build_reflist`를 직접 돌려 같은 wake-up에 다시 판정, 버려진 KeyRef가 있으면 `reflist_skipped`로 멈춤) (요청 없으면 건너뜀) |
 | `edit` | `/techdoc-review --domain prose` (편집 검토) | 편집 검토 상태 `done` |
-| `quality` | 러너가 `check_quality` 트리거(`quality_fail`·`quality_warn_exceeded`)로 거른 뒤 `/techdoc-qc <출력>` | `qc_report.json`(`/techdoc-qc` 규약 위치)이 있고 막음 0, 마지막 카드 변경보다 새로움 — 막음이 남으면 까닭(게이트·건수)을 다시 내기 줄에 싣고, 3번이면 멈춤 |
+| `quality` | 러너가 `check_quality` 트리거(`quality_fail`·`quality_warn_exceeded`)로 거른 뒤 `/techdoc-qc <설정 루트>`(`techdoc.project.yaml`이 있는 출력 폴더, 없으면 부모 — 기획 게이트와 같음) | 그 설정의 `qc_report.json` 위치에 보고가 있고 막음 0, quality 단계 시작과 마지막 카드 변경보다 새로움 — 막음이 남으면 게이트·건수·카드 위치·`/techdoc-rewrite <카드> --instruction "…"` 꼴·교정기 dry-run 줄(적용은 사용자 몫)을 다시 내기 줄과 `halt_detail`에 싣고, 3번이면 멈춤 |
 | `render` | `/techdoc-render --title <기획서 제목>` (기획서 제목이 없으면 상태 제목, + `--push-notion`·`--export-wiki` 지정 시 내보내기 명령) | 기획서 3절 형식마다 이번 단계 시작 뒤에 만든 결과 파일 |
 
 ## 사용법
@@ -115,6 +115,7 @@ autopilot은 인터뷰도 승인도 할 수 없다(사용자 답이 필요하다
 | `manual_stop` | `$OUTPUT_DIR/autopilot.stop` 파일 생성 |
 | `plan_stale` | 실행 중 기획서가 승인판과 달라짐(해시·판·`plan.json`·파생 목차) — 매 wake-up 앞에서 본다. 실행 중 낡음이면 상태에 `halt_reason`을 남기고 종료 5 |
 | `stage_failures_exceeded` | 같은 단계를 내보냈는데 3번 판정까지 산출물이 완료 조건에 못 미침 (`MAX_STAGE_ATTEMPTS = 3`) |
+| `reflist_skipped` | 별첨 뒤 러너가 다시 만든 참고문헌에서 KeyRef가 빠짐(`build_reflist` 종료 2와 같음) — KeyRef를 고치거나 `--allow-skip`으로 다시 만든 뒤 재개 |
 
 halt 시 chat 알림 + state 보존. `/techdoc-autopilot-resume`으로 재개. `plan_stale`이면 재개 전에 `python -m scripts.plan_gate check --doc <출력 폴더> --stage autopilot`의 `다음:` 줄을 따른다 — 기획서가 승인 뒤 바뀌었으면 개정(`/techdoc-plan --revise`) → 사용자가 다시 승인, 파생 목차만 낡았으면 `plan_gate outline`으로 다시 파생. 재개도 게이트를 다시 본다. `stage_failures_exceeded`이면 `/techdoc-autopilot-status`의 `halt detail`로 까닭을 보고, 원인을 고친 뒤(또는 그대로) `/techdoc-autopilot-resume` — 멈춘 단계의 실패 수가 0이 되고 산출물로 다시 판정한다.
 

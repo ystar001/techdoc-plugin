@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +30,8 @@ __all__ = ["MAX_STAGE_ATTEMPTS", "record_halt", "run_iteration"]
 
 # 같은 단계를 내보냈는데 산출물이 이만큼 안 나오면 멈춘다
 MAX_STAGE_ATTEMPTS = 3
+# 별첨 뒤 참고문헌을 러너가 다시 만들었는데 KeyRef가 버려짐(build_reflist 종료 2와 같은 뜻) — 사람이 고칠 것
+REFLIST_SKIPPED = "reflist_skipped"
 
 
 def _cleanup_lock(output_dir: Path) -> None:
@@ -88,6 +91,34 @@ def _derive_outline(output_dir: Path, state: dict) -> str | None:
     return None
 
 
+
+
+def _rebuild_reflist(output_dir: Path) -> str | None:
+    """deepdive 뒤 참고문헌 다시 만들기 — 러너가 `build_reflist`를 직접(outline의 `plan_gate outline`과 같은 꼴,
+    LLM 0회). 문서 유형은 기존 `reference_list.json`의 것. 반환: 버려진 KeyRef가 있으면 halt 까닭, 아니면 None."""
+    from scripts.build_reflist import build_reflist
+
+    path = output_dir / "reference_list.json"
+    old = done._read_json(path) if path.is_file() else None
+    old = old if isinstance(old, dict) else {}
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            result = build_reflist(output_dir / "KeyRef", str(old.get("document_type") or "기술보고서"))
+    except (FileNotFoundError, ValueError) as e:
+        return f"build_reflist 실패: {' '.join(str(e).split())}"
+    meta = result["_meta"]
+    old_meta = old.get("_meta") if isinstance(old.get("_meta"), dict) else {}
+    # 사용자가 --allow-skip으로 일부러 뺀 것은 그 파일들 그대로일 때만 이어받는다
+    if old_meta.get("allow_skip") and set(meta["skipped_files"]) <= set(old_meta.get("skipped_files") or []):
+        meta["allow_skip"] = True
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    notify.append_log(output_dir, f"deepdive: build_reflist 다시 — refs {result['total_refs']}, "
+                                  f"skipped {meta['skipped']}")
+    if meta["skipped"] and not meta.get("allow_skip"):
+        return (f"별첨 뒤 참고문헌에서 KeyRef {meta['skipped']}건이 빠짐(build_reflist 종료 2와 같음): "
+                f"{', '.join(meta['skipped_files'][:10])} — KeyRef를 고친 뒤 재개하거나, 일부러 뺀다면 "
+                "python -m scripts.build_reflist … --allow-skip 뒤 재개")
+    return None
 
 
 def _wake(state: dict, stage: str, result: str, **extra) -> None:
@@ -190,6 +221,12 @@ def run_iteration(output_dir: Path, *, plan_checked: bool = False) -> dict:
     current = _in_progress_stage(state)
     if current:
         ok, why = done.stage_done(output_dir, current, state)
+        if not ok and current == "deepdive" and why.startswith(done.REFLIST_MISMATCH):
+            # 별첨 카드는 다 있고 참고문헌만 뒤처짐 — 내보낼 명령이 아니라 러너가 직접 다시 만든다
+            detail = _rebuild_reflist(output_dir)
+            if detail:
+                return record_halt(output_dir, state, REFLIST_SKIPPED, "stage", stage=current, detail=detail)
+            ok, why = done.stage_done(output_dir, current, state)
         if ok:
             state_module.update_stage(state, current, "completed")
             attempts[current] = 0
