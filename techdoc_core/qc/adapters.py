@@ -375,8 +375,8 @@ def build_model(root: Path, cfg: ProjectConfig) -> DocModel:
         from techdoc_core.plan.trace import load_trace_inputs
 
         trace = load_trace_inputs(cfg.paths.cards.parent)
-    from techdoc_core.qc.gates.evidence import load_keyref_views, views_from_references
     from techdoc_core.qc.gates.edit import load_edit_inputs
+    from techdoc_core.qc.gates.evidence import load_keyref_views, views_from_references
     from techdoc_core.rules.compile import load_brief_inputs
 
     references = _load_references(cfg.paths.references, errors)

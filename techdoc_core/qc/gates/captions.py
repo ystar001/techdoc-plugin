@@ -29,7 +29,15 @@ from techdoc_core.qc.gates.structure import CAP_DEF_CHART, CAP_OPEN, base_id, ca
 from techdoc_core.qc.model import DocModel, OutputModel, OutputPage
 from techdoc_core.qc.numbering import ROMAN, appendix_letters, normalize_captions
 from techdoc_core.qc.prose import strip_en_gloss
-from techdoc_core.qc.registry import ADVISORY_KIND, PILOT_KIND, Finding, GateOutput, Sample, gate, sample_model
+from techdoc_core.qc.registry import (
+    ADVISORY_KIND,
+    PILOT_KIND,
+    Finding,
+    GateOutput,
+    Sample,
+    gate,
+    sample_model,
+)
 from techdoc_core.text.caption import is_caption_line
 
 
