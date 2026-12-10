@@ -165,7 +165,7 @@ def run_after(doc: Path, round_no: int) -> int:
     가리는 일은 다음 회차 검토자 몫이다. term 지적은 문장이 그대로여도 그 용어의 첫 자리 앞(같은 문장 포함)에 풀이 꼴이
     새로 생겼으면 고침이다(Task 8d — 후보 추출의 `glossed_at_first`와 같은 판정). 고치기 전보다 카드의 용어 대장 표준
     용어 건수가 줄면 [알림] 한 줄(막지 않음). 편집 전에 그 REF가 없던 문장에 REF가 붙으면 `[알림] 근거 새로 붙음`
-    (결과 `ref_attached`, Task 8f — 막지 않음). `remaining` = 지적 자리의 문장이 그대로이고 kept도 아님(되돌림·보존 확인
+    (결과 `ref_attached`, 캡션은 `(캡션)` 꼴·`ref_attached_caption`, Task 8f — 막지 않음). `remaining` = 지적 자리의 문장이 그대로이고 kept도 아님(되돌림·보존 확인
     못 함 포함) — 회차와 무관. `carry` = kept·remaining·retry 지적 전문과 까닭,
     그리고 그 회차 handoff의 dropped(`status: dropped`, 뺀 까닭) — 다음 회차 검토자 입력.
     """
@@ -309,8 +309,11 @@ def run_after(doc: Path, round_no: int) -> int:
     from techdoc_core.edit.preserve import refs_newly_attached
 
     # 근거 새로 붙음(Task 8f) — 편집 전에 그 REF가 없던 문장에 붙은 REF. 막지 않는다(발췌로 지지되는 옮김도 있다)
+    # 캡션에 붙은 것은 따로(지시문이 허용한 자리라도 사람이 확인하게, 리뷰)
     ref_attached = [{"card_id": cid, "ref": r, "sentence": sent}
                     for cid, before in befores.items() for r, sent in refs_newly_attached(before, cards.get(cid) or {})]
+    ref_attached_caption = [{"card_id": cid, "ref": r, "sentence": sent} for cid, before in befores.items()
+                            for r, sent in refs_newly_attached(before, cards.get(cid) or {}, captions=True)]
     ids = [str(f["id"]) for f in findings]
     fixed = [i for i in ids if status.get(i) == "fixed"]
     kept = {i: why[i] for i in ids if status.get(i) == "kept"}
@@ -328,7 +331,8 @@ def run_after(doc: Path, round_no: int) -> int:
         if cf.is_file():
             after_hashes[cid] = hashlib.sha256(cf.read_bytes()).hexdigest()
     result = {"fixed": fixed, "kept": kept, "retry": retry, "remaining": remaining, "restored": restored,
-              "unverified": unverified, "after_hashes": after_hashes, "carry": carry, "ref_attached": ref_attached}
+              "unverified": unverified, "after_hashes": after_hashes, "carry": carry, "ref_attached": ref_attached,
+              "ref_attached_caption": ref_attached_caption}
     out = doc / EDIT_DIR / f"edit_result_r{round_no}.json"
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[고침 확인] 고침 {len(fixed)} · kept {len(kept)} · 재시도 {len(retry)} · 남음 {len(remaining)}"
@@ -340,6 +344,8 @@ def run_after(doc: Path, round_no: int) -> int:
         print(f"[알림] {ln}")
     for x in ref_attached:   # 막지 않는다 — 그 문장 내용이 그 REF 발췌에 있는지 다음 회차 검토자·사용자가 본다
         print(f"[알림] 근거 새로 붙음: {x['card_id']} {x['ref']} — {x['sentence'][:30]}")
+    for x in ref_attached_caption:   # 캡션 옮김 — 카드에 그 REF가 안 남아 붙인 허용 자리일 수 있다(사람 확인)
+        print(f"[알림] 근거 새로 붙음(캡션): {x['card_id']} {x['ref']} — {x['sentence'][:30]}")
     return 3 if (retry or remaining) else 0
 
 
@@ -535,10 +541,13 @@ def run_report(doc: Path) -> int:
         print(f"[뒤 회차 해소] {len(settled)}건: " + ", ".join(settled))
     if resolved:   # 남은 지적이 아니다 — 뒤 회차 검토자가 「풀림」으로 판정했다
         print(f"[검토자 해소] {len(resolved)}건: " + ", ".join(resolved))
-    attached = {n: len(res[n].get("ref_attached") or []) for n in rounds}
-    if any(attached.values()):   # 기록만 — 지운 문장의 근거를 다른 문장에 옮겨 붙인 자리(Task 8f)
-        print(f"[참고] 근거 새로 붙음 {sum(attached.values())}건 ("
-              + " · ".join(f"r{n} {c}" for n, c in attached.items() if c) + ") — 그 문장 내용이 REF 발췌에 있는지 확인")
+    attached = {n: (len(res[n].get("ref_attached") or []), len(res[n].get("ref_attached_caption") or []))
+                for n in rounds}
+    if any(a or c for a, c in attached.values()):   # 기록만 — 지운 문장의 근거를 옮겨 붙인 자리(Task 8f), 캡션 따로
+        print(f"[참고] 근거 새로 붙음 {sum(a for a, _c in attached.values())}건 · "
+              f"캡션 {sum(c for _a, c in attached.values())}건 ("
+              + " · ".join(f"r{n} {a}+{c}" for n, (a, c) in attached.items() if a or c)
+              + ") — 그 문장·캡션 내용이 REF 발췌에 있는지 확인")
     for ln in notes:   # 기록만 — 남은 지적이 아니라 회차 사이 판정이 흔들렸는지 볼 참고
         print(f"[참고] {ln}")
     return 0

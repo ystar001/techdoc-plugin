@@ -528,46 +528,54 @@ def edit_status(out_dir: Path) -> Literal["none", "in_progress", "done"]:
 
 # ---------------------------------------------------------------- 근거 새로 붙음 (Task 8f)
 
-def _ref_sentence_list(card: dict) -> list[tuple[set[str], str]]:
-    """독자 칸 글 잎의 문장마다 (REF 집합, REF를 뺀 접은 문장) — 문장 나누기는 `sentence_stream`과 같은 `_sentences`.
-    도표 캡션(캡션 칸·본문의 캡션 정의줄)은 뺀다 — 지운 값 문장의 근거를 그 도표 캡션(도표 값의 출처)으로 옮기는 것은
-    지시문이 허용한 자리다."""
+def _ref_sentence_list(card: dict) -> list[tuple[set[str], str, bool]]:
+    """독자 칸 글 잎의 문장마다 (REF 집합, REF를 뺀 접은 문장, 캡션인가) — 문장 나누기는 `sentence_stream`과 같은
+    `_sentences`. 캡션은 캡션 칸(`figures`·`diagrams`의 caption)과 본문의 캡션 정의줄(「**표 1.1-1.** …」)이다."""
     from techdoc_core.edit.inventory import _CAPTION_DEF
 
-    out: list[tuple[set[str], str]] = []
+    out: list[tuple[set[str], str, bool]] = []
     for path, raw in leaves(card).items():
-        if path.endswith("/caption"):
-            continue
+        cap_leaf = path.endswith("/caption")
         for a, b in _sentences(raw):
             sent = raw[a:b]
-            if _CAPTION_DEF.match(sent.strip()):
-                continue
             body = squash(_REF_ID.sub(" ", sent))
             if body:
-                out.append((refs_in(sent), body))
+                out.append((refs_in(sent), body, cap_leaf or bool(_CAPTION_DEF.match(sent.strip()))))
     return out
 
 
+_LEN_RATIO = 0.7   # 다듬기로 볼 두 문장 길이 비율 하한(Task 8f 리뷰) — 값 문장을 품은 긴 판단 문장은 다듬기가 아니다
+
+
 def _same_sentence(a: str, b: str) -> bool:
-    """다듬은 같은 문장인가 — 같은 문장(`sentences_kept`와 같은 글자 그대로), 한쪽이 다른 쪽을 품음, 또는 글자 겹침이
-    많음(SequenceMatcher 비율 0.6 이상). 판단: 다듬기는 낱말 몇 개를 더하거나 바꾸지 문장 뜻을 갈아 끼우지 않는다."""
-    if a == b or a in b or b in a:
+    """다듬은 같은 문장인가 — 글자 그대로 같음(`sentences_kept` 기준), 또는 두 문장 길이 비율이 0.7 이상이면서 한쪽이
+    다른 쪽을 품거나 글자 겹침이 많음(SequenceMatcher 비율 0.6 이상). 판단: 다듬기는 조사·어미·낱말 몇 개를 바꾸지
+    값 문장에 판단을 덧붙여 길게 늘이지 않는다(「A는 30%였다」→「A는 30%였으므로 먼저 본다」는 다듬기가 아니다)."""
+    if a == b:
+        return True
+    if min(len(a), len(b)) < _LEN_RATIO * max(len(a), len(b)):
+        return False
+    if a in b or b in a:
         return True
     from difflib import SequenceMatcher
 
     return SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.6
 
 
-def refs_newly_attached(before: dict, after: dict) -> list[tuple[str, str]]:
+def refs_newly_attached(before: dict, after: dict, *, captions: bool = False) -> list[tuple[str, str]]:
     """편집 뒤 문장 가운데 편집 전에는 그 REF가 없던 문장에 그 REF가 붙은 것 `[(REF, 문장)]`(Task 8f — 지운 값 문장의
-    근거를 판단·부재 문장이나 다른 표 칸에 옮겨 붙인 꼴). 편집 전 같은 REF를 가진 문장과 같은 문장(다듬음)이면 뺀다.
-    REF가 사라지기만 한 것은 보존 대조(`check_preserve`) 몫이라 여기서 보지 않는다. 막지 않는다 — 알림 재료."""
+    근거를 판단·부재 문장이나 다른 표 칸에 옮겨 붙인 꼴). `captions=True`면 캡션에 붙은 것만, 아니면 캡션 밖만 —
+    캡션 옮김은 지시문이 허용한 자리(카드에 그 REF가 안 남을 때)라도 사람이 확인하게 따로 센다(리뷰). 편집 전 같은
+    REF를 가진 문장과 같은 문장(다듬음, `_same_sentence`)이면 뺀다. 편집 전 카드에 없던 REF·사라지기만 한 REF는 보존
+    대조(`check_preserve`) 몫이라 여기서 보지 않는다. 막지 않는다 — 알림 재료."""
     old: dict[str, list[str]] = {}
-    for refs, body in _ref_sentence_list(before):
+    for refs, body, _cap in _ref_sentence_list(before):
         for r in refs:
             old.setdefault(r, []).append(body)
     out: list[tuple[str, str]] = []
-    for refs, body in _ref_sentence_list(after):
+    for refs, body, cap in _ref_sentence_list(after):
+        if cap != captions:
+            continue
         for r in sorted(refs):
             if r not in old:   # 편집 전 카드에 없던 REF — 보존 대조의 「REF 새로 생김」 몫
                 continue
