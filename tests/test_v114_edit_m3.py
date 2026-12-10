@@ -158,3 +158,39 @@ def test_m3_review_reverted_card_has_no_notice(tmp_path):
     assert "1.1" in res["restored"], p.stdout
     assert res["numbers_with_findings"] == {}
     assert "지적 문장과 함께 지운 수치" not in p.stdout
+
+
+# ---------------------------------------------------------------- 측정 3 재리뷰 — 표·캡션 수치
+
+
+def test_m3_rereview_x4_table_cell_removed_with_frame_not_excused():
+    """X4: 제작 낱말 문장과 같은 「20년」 표 칸 행을 함께 지우면 허용하지 않는다(표 데이터가 조용히 사라짐)."""
+    t = "**표 1.1-1.** 밭별 기간\n\n| 밭 | 기간 |\n|---|---|\n| 북쪽 | 20년 |\n| 남쪽 | 5년 |"
+    t_after = "**표 1.1-1.** 밭별 기간\n\n| 밭 | 기간 |\n|---|---|\n| 남쪽 | 5년 |"
+    before, after = _c(f"{FRAME} {KEEP}", t), _c(KEEP, t_after)
+    ex = numbers_with_findings(before, after, [_f("production_word", FRAME)])
+    assert ex == {}
+    assert "수치 사라짐: 20년" in _pres(before, after, set(ex))
+
+
+def test_m3_rereview_x5_caption_removed_with_frame_not_excused():
+    """X5: 같은 「20년」이 든 캡션을 함께 고쳐 지우면 허용하지 않는다."""
+    t = "**표 1.1-1.** 20년 동안의 밭별 물 양\n\n| 밭 | 물(mm) |\n|---|---|\n| 북쪽 | 30 |"
+    t_after = "**표 1.1-1.** 밭별 물 양\n\n| 밭 | 물(mm) |\n|---|---|\n| 북쪽 | 30 |"
+    before, after = _c(f"{FRAME} {KEEP}", t), _c(KEEP, t_after)
+    assert numbers_with_findings(before, after, [_f("production_word", FRAME)]) == {}
+
+
+def test_m3_rereview_p4_frame_only_excused():
+    """P4: 제작 낱말 문장만 지우고 표·캡션은 그대로면 허용한다."""
+    before, after = _c(f"{FRAME} {KEEP}"), _c(KEEP)
+    assert numbers_with_findings(before, after, [_f("production_word", FRAME)]) == {"20년": "A-01"}
+
+
+def test_m3_rereview_x6_quote_matching_two_sentences_takes_first_only():
+    """X6: quote가 두 문장에 다 맞으면 첫 자리만 지적 문장 — 둘째 사실 문장의 「20년」은 지적 밖이다."""
+    q = "20년 흐름을 개관한다"
+    s1 = f"이 절은 {q}."
+    s2 = f"관측 자료는 {q}고 기록했다."
+    before, after = _c(f"{s1} {s2} {KEEP}"), _c(KEEP)
+    assert numbers_with_findings(before, after, [_f("production_word", q)]) == {}

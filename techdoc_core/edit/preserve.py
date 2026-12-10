@@ -318,12 +318,17 @@ def _figure_numbers(card: dict, labels: set[tuple[str, str]] | None = None) -> s
     return numbers_in("\n".join(lines))
 
 
-def _prose_outside(card: dict, quoted: set[str]) -> str:
-    """카드 글에서 지적 문장(접은 꼴 `quoted`)과 표 줄·캡션을 뺀 나머지 — 같은 수치가 지적 밖 사실 문장에도 있었는지 본다."""
+def _prose_outside(card: dict, quoted: set[str], *, with_figures: bool = False) -> str:
+    """카드 글에서 지적 문장(접은 꼴 `quoted`)을 뺀 나머지 — 같은 수치가 지적 밖에도 있었는지 본다.
+    `with_figures`가 거짓이면 표 줄·캡션도 뺀다(figure 값 옮김은 표에 값이 남았는지를 따로 본다)."""
     parts: list[str] = []
     for path, raw in leaves(card).items():
         if path.endswith("/caption") or path.startswith("/tables"):
+            if with_figures:
+                parts.append(raw)
             continue
+        if with_figures:
+            parts += [ln for ln in raw.splitlines() if _is_fig_line(ln)]
         body = "\n".join(ln for ln in raw.splitlines() if not _is_fig_line(ln))
         parts += [s for a, b in _sentences(body) if (s := squash(body[a:b])) and s not in quoted]
     return "\n".join(parts)
@@ -354,14 +359,20 @@ def numbers_with_findings(before: dict, after: dict, findings: list[dict]) -> di
         hit = quote_sentences(before, quote)
         if hit is None:
             continue
-        picked.append((f, quote, tuple(s for _p, ss in hit for s in ss)))
+        # 지적 문장은 quote가 처음 맞은 한 자리만 — 같은 quote가 다른 사실 문장에도 맞으면 그 문장은 지적 밖이다
+        picked.append((f, quote, tuple(hit[0][1])))
     if not picked:
         return {}
-    outside = numbers_in(_prose_outside(before, {s for _f, _q, ss in picked for s in ss}))
+    quoted = {s for _f, _q, ss in picked for s in ss}
+    outside = numbers_in(_prose_outside(before, quoted))
+    outside_all = numbers_in(_prose_outside(before, quoted, with_figures=True))
+    # 편집은 표·캡션의 값을 지우지 않는다 — 편집 뒤 표·캡션에서 사라진 수치는 kind와 관계없이 허용하지 않는다
+    fig_gone = _figure_numbers(before) - _figure_numbers(after)
     caps = {(k, n.rstrip(".")) for k, n in cap_defs(card_text(before))}
     out: dict[str, str] = {}
     for f, quote, sents in picked:
-        for n in sorted((gone & numbers_in(quote)) - outside):
+        seen = outside_all if f.get("kind") == "production_word" else outside
+        for n in sorted((gone & numbers_in(quote)) - seen - fig_gone):
             if n in out:
                 continue
             if f.get("kind") == "figure":
