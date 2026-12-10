@@ -148,6 +148,15 @@ out, n = Path(sys.argv[1]), int(sys.argv[2])
 parts = sorted((out / "edit" / "parts").glob(f"r{n}_*.json"))
 merged = {"round": n, "inputs": [], "figures": [], "summaries": [], "terms": [], "variants": [],
           "figure_sentences": [], "findings": []}
+def sq(s):
+    return "".join(str(s or "").split())
+def jkey(k, j):   # 판정 자리 — 도표(카드·도표)·요약(카드)·용어(카드·낱말)·여러 낱말(묶음)·도표 문장(카드·도표·문장)
+    if k == "variants":
+        return frozenset(sq(w) for w in j.get("group", []))
+    if k == "summaries":
+        return j.get("card_id")
+    return (j.get("card_id"), sq(j.get({"figures": "figure", "terms": "term"}.get(k, "figure"))),
+            sq(j.get("sentence")) if k == "figure_sentences" else "")
 cards, ids = set(), set()
 for p in parts:
     d = json.loads(p.read_text(encoding="utf-8"))
@@ -160,7 +169,13 @@ for p in parts:
         merged["inputs"].append({"card_id": cid, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()
                                  if f.is_file() else i.get("sha256", "")})
     for k in ("figures", "summaries", "terms", "variants", "figure_sentences"):
-        merged[k] += d.get(k, [])
+        for j in d.get(k, []):   # 같은 자리 판정이 앞 파일에 있으면 뒤 파일(보충) 쪽으로 바꾼다 — 더하지 않는다
+            key = jkey(k, j)
+            hit = next((i for i, x in enumerate(merged[k]) if jkey(k, x) == key), None)
+            if hit is None:
+                merged[k].append(j)
+            else:
+                merged[k][hit] = j
     for f in d.get("findings", []):
         if f["id"] in ids:
             sys.exit(f"[ERR] 지적 id 겹침: {f['id']} ({p.name})")
@@ -180,7 +195,7 @@ python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --review
 ```
 
 - **종료 0**: 넘길 지적이 `edit/handoff_r<N>.json`(`findings`)에 있다. 인용이 카드 글에 글자 그대로 없거나 `fix`가 원고에 없는 수치를 더하는 지적은 `dropped`(지적 전문과 뺀 까닭)로 빠진다(끝 보고에 싣고, 결과의 `carry`에도 실어 다음 회차 검토자가 까닭을 피한 꼴로 다시 낼 수 있게 한다). 넘길 지적이 0건이면 스크립트가 빈 결과 `edit/edit_result_r<N>.json`을 쓰고 이 회차는 끝 — ⑦로 간다. 2회차부터는 인용이 직전 회차 백업 카드에 그대로 있고(1회차에 손대지 않은 글) 직전 `carry` 자리도 아닌 지적의 id를 handoff의 `untouched`에 기록만 한다 — 진짜 결함일 수 있어 빼지 않고, ⑦ 보고가 그 수를 한 줄로 알린다.
-- **종료 1**: 판정에 빠진 `카드 id·도표`(또는 `카드 id·핵심요약`), 판정 없는 후보(`카드 id·용어 …`·`여러 낱말·…`·`카드 id·도표 문장 「…」`), 같은 자리 지적이 없는 결함 판정(`… — 「풀이 없음」 판정에 term 지적 없음` 꼴)이 한 줄씩 나온다. **빠진 것만** 그 카드 묶음의 reviewer에게 다시 판정하게 해 보충 파일 `edit/parts/r<N>_<묶음 글자>2.json`(지적 머리도 `A2` 꼴)에 쓰게 하고, 위 합치기를 다시 돌린 뒤 ②를 다시 돌린다.
+- **종료 1**: 판정에 빠진 `카드 id·도표`(또는 `카드 id·핵심요약`), 판정 없는 후보(`카드 id·용어 …`·`여러 낱말·…`·`카드 id·도표 문장 「…」`), 같은 자리 지적이 없는 결함 판정(`… — 「풀이 없음」 판정에 term 지적 없음` 꼴)이 한 줄씩 나온다. **빠진 것만** 그 카드 묶음의 reviewer에게 다시 판정하게 해 보충 파일 `edit/parts/r<N>_<묶음 글자>2.json`(지적 머리도 `A2` 꼴)에 쓰게 하고, 위 합치기를 다시 돌린 뒤 ②를 다시 돌린다. 합치기는 같은 자리 판정(같은 카드·도표·용어·묶음·문장)이 앞 파일에 있으면 보충 파일 쪽으로 바꾼다(더하지 않는다). 보충 요청은 이 한 줄 틀에 ② 출력의 빠짐 줄을 그대로 붙여 넘긴다: 「빠진 것만 다시 판정 · 출력 `$OUTPUT_DIR/edit/parts/r<N>_<묶음 글자>2.json` · 지적 머리 `<묶음 글자>2` · 원래 묶음 파일은 고치지 않음 · 빠짐 줄:」.
 - **종료 1 `[대장 어김]`**: 「같은 개념」 여러 낱말 판정의 `standard`가 용어 대장(V93과 같은 정본 — 층 대장 terms.yaml 포함, 기획서 8절 용어표·독자 용어 목록)을 어겼다 — 묶음에 대장 표준 용어가 있는데 그 용어를 고르지 않았거나, 대장의 버릴 동의어를 골랐다. 그 판정을 낸 reviewer에게 줄을 보여 그 판정과 딸린 `variant` 지적을 대장 용어로 고쳐 쓰게 하고(보충 파일이 아니라 원래 묶음 파일을 고친다) 합치기와 ②를 다시 돌린다.
 - **[참고] 줄**(막지 않음): 스크립트 미풀림인데 「풀림」 판정 수, `why`(기획서 2절 근거)가 빈 「사전 지식 안」 판정 수. 끝 보고에 옮긴다.
 - **종료 4**: 판정 파일 꼴이 틀렸다 — 오류 줄을 그 reviewer에게 보여 다시 쓰게 한다.
@@ -232,12 +247,12 @@ python -m scripts.edit_check --doc "$OUTPUT_DIR" --round "$N" --after
 - **`remaining`의 뜻**(회차와 무관): 지적 자리의 문장이 그대로이고 kept도 아님 — 되돌림·보존 확인 못 함(`unverified`, 회차 백업 없음) 포함.
 - **`carry`**: kept·remaining·retry 지적마다 `{id, target, kind, quote, fix, status, why}`(kept는 작성자 까닭, remaining은 「문장 그대로」·「되돌림: …」·「보존 확인 못 함」), 그리고 그 회차 handoff의 넘기지 않은 지적(`status: "dropped"`, `why`는 뺀 까닭). 다음 회차 reviewer에게 넘기는 입력이다(넘길 지적이 없는 빈 결과에도 `carry`가 있다 — dropped가 없으면 `[]`).
 - **되돌림 까닭 「근거 귀속 바뀜: 수치 → REF-…」**: 고친 문장의 수치가 고치기 전에는 다른 REF가 받치던 문장에 있었다(문장을 합치며 근거가 바뀜) — 그 칸을 되돌린다. 같은 REF끼리 합친 문장은 통과한다.
-- **[알림] 용어 대장 표준 용어 줄어듦**: 고치기 전보다 카드의 용어 대장(V93과 같은 정본 — 층 대장 terms.yaml 포함) 표준 용어 건수가 줄면 한 줄 알린다 — 막지 않는다(정당한 삭제일 수 있다). 대장 용어를 다른 말로 바꾼 고침이면 다음 회차 검토자에게 알린다.
+- **[알림] 용어 대장 표준 용어 줄어듦**: 고치기 전보다 카드의 용어 대장(V93과 같은 정본 — 층 대장 terms.yaml 포함) 표준 용어 건수가 줄면 한 줄 알린다 — 막지 않는다(정당한 삭제일 수 있다). 메인 세션은 판단하지 않고 ⑥에서 다음 회차 검토자 호출 꼴 끝에 그대로 붙인다.
 - 종료 0 = 남은 것 없음 · 종료 3 = `retry`나 `remaining`이 있음 · 종료 4 = `handoff` 파일을 읽지 못함.
 
 ### ⑥ 2회차 — 고친 카드만 다시
 
-1회차에 넘긴 지적이 있거나 넘기지 않은 지적(`dropped`)이 있으면(결과에 `fixed`·`kept`·`retry`·`remaining` 가운데 하나라도, 또는 `carry`에 dropped) `N=2`로 ⓪~⑤를 한 번 더 돈다. 2회차 검토 대상은 1회차에 지적을 넘긴 카드와 dropped 지적의 대상 카드다(`edit_check --review`가 훑음 대상으로 삼는 카드와 같다 — 고친 카드, 되돌린 `retry` 카드, 까닭을 피한 꼴로 다시 낼 dropped 카드가 여기 든다). reviewer 하나(묶음 글자 `A`, 「전체 낱말 검토자 있음: 아니오」 — 이 회차는 `variant`도 맡는다)로 부르고, ① 호출 꼴대로 2회차 후보 파일, `edit_result_r1.json`의 `carry`(dropped 포함), 1회차 판정 파일 `edit_review_r1.json`, 1회차 넘김 `handoff_r1.json`과 회차 백업 경로를 함께 넘긴다 — 검토자는 1회차에 고친 모든 자리(`handoff_r1.json` 지적 가운데 `fixed` 전부)를 백업과 견줘 확인한다. 마지막 회차가 아니므로 1회차의 `remaining`·`kept` 지적은 이렇게 2회차 검토자에게 넘겨 다시 판정받는다(kept는 까닭이 맞지 않을 때만 다시 지적, remaining은 다시 판정). 1회차 결과가 빈 결과(넘길 지적 0건이고 dropped도 없음)면 2회차를 돌지 않는다 — `--status`도 이 규약대로 1회차에 지적이나 dropped가 있었으면 `in_progress`, 빈 결과면 `done`이다. 3회차는 없다 — 마지막 회차의 `remaining`·`kept`는 ⑦에서 사용자에게 보고한다.
+1회차에 넘긴 지적이 있거나 넘기지 않은 지적(`dropped`)이 있으면(결과에 `fixed`·`kept`·`retry`·`remaining` 가운데 하나라도, 또는 `carry`에 dropped) `N=2`로 ⓪~⑤를 한 번 더 돈다. 2회차 검토 대상은 1회차에 지적을 넘긴 카드와 dropped 지적의 대상 카드다(`edit_check --review`가 훑음 대상으로 삼는 카드와 같다 — 고친 카드, 되돌린 `retry` 카드, 까닭을 피한 꼴로 다시 낼 dropped 카드가 여기 든다). reviewer 하나(묶음 글자 `A`, 「전체 낱말 검토자 있음: 아니오」 — 이 회차는 `variant`도 맡는다)로 부르고, ① 호출 꼴대로 2회차 후보 파일, `edit_result_r1.json`의 `carry`(dropped 포함), 1회차 판정 파일 `edit_review_r1.json`, 1회차 넘김 `handoff_r1.json`과 회차 백업 경로를 함께 넘긴다 — 검토자는 1회차에 고친 모든 자리(`handoff_r1.json` 지적 가운데 `fixed` 전부)를 백업과 견줘 확인한다. 1회차 ⑤ 출력에 `[알림]` 줄(용어 대장 표준 용어 줄어듦)이 있으면 메인 세션이 판단하지 않고 그 줄을 모두 호출 꼴 끝에 `⑤ 알림:` 아래 그대로 붙인다. 검토자가 dropped를 다시 낸 지적에는 `reraise_of`(그 dropped id)가 붙는다. 마지막 회차가 아니므로 1회차의 `remaining`·`kept` 지적은 이렇게 2회차 검토자에게 넘겨 다시 판정받는다(kept는 까닭이 맞지 않을 때만 다시 지적, remaining은 다시 판정). 1회차 결과가 빈 결과(넘길 지적 0건이고 dropped도 없음)면 2회차를 돌지 않는다 — `--status`도 이 규약대로 1회차에 지적이나 dropped가 있었으면 `in_progress`, 빈 결과면 `done`이다. 3회차는 없다 — 마지막 회차의 `remaining`·`kept`는 ⑦에서 사용자에게 보고한다.
 
 ### ⑦ 남은 지적 보고 — 렌더는 막지 않는다
 
@@ -249,6 +264,8 @@ python -m scripts.edit_check --doc "$OUTPUT_DIR" --report
 ```
 
 뒤 회차 판정 파일이 같은 카드·같은 용어를 「풀림」으로 판정한 `term` 남음은 남음 줄에서 빠지고 `[검토자 해소] N건` 한 줄로 따로 나온다 — 끝 보고에서 남음과 따로 적는다.
+
+앞 회차 dropped 지적을 뒤 회차가 다시 내 고쳤으면(뒤 회차 `fixed` 지적 가운데 `reraise_of`가 그 dropped id이거나, 같은 카드·같은 kind이고 quote가 한쪽이 다른 쪽을 품는 것 — 짝 규칙은 이 하나) 「넘기지 않음」 줄에서 빠지고 `[뒤 회차 해소] N건: r1 A-50 → r2 A-06` 꼴 한 줄로 따로 나온다.
 
 끝 보고 꼴:
 

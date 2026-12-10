@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from techdoc_core.constants import CAPTION_KINDS
 from techdoc_core.edit import EDIT_DIR
 from techdoc_core.edit.inventory import card_figures, card_summaries
-from techdoc_core.edit.preserve import bare_value, bare_values, card_text, numbers_in
+from techdoc_core.edit.preserve import bare_value, bare_values, card_text, list_ordinals, numbers_in
 
 EDIT_KINDS = ("figure", "term", "production_word", "variant", "summary_condition")
 FIGURE_VERDICTS = ("판단 있음", "짜임 옮김", "값 옮김", "설명 없음")
@@ -77,6 +77,7 @@ class EditFinding(BaseModel):
     why: str
     fix: str
     severity: Literal["high", "medium", "low"] = "high"
+    reraise_of: str = ""  # 앞 회차 dropped 지적을 다시 낸 것이면 그 id(Task 8e) — 비면 handoff에 싣지 않는다
 
 
 class EditReview(BaseModel):
@@ -157,7 +158,7 @@ def missing_coverage(review: EditReview, cards: dict[str, dict], targets: list[s
                 out.append(f"{cid}·핵심요약")
     if candidates:
         out += _missing_candidates(review, cards, set(ids), candidates)
-    out += _unmatched_verdicts(review)
+    out += _unmatched_verdicts(review, candidates)
     return out
 
 
@@ -268,15 +269,29 @@ def term_words_of(finding: dict, review: EditReview | None) -> list[str]:
     return list(dict.fromkeys(words))
 
 
-def _unmatched_verdicts(review: EditReview) -> list[str]:
-    """결함 판정에 같은 자리 지적이 없는 줄 — 같은 카드·같은 kind·quote가 그 낱말/문장을 품는지로 맞춘다."""
+def _surfaces_of(candidates: dict | None) -> dict[tuple[str, str], list[str]]:
+    """(카드, 후보 용어 _tkey) → 원고 글자 `surface` 목록(Task 8e). 옛 후보 파일(surface 없음)은 빈 표."""
+    out: dict[tuple[str, str], list[str]] = {}
+    for c in (candidates or {}).get("terms") or []:
+        if isinstance(c, dict) and c.get("surface"):
+            out[(str(c.get("card_id", "")), _tkey(str(c.get("term", ""))))] = [str(x) for x in c["surface"] if x]
+    return out
+
+
+def _unmatched_verdicts(review: EditReview, candidates: dict | None = None) -> list[str]:
+    """결함 판정에 같은 자리 지적이 없는 줄 — 같은 카드·같은 kind·quote가 그 낱말/문장을 품는지로 맞춘다.
+    용어는 판정 용어 글자 또는 그 후보가 원고에 나온 글자(`surface`, 「p 값」 후보의 `p=`) 가운데 하나가 quote에
+    있으면 짝이다(Task 8e — 후보 이름이 원고 글자와 다른 통계·단위·기호)."""
+    surf = _surfaces_of(candidates)
     out: list[str] = []
     by_kind: dict[str, list[EditFinding]] = {}
     for f in review.findings:
         by_kind.setdefault(f.kind, []).append(f)
     for j in review.terms:
+        keys = [_tkey(j.term), *(_tkey(x) for x in surf.get((j.card_id, _tkey(j.term)), []))]
         if j.verdict in TERM_FAULTS and not any(
-                f.target == j.card_id and _tkey(j.term) in _tkey(f.quote) for f in by_kind.get("term", [])):
+                f.target == j.card_id and any(k and k in _tkey(f.quote) for k in keys)
+                for f in by_kind.get("term", [])):
             out.append(f"{j.card_id}·용어 {j.term} — 「{j.verdict}」 판정에 term 지적 없음")
     for j in review.variants:
         words = [w for w in dict.fromkeys(j.group) if w]
@@ -315,9 +330,11 @@ def split_findings(review: EditReview, cards: dict[str, dict]) -> tuple[list[dic
             dropped.append(_dropped(f, "인용이 대상 카드의 글에 글자 그대로 없음"))
             continue
         have = bare_values(text, exclude_years=True)
-        new = sorted(n for n in numbers_in(f.fix, exclude_years=True) - numbers_in(text, exclude_years=True) if bare_value(n) not in have)
+        ords = list_ordinals(f.fix)   # 목록·차례 번호(「번호 목록(1~3)」)는 수치가 아니다(Task 8e)
+        new = sorted(n for n in numbers_in(f.fix, exclude_years=True) - numbers_in(text, exclude_years=True)
+                     if bare_value(n) not in have and bare_value(n) not in ords)
         if new:
             dropped.append(_dropped(f, "fix에 원고에 없는 수치가 있음: " + ", ".join(new)))
             continue
-        keep.append(f.model_dump())
+        keep.append(f.model_dump(exclude=None if f.reraise_of else {"reraise_of"}))
     return keep, dropped

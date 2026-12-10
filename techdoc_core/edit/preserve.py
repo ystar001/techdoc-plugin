@@ -61,10 +61,59 @@ def numbers_in(text: str, *, exclude_years: bool = False) -> set[str]:
         s = rx.sub(" ", s)
     out: set[str] = set()
     for m in _NUMBER.finditer(s):
-        unit = m.group(3) or ""
-        if unit and "가" <= unit[0] <= "힣":
-            unit = _ko_unit(unit)
-        out.add(m.group(1).replace(",", "") + (m.group(2) or "") + unit)
+        out.add(m.group(1).replace(",", "") + (m.group(2) or "") + _unit_after(m, s))
+    return out
+
+
+def _unit_names() -> list[tuple[str, str]]:
+    """(한글 이름, 단위 기호) 긴 이름부터 — `bundles/core/dicts/unit_names.json`. 못 읽으면 빈 목록."""
+    try:
+        from techdoc_core.bundles.loader import core_bundle_dir
+
+        data = json.loads((core_bundle_dir() / "dicts" / "unit_names.json").read_text(encoding="utf-8"))
+        pairs = [(str(n), str(sym)) for sym, names in (data.get("names") or {}).items() for n in names or []]
+    except (OSError, ValueError, AttributeError):
+        return []
+    return sorted(pairs, key=lambda p: len(p[0]), reverse=True)
+
+
+_UNIT_NAMES = _unit_names()
+# 숫자 바로 뒤 괄호 풀이(숫자 없는 글) 다음의 단위 — `30(흙이 물을 당기는 세기) kPa`
+_GLOSS_THEN_UNIT = re.compile(r"\s*\([^()\n\d]{1,60}\)\s*(%|[A-Za-z]+)(?![A-Za-z])")
+
+
+def _unit_after(m: re.Match, s: str) -> str:
+    """수치 뒤 단위 정규형(Task 8e) — 붙은 단위, 한글 단위 이름(사전으로 기호로 맞춤 — `30킬로파스칼`=`30kPa`), 그것이
+    없으면 숫자와 단위 사이에 든 괄호 풀이 뒤의 단위. 값이나 단위 기호가 바뀌면 정규형도 달라진다."""
+    unit = m.group(3) or ""
+    if unit and "가" <= unit[0] <= "힣":
+        named = next((sym for name, sym in _UNIT_NAMES if unit.startswith(name)), None)
+        return named if named is not None else _ko_unit(unit)
+    if unit:
+        return unit
+    g = _GLOSS_THEN_UNIT.match(s, m.end())
+    return g.group(1) if g else ""
+
+
+_ORD_WORDS = r"(?:번호|차례|목록|단계|항목|행|열|절|장)"
+_ORDINAL_PATTERNS = (
+    # 「번호 목록(1~3)」·「3단계」 앞 말 뒤의 작은 정수(범위 포함)
+    re.compile(rf"{_ORD_WORDS}\s*(?:목록\s*)?\(?\s*(\d{{1,2}})(?:\s*[~∼\-–]\s*(\d{{1,2}}))?(?!\d)"),  # noqa: RUF001
+    # 「2번 항목」·「3단계」·「4행」 말 앞의 작은 정수
+    re.compile(rf"(?<![\d.])(\d{{1,2}})\s*(?:번째|번|{_ORD_WORDS})"),
+    # 단위 없는 작은 정수 범위 「1~3」
+    re.compile(r"(?<![\d.])(\d{1,2})\s*[~∼]\s*(\d{1,2})(?![\d.%A-Za-z]|\s*[A-Za-z%]|["  # noqa: RUF001
+               + "".join(sorted(_KO_UNITS)) + "])"),
+)
+
+
+def list_ordinals(text: str) -> set[str]:
+    """fix 문구 속 목록·차례 번호 값(Task 8e) — 「번호·차례·목록·단계·항목·행·열·절·장」 앞뒤의 작은 정수, 단위 없는
+    작은 정수 범위(「1~3」). fix 수치 확인이 이 값을 원고에 없는 수치로 세지 않게 한다(①~⑳은 `numbers_in`이 뺀다)."""
+    out: set[str] = set()
+    for rx in _ORDINAL_PATTERNS:
+        for m in rx.finditer(text or ""):
+            out.update(g for g in m.groups() if g)
     return out
 
 

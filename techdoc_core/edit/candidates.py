@@ -343,7 +343,8 @@ def _late_gloss_words(masked: list[str], plain: list[str]) -> set[str]:
 
 
 def term_candidates(card_id: str, card: dict) -> list[dict]:
-    """카드 하나의 용어 후보 `{card_id, term, source, first_where, glossed_at_first}` — 읽는 차례의 첫 자리 차례로.
+    """카드 하나의 용어 후보 `{card_id, term, source, first_where, glossed_at_first, surface}` — 읽는 차례의 첫 자리 차례로.
+    `surface`는 그 카드 원고에 실제로 나온 글자 목록(`p 값` 후보의 `p=`·`p<` 꼴 — 결함 판정 짝 맞춤에 쓴다, Task 8e).
 
     `source`: latin(라틴 낱말) · unit(숫자 뒤 단위, 흔한 단위 사전 밖) · stat(통계 기호) · table_head(표 머리) ·
     table_row(표 첫 열 — 그 카드 본문에 다시 나올 때만) · paren(괄호 풀이 꼴 X(Y)의 X) · late_gloss(같은 카드 뒤에서
@@ -416,9 +417,16 @@ def term_candidates(card_id: str, card: dict) -> list[dict]:
                     continue   # 처음 자리에서 풀린 한글 낱말 — 후보 아님
             else:
                 src = "late_gloss"
+        surface = sorted({_surface_form(x.group(0)) for mt in masked for x in rxs[term].finditer(mt)})
         out.append({"card_id": card_id, "term": shown, "source": src, "first_where": where,
-                    "glossed_at_first": glossed})
+                    "glossed_at_first": glossed, "surface": surface})
     return out
+
+
+def _surface_form(match: str) -> str:
+    """후보가 원고에 실제로 나온 글자(Task 8e) — 비교 기호 뒤 수치는 뗀다(`p=0.03`→`p=`, `F(2`→`F(`)."""
+    s = re.sub(r"\s+", "", match)
+    return re.sub(r"([<=>≤≥(])[\d.,]*$", r"\1", s)
 
 
 # ---------------------------------------------------------------- 여러 낱말 후보

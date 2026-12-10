@@ -387,6 +387,8 @@ def run_report(doc: Path) -> int:
     남음 줄 끝에 carry의 까닭(문장 그대로·되돌림·보존 확인 못 함)을 붙이고, 2회차 이후 handoff의 `untouched`
     (직전 회차에 손대지 않은 글의 새 지적) 수를 [참고] 한 줄로 알린다. 남은 term 지적 가운데 뒤 회차 판정 파일이
     같은 카드·같은 용어를 「풀림」으로 판정한 것은 남음에서 빼고 [검토자 해소]로 따로 센다(Task 8d).
+    넘기지 않은 지적(dropped)을 뒤 회차가 다시 내 고쳤으면(`reraise_of`가 그 id, 또는 같은 카드·kind·quote 품음)
+    「넘기지 않음」에서 빼고 [뒤 회차 해소]로 따로 센다(Task 8e).
     """
     d = Path(doc) / "edit"
     results = sorted(d.glob("edit_result_r*.json"), key=_round_of) if d.is_dir() else []
@@ -433,9 +435,29 @@ def run_report(doc: Path) -> int:
         words = {re.sub(r"\s+", "", w) for w in term_words_of(f, reviews.get(n))}
         return any(c == tg and t in words for m, spots in glossed_later.items() if m > n for c, t in spots)
 
+    def dropped_resolved_by(n: int, x: dict) -> str:
+        """dropped 지적을 뒤 회차가 다시 내 고쳤으면 그 「r<m> id」(Task 8e). 짝: 뒤 회차 fixed 지적 가운데
+        `reraise_of`가 그 id이거나, 같은 카드·같은 kind이고 quote가 한쪽이 다른 쪽을 품는 것."""
+        tg, kind, q = str(x.get("target", "")), str(x.get("kind", "")), _squash(str(x.get("quote", "")))
+        xid = str(x.get("id", ""))
+        for m in rounds:
+            if m <= n:
+                continue
+            for i in res[m].get("fixed", []):
+                f = found[m].get(i)
+                if not f:
+                    continue
+                fq = _squash(str(f.get("quote", "")))
+                if str(f.get("reraise_of", "")) == xid or (
+                        str(f.get("target", "")) == tg and str(f.get("kind", "")) == kind and q and fq
+                        and (q in fq or fq in q)):
+                    return f"r{m} {i}"
+        return ""
+
     last = rounds[-1]
     lines: list[str] = []
     resolved: list[str] = []
+    settled: list[str] = []
     notes: list[str] = []   # handoff의 untouched — 결과 파일이 아직 없는 회차도 본다
     for hp in sorted(d.glob("handoff_r*.json"), key=_round_of):
         unt = [str(x) for x in ((_read_json(hp, {}) or {}).get("untouched") or [])]
@@ -445,6 +467,10 @@ def run_report(doc: Path) -> int:
         r, fs = res[n], found[n]
         carry_why = {str(c.get("id")): str(c.get("why", "")) for c in (r.get("carry") or []) if isinstance(c, dict)}
         for x in hand[n].get("dropped", []):
+            later = dropped_resolved_by(n, x)
+            if later:
+                settled.append(f"r{n} {x.get('id', '')} → {later}")
+                continue
             lines.append(f"r{n} 넘기지 않음 {x.get('id', '')}: {x.get('why', '')}")
         for i in r.get("remaining", []):
             f = fs.get(i, {})
@@ -471,6 +497,8 @@ def run_report(doc: Path) -> int:
         print(f"[편집 보고] 회차 {last}까지 남은 것 {len(lines)}줄")
         for ln in lines:
             print(ln)
+    if settled:   # 남은 지적이 아니다 — 넘기지 않은 지적을 뒤 회차가 다시 내 고쳤다
+        print(f"[뒤 회차 해소] {len(settled)}건: " + ", ".join(settled))
     if resolved:   # 남은 지적이 아니다 — 뒤 회차 검토자가 「풀림」으로 판정했다
         print(f"[검토자 해소] {len(resolved)}건: " + ", ".join(resolved))
     for ln in notes:   # 기록만 — 남은 지적이 아니라 회차 사이 판정이 흔들렸는지 볼 참고
