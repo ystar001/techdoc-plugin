@@ -4,9 +4,9 @@ All notable changes to TechDoc Plugin.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.14.0] - 2026-12-10
 
-이 판(v1.14, 작성 중) 한 줄 요약 — 편집 검토, 자율 모드가 실제로 일하게.
+이 판 한 줄 요약 — 편집 검토가 기본 단계가 되고(사실·수치·근거는 그대로 두고 독자 눈의 다섯 결함을 찾아 고침, qc `PLG-edit`), 자율 모드가 실제로 보고서를 만든다. 게이트 112 → 113종 · 명령 25종 그대로. 측정 결과는 `docs/superpowers/verification/REPORT-v1.14.md`.
 
 ### Fixed (v1.14 — 자율 모드)
 
@@ -19,11 +19,39 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - ⑥ 새 `scripts/autopilot/control.py resume` — halt_reason·정지 깃발·잠금을 지우고 멈춘 단계의 실패 수를 0으로 돌려 산출물로 다시 판정, `status`가 단계별 실패 수·멈춤 까닭을 보임
   - ⑦ 실측에서 드러난 판정 결함 고침 — 조사 완료 판정이 KeyRef를 파일 이름(`REF-001.md`)이 아니라 frontmatter `id`로 찾는다(정본 이름 `<번호>_<출처 줄임>.md`, 옛 이름도 받음; 찾기 정본 `keyref_normalize.iter_keyrefs`를 qc 근거 대조·검토 사실 검사와 함께 씀) · 자율 모드 시작은 승인된 최신 기획서만 보고 아직 파생하지 않은 목차는 첫 단계 outline에 맡긴다(파생 목차가 낡았으면 「다음:」은 다시 파생만 안내) · 같은 단계를 다시 낼 때 「다시 내기: … 지우지 말고, 빠진 것만 채운다(판정 까닭: …)」 한 줄, `/techdoc-research` 다시 실행 규약 · status에 `attempt`·`failures`의 뜻 · 조사 지시문 틀 산출 이름을 `research_round_<그룹>.json`으로
   - ⑧ 두 번째 실측 고침 — quality 단계 완료를 qc 엔진 결과로(`/techdoc-qc`를 내보내고 `qc_report.json` 막음 0·마지막 카드 변경보다 새로움, 막음이 남으면 게이트·건수를 다시 내기 까닭으로) · render 명령에 `--title`(승인된 기획서 제목, 없으면 상태 제목) · 별첨 뒤 `build_reflist` 절차와 deepdive 완료에 참고문헌↔KeyRef 대조 · 검토 지시문 틀 산출 이름 `domain_review_<도메인>.json` · 기획서 3절에 덱·웹북이 있으면 완료 때 「사용자 단계로 남음」(덱 `/techdoc-deck`·표지 설계) · `autopilot.log` 시각에 UTC `Z`
+  - ⑨ 두 번째 실측 고침의 리뷰 — quality 명령과 판정이 프로젝트 설정 루트를 따름(`gate.config_root` — 출력 폴더, 설정이 부모에 있으면 부모; `qc_report.json`은 `load_config(설정 루트).paths.cards`의 부모에서 읽고 quality 단계 시작 전 보고는 미완) · 별첨 뒤 참고문헌이 KeyRef와 어긋나면 러너가 `build_reflist`를 직접 돌림(LLM 0회 — 기존 문서 유형·`--allow-skip` 기록 이어받음, 버려진 KeyRef가 있으면 새 멈춤 사유 `reflist_skipped`, 트리거 수에는 들지 않음) · quality 다시 내기 안내(`QUALITY_RETRY_LINE` — 막음 게이트별 카드 위치 앞 셋, 첫 지적으로 채운 `/techdoc-rewrite <카드> --instruction …` 꼴, 교정기 제안 `python -m scripts.qc_fix` 기본 dry-run — 적용은 사용자 몫)
   - 기획 승인은 사용자 전용이라 자율 모드는 승인 명령을 내보내지 않는다. 문서: `/techdoc-autopilot`·`-status`·`-resume` 명령 문서, CLAUDE.md 8절, README 두 곳. 시험 `tests/test_plan_pipeline.py::test_r_plan_autopilot_trigger_count_8`(옛 `..._count_7`의 이름·문서 단언을 여덟으로) 외 `tests/test_v114_autopilot*.py`
 
 ### Added (v1.14 — 편집 검토)
 
-- (자리 — 편집 검토 항목은 Task 13에서 자세히 적는다)
+- **편집 검토가 기본 단계** — 작성·분야 검토·별첨이 끝난 원고를 편집자 눈으로 한 번 더 보고, 다섯 결함 — 도표 설명이 도표의 짜임·값을 글로 옮김(`figure`) · 풀지 않은 용어(`term`) · 제작 과정 낱말(`production_word`, 「이번 자료」·「C2장」 꼴) · 한 개념 여러 낱말(`variant`) · 핵심요약에서 빠진 조건(`summary_condition`) — 만 찾아 고친다. 사실·수치·근거(REF)는 바꾸지 않고, 글을 줄이거나 늘리지 않으며, 웹을 검색하지 않는다.
+  - 진입: `/techdoc-review --domain prose`(지시문 `prompts/review_prose.md`, 에이전트는 기존 reviewer·writer). `/techdoc`은 별첨 뒤 렌더 전 Phase 6.5로 늘 돈다(끄는 플래그 없음, 단계 사이 확인의 `s`만 건너뜀), `/techdoc-resume --from edit`, 자율 모드 `edit` 단계. 회차는 둘까지(`MAX_EDIT_ROUNDS = 2`).
+  - 단계 ⓪~⑦(`commands/techdoc-review.md` 「편집 검토 갈래」): ⓪ 판정 후보 추출 → ① 장 묶음마다 reviewer(최대 3 병렬, 한 묶음 카드 8장 이하) + 전체 낱말 검토자 → ② 훑음·인용 확인 → ③ 지적받은 카드만 writer revise(회차 백업 뒤) → ④ kept 기록 · ⑤ 고침·보존 확인 → ⑥ 2회차(1회차에 넘긴 카드만) → ⑦ 남은 지적 보고(렌더는 막지 않음).
+  - 새 패키지 `techdoc_core/edit/`(`reader_terms`·`review_file`·`inventory`·`preserve`·`candidates`)와 `scripts/edit_check.py`(`--candidates`·`--review`·`--backup`·`--after`·`--status`·`--report`, LLM 0회·결정론). 판정·결과는 `<출력>/edit/`(`candidates_r<N>.json`·`edit_review_r<N>.json`·`handoff_r<N>.json`·`edit_result_r<N>.json`).
+- **후보 추출과 전수 판정** — `--candidates`가 용어(카드마다 처음 나온 약어·라틴 낱말·단위·통계 기호·표 머리 낱말·괄호 풀이 낱말·뒤에서야 풀리는 낱말)·여러 낱말 묶음(띄어쓰기·붙임표만 다른 꼴, 같은 괄호 풀이를 단 다른 낱말)·도표 겹침 문장을 읽는 차례대로 뽑고, 검토자는 후보마다 판정을 단다. `--review`는 빠진 도표·핵심요약·첫 자리 미풀림 후보 판정을 거부하고(종료 1), 결함 판정에 맞는 지적이 없으면 막으며, 원고에 없는 인용(quote)·fix 속 새 수치 지적은 넘기지 않는다(`dropped` — 다음 회차에 다시 판정). 후보 짝 맞춤은 원고에 실제로 나온 글자(`surface`)로도 한다. 흔한 단위·괄호 속 영문 풀이 낱말은 후보에서 뺀다.
+- **보존 대조·칸 단위 되돌림** — `--after`가 회차 백업(`cards/_backup/<id>_card_pre_edit_r<N>.json`)과 고친 카드를 견줘 REF 집합·수치(단위 포함, 한글 단위 이름 사전 `bundles/core/dicts/unit_names.json`)·붙임표 식별자·근거 귀속·도표 부름이 바뀌면 바뀐 원인을 품은 글 칸만 백업으로 되돌린다(짜임이 바뀌면 카드 통째). 같은 카드의 올바른 고침은 남는다. 고침 판정은 지적 인용을 품은 문장이 바뀌었는가로 하고(용어는 첫 자리 앞 풀이도 인정), 결과에 `fixed`·`kept`·`retry`·`remaining`·`restored`·`carry`(다음 회차로 넘길 지적과 까닭)·`after_hashes`를 남긴다. 연도·범위 꼴, 목록 차례 번호, 규칙 id는 수치로 세지 않는다.
+- **용어 대장 따르기** — `/techdoc-write`가 기획서 2절·8절과 KeyRef로 독자 용어 목록 `edit/reader_terms.json`을 만들고, qc가 이를 용어 대장 아래 층으로 겹쳐 V109(용어 첫 풀이)·V93(확인 목록)이 함께 본다(대장의 버린 말과 부딪히는 항목은 빼고 알림, V94 금지 꼴은 면제하지 않음). 여러 낱말 표준은 대장 용어 → 원고에서 먼저 풀이와 함께 쓰인 말 → 맞춤법 표준 띄어쓰기 꼴 차례이고, 대장 표준 용어를 버리는 판정은 `--review`가 `[대장 어김]`으로 막는다. 고친 뒤 대장 용어 건수가 줄면 `[알림]`.
+- **근거 새로 붙음 알림** — 값 문장을 지울 때 그 REF를 판단·부재 문장이나 다른 문헌의 표 칸에 옮겨 붙이지 않는다(작성자 지시). `--after`는 REF가 전에 없던 문장에 붙으면 `[알림] 근거 새로 붙음`(캡션이면 `(캡션)`)을 찍고 결과에 `ref_attached`·`ref_attached_caption`을 남긴다 — 막지 않고, `--report`가 회차별 수를 싣는다.
+- **도표 부름 보존** — 값을 되풀이한 문장이 그 도표를 부르는 유일한 문장이면 통째로 지우지 않고 판단 한 줄과 「(표 X)」 부름을 남긴다. `--after`는 편집 전에 불리던 도표가 편집 뒤 한 번도 불리지 않으면 위반으로 보고 그 칸을 되돌린다(부름 인식은 qc V6과 같은 함수 `captions.call_pattern`·`strip_caption_lines`).
+- **qc 게이트 `PLG-edit`**(본체·경고, 게이트 112 → 113종) — 편집 검토 판정이 없으면 「편집 검토 없음」, 판정 뒤 카드가 바뀌었으면(판정 inputs 해시 ∪ 그 회차 이상 `after_hashes` 밖) 「편집 검토 뒤 바뀜」, 판정에 없던 카드는 「편집 검토 뒤 추가됨」. 카드마다 그 카드가 든 가장 늦은 판정 회차로 본다.
+- 분야 검토 보완 범위 기본값 — 사용자에게 물을 수 없으면(자율 모드) high와 medium을 적용하고 low는 기록만.
+- 시험 `tests/test_v114_reader_terms.py`·`test_v114_edit_review.py`·`test_v114_edit_preserve.py`·`test_v114_prose_review_docs.py`·`test_v114_edit_backup_report.py`·`test_v114_edit_gate.py`·`test_v114_edit_fixes.py`·`test_v114_edit_candidates.py`·`test_v114_edit_8d.py`·`test_v114_edit_8e.py`·`test_v114_edit_8f.py`·`test_v114_edit_8g.py`
+
+### Changed (v1.14 — 원인 고침)
+
+- **독자 글의 제작 낱말 원인** — 작성 지시문 세 곳의 「섹션 요약」 독자 제목을 「이 장에서 기억할 것」으로(내부 키 `section-summary` 그대로, MD 내보내기 인용 머리도), 「다른 장은 번호 대신 제목으로 부른다」 한 줄. qc V87(경고)이 「이번 자료」·「본조사」·「섹션 요약」·장 id 꼴(「C2장에서」)·「기획에서/기획 때」를 짚는다(뒤에 조사만 허용, 「정책 기획에서」·「기획재정부」·「A1장비」 꼴은 제외).
+- **qc V95 넓힘** — 도표를 가리키기만 하는 문장(「표 2에 정리했다」, 알림)과 흐름도 마디 이름을 번호 목록으로 다시 쓴 것(시범)을 짚는다.
+- **가로로 긴 흐름도** — 책 PDF 배치(`render/measure.pick_placement`)가 하한을 지키는 배치가 없으면 예상 글자가 가장 큰 배치를 고른다. 웹북은 실제로 넘치는 흐름도·차트에만 `is-wide`(가로 스크롤 안내)를 단다. 작성 지시는 단계 많은 흐름도를 세로 `graph TD`로.
+- **검토 파일 이름** — 분야 검토 결과를 도메인마다 `domain_review_<도메인>.json`, 고침 기록을 `revision_log.jsonl`로 쓴다(새 `techdoc_core/review_paths.py` — 옛 `domain_review.json`·`revision_log.json`도 읽음).
+
+### Fixed (v1.14 — 검토 사실 검사)
+
+- **검토 사실 검사가 KeyRef를 파일 이름(`REF-001.md`)으로만 찾아 정본 이름 `<번호>_<출처 줄임>.md`이면 「인용 REF의 KeyRef 파일 없음」으로 막음** — `review_facts`가 frontmatter `id`로 찾는 정본 `keyref_normalize.iter_keyrefs`를 쓴다(옛 이름도 받음). 시험 `tests/test_v114_autopilot_canonical.py::test_review_facts_finds_canonical_keyref` (findings F128)
+
+### 남은 것
+
+- F97 부분 대응 — 문장 관점(편집) 검토자가 생김; 남은 것 검토 독립성 기록·숨긴 기준 채점.
+- 편집 검토 남은 결함(풀이 없는 한글 전문어가 후보 밖, 같은 도표를 읽는 남은 문장, 근거가 이웃 문장으로 옮겨 붙음 — 알림만, 로마 숫자 캡션 프로젝트의 도표 부름 보존 놓침 등)은 `REPORT-v1.14.md` 5절.
 
 ## [1.13.0] - 2026-12-08
 

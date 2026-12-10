@@ -1,6 +1,6 @@
 # TechDoc Plugin 사용법
 
-> **v1.13.0** | 설치: [INSTALL.md](INSTALL.md) | 명령 25종
+> **v1.14.0** | 설치: [INSTALL.md](INSTALL.md) | 명령 25종
 
 v1.12부터 모든 문서는 **기획서를 먼저 쓰고 사용자가 승인한 뒤에만** 조사·작성·렌더·덱이 열린다. 순서는 **기획 → 사용자 승인 → 조사·작성·검토 → 렌더(웹북·책 PDF) → 덱**이다.
 
@@ -155,10 +155,13 @@ md로 고치고 싶으면 `/techdoc-render --tree --cards-dir "<출력>/cards" -
 /techdoc-deepdive A.2 --skip-research                       # 별첨 다시 쓰기
 /techdoc-rewrite 1.1.3 --instruction "기술 원리 블록을 단계별로"
 /techdoc-enrich 1.1.3                                       # 내용 보존 · 서식만 개선
-/techdoc-resume --from write                                # write·review·render·research 단계부터 재개
+/techdoc-resume --from write                                # research·write·review·edit·render 단계부터 재개
+/techdoc-review --input "<출력>" --refs "<출력>/reference_list.json" --domain prose   # 편집 검토만 (v1.14)
 ```
 
 `writer_state.json`에 카드 단위 상태가 있어 미완료 카드만 다시 쓴다. 다른 카드는 건드리지 않는다.
+
+**편집 검토 (v1.14).** `/techdoc`은 별첨 뒤 렌더 전에 편집 검토를 늘 돈다(끄는 플래그 없음). 독자 눈으로 다섯 가지 — 도표 설명이 짜임·값을 옮김 · 용어 첫 풀이 없음 · 제작 낱말(「이번 자료」 등) · 같은 개념 여러 낱말 · 핵심요약의 조건 빠짐 — 를 찾아 고치고, 사실·수치·근거(REF)는 바꾸지 않는다. 회차는 둘까지이고, 남은 지적(고치지 못함·작성자가 까닭을 들어 남김·보존 확인으로 되돌림)은 검토 끝 보고에 모아 보인다(렌더는 막지 않음). 결과는 `<출력>/edit/`에 남고, 편집 검토가 없거나 그 뒤 카드가 바뀌면 qc `PLG-edit`이 경고한다.
 
 ---
 
@@ -172,6 +175,8 @@ md로 고치고 싶으면 `/techdoc-render --tree --cards-dir "<출력>/cards" -
 ```
 
 autopilot은 인터뷰·승인을 하지 않는다. 승인된 기획서가 없으면 `halt_reason: plan_not_approved`로 시작하지 않고, 실행 중 기획서가 바뀌면 `plan_stale`로 멈춘다.
+
+v1.14부터 단계 여덟(`outline → research → write → review → deepdive → edit → quality → render`)마다 실제 명령을 내보내고, 다음 wake-up이 디스크 산출물로 완료를 판정한다(v1.13.0까지는 단계 이름만 돌고 보고서를 만들지 않았다). quality는 qc 막음 0이어야 끝난다. 같은 단계가 세 번 판정까지 산출물을 못 내면 `stage_failures_exceeded`로 멈추고, `/techdoc-autopilot-resume`이 실패 수를 지우고 다시 판정한다. 덱·표지 설계는 사용자 단계로 남겨 완료 때 알린다.
 
 ---
 
@@ -270,11 +275,11 @@ Anthropic API 키는 필요 없다 — Claude Code 세션 자격증명을 쓴다
 /techdoc-outline "제목" [--toc FILE]                     구조 초안 → 기획서 6절 재료
 /techdoc-research --outline FILE [--depth …] [--ref …]
 /techdoc-write --outline FILE --refs FILE [--style …]
-/techdoc-review --input FILE --refs FILE [--domain …]
+/techdoc-review --input FILE --refs FILE [--domain …|prose]
 /techdoc-deepdive <card-id> [--skip-research] [--instruction …]
 /techdoc-rewrite <card-id> [--instruction …] [--refs …]
 /techdoc-enrich <card-id>
-/techdoc-resume --from research|write|review|render
+/techdoc-resume --from research|write|review|edit|render
 /techdoc-render --input FILE | --webbook | --pdf | --ir | --tree   (생략 형식 = 기획서 3절)
 /techdoc-qc <폴더> [--gates …]
 

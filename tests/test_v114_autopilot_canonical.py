@@ -86,6 +86,7 @@ def test_research_legacy_names_still_done(tmp_path):
 
 
 def test_review_facts_finds_canonical_keyref(tmp_path):
+    # F128 재현 — 정본 이름 KeyRef(`001_예시.md`)를 검토 사실 검사가 「파일 없음」으로 막지 않는다
     from techdoc_core.rules import review_facts as rf
 
     _keyref(tmp_path, "001_예시.md", "REF-001", excerpt="시범 구역의 물 사용량은 37% 줄었다.")

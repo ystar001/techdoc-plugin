@@ -1,9 +1,9 @@
 # TechDoc Plugin
 
-> **AI 기술보고서 자동 생성 Claude Code 플러그인** — v1.13.0 (기획 우선 · 책·발표자료 · 글 품질)
+> **AI 기술보고서 자동 생성 Claude Code 플러그인** — v1.14.0 (기획 우선 · 책·발표자료 · 글 품질 · 편집 검토)
 > 레퍼런스 100% 기반 · 카드 중첩식 섹션 · 별첨 논문 수준 심층분석 · LLM Wiki 통합 · Claude Code 네이티브
 
-[![Version](https://img.shields.io/badge/version-1.13.0-green)]()
+[![Version](https://img.shields.io/badge/version-1.14.0-green)]()
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)]()
 [![License](https://img.shields.io/badge/license-MIT-green)]()
 [![Plugin](https://img.shields.io/badge/claude--code-plugin-purple)]()
@@ -115,10 +115,10 @@ TechDoc은 다음 8개 원칙 위에 구현되었습니다.
 
 ```bash
 # 1. ZIP 다운로드
-# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.13.0
+# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.14.0
 
 # 2. 압축 해제
-unzip techdoc-plugin-v1.13.0.zip -d ~/.claude/plugins/techdoc-plugin
+unzip techdoc-plugin-v1.14.0.zip -d ~/.claude/plugins/techdoc-plugin
 
 # 3. Python 의존성
 cd ~/.claude/plugins/techdoc-plugin && pip install -e ".[pdf,docx,deck]"
@@ -178,7 +178,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── techdoc-plan.md       techdoc-plan-approve.md   # v1.12 S0 기획·승인(승인은 사용자 전용, 결정 E24)
 │   ├── techdoc-deck.md       techdoc-deck-approve.md   # v1.12-h5 발표자료·콘티 승인(승인은 사용자 전용, 결정 E23·E25)
 │   ├── techdoc-enrich.md                                 # ⭐ v1.9.x (서식 소급 개선, F25)
-│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 112종 (F85·F86·F75·F82·F71, v1.13 PLG-brief·근거 대조 V107·V108·용어 첫 풀이 V109·한계 항 V110)
+│   ├── techdoc-qc.md                                 # v1.11.0 품질 게이트 113종 (F85·F86·F75·F82·F71, v1.13 PLG-brief·근거 대조 V107·V108·용어 첫 풀이 V109·한계 항 V110, v1.14 편집 검토 PLG-edit)
 │   ├── techdoc-demo.md       techdoc-update.md          # ⭐ v1.1.0
 │   ├── techdoc-new.md                                   # v1.12.1 새 프로젝트 만들기(폴더·CLAUDE.md·설정·기획서 틀)
 │   ├── techdoc-export-wiki.md                           # ⭐ v1.1.0
@@ -216,6 +216,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── qc_fix.py                                 # v1.12 본체 교정기 실행 — 기본 dry-run·지적 꼴·멱등 (F105 부분·F104 ④)
 │   ├── check_prompts.py                          # v1.12 원칙 include 표지 lint·헌장 블록 동기·층 겹친 원칙 출력 (F103·R1-1) · v1.13 규칙 자리·compile 호출 검사
 │   ├── compile_brief.py                          # v1.13 단계 규칙 묶음(brief) compile·전달 영수증 (k11, 설계 G.2~G.6)
+│   ├── edit_check.py                             # v1.14 편집 검토 — 후보 추출·판정 확인·회차 백업·고침·보존 대조(칸 단위 되돌림)·상태·남은 지적 보고
 │   ├── plan_gate.py                              # v1.12 기획 승인 도장·낡음·개정 영향 보고·단계 게이트·목차 파생 outline·기존 프로젝트 이전 migrate (결정 E24)
 │   ├── check_design_literals.py                  # v1.12 렌더러 디자인 값 리터럴 lint (F92)
 │   ├── deck_outline.py                           # v1.12 책 IR → 결정적 덱 뼈대 deck_outline.json, 기획서 덱 흐름 실음 (결정 E23-1)
@@ -248,7 +249,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │           └── log.py
 │
 ├── bundles/                                     # v1.11.0 규칙·게이트 묶음 (배포 ZIP 포함)
-│   ├── core/     gates.yaml · rules/ · dicts/ · quality_questions.yaml  # 품질 물음(E35, v1.13 — 세 물음 + 세부, kinds.regulation) · 본체 게이트 명세 112종 · 본체 규칙 정본 297건(rules/<영역>.yaml, 규칙 기록 꼴 — v1.12-k5부터 손 정본, 옛 생성물 rules.yaml 없앰) · 사전 · v1.12-k6 헌장 17조 rules/charter.yaml(K 8·PR 4·G 5)·참고 rules/guidance.yaml·본체 덱 규칙 rules/DP.yaml·설계 D.5 이름 규칙(영역 파일, v1.13 QC-108 요약의 조건 보존)
+│   ├── core/     gates.yaml · rules/ · dicts/ · quality_questions.yaml  # 품질 물음(E35, v1.13 — 세 물음 + 세부, kinds.regulation) · 본체 게이트 명세 113종 · 본체 규칙 정본 297건(rules/<영역>.yaml, 규칙 기록 꼴 — v1.12-k5부터 손 정본, 옛 생성물 rules.yaml 없앰) · 사전 · v1.12-k6 헌장 17조 rules/charter.yaml(K 8·PR 4·G 5)·참고 rules/guidance.yaml·본체 덱 규칙 rules/DP.yaml·설계 D.5 이름 규칙(영역 파일, v1.13 QC-108 요약의 조건 보존)
 │   │             tokens.yaml · tokens_cover.yaml · tokens_legacy.yaml · themes/   # v1.12 디자인 토큰 정본(F92)
 │   │             tokens_rules.yaml                        # v1.12-k6 규칙 설정값 토큰(첫 풀이 단위·정착 약어·덱 헤드라인 꼴 — CSS로 나가지 않음)
 │   │             tokens_deck.yaml · themes/deck/          # v1.12 덱 토큰(16:9·본문 영역·글자 크기)·웹북과 같은 이름의 덱 테마 4종 (E23-1)
@@ -266,6 +267,8 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── routing_config.py  formal_blocks.py  localize.py   # F21·F32·F29
 │   ├── card_id.py  keyref_normalize.py                    # v1.10.2 (F101·F78)
 │   ├── terms.py                                         # v1.12 용어 대장·문체 목록 층 로더 (D6, F94 — V93·V94가 읽음)
+│   ├── edit/     reader_terms · review_file · inventory · preserve · candidates   # v1.14 편집 검토 — 독자 용어 목록(대장 아래 층)·판정 파일 꼴·도표 목록·보존 대조·판정 후보
+│   ├── review_paths.py                                  # v1.14 분야 검토 파일 이름 domain_review_<도메인>.json·revision_log.jsonl(옛 이름도 읽음)
 │   ├── principles.py                                    # v1.12 P0 최우선 규칙 층 로더·P0 블록 렌더 (D16, F103·R1-1)
 │   ├── rules/    schema · loader · status · exceptions · legacy_view · charter · wording · review_facts · compile  # v1.13 k11 compile — 단계 규칙 묶음(brief)·영수증 · v1.12-k4 규칙 기록 꼴 techdoc-rule/2·층 로더(옛 rules.yaml·principles.yaml 읽기)·계산 집행 상태·예외·오탐 판정·정정 대장 읽기 · v1.12-k5 옛 꼴 보기(규칙 기록 ↔ 옛 규칙 명세 행) · v1.12-k6 헌장·참고 생성 블록·P0 → 새 자리·문구 lint L10~L12·검토 지적 사실 추가 검사 (결정 E28)
 │   ├── plan/     model · parse · hashing · gate · migrate · trace   # v1.12 기획서 techdoc-plan/1 모델·결정적 파서·정규화 해시·승인 게이트·기존 프로젝트 이전 골격·사후 대조 V104 (결정 E24)
@@ -273,7 +276,7 @@ techdoc-plugin/                                  # 플러그인 루트 (v1.1.0)
 │   ├── textnum.py                                       # v1.12-h4 글 속 숫자 찾기·정규화(쉼표·전각·만/억/조) — 덱 수치 대조 V96과 판 사실 보존(i4)이 같은 함수
 │   ├── text/     currency · fence · caption · tables      # v1.12 통화 `$` 판별 하나 (F74·F83) · 코드 펜스 길이 (F83) · 캡션 줄·표 끊김 판정(웹북·qc 공용, F71)
 │   ├── qc/       config · model · adapters · adapters_plan · card_text · registry · engine · numbering · prose · dicts · math_hangul · recurring   # v1.11 게이트 엔진 (recurring: v1.12 반복 실수 후보 집계 --recurring · adapters_plan: v1.12 기획서 → V101~V104)
-│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms · plan · plan_trace · deck · brief · evidence   # 게이트 112종 (deck: v1.12-h4 V96~V98, brief: v1.13 PLG-brief, evidence: v1.13 V107·V108, terms: v1.13 V109, structure: v1.13 V110)
+│   │   ├── gates/  citation · structure · sentences · captions · notation · leak · repeat · codes · visual_fields · legacy_quality · readability · render_scan · terms · plan · plan_trace · deck · brief · evidence · edit   # 게이트 113종 (edit: v1.14 PLG-edit, deck: v1.12-h4 V96~V98, brief: v1.13 PLG-brief, evidence: v1.13 V107·V108, terms: v1.13 V109, structure: v1.13 V110)
 │   │   ├── legacy/ doc_metrics · format_metrics · card_checks · abbr   # check_quality·format_gate·verify_cards 측정 코드(qc와 공유)
 │   │   └── fixers/ ledger · terms · abbr_origin · figure_call   # v1.12 본체 교정기 4종(규칙 id·멱등·dry-run 기본, D18)
 │   ├── bundles/  schema · loader · review                 # v1.11.0 묶음 명세·층 겹침 로더(본체→문서 종류→프로젝트) · v1.12 검토 관점(D9)
@@ -393,7 +396,8 @@ Python 구현은 4개 계층으로 구성됩니다.
 │ Layer 3  품질·진단·마이그레이션                          │
 │   check_quality.py (Phase A 23지표)                      │
 │   verify_cards.py (카드 분량·종결부, v1.10.2)            │
-│   qc.py + techdoc_core.qc (게이트 엔진 112종, v1.11.0~)   │
+│   qc.py + techdoc_core.qc (게이트 엔진 113종, v1.11.0~)   │
+│   edit_check.py + techdoc_core.edit (편집 검토, v1.14)    │
 │   techdoc_core.qc.legacy (check_quality·format_gate·     │
 │     verify_cards 측정 공유 — 세 CLI는 래퍼, v1.11.0)     │
 │   techdoc_core.terms (용어 대장·문체 목록 로더, v1.12)   │
@@ -417,6 +421,8 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   generate_chart.py (차트 5종)                           │
 │   compile_brief.py + techdoc_core.rules.compile          │
 │     (단계 규칙 묶음·전달 영수증, v1.13 k11)              │
+│   autopilot/{done,commands,control} (단계 여덟·완료      │
+│     조건·단계 명령·재개, v1.14)                          │
 │   wiki/builders/* (vault 페이지 빌더 7종, v1.1.0)        │
 │   techdoc_core.plan.{migrate,trace} (이전·사후 대조, v1.12)│
 │   deck_outline.py + techdoc_core.deck.outline (덱 뼈대)  │
@@ -432,6 +438,7 @@ Python 구현은 4개 계층으로 구성됩니다.
 │   techdoc_core.textnum (숫자 정규화, v1.12-h4 V96·i4)    │
 │   techdoc_core.principles (P0 층 로더, v1.12 F103)       │
 │   techdoc_core.rules (규칙 기록 꼴·층 로더, v1.12-k4)    │
+│   techdoc_core.review_paths (검토 파일 이름, v1.14)      │
 │   techdoc_core.plan.{model,parse,hashing} (v1.12 E24)    │
 │   techdoc_core.bundles + bundles/{core,kinds} (v1.11.0)  │
 │   techdoc_core.design (토큰 층 로더, v1.12 F92)          │
@@ -980,7 +987,7 @@ GitHub Releases에서 자동 다운로드·교체. LLM 호출 없이 결정론�
 ```json
 {
   "name": "techdoc-plugin",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "description": "TechDoc — AI 기술보고서 생성 Cowork Plugin",
   "license": "MIT",
   "commands": "./commands/",
@@ -1081,12 +1088,12 @@ techdoc_auto: true
 | **파이프라인** | `/techdoc-outline` | Step 1 구조 설계 — v1.12부터 S0 기획 안의 도구(장 구성 초안). 승인 뒤 목차는 `python -m scripts.plan_gate outline`이 기획서에서 만든다 | 30초~2분 |
 | | `/techdoc-research` | Step 2 조사 (researcher × 3). v1.12-p4부터 이 명령과 아래 막는 명령(write·review·deepdive·rewrite·enrich·resume·render·autopilot·autopilot-resume·export-wiki·export-notion·`/techdoc`)은 첫 단계 `plan_gate check --stage`가 승인된 최신 기획서를 확인하고, 실패면 이유와 다음 명령만 보고하고 멈춘다(끄는 옵션 없음, 결정 E24). 기획서 없는 기존 원고는 렌더·내보내기만 `plan: legacy`로 통과 | 5~8분 |
 | | `/techdoc-write` | Step 5 작성 (writer × 3) | 10~15분 |
-| | `/techdoc-review` | Step 8 도메인 검토 + 보완 — v1.12부터 장마다 기획서 발췌(`review_rules --plan-brief`)를 지시문 자리에 넣어 메시지 이행을 판정, v1.13부터 절마다 세 물음 판정·관점별 지적·새 사실 금지(`review_rules --check-review`) | 5~8분 |
+| | `/techdoc-review` | Step 8 도메인 검토 + 보완 — v1.12부터 장마다 기획서 발췌(`review_rules --plan-brief`)를 지시문 자리에 넣어 메시지 이행을 판정, v1.13부터 절마다 세 물음 판정·관점별 지적·새 사실 금지(`review_rules --check-review`), v1.14 `--domain prose` 편집 검토(회차 2 · `edit_check` 보존 대조) | 5~8분 |
 | | `/techdoc-render` | Step 12 4종 출력 | 2~3분 |
 | **재실행** | `/techdoc-resume` | 단계 단위 | 가변 |
 | | `/techdoc-rewrite` | **카드 단위** ⭐ | 2~3분 |
 | | `/techdoc-enrich` | **서식 소급 개선** (내용 보존, F25) ⭐ | 1~2분 |
-| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물 — 프로젝트 루트든 출력 폴더 자신이든, 설정 `paths:`가 없으면 `<루트>/output` → 루트 → 바로 아래 원고 폴더 하나를 찾음, 검증 F3 V-19), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 112종(근거 대조 V107·V108(v1.13)·용어 첫 풀이 V109·종합 분석 한계 항 V110(v1.13)·단계 규칙 전달 영수증 PLG-brief(v1.13)·가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104·덱 V96~V98 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함; v1.12.1 — V95는 도표 설명의 안내 틀 문장·값 옮김 문장을 문장마다, V64는 약어 규약 설정이 없는 문서에도 장·카드 첫 등장 괄호 풀이를 범용 규칙(경고)으로, V87은 「각 카드」 꼴 「카드」 낱말·내부 id 제목까지) (v1.11.0) | 수 초~1분 |
+| 품질 | `/techdoc-qc` | **품질 게이트** — 경로만 받아 게이트 실행(self-model 카드·렌더 트리·standard 산출물 — 프로젝트 루트든 출력 폴더 자신이든, 설정 `paths:`가 없으면 `<루트>/output` → 루트 → 바로 아래 원고 폴더 하나를 찾음, 검증 F3 V-19), 결과마다 규칙 번호·대상 수·판정·집행 수준, 게이트 113종(편집 검토 PLG-edit(v1.14)·근거 대조 V107·V108(v1.13)·용어 첫 풀이 V109·종합 분석 한계 항 V110(v1.13)·단계 규칙 전달 영수증 PLG-brief(v1.13)·가독성·그림 설명 V95·용어 대장 V93·문체 금지 V94·기획서 완전성 V101~V103·기획 이행 대조 V104·덱 V96~V98 포함, `check_quality`·`format_gate`·`verify_cards` 흡수 포함; v1.12.1 — V95는 도표 설명의 안내 틀 문장·값 옮김 문장을 문장마다, V64는 약어 규약 설정이 없는 문서에도 장·카드 첫 등장 괄호 풀이를 범용 규칙(경고)으로, V87은 「각 카드」 꼴 「카드」 낱말·내부 id 제목까지) (v1.11.0) | 수 초~1분 |
 | | `/techdoc-deepdive` | **별첨 개별** ⭐ | 10~15분 |
 | **Wiki** ⭐ | `/techdoc-export-wiki` | LLM Wiki 변환·누적 | 1~2분 |
 | **Notion** ⭐ | `/techdoc-export-notion` (v1.2.0) | TechDoc 보고서 → Notion publish (페이지 계층 + KeyRef DB) | 30초~3분 |
@@ -1096,7 +1103,7 @@ techdoc_auto: true
 | | `/techdoc-autopilot-resume` | halt 후 재개 (`--resume-from-disk` 지원) | 즉시 |
 | **발표자료** (v1.12) | `/techdoc-deck` | 한 장 한 메시지 덱 — ⓪ 기획 게이트(기획서 덱 절) → ① 진단 `deck_outline`(원본 책 IR에서) → ② 콘티(LLM) → ②′ 콘티 승인 관문에서 멈춤 → ③ 시안 5~10장 확인에서 멈춤 → ④ 설계 YAML(LLM) → ⑤ `deck_build` 웹·PPTX → ⑥ qc V96~V98·V93~V95 → ⑦ 디자인 검토(다섯 물음)·내용 전문가 검토 (결정 E23·E25) | 가변(사용자 확인 포함) |
 | | `/techdoc-deck-approve` | 콘티 승인 도장 — 사용자가 콘티 표를 읽고 승인 토큰을 직접 입력할 때만(모델 호출 금지). 콘티를 고치면 낡음 → 재승인 | 즉시 |
-| **통합** | `/techdoc` | 전체 파이프라인 — v1.12부터 Phase 2 = 기획, 승인에서 항상 멈춤(`--auto`·`a` 예외 없음) (`--export-wiki` / `--push-notion` 옵션) | 60~130분 |
+| **통합** | `/techdoc` | 전체 파이프라인 — v1.12부터 Phase 2 = 기획, 승인에서 항상 멈춤(`--auto`·`a` 예외 없음), v1.14부터 별첨 뒤 편집 검토(Phase 6.5, 끄는 플래그 없음) (`--export-wiki` / `--push-notion` 옵션) | 60~130분 |
 
 ## 24. 주요 옵션 상세
 
@@ -1108,6 +1115,7 @@ techdoc_auto: true
 | `--mode MODE` | `exact` | `exact` / `enhance` | `exact`: TOC 그대로 / `enhance`: AI 보강 |
 | `--outline FILE` | (없음) | `draft_outline.json` | 기존 outline (Step 1 스킵) |
 | `--domain DOMAIN` | (없음) | `tech` / `market` / `policy` | 도메인 전문가 검토 |
+| `/techdoc-review --domain prose` (v1.14) | `/techdoc`은 늘 돎 | 회차 최대 2 | 편집 검토 — 도표 설명·용어 첫 풀이·제작 낱말·여러 낱말·핵심요약 조건만 고치고 사실·수치·REF는 그대로. 1회차는 모든 카드, 2회차는 1회차에 지적을 넘긴 카드만. 남은 지적은 끝 보고에 모으고 렌더는 막지 않음 |
 | `--style STYLE` | `서술형` | `서술형` / `개조식` | 논문/공문서 문체 |
 | `-o DIR` | `./output` | 디렉토리 | 출력 위치 |
 
@@ -1185,6 +1193,20 @@ techdoc_auto: true
 | `--check` | 체크만, 적용 안 함 |
 | `--force` | 동일 버전이어도 강제 재설치 · zip 판이 릴리스 태그와 다르거나 설치 판보다 낮아도 진행(없으면 거부, v1.12) |
 
+### `/techdoc-autopilot` 시작 인자 (v1.14)
+
+| 인자 | 기본값 | 효과 |
+|---|---|---|
+| `--toc FILE` | (없음) | 기획 단계 재료일 뿐 — 장 구성은 승인된 기획서 6절 |
+| `--domain tech\|market\|policy` | (없음 — review 단계 건너뜀) | review 단계 `/techdoc-review --domain <도메인>` |
+| `--style` · `--depth` · `--ref` | 명령 기본값 | 상태 config에 저장해 write·research 단계 명령에 그대로 실음 |
+| `--deep-dive-auto N` · `--deep-dive <ids>` · `--no-deep-dive` | 별첨 없음 | deepdive 단계 대상(자동 선정은 중요도 high 본문 카드) |
+| `--max-wall-clock` · `--max-warnings` | 4h · 10 | 안전 트리거 문턱 |
+| `--push-notion <id>` · `--export-wiki <vault>` | (끔) | render 단계 뒤 내보내기 |
+| `--resume-from-disk` | (끔) | 기존 산출물로 단계 완료를 다시 판정해 이어 감 |
+
+같은 단계를 3번 판정까지 산출물이 안 나오면 `stage_failures_exceeded`로 멈춘다. edit 단계는 `/techdoc-review --domain prose`, quality 단계는 `/techdoc-qc`(막음 0), render 단계는 `/techdoc-render --title <기획서 제목>`이다.
+
 ### `/techdoc-resume` 재개 지점
 
 | `--from` | 재개 위치 |
@@ -1192,6 +1214,7 @@ techdoc_auto: true
 | `research` | Step 2 자료 조사부터 |
 | `write` | Step 5 섹션 작성부터 (가장 흔함) |
 | `review` | Step 8 도메인 검토부터 |
+| `edit` | 편집 검토부터 — `edit/`에 회차 판정이 있으면 이어서 다음 회차 (v1.14) |
 | `render` | Step 12 렌더링부터 |
 
 ---
@@ -1204,8 +1227,8 @@ techdoc_auto: true
 
 ```bash
 # 1. Release 다운로드
-# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.13.0
-unzip techdoc-plugin-v1.13.0.zip -d ~/.claude/plugins/techdoc-plugin
+# https://github.com/ystar001/techdoc-plugin/releases/tag/v1.14.0
+unzip techdoc-plugin-v1.14.0.zip -d ~/.claude/plugins/techdoc-plugin
 
 # 2. Python 의존성
 cd ~/.claude/plugins/techdoc-plugin && pip install -e ".[pdf,docx,deck]"
@@ -1283,6 +1306,7 @@ Release에는 flat ZIP 하나만 싣는다. 래퍼 폴더(`techdoc-plugin/`)가 
 
 | 버전 | 주요 변경 | 파일 수 | 코드 |
 |---|---|---|---|
+| **v1.14.0** (2026-12-10, 발행 대기) | **편집 검토·자율 모드**: **편집 검토가 기본 단계**(`/techdoc-review --domain prose` — 도표 설명이 짜임·값을 옮김·풀지 않은 용어·제작 낱말·여러 낱말·핵심요약 조건 빠짐만 고치고 사실·수치·REF는 그대로, 회차 2, `/techdoc` Phase 6.5·`/techdoc-resume --from edit`) · 단계 ⓪~⑦과 `scripts/edit_check.py`(후보 추출·전수 판정·회차 백업·보존 대조·칸 단위 되돌림·남은 지적 보고) · 독자 용어 목록을 용어 대장 아래 층으로(V109·V93) · 근거 새로 붙음 알림·도표 부름 보존 · qc `PLG-edit` · **v1.13.0까지 자율 모드는 단계 이름만 돌고 보고서를 만들지 않았다 — 이제 단계 여덟마다 실제 명령을 내보내고 산출물로 완료 판정**(quality = qc 막음 0, 같은 단계 3번 실패면 `stage_failures_exceeded`, `autopilot_state` 0.2.0) · 원인 고침(「이 장에서 기억할 것」·V87 제작 낱말·V95 넓힘·가로로 긴 흐름도·검토 파일 이름) · 검토 사실 검사 KeyRef 정본 이름(F128) · 게이트 112 → 113종 · 명령 25종 그대로. 측정 `docs/superpowers/verification/REPORT-v1.14.md`. SCHEMA 0.2.0 유지. | +`edit_check`·`techdoc_core/edit`·`review_paths`·`autopilot/{done,commands}`·qc 게이트 `edit` | 3,310 tests |
 | **v1.13.0** (2026-12-08) | **글 품질**: 분량 게이트는 기록만·작성 지시문은 품질 세 물음(충분한가·쉬운가·이해를 돕는 방법을 썼나, 정본 `bundles/core/quality_questions.yaml`) · **단계 규칙 주입·전달 영수증**(`compile_brief` — 작성·서식 소급·덱·검토·조사 단계마다 규칙 묶음 brief, 끝 보고 brief_id 영수증, qc `PLG-brief`, `principles.md` P0 블록을 주입으로 대체) · **근거 대조**(KeyRef 확인 수준 `verified`·`locator`·`source_kind`·`as_of`, 연도 미상, qc V107 원고 수치↔발췌·V108 key_numbers↔발췌) · **검토 세 물음**(절마다 판정·관점 일곱·새 사실 금지 `review_rules --check-review`, qc V109 용어 첫 풀이·V110 한계 항·V95 넓힘·V94 번역투 시범) · 발행 전 검증 고침(인용 참고문헌 줄·짧은 연도, V87·V107·V95 오탐) · 게이트 107 → 112종 · 명령 25종 그대로. SCHEMA 0.2.0 유지(KeyRef 새 칸은 선택). | +`compile_brief`·`rules/compile`·qc 게이트 `brief`·`evidence` | 2,949 tests |
 | **v1.12.1** (2026-12-03) | **패치 — 전문가 검증 결함 정리**: 설치 갱신 뒤 `/plugin` 마켓 위치가 사라진 옛 판 폴더를 가리키지 않게 `update_plugin`이 `known_marketplaces.json`도 새 판으로 고침(doctor 22번째 항목 `marketplace location`, 1.12.0에서 올릴 때는 옛 갱신기가 돌아 갱신 뒤 doctor 경고 시 `/techdoc-update --force` 한 번 더) · 공식 Pretendard 1.3.9 WOFF2 동봉(본문 글꼴이 없는 PC에서도 책 PDF 내장 글꼴) · PDF 표제지 부제·기관·해·판, 400px 화면 넘침 · 작성 산출 꼴을 카드 하나로(별첨은 분할 카드 `A.n.L1/L2`)·캡션 예시 · qc 검출 빈틈(도표 설명·약어·독자 글의 「카드」, 모두 경고)·덱 시안 qc `--deck-draft` · 본문 도표 참조 링크 · 안내·도구 다듬기(없는 카드 id·V8 막음·덱 토큰·`qc_report.plan.json`·KeyRef URL 중복) · **`/techdoc-new`** 새 프로젝트 폴더(명령 24 → 25종). SCHEMA 유지. | +1 명령(`new_project`)·+`autopilot/control` | — |
 | **v1.12.0** (2026-12-02) | **기획 우선 게이트**: `/techdoc-plan`(인터뷰·예비 조사·기획서·다관점 검토·완전성 V101~V103) → 사용자 전용 `/techdoc-plan-approve` 뒤에만 조사·작성·렌더·내보내기·autopilot(7번째 트리거 `plan_stale`), 사후 대조 V104 · **발표자료** `/techdoc-deck`(기획서 덱 절 → 콘티 → 사용자 전용 `/techdoc-deck-approve` → 시안 → 설계 YAML → 웹 덱·PPTX, qc V96~V98, 발표 스킬 껍데기 `shell/message-deck`) · **IR 렌더**: 웹북·단일파일 HTML·책 조판 PDF(`--pdf`·원본/배포본 `--release`)·DOCX·MD가 같은 IR에서, 저자-연도 인용·참고문헌 쪽, 렌더 앞 서지 게이트 `--gate`, 차트 블록 → SVG, 동봉 mermaid·MathJax · **디자인 토큰**(값은 토큰 파일에만, `check_design_literals`) · **원칙 주입·P0**(`check_prompts`)·규칙 기록 꼴·헌장 · 용어 대장·문체 금지(V93·V94)·가독성·그림 설명(V95) · 본체 교정기 `qc_fix`·반복 실수 `qc --recurring` · 게이트 90 → 107종 · 명령 20 → 24종. 렌더 기본 형식은 기획서 3절에서. 수준별 판(일반용·요약본)은 다음 판 예정. SCHEMA 유지(절차 BREAKING — 승인된 기획서 필요). | +4 명령·+3 패키지(plan·deck·rules) | 2,400+ tests |
@@ -1309,7 +1333,7 @@ Release에는 flat ZIP 하나만 싣는다. 래퍼 폴더(`techdoc-plugin/`)가 
 
 | 버전 | 예정 기능 |
 |---|---|
-| v1.13 | 산출물에 바로 닿는 것부터 — 수준별 판(일반용·요약본)·규칙 주입·근거 대조·참고 등급 |
+| v1.15 | 편집 검토 남은 빈틈(풀이 없는 한글 전문어·같은 도표의 남은 문장·근거 귀속) · 표준 확인 화면 · 덱 품질 · 참고자료 등급 · 수준별 판(일반용·요약본) |
 | v2.0 | 옛 단일파일 렌더 경로(`--legacy`) 제거, 다관점 reviewer 완성, CI·배치 모드, 다국어 지원 (영문 보고서) |
 | 별도 product | Knowledge Base 시스템 (write → wiki → 사용자 검수 → consolidate → 보고서) |
 
@@ -1464,7 +1488,7 @@ superpowers `/loop` dynamic mode 위에 동작. 매 wake-up마다:
 1. `halt_reason`이 남아 있으면 아무것도 내보내지 않고 그 사유만 알린다(재개 명령이 지워야 함). 상태 파일이 없으면 `state_corruption`
 2. 기획 게이트(승인된 최신 기획서 — 없으면 `plan_not_approved`, 낡으면 `plan_stale`, v1.12 결정 E24)와 나머지 안전 트리거 점검 → 위반 시 즉시 halt
 3. 진행 중이던 단계가 있으면 **산출물로 완료 판정**(`scripts/autopilot/done.py`) — 완료면 다음 단계, 아니면 실패 수 +1로 같은 명령을 다시 내보냄, 3번째면 `stage_failures_exceeded` halt
-4. 다음 단계의 슬래시 명령을 JSON `command`로 내보냄(`scripts/autopilot/commands.py`). outline·quality는 러너가 직접 하고, 기획 승인 명령은 내보내지 않음(승인은 사용자 전용)
+4. 다음 단계의 슬래시 명령을 JSON `command`로 내보냄(`scripts/autopilot/commands.py`). outline은 러너가 직접 하고(quality는 `check_quality` 트리거로 거른 뒤 `/techdoc-qc`를 내보냄), 기획 승인 명령은 내보내지 않음(승인은 사용자 전용)
 5. `ScheduleWakeup` 60s(명령을 내보낸 뒤) 또는 `next_wake_up_seconds`
 
 ### 단계 여덟과 완료 조건
@@ -1472,13 +1496,13 @@ superpowers `/loop` dynamic mode 위에 동작. 매 wake-up마다:
 | 단계 | 내보내는 것 | 완료 조건(산출물) |
 |---|---|---|
 | `outline` | 러너가 `plan_gate outline` | `draft_outline.json` |
-| `research` | `/techdoc-research` | `reference_list.json`의 REF마다 `KeyRef/<id>.md` |
-| `write` | `/techdoc-write` | 목차의 장마다 카드 파일 |
+| `research` | `/techdoc-research` | `reference_list.json`의 REF마다 KeyRef(frontmatter `id`로 찾음 — 정본 이름 `<번호>_<출처 줄임>.md`, 옛 `REF-001.md`도 받음) |
+| `write` | `/techdoc-write` | 목차의 장마다 카드 파일, 작성 중으로 남은 카드 0 |
 | `review` | `/techdoc-review --domain <도메인>` | 도메인 검토 JSON 꼴 검사 통과(도메인 없으면 건너뜀) |
-| `deepdive` | `/techdoc-deepdive <카드>` | 대상마다 별첨 카드(요청 없으면 건너뜀) |
+| `deepdive` | `/techdoc-deepdive <카드>` | 대상마다 별첨 카드 + 참고문헌이 KeyRef와 맞음(뒤처지면 러너가 `build_reflist`를 직접 돌림, 버려진 KeyRef가 있으면 `reflist_skipped`로 멈춤)(요청 없으면 건너뜀) |
 | `edit` | `/techdoc-review --domain prose` | 편집 검토 상태 `done` |
-| `quality` | 러너가 `check_quality` | 품질 트리거에 안 걸림 |
-| `render` | `/techdoc-render`(+ 지정 시 Notion·wiki) | 기획서 3절 형식마다 이번 단계 뒤 결과 파일 |
+| `quality` | 러너가 `check_quality` 트리거로 거른 뒤 `/techdoc-qc <설정 루트>` | 그 설정 위치의 `qc_report.json` 막음 0, 단계 시작·마지막 카드 변경보다 새로움 — 막음이 남으면 게이트·카드 위치·`/techdoc-rewrite` 꼴·교정기 dry-run 줄을 다시 내기 까닭으로 |
+| `render` | `/techdoc-render --title <기획서 제목>`(+ 지정 시 Notion·wiki) | 기획서 3절 형식마다 이번 단계 뒤 결과 파일. 덱·표지 설계는 사용자 단계로 남겨 완료 때 알림 |
 
 상태 파일은 schema `0.2.0` — 옛 상태(`0.1.0`)는 `autopilot_state.v0.1.bak.json`으로 백업한 뒤 산출물로 다시 판정한다.
 
@@ -1555,6 +1579,6 @@ silent 모드에서도 `output/autopilot.log`에 모든 wake-up 기록.
 ## 기여·문의
 
 - 저장소: [github.com/ystar001/techdoc-plugin](https://github.com/ystar001/techdoc-plugin)
-- 최신 Release: [v1.12.1](https://github.com/ystar001/techdoc-plugin/releases/tag/v1.13.0)
+- 최신 Release: [v1.13.0](https://github.com/ystar001/techdoc-plugin/releases/tag/v1.13.0)
 - 이슈·제안: [GitHub Issues](https://github.com/ystar001/techdoc-plugin/issues)
 - 라이선스: MIT
