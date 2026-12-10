@@ -1,17 +1,20 @@
 """편집 검토 판정 확인 (v1.14 Task 2) — reviewer 판정 파일의 꼴·훑음·인용을 결정론으로 본다.
 
 사용법:
+    python -m scripts.edit_check --doc <out> --round N --candidates  # 판정할 후보(용어·여러 낱말·도표 겹침)
     python -m scripts.edit_check --doc <out> --round N --review
     python -m scripts.edit_check --doc <out> --round N --backup   # 고치기 전 회차 백업
     python -m scripts.edit_check --doc <out> --round N --after    # 고침·보존 확인(회차 백업과 대조)
     python -m scripts.edit_check --doc <out> --report             # 모든 회차의 남은 지적
 
-`<out>/edit/edit_review_r<N>.json`을 읽어 ① 꼴(pydantic) ② 훑음(카드마다 도표·핵심요약 판정이 다 있는지)
-③ 인용 확인(지적의 인용이 그 카드 글에 글자 그대로 있는지, fix가 원고에 없는 수치를 더하지 않는지)을 본다.
+`--candidates`는 훑음 대상 카드에서 판정할 후보를 결정론으로 뽑아 `<out>/edit/candidates_r<N>.json`에 쓴다.
+
+`<out>/edit/edit_review_r<N>.json`을 읽어 ① 꼴(pydantic) ② 훑음(카드마다 도표·핵심요약 판정이 다 있는지,
+후보 파일이 있으면 후보마다 판정이 있고 결함 판정에 같은 자리 지적이 있는지) ③ 인용 확인(지적의 인용이 그 카드 글에 글자 그대로 있는지, fix가 원고에 없는 수치를 더하지 않는지)을 본다.
 훑음 대상은 1회차 = 모든 카드, 2회차부터 = 직전 handoff의 지적 대상 카드(없으면 모든 카드).
 통과하면 넘길 지적만 `<out>/edit/handoff_r<N>.json`(`{"findings": [...], "dropped": [{id, why}]}`)에 쓴다.
 
-종료 코드: 0 통과 · 1 훑음 빠짐(빠진 `카드 id·도표`를 한 줄씩) · 2 인자 오류 · 4 파일 꼴·읽기 오류.
+종료 코드: 0 통과 · 1 훑음 빠짐(빠진 `카드 id·도표`·후보를 한 줄씩) · 2 인자 오류 · 4 파일 꼴·읽기 오류.
 LLM 호출 0회.
 """
 from __future__ import annotations
@@ -58,9 +61,18 @@ def run_review(doc: Path, round_no: int) -> int:
             print(f"[ERR] inputs의 카드 {inp.card_id!r}가 cards/에 없음", file=sys.stderr)
             return 4
 
-    missing = missing_coverage(review, cards, coverage_targets(doc, round_no, cards))
+    from techdoc_core.edit.candidates import candidates_path
+
+    cands = None
+    cpath = candidates_path(doc, round_no)
+    if cpath.is_file():
+        cands = _read_json(cpath, None)
+        if not isinstance(cands, dict):
+            print(f"[ERR] 후보 파일을 읽지 못함: {cpath.name}", file=sys.stderr)
+            return 4
+    missing = missing_coverage(review, cards, coverage_targets(doc, round_no, cards), cands)
     if missing:
-        print(f"[훑음 빠짐] {len(missing)}건 — 판정에 없는 카드·도표:")
+        print(f"[훑음 빠짐] {len(missing)}건 — 판정에 없는 카드·도표·후보, 지적 없는 결함 판정:")
         for line in missing:
             print(line)
         return 1
@@ -73,12 +85,21 @@ def run_review(doc: Path, round_no: int) -> int:
     if not keep:  # 고칠 것이 없으면 --after를 거치지 않으니 빈 결과를 함께 써 --status가 done이 되게 한다
         (Path(doc) / "edit" / f"edit_result_r{round_no}.json").write_text(
             json.dumps({"fixed": [], "kept": {}, "retry": [], "remaining": [], "restored": {},
-                        "unverified": {}, "after_hashes": {}, "carry": []}, ensure_ascii=False, indent=2),
+                        "unverified": {}, "after_hashes": {}, "carry": _dropped_carry(dropped)},
+                       ensure_ascii=False, indent=2),
             encoding="utf-8")
     print(f"[통과] 지적 {len(keep)}건 넘김 · {len(dropped)}건 뺌 → {out}")
     if untouched:
         print(f"[참고] 직전 회차에 손대지 않은 글의 새 지적 {len(untouched)}건(빼지 않음): " + ", ".join(untouched))
     return 0
+
+
+def _dropped_carry(dropped) -> list[dict]:
+    """넘기지 않은 지적을 carry 꼴로 — 다음 회차 검토자가 까닭을 피한 꼴로 다시 낼 수 있게(Task 8c).
+    옛 handoff의 `{id, why}`도 읽는다(없는 칸은 빈 글)."""
+    return [{"id": str(d.get("id", "")), "target": str(d.get("target", "")), "kind": d.get("kind", ""),
+             "quote": d.get("quote", ""), "fix": d.get("fix", ""), "status": "dropped", "why": str(d.get("why", ""))}
+            for d in dropped or [] if isinstance(d, dict)]
 
 
 def _untouched(doc: Path, round_no: int, keep: list[dict]) -> list[str]:
@@ -124,7 +145,8 @@ def run_after(doc: Path, round_no: int) -> int:
     고침 판정(Task 8b): 회차 백업 카드에서 지적 quote를 품은 문장을 찾아, 그 문장이 지금 카드 글에 글자 그대로
     (공백 접음) 남아 있으면 안 고침, 아니면 고침 — 덧붙여 고친 것(용어 풀이·요약 조건)도 고침이다. 잘못 고친 것을
     가리는 일은 다음 회차 검토자 몫이다. `remaining` = 지적 자리의 문장이 그대로이고 kept도 아님(되돌림·보존 확인
-    못 함 포함) — 회차와 무관. `carry` = kept·remaining·retry 지적 전문과 까닭(다음 회차 검토자 입력).
+    못 함 포함) — 회차와 무관. `carry` = kept·remaining·retry 지적 전문과 까닭,
+    그리고 그 회차 handoff의 dropped(`status: dropped`, 뺀 까닭) — 다음 회차 검토자 입력.
     """
     from techdoc_core.edit import EDIT_DIR
     from techdoc_core.edit.preserve import (
@@ -236,6 +258,7 @@ def run_after(doc: Path, round_no: int) -> int:
               "quote": f.get("quote", ""), "fix": f.get("fix", ""), "status": status[str(f["id"])],
               "why": why.get(str(f["id"]), "")}
              for f in findings if status.get(str(f["id"])) in ("kept", "remaining", "retry")]
+    carry += _dropped_carry(handoff.get("dropped"))
     # 고침·되돌림을 마친 직후 대상 카드 해시 — qc PLG-edit이 그 뒤 또 바뀐 카드를 잡는 기준(병합 단계와 같은 방식)
     after_hashes = {}
     for cid in by_card:
@@ -252,6 +275,24 @@ def run_after(doc: Path, round_no: int) -> int:
         where = "카드 통째" if r["scope"] == "card" else "칸 " + ", ".join(r["paths"])
         print(f"  되돌림 {cid} ({where}): " + "; ".join(r["why"]))
     return 3 if (retry or remaining) else 0
+
+
+def run_candidates(doc: Path, round_no: int) -> int:
+    """훑음 대상 카드의 판정 후보를 `edit/candidates_r<N>.json`에 쓴다 — 결정론(같은 카드면 같은 바이트)."""
+    from techdoc_core.edit.candidates import write_candidates
+    from techdoc_core.qc.adapters import _load_cards
+
+    errors: list[str] = []
+    cards = _load_cards(Path(doc) / "cards", errors)
+    for e in errors:
+        print(f"[경고] {e}", file=sys.stderr)
+    if not cards:
+        print(f"[ERR] 카드가 없음: {Path(doc) / 'cards'}", file=sys.stderr)
+        return 4
+    path, data = write_candidates(doc, round_no, cards)
+    print(f"[후보] {round_no}회차 — 대상 카드 {len(data['targets'])} · 용어 {len(data['terms'])}"
+          f" · 여러 낱말 묶음 {len(data['variants'])} · 도표 겹침 문장 {len(data['figure_overlaps'])} → {path}")
+    return 0
 
 
 def run_backup(doc: Path, round_no: int) -> int:
@@ -349,6 +390,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="edit_check", description="편집 검토 판정 확인")
     ap.add_argument("--doc", required=True, help="출력 폴더(cards/·edit/가 있는 곳)")
     ap.add_argument("--round", type=int, default=None, dest="round_no", help="검토 회차")
+    ap.add_argument("--candidates", action="store_true", help="판정할 후보 추출(용어·여러 낱말·도표 겹침)")
     ap.add_argument("--review", action="store_true", help="판정 파일 확인(훑음·인용)")
     ap.add_argument("--after", action="store_true", help="고침·보존 확인(되돌림)")
     ap.add_argument("--status", action="store_true", help="편집 순환 상태 한 줄(none|in_progress|done)")
@@ -361,12 +403,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.report:
         return run_report(Path(args.doc))
-    if not (args.review or args.after or args.backup):
-        print("[ERR] 동작을 고르세요: --review · --backup · --after · --report · --status", file=sys.stderr)
+    if not (args.review or args.after or args.backup or args.candidates):
+        print("[ERR] 동작을 고르세요: --candidates · --review · --backup · --after · --report · --status",
+              file=sys.stderr)
         return 2
     if args.round_no is None:
         print("[ERR] --round N이 필요합니다", file=sys.stderr)
         return 2
+    if args.candidates:
+        return run_candidates(Path(args.doc), args.round_no)
     if args.backup:
         return run_backup(Path(args.doc), args.round_no)
     if args.after:

@@ -20,6 +20,11 @@ from techdoc_core.edit.preserve import bare_value, bare_values, card_text, numbe
 EDIT_KINDS = ("figure", "term", "production_word", "variant", "summary_condition")
 FIGURE_VERDICTS = ("판단 있음", "짜임 옮김", "값 옮김", "설명 없음")
 SUMMARY_VERDICTS = ("조건 보존", "조건 빠짐")
+TERM_VERDICTS = ("풀림", "늦은 풀이", "풀이 없음", "사전 지식 안")
+VARIANT_VERDICTS = ("같은 개념", "다른 개념")
+# 판정이 이것이면 같은 자리의 지적이 있어야 한다(판정과 지적이 따로 놀지 않게, Task 8c)
+TERM_FAULTS = ("늦은 풀이", "풀이 없음")
+FIGURE_FAULTS = ("짜임 옮김", "값 옮김")
 
 
 class EditInput(BaseModel):
@@ -44,9 +49,24 @@ class SummaryJudgement(BaseModel):
 class TermJudgement(BaseModel):
     card_id: str
     term: str
+    # 옛 판정 파일 호환으로 Optional — 후보 훑음에서는 verdict 없는 항목을 판정 안 된 것으로 센다(Task 8c)
+    verdict: Literal[TERM_VERDICTS] | None = None
     quote: str = ""
     why: str = ""
     gloss: str = ""
+
+
+class VariantJudgement(BaseModel):
+    group: list[str]
+    verdict: Literal[VARIANT_VERDICTS]
+    standard: str = ""
+
+
+class FigureSentenceJudgement(BaseModel):
+    card_id: str
+    figure: str
+    sentence: str
+    verdict: Literal[FIGURE_VERDICTS]
 
 
 class EditFinding(BaseModel):
@@ -65,6 +85,8 @@ class EditReview(BaseModel):
     figures: list[FigureJudgement] = []
     summaries: list[SummaryJudgement] = []
     terms: list[TermJudgement] = []
+    variants: list[VariantJudgement] = []
+    figure_sentences: list[FigureSentenceJudgement] = []
     findings: list[EditFinding] = []
 
 
@@ -109,8 +131,13 @@ def _caption_judged(card: dict, name: str, labels: set[str]) -> bool:
         rf"(?<![0-9A-Za-z.\-]){re.escape(_squash(lb))}(?![0-9A-Za-z\-]|\.\d)", cap) for lb in labels if cap)
 
 
-def missing_coverage(review: EditReview, cards: dict[str, dict], targets: list[str]) -> list[str]:
-    """훑음에서 빠진 `카드 id·도표` 줄 목록 — 대상 `targets`는 디스크 카드에서 정한다(coverage_targets)."""
+def missing_coverage(review: EditReview, cards: dict[str, dict], targets: list[str],
+                     candidates: dict | None = None) -> list[str]:
+    """훑음에서 빠진 `카드 id·도표` 줄 목록 — 대상 `targets`는 디스크 카드에서 정한다(coverage_targets).
+
+    후보 파일(`candidates_r<N>.json`, Task 8c)이 있으면 후보마다 판정이 있어야 한다 — 용어(카드+낱말, verdict 있음)·
+    여러 낱말(묶음 낱말이 겹치는 판정)·도표 겹침(카드+도표+문장 포함 관계). 없으면 옛 흐름(도표·핵심요약만).
+    판정이 결함(늦은 풀이·풀이 없음·같은 개념·짜임 옮김·값 옮김)인데 같은 자리 지적이 없어도 빠짐으로 센다."""
     ids = targets
     figs = {(j.card_id, j.figure) for j in review.figures}
     sums = {j.card_id for j in review.summaries}
@@ -125,6 +152,73 @@ def missing_coverage(review: EditReview, cards: dict[str, dict], targets: list[s
         for _s in card_summaries({**card, "card_id": cid}):
             if cid not in sums:
                 out.append(f"{cid}·핵심요약")
+    if candidates:
+        out += _missing_candidates(review, cards, set(ids), candidates)
+    out += _unmatched_verdicts(review)
+    return out
+
+
+def _tkey(s: str) -> str:
+    return re.sub(r"\s+", "", s or "")
+
+
+def _short(s: str, n: int = 40) -> str:
+    s = _squash(s)
+    return s if len(s) <= n else s[:n] + "…"
+
+
+def _same_figure(cards: dict[str, dict], cid: str, cand: str, judged: str) -> bool:
+    if _squash(cand) == _squash(judged):
+        return True
+    card = cards.get(cid)
+    return bool(card) and (_caption_judged(card, cand, {judged}) or _caption_judged(card, judged, {cand}))
+
+
+def _contains_either(a: str, b: str) -> bool:
+    a, b = _squash(a), _squash(b)
+    return bool(a) and bool(b) and (a in b or b in a)
+
+
+def _missing_candidates(review: EditReview, cards: dict[str, dict], ids: set[str], cands: dict) -> list[str]:
+    out: list[str] = []
+    judged_terms = {(j.card_id, _tkey(j.term)) for j in review.terms if j.verdict is not None}
+    for c in cands.get("terms") or []:
+        cid, term = str(c.get("card_id", "")), str(c.get("term", ""))
+        if cid in ids and (cid, _tkey(term)) not in judged_terms:
+            out.append(f"{cid}·용어 {term}")
+    for c in cands.get("variants") or []:
+        group = {str(w) for w in c.get("group") or []}
+        if group and not any(group & set(j.group) for j in review.variants):
+            out.append("여러 낱말·" + "/".join(str(w) for w in c.get("group") or []))
+    for c in cands.get("figure_overlaps") or []:
+        cid, fig, sent = str(c.get("card_id", "")), str(c.get("figure", "")), str(c.get("sentence", ""))
+        if cid in ids and not any(j.card_id == cid and _same_figure(cards, cid, fig, j.figure)
+                                  and _contains_either(j.sentence, sent) for j in review.figure_sentences):
+            out.append(f"{cid}·{fig} 문장 「{_short(sent)}」")
+    return out
+
+
+def _unmatched_verdicts(review: EditReview) -> list[str]:
+    """결함 판정에 같은 자리 지적이 없는 줄 — 같은 카드·같은 kind·quote가 그 낱말/문장을 품는지로 맞춘다."""
+    out: list[str] = []
+    by_kind: dict[str, list[EditFinding]] = {}
+    for f in review.findings:
+        by_kind.setdefault(f.kind, []).append(f)
+    for j in review.terms:
+        if j.verdict in TERM_FAULTS and not any(
+                f.target == j.card_id and _tkey(j.term) in _tkey(f.quote) for f in by_kind.get("term", [])):
+            out.append(f"{j.card_id}·용어 {j.term} — 「{j.verdict}」 판정에 term 지적 없음")
+    for j in review.variants:
+        words = [w for w in dict.fromkeys(j.group) if w]
+        if j.verdict != "같은 개념" or len(words) < 2:
+            continue
+        odd = [w for w in words if w != j.standard] if j.standard in words else words
+        if not any(_tkey(w) in _tkey(f.quote) for f in by_kind.get("variant", []) for w in odd):
+            out.append("여러 낱말·" + "/".join(words) + " — 「같은 개념」 판정에 variant 지적 없음")
+    for j in review.figure_sentences:
+        if j.verdict in FIGURE_FAULTS and not any(
+                f.target == j.card_id and _contains_either(f.quote, j.sentence) for f in by_kind.get("figure", [])):
+            out.append(f"{j.card_id}·{j.figure} 문장 「{_short(j.sentence)}」 — 「{j.verdict}」 판정에 figure 지적 없음")
     return out
 
 
@@ -132,23 +226,28 @@ def _squash(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+def _dropped(f: EditFinding, why: str) -> dict:
+    return {"id": f.id, "target": f.target, "kind": f.kind, "quote": f.quote, "fix": f.fix, "why": why}
+
+
 def split_findings(review: EditReview, cards: dict[str, dict]) -> tuple[list[dict], list[dict]]:
-    """(넘길 지적, 넘기지 않는 지적 `{id, why}`) — 인용이 카드 글에 없거나 fix가 원고에 없는 수치를 더하면 뺀다."""
+    """(넘길 지적, 넘기지 않는 지적 `{id, target, kind, quote, fix, why}`) — 인용이 카드 글에 없거나 fix가 원고에
+    없는 수치를 더하면 뺀다. 뺀 지적도 전문을 남겨 다음 회차 검토자가 까닭을 피한 꼴로 다시 낼 수 있게 한다(Task 8c)."""
     keep: list[dict] = []
     dropped: list[dict] = []
     for f in review.findings:
         card = cards.get(f.target)
         if card is None:
-            dropped.append({"id": f.id, "why": f"대상 카드 {f.target!r}가 없음"})
+            dropped.append(_dropped(f, f"대상 카드 {f.target!r}가 없음"))
             continue
         text = card_text(card)
         if not f.quote.strip() or _squash(f.quote) not in _squash(text):
-            dropped.append({"id": f.id, "why": "인용이 대상 카드의 글에 글자 그대로 없음"})
+            dropped.append(_dropped(f, "인용이 대상 카드의 글에 글자 그대로 없음"))
             continue
         have = bare_values(text, exclude_years=True)
         new = sorted(n for n in numbers_in(f.fix, exclude_years=True) - numbers_in(text, exclude_years=True) if bare_value(n) not in have)
         if new:
-            dropped.append({"id": f.id, "why": "fix에 원고에 없는 수치가 있음: " + ", ".join(new)})
+            dropped.append(_dropped(f, "fix에 원고에 없는 수치가 있음: " + ", ".join(new)))
             continue
         keep.append(f.model_dump())
     return keep, dropped

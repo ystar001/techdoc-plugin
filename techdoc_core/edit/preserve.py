@@ -175,6 +175,13 @@ def check_preserve_detail(before: dict, after: dict, *, chart_numbers: set[str],
     for n in sorted(nb - na):
         if bare_value(n) in chart_vals:
             continue
+        v = bare_value(n)
+        if n[len(v):] in _YEARISH_UNITS:
+            # 연도·범위 꼴(Task 8c) — 같은 값이 연도(`2020년`)·범위(`2020~`·`2020-2022`)·맨값 꼴로 남았으면 사라짐 아님
+            same = [x for x in na if bare_value(x) == v and x[len(v):] in _YEARISH_UNITS]
+            if same:
+                accounted.update(x for x in same if x not in nb)
+                continue
         swapped = sorted(x for x in na - nb if bare_value(x) == bare_value(n))
         if swapped:
             accounted.update(swapped)
@@ -185,6 +192,48 @@ def check_preserve_detail(before: dict, after: dict, *, chart_numbers: set[str],
     for n in sorted(na - nb - accounted):
         if not (summary_restored and n in chapter_nums and n in sum_nums and n not in rest_nums):
             out.append((f"수치 새로 생김: {n}", {n}))
+    out += ref_attribution(before, after)
+    return out
+
+
+# 단위 차이로 보지 않는 꼴 — 연도 단위 「년」과 단위 없음(범위 기호 `~`·줄표는 numbers_in이 단위로 붙이지 않는다)
+_YEARISH_UNITS = frozenset({"", "년"})
+
+
+def _ref_sentences(card: dict) -> list[tuple[set[str], set[str]]]:
+    """독자 칸 글 잎의 문장마다 (REF 집합, 수치 집합)."""
+    out: list[tuple[set[str], set[str]]] = []
+    for raw in leaves(card).values():
+        for a, b in _sentences(raw):
+            sent = raw[a:b]
+            out.append((refs_in(sent), numbers_in(sent)))
+    return out
+
+
+def ref_attribution(before: dict, after: dict) -> list[tuple[str, set[str]]]:
+    """근거 귀속 바뀜(Task 8c) — 고친 글의 REF 달린 문장마다, 그 문장의 수치를 고치기 전에 품었던 REF 달린 문장들의
+    REF 집합이 모두 이 문장의 REF와 겹치지 않으면 위반 「근거 귀속 바뀜: 수치 → REF-…」(원인 토큰 = 그 수치).
+
+    REF 없는 문장끼리는 보지 않는다. 같은 수치가 고치기 전에 여러 REF 문장에 있었으면 하나라도 겹치면 통과 —
+    같은 REF끼리 합친 문장, 손대지 않은 문장은 늘 통과한다."""
+    old: dict[str, list[set[str]]] = {}
+    for refs, nums in _ref_sentences(before):
+        if refs:
+            for n in nums:
+                old.setdefault(n, []).append(refs)
+    out: list[tuple[str, set[str]]] = []
+    seen: set[str] = set()
+    for refs, nums in _ref_sentences(after):
+        if not refs:
+            continue
+        for n in sorted(nums):
+            prev = old.get(n)
+            if not prev or any(p & refs for p in prev):
+                continue
+            msg = f"근거 귀속 바뀜: {n} → {', '.join(sorted(refs))}"
+            if msg not in seen:
+                seen.add(msg)
+                out.append((msg, {n}))
     return out
 
 
