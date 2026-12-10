@@ -123,7 +123,10 @@ def test_f91_place_rotate_then_own_page_then_keep():
     tall = _m("tall", 6.9, tw * 0.7, t.pt("print.figure_max_h"))  # 높이 상한에 걸린 그림
     tiny = _m("tiny", 3.0, tw * 0.9, tw * 0.3)
     got = place_figures([wide, tall, tiny], t)
-    assert got == {"wide": "rotate90", "tall": "own_page", "tiny": "flow"}
+    # tiny는 어디서도 하한을 못 지킨다 → v1.14 V-96: 글자가 가장 크게 나오는 자리(돌림 약 4.7pt > 한 쪽 약 3.3pt > 흐름 3.0pt)
+    assert got == {"wide": "rotate90", "tall": "own_page", "tiny": "rotate90"}
+    pt = predict_figure(tiny, t)
+    assert pt["rotate90"] > pt["own_page"] > pt["flow"] and pt["rotate90"] < t.pt("print.size.min")
     p = predict_figure(wide, t)
     assert p["rotate90"] >= t.pt("print.size.min") > p["flow"]
     assert p["rotate90"] == pytest.approx(5.4 * min(th * pb.FIG_PAGE_FILL / tw,
@@ -222,9 +225,14 @@ def test_f91_below_min_fails_not_shrinks(tmp_path):
     t = load_tokens()
     assert len(rep.figures_below_min) == 1
     bad = rep.figures_below_min[0]
-    assert bad["min_pt"] == pytest.approx(3.75, abs=0.05)  # 원래 크기 그대로(더 줄지 않음)
-    assert bad["floor_pt"] == t.pt("print.size.min") and bad["best_pt"] < bad["floor_pt"]
-    assert _fig(rep, 1)["placement"] == "flow"
+    # 줄이지 않는다: 원래 흐름 크기(글자 5px = 3.75pt) 이상이고, 하한 미만이면 실패(v1.14 V-96: 자리는 글자가
+    # 가장 크게 나오는 배치라 흐름보다 커질 수 있다)
+    flow_pt = 5 * 0.75
+    assert bad["min_pt"] >= flow_pt - 0.05
+    assert bad["floor_pt"] == t.pt("print.size.min") and bad["min_pt"] < bad["floor_pt"]
+    assert bad["best_pt"] < bad["floor_pt"]
+    assert bad["placement"] in ("flow", "rotate90", "own_page")
+    assert _fig(rep, 1)["placement"] == bad["placement"]
     assert rep.problems() and any("하한" in x for x in rep.lines())
     assert "작은0-0" in "".join(p.extract_text() for p in PdfReader(out).pages)
     data = json.loads((out.parent / "pdf_report.json").read_text(encoding="utf-8"))
